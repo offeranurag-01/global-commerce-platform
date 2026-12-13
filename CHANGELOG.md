@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0 — 13 Dec 2026
+### Added
+- Product feed importer (S8, AC3): CSV/XML/JSON parsing with network column defaults, owner-registered feeds (Admin → Feeds), Product Discovery agent A06 (sliced runs for the tick budget, stale marking after a full pass), provenance and price history.
+- Rule-based restricted-product screen (S28) recorded on each product; flagged items go to review.
+- Supplier feeds store cost breakdowns; A15 prices them from the category margin; A09 activates offers only when actionable.
+- Admin: feeds tab, editable business targets (publish threshold), PayPal sandbox self-test.
+- Migration 0003.
+
 ## 0.3.0 — 13 Dec 2026
 ### Added
 - PayPal checkout (S15): order creation with server-side totals and idempotency, Orders v2 create/capture, webhook signature verification and replay protection, amount-mismatch escalation, fulfilment owner action on payment.

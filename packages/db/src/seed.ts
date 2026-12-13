@@ -111,6 +111,8 @@ export async function seed(pool: pg.Pool): Promise<Record<string, number>> {
       ['social_daily_caps', { youtube_shorts: 2, instagram_reels: 2, facebook: 2, pinterest: 5, linkedin: 1, x: 2 }],
       ['content_monthly_targets', { comparisons: 30, buying_guides: 20, alternatives: 20, analyses: 10, educational: 10, tools: 3 }],
       // S7.6 direct-sale gate items only the owner can confirm; all false until confirmed in Admin → Settings
+      // Estimated variable costs for direct sales (owner should replace with real PayPal/supplier figures)
+      ['direct_cost_defaults', { packaging: 0, paymentFixedFee: 0.3, dutiesAndTaxes: 0, paymentProcessingRate: 0.044, fxRate: 0.03, returnProvisionRate: 0.03, replacementProvisionRate: 0.01, riskReserveRate: 0.01, note: 'estimates: confirm against your PayPal fee schedule and supplier terms' }],
       ['direct_sale_readiness', { supplierOrderingVerified: false, returnResponsibilityEstablished: false, taxRequirementsAddressed: false, fundingLimitsConfigured: false, maxOrderValueUsd: 0 }],
     ];
     for (const [k, v] of settings)

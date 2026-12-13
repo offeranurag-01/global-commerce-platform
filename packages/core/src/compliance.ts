@@ -1,0 +1,33 @@
+/**
+ * Rule-based restricted-product screen (S28, S9.5). Not legal advice and not a substitute
+ * for review: anything it flags goes to `needs_review` for a human decision, and the
+ * result is recorded on the product as a keyword screen so nobody mistakes it for a legal check.
+ */
+import { normaliseText } from './dedupe.js';
+
+export const RESTRICTED_TERMS: Record<string, string[]> = {
+  weapons: ['firearm', 'handgun', 'pistol', 'rifle', 'shotgun', 'ammunition', 'ammo', 'gun parts', 'silencer', 'suppressor', 'switchblade', 'brass knuckles', 'stun gun', 'taser', 'pepper spray'],
+  drugs: ['cannabis', 'marijuana', 'thc', 'kratom', 'psilocybin', 'cbd', 'drug paraphernalia', 'bong'],
+  prescription: ['prescription', 'rx only', 'antibiotic', 'steroid', 'sildenafil', 'tadalafil', 'opioid'],
+  tobacco_vape: ['cigarette', 'cigar', 'tobacco', 'vape', 'e liquid', 'e cigarette', 'nicotine'],
+  alcohol: ['whisky', 'whiskey', 'vodka', 'wine bottle', 'beer', 'liquor', 'rum', 'gin '],
+  adult: ['adult toy', 'sex toy', 'xxx', 'erotic'],
+  counterfeit: ['replica', 'counterfeit', 'fake designer', 'first copy', 'master copy', 'aaa quality'],
+  hazardous: ['explosive', 'fireworks', 'firecracker', 'flammable gas', 'lithium battery bulk'],
+  wildlife: ['ivory', 'rhino horn', 'tiger skin', 'shark fin'],
+  gambling: ['casino chips real money', 'betting'],
+  surveillance: ['spy camera hidden', 'gps tracker covert', 'phone tapping'],
+};
+
+export interface ScreenResult { flagged: boolean; categories: string[]; terms: string[] }
+
+export function screenProduct(...texts: (string | null | undefined)[]): ScreenResult {
+  const hay = ` ${normaliseText(texts.filter(Boolean).join(' '))} `;
+  const cats: string[] = [], terms: string[] = [];
+  for (const [cat, list] of Object.entries(RESTRICTED_TERMS))
+    for (const t of list) {
+      const n = normaliseText(t);
+      if (n && hay.includes(` ${n} `)) { if (!cats.includes(cat)) cats.push(cat); terms.push(t); }
+    }
+  return { flagged: cats.length > 0, categories: cats, terms };
+}

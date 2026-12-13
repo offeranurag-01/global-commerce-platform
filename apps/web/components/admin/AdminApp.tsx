@@ -190,7 +190,52 @@ function Settings() {
   </div>);
 }
 
-const TABS = ['Overview', 'Agents', 'Owner actions', 'Failed tasks', 'Reports', 'Settings'] as const;
+/** S8 product feeds: register owner-authorised feeds; the Product Discovery agent (A06) imports them. */
+function Feeds() {
+  const [rows, setRows] = useState<Json[]>([]); const [msg, setMsg] = useState('');
+  const load = useCallback(() => void call('/admin/feeds').then((r) => r.ok && setRows(r.data)), []);
+  useEffect(load, [load]);
+  return (<div className="space-y-4">
+    <div className="card overflow-x-auto"><h3 className="text-base">Registered feeds</h3>
+      {!rows.length ? <p className="text-sm text-ink-600">No feeds yet. Add one below once a programme or supplier gives you a feed URL.</p> :
+      <table className="mt-2 w-full text-sm"><thead><tr className="text-left"><th>Name</th><th>Model</th><th>Market</th><th>Last run</th><th>Last batch</th><th>On</th></tr></thead><tbody>
+        {rows.map((f) => <tr key={f.id} className="border-t border-ink-100"><td>{f.name}<div className="text-xs text-ink-500">{f.merchant_name}</div></td><td>{f.model}</td><td>{f.country_code} {f.default_currency}</td>
+          <td className="text-xs">{f.last_run_at ? new Date(f.last_run_at).toLocaleString() : 'never'}<div>{f.last_status}</div></td>
+          <td className="text-xs">{f.rows_seen != null ? `${f.rows_seen} seen · ${f.rows_created} new · ${f.rows_updated} updated · ${f.rows_rejected} rejected` : '—'}</td>
+          <td><input type="checkbox" aria-label={`Enable ${f.name}`} checked={f.enabled} onChange={async (e) => { await call(`/admin/feeds/${f.id}`, { method: 'PATCH', body: JSON.stringify({ enabled: e.target.checked }) }); load(); }} /></td></tr>)}
+      </tbody></table>}
+      <button className="btn-ghost mt-3" onClick={async () => { const r = await call('/admin/agents/A06/run', { method: 'POST' }); setMsg(r.ok ? 'Import queued; it runs on the next agent tick.' : `Not queued (${r.status})`); }}>Import all feeds now</button>
+      {msg && <span className="ml-2 text-sm">{msg}</span>}
+    </div>
+    <form className="card grid gap-2 md:grid-cols-2" onSubmit={async (e) => {
+      e.preventDefault(); const f = new FormData(e.currentTarget); const g = (k: string) => String(f.get(k) ?? '').trim();
+      const body: Json = { name: g('name'), merchantName: g('merchant'), model: g('model'), format: g('format'), url: g('url'), country: g('country').toUpperCase(), currency: g('currency').toUpperCase(),
+        linksAreTracked: f.get('tracked') === 'on', usageAuthorisation: g('auth'), maxRowsPerRun: Number(g('max') || 2000) };
+      if (g('authEnv')) body.authHeaderEnv = g('authEnv'); if (g('images')) body.imageUsageRights = g('images'); if (g('commission')) body.defaultCommissionRate = Number(g('commission')) / 100; if (g('jsonPath')) body.jsonPath = g('jsonPath');
+      const r = await call('/admin/feeds', { method: 'POST', body: JSON.stringify(body) });
+      setMsg(r.ok ? 'Feed added.' : `Not added: ${r.data?.message ?? r.status}`); if (r.ok) { (e.target as HTMLFormElement).reset(); load(); }
+    }}>
+      <h3 className="text-base md:col-span-2">Add a feed</h3>
+      <input name="name" required placeholder="Name (e.g. awin-acme-uk)" className="input" />
+      <input name="merchant" required placeholder="Merchant or supplier name" className="input" />
+      <select name="model" className="input" defaultValue="affiliate">{['affiliate', 'software_affiliate', 'dropship', 'print_on_demand', 'digital', 'lead_gen'].map((m) => <option key={m}>{m}</option>)}</select>
+      <select name="format" className="input" defaultValue="csv">{['csv', 'xml', 'json'].map((m) => <option key={m}>{m}</option>)}</select>
+      <input name="url" required type="url" placeholder="https://… feed URL" className="input md:col-span-2" />
+      <input name="country" required maxLength={2} placeholder="Market (GB, US…)" className="input" />
+      <input name="currency" required maxLength={3} placeholder="Currency (GBP, USD…)" className="input" />
+      <input name="authEnv" placeholder="Auth header env var (FEED_…), optional" className="input" />
+      <input name="jsonPath" placeholder="JSON path to items, optional" className="input" />
+      <input name="commission" type="number" step="0.1" min={0} max={99} placeholder="Commission %, optional" className="input" />
+      <input name="max" type="number" min={1} max={100000} placeholder="Rows per run (2000)" className="input" />
+      <textarea name="auth" required minLength={10} placeholder="What authorises us to use this feed? (programme or contract terms)" className="input md:col-span-2" />
+      <input name="images" placeholder="Image usage rights (leave empty to skip images)" className="input md:col-span-2" />
+      <label className="flex items-center gap-2 text-sm md:col-span-2"><input name="tracked" type="checkbox" /> Product links in this feed already carry our affiliate tracking</label>
+      <button className="btn-primary md:col-span-2">Add feed</button>
+    </form>
+  </div>);
+}
+
+const TABS = ['Overview', 'Agents', 'Feeds', 'Owner actions', 'Failed tasks', 'Reports', 'Settings'] as const;
 
 export function AdminApp() {
   const [authed, setAuthed] = useState<boolean | null>(null); const [tab, setTab] = useState<(typeof TABS)[number]>('Overview'); const [ov, setOv] = useState<Json>(null);
@@ -213,6 +258,7 @@ export function AdminApp() {
       <div className="mt-6">
         {tab === 'Overview' && ov && <Overview d={ov} />}
         {tab === 'Agents' && <Agents />}
+        {tab === 'Feeds' && <Feeds />}
         {tab === 'Owner actions' && <OwnerActions />}
         {tab === 'Failed tasks' && <Failed />}
         {tab === 'Reports' && <Reports />}

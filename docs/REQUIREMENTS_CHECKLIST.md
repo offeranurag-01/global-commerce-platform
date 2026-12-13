@@ -321,7 +321,7 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 | 03 | CFO | Executive | — | ☑ handler + tests |
 | 04 | CTO | Executive | — | ☑ handler + tests |
 | 05 | CMO | Executive | — | ☐ registered, disabled (handler not implemented) |
-| 06 | Product Discovery | Product research | authorised feeds | ☐ registered, disabled (handler not implemented) |
+| 06 | Product Discovery | Product research | authorised feeds | ☑ handler + tests |
 | 07 | Trend Research | Product research | data source | ☐ registered, disabled (handler not implemented) |
 | 08 | Competitor Research | Product research | permitted data | ☐ registered, disabled (handler not implemented) |
 | 09 | Product Validation | Product research | — | ☑ handler + tests |
@@ -550,7 +550,7 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 |---|---|---|---|
 | AC1 | Website works desktop + mobile | ◐ | screenshots desktop+mobile; full device QA pending |
 | AC2 | Admin dashboard shows actual DB values | ☑ | api test overview |
-| AC3 | Products importable from authorised sources | ⏳ | importer next; needs approved programme feeds |
+| AC3 | Products importable from authorised sources | ☑ | A06 discovery test (stubbed network); real feeds after programme approval |
 | AC4 | Duplicates identified | ☑ | A11 + dedupe tests |
 | AC5 | Pricing calculates correctly | ☑ | core pricing tests |
 | AC6 | Affiliate links preserve attribution | ☑ | /go test keeps tag=store-21 |

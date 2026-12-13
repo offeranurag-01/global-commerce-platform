@@ -30,7 +30,7 @@ Most programmes require a live site with real content, a human applicant, identi
 |---|---|---|
 | 3.1 🔴 | Once the site is live, apply to 3–5 networks first (suggested start: Amazon Associates India/US, Awin, Impact, CJ, Cuelinks/EarnKaro for India) | The Affiliate Discovery agent will prepare each application's details; you submit and accept terms |
 | 3.2 🔴 | Complete tax interviews (e.g. W-8BEN for US programmes) and payout details in each network | Owner-only |
-| 3.3 🟠 | After approval, add API/feed credentials in `.env` | Agents A19 and A47 activate automatically |
+| 3.3 🟠 | After approval, register each programme's product feed in **Admin → Feeds** (URL, market, what authorises its use). If the feed needs a key, add it in Hostinger env vars as `FEED_<NAME>` and enter that name in the form | Product Discovery (A06) imports it on the next tick; products then go through categorisation, compliance screen and scoring |
 | 3.4 🟢 | Decide `AUTOMATIC_APPLICATIONS_ENABLED` | Default off. Even when on, the agent only submits where the programme permits automated applications |
 
 ## 4. Payments (only for dropshipping / digital sales; affiliate works without this)

@@ -8,7 +8,7 @@ import { mkdir, stat, readdir, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { Redis as IORedis } from 'ioredis';
 import {
-  scoreProduct, SCORING_PROFILES, DEFAULT_PUBLISH_THRESHOLD, decideDirectSale, sumFixed, sumVariable,
+  scoreProduct, SCORING_PROFILES, DEFAULT_PUBLISH_THRESHOLD, DEFAULT_TARGET_MARGINS, decideDirectSale, sumFixed, sumVariable,
   normaliseText, type ScoringProfileName, type FixedCosts, type VariableRates,
 } from '@gacp/core';
 import type { AgentHandler } from '../context.js';
@@ -246,7 +246,16 @@ export const productValidation: AgentHandler = async (ctx) => {
     );
     await ctx.log('info', 'validated', { productId: p.id, score: r.score, status });
   }
-  return { evaluated: rows.length, published, needsReview: review, keptInResearch: research, threshold };
+  // Offer activation: an offer goes live only when it can actually be acted on.
+  const aff = ctx.flags.AFFILIATE_ENABLED
+    ? await ctx.db.query(`UPDATE offers o SET status='active' FROM products p WHERE p.id=o.product_id AND p.status='active' AND o.status='pending'
+        AND o.model IN ('affiliate','software_affiliate','lead_gen') AND o.tracked_url LIKE 'https://%' AND o.price >= 0 RETURNING o.id`)
+    : { rowCount: 0 };
+  const direct = await ctx.db.query(`UPDATE offers o SET status='active' FROM products p WHERE p.id=o.product_id AND p.status='active' AND o.status='pending'
+      AND o.model IN ('dropship','print_on_demand','digital') AND o.cost_breakdown IS NOT NULL AND o.price > 0 AND o.min_price IS NOT NULL AND o.price >= o.min_price RETURNING o.id`);
+  const waitingAffiliate = ctx.flags.AFFILIATE_ENABLED ? 0 : Number((await ctx.db.query(`SELECT count(*) n FROM offers WHERE status='pending' AND model IN ('affiliate','software_affiliate','lead_gen')`)).rows[0].n);
+  return { evaluated: rows.length, published, needsReview: review, keptInResearch: research, threshold,
+    offersActivated: { affiliate: aff.rowCount, direct: direct.rowCount }, affiliateOffersWaitingForAFFILIATE_ENABLED: waitingAffiliate };
 };
 
 // ─── A10 Categorisation (rule-based keyword match on subcategory names) ───
@@ -293,10 +302,16 @@ export const dynamicPricing: AgentHandler = async (ctx) => {
        FROM offers o JOIN products p ON p.id=o.product_id LEFT JOIN categories c ON c.id=p.category_id
       WHERE o.model IN ('dropship','print_on_demand','digital') AND o.cost_breakdown IS NOT NULL`,
   );
-  const results = { repriced: 0, suspended: 0, unchanged: 0, errors: 0 };
+  const results = { repriced: 0, suspended: 0, unchanged: 0, errors: 0, awaitingCategory: 0 };
   for (const o of rows) {
     try {
-      const cb = o.cost_breakdown as { fixed: FixedCosts; rates: VariableRates; targetMargin: number; minimumMargin: number };
+      const cb = o.cost_breakdown as { fixed: FixedCosts; rates: VariableRates; targetMargin: number | null; minimumMargin: number | null };
+      if (cb.targetMargin == null || cb.minimumMargin == null) {
+        // Feed-imported costs: margins come from the product's category (S10.3)
+        const m = o.margin_key ? DEFAULT_TARGET_MARGINS[o.margin_key as string] : undefined;
+        if (!m) { results.awaitingCategory++; continue; }
+        cb.targetMargin = (m.min + m.max) / 2; cb.minimumMargin = m.min;
+      }
       const d = decideDirectSale({ fixed: cb.fixed, rates: cb.rates, targetMargin: cb.targetMargin, minimumMargin: cb.minimumMargin, lowestCompetingPrice: o.competitor, affiliateAlternativeExists: o.has_affiliate });
       if (d.action === 'list') {
         if (Math.abs(d.price - o.price) >= 0.01) {

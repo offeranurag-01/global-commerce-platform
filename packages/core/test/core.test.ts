@@ -194,3 +194,46 @@ describe('payment routing (S15, owner decision: PayPal worldwide, BillDesk for I
     expect(selectPaymentProvider('DE', off, {}).reason).toMatch(/not configured/);
   });
 });
+
+import { parseFeed, parsePrice, parseCsv } from '../src/feeds.js';
+describe('feed parsing (S8, AC3)', () => {
+  it('parses CSV with quotes, commas and embedded newlines; maps network columns', () => {
+    const csv = 'aw_product_id,product_name,search_price,currency,aw_deep_link,brand_name,ean,in_stock\n' +
+      '1,"Lamp, desk ""Pro""",19.99,GBP,https://www.awin1.com/pclick.php?p=1,Acme,4006381333931,1\n' +
+      '2,"Two\nline",5,GBP,http://insecure.example/x,Acme,,1\n' +
+      '3,No price,,GBP,https://x.example/3,Acme,,1\n';
+    const r = parseFeed('csv', csv, { defaultCurrency: 'USD' });
+    expect(r.items).toHaveLength(1);
+    expect(r.items[0]).toMatchObject({ sourceProductId: '1', title: 'Lamp, desk "Pro"', price: 19.99, currency: 'GBP', brand: 'Acme', gtin: '4006381333931', availability: 'in_stock' });
+    expect(r.rejected.map((x) => x.reason)).toEqual(['missing or non-https product link', 'missing or invalid price']);
+  });
+  it('parses Google Merchant XML with CDATA, entities and g: tags', () => {
+    const xml = `<rss><channel><item><g:id>A1</g:id><title><![CDATA[Phone & Case]]></title><link>https://shop.example/a1</link>
+      <g:price>1,299.00 INR</g:price><g:availability>in stock</g:availability><g:brand>Zed</g:brand><g:mpn>ZX-1</g:mpn></item></channel></rss>`;
+    const r = parseFeed('xml', xml, { defaultCurrency: 'USD' });
+    expect(r.items[0]).toMatchObject({ sourceProductId: 'A1', title: 'Phone & Case', price: 1299, currency: 'INR', mpn: 'ZX-1' });
+  });
+  it('parses JSON at a path with a custom mapping', () => {
+    const json = JSON.stringify({ data: { products: [{ sku: 'S', label: 'Mouse', cost: '12,50 EUR', href: 'https://e.example/s', stock: 'out of stock' }] } });
+    const r = parseFeed('json', json, { defaultCurrency: 'USD', jsonPath: 'data.products', mapping: { title: ['label'], price: ['cost'], url: ['href'], availability: ['stock'] } });
+    expect(r.items[0]).toMatchObject({ title: 'Mouse', price: 12.5, currency: 'EUR', availability: 'out_of_stock' });
+  });
+  it('handles price formats and duplicate ids', () => {
+    expect(parsePrice('1.299,00 EUR')).toEqual({ value: 1299, currency: 'EUR' });
+    expect(parsePrice('USD 12.5')).toEqual({ value: 12.5, currency: 'USD' });
+    expect(parseCsv('a;b\n1;2\n')).toEqual([{ a: '1', b: '2' }]);
+    const r = parseFeed('csv', 'id,title,price,link\n1,A,1,https://a.example\n1,A,1,https://a.example\n', { defaultCurrency: 'USD' });
+    expect(r.rejected[0]?.reason).toBe('duplicate id in feed');
+  });
+});
+
+import { screenProduct } from '../src/compliance.js';
+describe('restricted-product screen (S28)', () => {
+  it('flags restricted items by whole words and passes ordinary ones', () => {
+    expect(screenProduct('Replica designer handbag').categories).toEqual(['counterfeit']);
+    expect(screenProduct('Vape starter kit', 'nicotine salts').categories).toEqual(['tobacco_vape']);
+    expect(screenProduct('Gunmetal grey laptop sleeve').flagged).toBe(false); // "gun" alone is not a term
+    expect(screenProduct('Glue gun for crafts').flagged).toBe(false);
+    expect(screenProduct('Stainless steel water bottle').flagged).toBe(false);
+  });
+});

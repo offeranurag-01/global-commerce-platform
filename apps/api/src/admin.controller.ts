@@ -239,6 +239,65 @@ export class AdminController {
     return result;
   }
 
+  // ─── Product feeds (S8, AC3) ───
+  @Get('feeds')
+  async feeds() {
+    return (await this.db.query(`SELECT f.id, f.name, f.merchant_name, f.model, f.format, f.url, f.country_code, f.default_currency, f.enabled, f.links_are_tracked,
+        f.usage_authorisation, f.image_usage_rights, f.max_rows_per_run, f.resume_offset, f.last_run_at, f.last_status, f.default_commission_rate::float,
+        b.rows_seen, b.rows_created, b.rows_updated, b.rows_rejected, b.status AS batch_status
+      FROM product_feeds f LEFT JOIN import_batches b ON b.id=f.last_batch_id ORDER BY f.created_at`)).rows;
+  }
+
+  @Post('feeds')
+  async addFeed(@Body() body: unknown, @Req() req: AReq) {
+    const p = z.object({
+      name: z.string().min(2).max(120), merchantName: z.string().min(2).max(120),
+      model: z.enum(['affiliate', 'dropship', 'digital', 'software_affiliate', 'print_on_demand', 'lead_gen']),
+      format: z.enum(['csv', 'xml', 'json']), url: z.string().url().max(2000).refine((u) => u.startsWith('https://'), 'https only'),
+      authHeaderEnv: z.string().regex(/^FEED_[A-Z0-9_]{2,60}$/, 'must be an env var name starting with FEED_').optional(),
+      jsonPath: z.string().max(200).optional(), fieldMapping: z.record(z.string(), z.array(z.string().max(100)).max(10)).optional(),
+      country: z.string().regex(/^[A-Z]{2}$/), currency: z.string().regex(/^[A-Z]{3}$/), linksAreTracked: z.boolean().default(false),
+      usageAuthorisation: z.string().min(10).max(1000), imageUsageRights: z.string().min(5).max(500).optional(),
+      maxRowsPerRun: z.number().int().min(1).max(100000).default(2000), defaultCommissionRate: z.number().min(0).max(0.99).optional(),
+    }).safeParse(body);
+    if (!p.success) throw new BadRequestException(p.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '));
+    const host = new URL(p.data.url).hostname;
+    if (/^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|0\.)/.test(host) || host.endsWith('.internal')) throw new BadRequestException('private addresses are not allowed');
+    const d = p.data;
+    const id = (await this.db.query(`INSERT INTO product_feeds (name, merchant_name, model, format, url, auth_header_env, json_path, field_mapping, country_code, default_currency,
+        links_are_tracked, usage_authorisation, image_usage_rights, max_rows_per_run, default_commission_rate)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
+      [d.name, d.merchantName, d.model, d.format, d.url, d.authHeaderEnv ?? null, d.jsonPath ?? null, JSON.stringify(d.fieldMapping ?? {}), d.country, d.currency,
+       d.linksAreTracked, d.usageAuthorisation, d.imageUsageRights ?? null, d.maxRowsPerRun, d.defaultCommissionRate ?? null])).rows[0].id;
+    // Registering an authorised feed satisfies Product Discovery's dependency (S29.4)
+    await this.db.query(`INSERT INTO system_settings (key, value) VALUES ('satisfied_requirements', '["at least one authorised product feed configured"]'::jsonb)
+      ON CONFLICT (key) DO UPDATE SET value = CASE WHEN system_settings.value ? 'at least one authorised product feed configured' THEN system_settings.value
+        ELSE system_settings.value || '["at least one authorised product feed configured"]'::jsonb END`);
+    await audit(this.db, req.user.id, 'feed_create', 'feed', id, { ...d, url: d.url.split('?')[0] }, req.ip);
+    return { id };
+  }
+
+  @Patch('feeds/:id')
+  async feedToggle(@Param('id') id: string, @Body() body: unknown, @Req() req: AReq) {
+    const p = z.object({ enabled: z.boolean() }).safeParse(body);
+    if (!p.success || !z.string().uuid().safeParse(id).success) throw new BadRequestException();
+    const r = await this.db.query(`UPDATE product_feeds SET enabled=$2 WHERE id=$1`, [id, p.data.enabled]);
+    if (!r.rowCount) throw new NotFoundException();
+    await audit(this.db, req.user.id, 'feed_toggle', 'feed', id, p.data, req.ip);
+    return { ok: true };
+  }
+
+  @Patch('targets/:key')
+  async target(@Param('key') key: string, @Body() body: unknown, @Req() req: AReq) {
+    const p = z.object({ value: z.number().min(0).max(100_000_000) }).safeParse(body);
+    if (!p.success) throw new BadRequestException();
+    if (key === 'publish_threshold' && p.data.value > 100) throw new BadRequestException('threshold is 0–100');
+    const r = await this.db.query(`UPDATE business_targets SET value=$2 WHERE key=$1`, [key, p.data.value]);
+    if (!r.rowCount) throw new NotFoundException();
+    await audit(this.db, req.user.id, 'target_update', 'target', key, p.data, req.ip);
+    return { ok: true };
+  }
+
   @Get('countries')
   async countries() {
     return (await this.db.query(`SELECT code, name, currency_code, affiliate_enabled, direct_sales_enabled FROM countries ORDER BY name`)).rows;

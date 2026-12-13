@@ -12,6 +12,7 @@ _Run: 13 Dec 2026, build session 1, Node 22, PostgreSQL 16 + pgvector, Redis 7. 
 | `@gacp/worker` tick mode | **8 / 8 pass** | No Redis; health first; no duplicate runs in a cron window; overlapping ticks blocked by lock; next occurrence runs; run-now requests; retry with back-off then stop at limit (AC18); A54 external-backup check; emergency pause |
 | `@gacp/server` integration | **6 / 6 pass** | `/api/*` and `/go/*` routed to API, other paths to website, tick endpoint rejects missing/wrong secret and runs agents with it, first-admin bootstrap never overwrites |
 | `@gacp/api` checkout | **9 / 9 pass** | Closed by default with reasons; India never routed to PayPal; opens only after owner gates; affiliate offers and over-limit orders refused; server-side totals (client price ignored); idempotent create with PayPal-Request-Id; address encrypted; paid only on matching capture; amount mismatch → disputed + critical owner action; unverified webhooks ignored; verified capture webhook pays; replays ignored. Uses a local PayPal stand-in, not the real sandbox |
+| `@gacp/worker` discovery (A06) | **6 / 6 pass** | Authorised CSV feed import with provenance, tracked links, price history and keyword compliance screen; re-import updates without duplicates (AC10); dropped items go stale (AC11); same GTIN from a second merchant joins the same product (AC4); affiliate offers activate only with AFFILIATE_ENABLED and a live product; supplier feeds store cost and A15 sets the price after categorisation. Network stubbed |
 | Manual: single-process server | pass | Production build on one port: `/`, `/tools`, `/admin`, `/sitemap.xml`, `/api/health` = 200; authorised tick ran all due agents; 146 MB RSS |
 | Manual: live local stack | pass | Home, tools, assistant, sitemap return 200; run-now tasks for A52, A57, A23, A56 succeeded; A56 filed "Business legal details needed" owner action |
 | Manual: screenshots | pass | Desktop + mobile home and a tool page render on-brand (see project files) |
@@ -20,6 +21,8 @@ _Run: 13 Dec 2026, build session 1, Node 22, PostgreSQL 16 + pgvector, Redis 7. 
 - buysense.online deployed as one Hostinger Web App; Neon Postgres 18.
 - Agent tick: 21 agents ran, 0 failed.
 - Backup workflow run 49104172572: dump, restore into scratch Postgres, encryption and A54 record all passed (first run failed on pg_dump 17 vs server 18; fixed in d734714).
+
+- PayPal sandbox self-test run by the owner from Admin → Settings on the live site (13 Dec): ✓ authenticate, ✓ create sandbox order 8D056416ED429104X (CREATED, never approved or captured), ✓ webhook registered at https://buysense.online/api/webhooks/paypal. AC23 part 1 passed; part 2 (buyer approval + capture + webhook delivery) needs a first direct-sale product.
 
 ## Not yet tested (honest list)
 - Docker image build and `docker compose up` on a real VPS (not used yet; Hostinger web hosting chosen).

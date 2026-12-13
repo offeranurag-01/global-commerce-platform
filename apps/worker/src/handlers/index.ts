@@ -1,6 +1,7 @@
 import type { AgentHandler } from '../context.js';
 import * as op from './operations.js';
 import * as fin from './finance.js';
+import * as disc from './discovery.js';
 
 /**
  * Agent code → implemented handler. An agent with no entry here is NOT faked:
@@ -12,6 +13,7 @@ export const HANDLERS: Record<string, AgentHandler> = {
   A02: op.coo,
   A03: fin.cfo,
   A04: op.cto,
+  A06: disc.productDiscovery,
   A09: op.productValidation,
   A10: op.productCategorisation,
   A11: op.duplicateDetection,

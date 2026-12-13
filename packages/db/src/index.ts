@@ -8,3 +8,4 @@ export function createPool(url = process.env.DATABASE_URL): pg.Pool {
   return new pg.Pool({ connectionString: url, max: Number(process.env.DB_POOL_MAX ?? 10) });
 }
 export * from './metrics.js';
+export * from './importer.js';

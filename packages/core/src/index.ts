@@ -7,3 +7,5 @@ export * from './seed-data.js';
 export * from './dedupe.js';
 export * from './affiliate-links.js';
 export * from './payments.js';
+export * from './feeds.js';
+export * from './compliance.js';
