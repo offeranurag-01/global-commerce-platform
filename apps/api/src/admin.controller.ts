@@ -6,6 +6,7 @@ import { CronExpressionParser } from 'cron-parser';
 import { financeSummary, catalogueCounts, trafficSummary, agentSummary, ownerActionSummary } from '@gacp/db';
 import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
+import { paypalConfig, sandboxSelfTest } from './paypal.js';
 
 type AReq = Request & { user: SessionUser };
 const AgentCode = z.string().regex(/^A\d{2}$/);
@@ -222,6 +223,20 @@ export class AdminController {
       ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now(), updated_by=$2`, [JSON.stringify(p.data), req.user.id]);
     await audit(this.db, req.user.id, 'direct_sale_readiness_update', 'setting', 'direct_sale_readiness', p.data, req.ip);
     return { ok: true };
+  }
+
+  /** AC23: checks the PayPal sandbox credentials and webhook from the live server. Sandbox only. */
+  @Post('payments/paypal/selftest')
+  @HttpCode(200)
+  async paypalSelfTest(@Req() req: AReq) {
+    const env = process.env;
+    if (env.PAYPAL_ENV === 'live') throw new BadRequestException('self-test runs only with PAYPAL_ENV=sandbox');
+    if (!env.PAYPAL_CLIENT_ID || !env.PAYPAL_CLIENT_SECRET) return { ok: false, steps: [{ step: 'credentials', ok: false, detail: 'PAYPAL_CLIENT_ID / PAYPAL_CLIENT_SECRET not set' }] };
+    const result = await sandboxSelfTest(paypalConfig(env, false), env.SITE_URL ?? 'https://buysense.online');
+    await this.db.query(`INSERT INTO integration_credentials (integration, secret_ref, status, verified_at, notes) VALUES ('paypal','env:PAYPAL_*',$1,CASE WHEN $2 THEN now() END,'sandbox self-test')
+      ON CONFLICT (integration) DO UPDATE SET status=EXCLUDED.status, notes=EXCLUDED.notes, verified_at=COALESCE(EXCLUDED.verified_at, integration_credentials.verified_at)`, [result.ok ? 'verified' : 'failed', result.ok]);
+    await audit(this.db, req.user.id, 'paypal_selftest', 'integration', 'paypal', result, req.ip);
+    return result;
   }
 
   @Get('countries')

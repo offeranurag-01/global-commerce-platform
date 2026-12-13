@@ -21,10 +21,12 @@ const mock = http.createServer((req, res) => {
     if (req.url === '/v1/oauth2/token') return send({ access_token: 'tok', expires_in: 3600 });
     if (req.url === '/v2/checkout/orders') {
       const j = JSON.parse(body);
-      return send({ id: 'PP-' + j.purchase_units[0].custom_id.slice(0, 8), status: 'PAYER_ACTION_REQUIRED', links: [{ rel: 'payer-action', href: 'https://www.sandbox.paypal.com/checkoutnow?token=x' }], echo: j });
+      return send({ id: 'PP-' + String(j.purchase_units[0].custom_id ?? 'selftest').slice(0, 8), status: 'PAYER_ACTION_REQUIRED', links: [{ rel: 'payer-action', href: 'https://www.sandbox.paypal.com/checkoutnow?token=x' }], echo: j });
     }
     if (req.url?.endsWith('/capture'))
       return send({ id: 'x', status: 'COMPLETED', purchase_units: [{ payments: { captures: [{ id: 'CAP-' + randomBytes(4).toString('hex'), status: 'COMPLETED', amount: { value: captureAmount, currency_code: 'USD' } }] } }] });
+    if (req.url === '/v1/notifications/webhooks/wh')
+      return send({ url: 'https://buysense.online/api/webhooks/paypal', event_types: ['PAYMENT.CAPTURE.COMPLETED', 'PAYMENT.CAPTURE.REFUNDED', 'PAYMENT.CAPTURE.DENIED', 'PAYMENT.CAPTURE.REVERSED', 'CUSTOMER.DISPUTE.CREATED'].map((name) => ({ name })) });
     if (req.url === '/v1/notifications/verify-webhook-signature')
       return send({ verification_status: JSON.parse(body).transmission_sig === 'good' ? 'SUCCESS' : 'FAILURE' });
     res.statusCode = 404; res.end('{}');
@@ -133,5 +135,17 @@ describe('PayPal webhooks', () => {
     expect((await db.query(`SELECT status FROM orders WHERE id=$1`, [id])).rows[0].status).toBe('paid');
     const r = await ev(true, 'WH-2').expect(200);
     expect(r.body.duplicate).toBe(true);
+  });
+});
+
+describe('PayPal sandbox self-test', () => {
+  it('checks auth, order creation and webhook registration without touching orders', async () => {
+    const { sandboxSelfTest, paypalConfig } = await import('../dist/paypal.js');
+    const before = (await db.query('SELECT count(*)::int n FROM orders')).rows[0].n;
+    const ok = await sandboxSelfTest(paypalConfig(process.env, false), 'https://buysense.online');
+    expect(ok.ok).toBe(true);
+    const bad = await sandboxSelfTest(paypalConfig(process.env, false), 'https://other.example');
+    expect(bad.steps.find((s: any) => s.step === 'webhook registered').ok).toBe(false);
+    expect((await db.query('SELECT count(*)::int n FROM orders')).rows[0].n).toBe(before);
   });
 });

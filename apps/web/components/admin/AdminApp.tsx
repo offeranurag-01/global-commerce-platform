@@ -167,12 +167,23 @@ function Countries() {
   </div>);
 }
 
+/** Runs the PayPal sandbox self-test on the server (AC23). Shows each step's real result. */
+function PayPalTest() {
+  const [r, setR] = useState<Json>(null); const [busy, setBusy] = useState(false);
+  return (<div className="card space-y-2"><h3 className="text-base">PayPal sandbox</h3>
+    <p className="text-xs text-ink-600">Checks the keys, creates an unapproved USD 1.00 sandbox order, and checks the webhook. No money moves.</p>
+    <button className="btn-primary" disabled={busy} onClick={async () => { setBusy(true); const x = await call('/admin/payments/paypal/selftest', { method: 'POST' }); setR(x.data ?? { ok: false, steps: [{ step: 'request', ok: false, detail: `HTTP ${x.status}` }] }); setBusy(false); }}>{busy ? 'Testing…' : 'Test PayPal sandbox'}</button>
+    {r && <ul className="text-sm">{r.steps?.map((s: Json) => <li key={s.step}>{s.ok ? '✓' : '✗'} {s.step}{s.detail ? `: ${s.detail}` : ''}</li>)}</ul>}
+  </div>);
+}
+
 function Settings() {
   const [d, setD] = useState<Json>(null);
   useEffect(() => { void call('/admin/settings').then((r) => r.ok && setD(r.data)); }, []);
   if (!d) return null;
   return (<div className="grid gap-4 md:grid-cols-2">
     <div className="card"><h3 className="text-base">Budgets</h3><ul className="mt-2 text-sm">{d.budgets.map((b: Json) => <li key={b.key} className="flex justify-between py-1"><span>{b.key}</span><span className="tabular">{b.currency_code} {b.amount}</span></li>)}</ul></div>
+    <PayPalTest />
     <Countries />
     <DirectSaleReadiness initial={d.settings.find((x: Json) => x.key === 'direct_sale_readiness')?.value} />
     <div className="card"><h3 className="text-base">Targets (objectives, not guarantees)</h3><ul className="mt-2 text-sm">{d.targets.map((b: Json) => <li key={b.key} className="flex justify-between py-1"><span>{b.key}</span><span className="tabular">{b.value} {b.unit}</span></li>)}</ul></div>

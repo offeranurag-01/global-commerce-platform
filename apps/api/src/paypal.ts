@@ -86,3 +86,32 @@ export async function verifyWebhook(c: PayPalConfig, headers: Record<string, str
   });
   return r.verification_status === 'SUCCESS';
 }
+
+/**
+ * Sandbox connectivity self-test (AC23, first half): proves the credentials authenticate,
+ * an order can be created (left unapproved; PayPal expires it), and the webhook ID exists
+ * and points at this site. Refuses to run in live mode. Creates no rows in our database.
+ */
+export async function sandboxSelfTest(c: PayPalConfig, siteUrl: string) {
+  const steps: { step: string; ok: boolean; detail?: string }[] = [];
+  const run = async (step: string, fn: () => Promise<string | undefined>) => {
+    try { steps.push({ step, ok: true, detail: await fn() }); } catch (e) { steps.push({ step, ok: false, detail: (e as Error).message.slice(0, 300) }); }
+  };
+  await run('authenticate', async () => { await token(c); return 'access token issued'; });
+  await run('create test order (USD 1.00, not approved, not captured)', async () => {
+    const o = await call<PayPalOrder>(c, 'POST', '/v2/checkout/orders', { intent: 'CAPTURE', purchase_units: [{ reference_id: 'selftest', amount: { currency_code: 'USD', value: '1.00' } }] }, `selftest-${Date.now()}`);
+    return `order ${o.id} status ${o.status}`;
+  });
+  await run('webhook registered', async () => {
+    if (!c.webhookId) throw new Error('PAYPAL_WEBHOOK_ID not set');
+    const w = await call<{ url: string; event_types: { name: string }[] }>(c, 'GET', `/v1/notifications/webhooks/${encodeURIComponent(c.webhookId)}`);
+    const expected = `${siteUrl.replace(/\/$/, '')}/api/webhooks/paypal`;
+    if (w.url !== expected) throw new Error(`webhook URL is ${w.url}, expected ${expected}`);
+    const need = ['PAYMENT.CAPTURE.COMPLETED', 'PAYMENT.CAPTURE.REFUNDED', 'PAYMENT.CAPTURE.DENIED', 'PAYMENT.CAPTURE.REVERSED', 'CUSTOMER.DISPUTE.CREATED'];
+    const have = new Set(w.event_types.map((e) => e.name));
+    const missing = need.filter((n) => !have.has(n) && !have.has('*'));
+    if (missing.length) throw new Error(`webhook missing events: ${missing.join(', ')}`);
+    return `points at ${w.url}`;
+  });
+  return { ok: steps.every((s) => s.ok), steps };
+}
