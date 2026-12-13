@@ -24,7 +24,7 @@ What tick mode keeps from the VPS design: the same agent code, same schedules fr
 ## One-time setup (owner)
 
 ### A. Neon database (free)
-1. Sign up at https://neon.com (GitHub login works). Create project **buysense**, Postgres 17, region **AWS Asia Pacific (Singapore)** (closest to India).
+1. Sign up at https://neon.com (GitHub login works). Create project **buysense**, Postgres 18 (if you pick another version, change the `postgres:18` images in `.github/workflows/backup.yml` to match), region **AWS Asia Pacific (Singapore)** (closest to India).
 2. In the project's compute settings set autoscaling to **0.25 CU min and max** (keeps you inside the free compute hours).
 3. Copy the **pooled** connection string (it contains `-pooler` and ends with `?sslmode=require`). This is `DATABASE_URL`. Do not paste it in chat or commit it.
 

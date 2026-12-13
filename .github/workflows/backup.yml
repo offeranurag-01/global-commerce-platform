@@ -2,6 +2,7 @@
 # Dumps the production database, verifies it by restoring into a throwaway Postgres,
 # encrypts it with BACKUP_PASSPHRASE, keeps it as a workflow artifact for 30 days,
 # and records the result so the Backup agent (A54) can check it (AC28).
+# pg_dump must be the same or newer major version than the server: Neon project runs Postgres 18.
 # Needs repository secrets DATABASE_URL and BACKUP_PASSPHRASE. Skips until both are set.
 name: Backup
 on:
@@ -13,7 +14,7 @@ jobs:
     timeout-minutes: 30
     services:
       scratch:
-        image: pgvector/pgvector:pg17
+        image: pgvector/pgvector:pg18
         env: { POSTGRES_PASSWORD: postgres }
         ports: ['5433:5432']
         options: --health-cmd pg_isready --health-interval 5s --health-retries 10
@@ -29,12 +30,12 @@ jobs:
         if: steps.check.outputs.skip != '1'
         run: |
           mkdir -p out
-          docker run --rm --network host -v "$PWD/out:/out" postgres:17 pg_dump --format=custom --no-owner --file=/out/db.dump "$DATABASE_URL"
+          docker run --rm --network host -v "$PWD/out:/out" postgres:18 pg_dump --format=custom --no-owner --file=/out/db.dump "$DATABASE_URL"
           ls -l out/db.dump
       - name: Verify by restoring into a scratch database
         if: steps.check.outputs.skip != '1'
         run: |
-          docker run --rm --network host -v "$PWD/out:/out" postgres:17 sh -c '
+          docker run --rm --network host -v "$PWD/out:/out" postgres:18 sh -c '
             pg_restore --list /out/db.dump > /out/list.txt &&
             pg_restore --no-owner --dbname=postgres://postgres:postgres@127.0.0.1:5433/postgres /out/db.dump;
             psql postgres://postgres:postgres@127.0.0.1:5433/postgres -tAc "SELECT count(*) FROM agent_definitions" > /out/agents.txt'
@@ -56,5 +57,5 @@ jobs:
         if: steps.check.outputs.skip != '1'
         run: |
           NOW=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-          docker run --rm --network host postgres:17 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c \
+          docker run --rm --network host postgres:18 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c \
             "INSERT INTO system_settings (key, value) VALUES ('last_external_backup', '{\"at\":\"$NOW\",\"tables\":$TABLES,\"sizeBytes\":$SIZE,\"run\":\"${{ github.run_id }}\"}'::jsonb) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now()"
