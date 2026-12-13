@@ -2,7 +2,7 @@
 
 Generated from `packages/core/src/agents.ts` by `scripts/gen-agent-registry.mjs`. Do not edit by hand.
 
-**33 of 60 agents have implemented handlers.** The rest run as `disabled` with the reason "handler not implemented yet" — they are never faked.
+**36 of 60 agents have implemented handlers.** The rest run as `disabled` with the reason "handler not implemented yet" — they are never faked.
 
 Schedules below are defaults (UTC unless noted). The live schedule is in `agent_definitions.schedule` and can be edited from the dashboard.
 
@@ -12,7 +12,7 @@ Schedules below are defaults (UTC unless noted). The live schedule is in `agent_
 | A02 | COO Agent | executive | `0 * * * *` | — | no | no | ✅ implemented |
 | A03 | CFO Agent | executive | `30 1 * * *` | — | no | no | ✅ implemented |
 | A04 | CTO Agent | executive | `0 */6 * * *` | — | no | no | ✅ implemented |
-| A05 | CMO Agent | executive | `0 3 * * 1` | — | yes | no | ⏳ not yet |
+| A05 | CMO Agent | executive | `0 3 * * 1` | — | yes | no | ✅ implemented |
 | A06 | Product Discovery | product_research | `0 0 * * *` | at least one authorised product feed configured | no | no | ✅ implemented |
 | A07 | Trend Research | product_research | `0 1 * * *` | — | no | no | ✅ implemented |
 | A08 | Competitor Research | product_research | `0 4 * * 0` | permitted competitor data source | no | no | ⏳ not yet |
@@ -36,7 +36,7 @@ Schedules below are defaults (UTC unless noted). The live schedule is in `agent_
 | A26 | Content Verification | seo | `30 11 * * *` | — | no | no | ✅ implemented |
 | A27 | Internal Linking | seo | `0 12 * * *` | — | no | no | ✅ implemented |
 | A28 | Search Performance | seo | `0 13 * * *` | env `GOOGLE_SEARCH_CONSOLE_CREDENTIALS` | no | no | ⏳ not yet |
-| A29 | International SEO | seo | `0 14 * * *` | — | no | no | ⏳ not yet |
+| A29 | International SEO | seo | `0 14 * * *` | — | no | no | ✅ implemented |
 | A30 | Social Media Manager | marketing | `0 */4 * * *` | flag `SOCIAL_PUBLISHING_ENABLED` | no | no | ⏳ not yet |
 | A31 | Short Video Production | marketing | `0 15 * * *` | flag `SOCIAL_PUBLISHING_ENABLED`; env `VIDEO_PROVIDER_KEY` | yes | no | ⏳ not yet |
 | A32 | YouTube Management | marketing | `0 16 * * *` | flag `SOCIAL_PUBLISHING_ENABLED`; env `YOUTUBE_OAUTH_REFRESH_TOKEN` | no | no | ⏳ not yet |
@@ -53,7 +53,7 @@ Schedules below are defaults (UTC unless noted). The live schedule is in `agent_
 | A43 | Shipping Management | customer_ops | `0 * * * *` | flag `DROPSHIPPING_ENABLED` | no | no | ⏳ not yet |
 | A44 | Return Management | customer_ops | `event` | — | no | yes | ⏳ not yet |
 | A45 | Customer Retention | customer_ops | `*/15 * * * *` | — | no | no | ✅ implemented |
-| A46 | Customer Feedback | customer_ops | `0 2 * * *` | — | no | no | ⏳ not yet |
+| A46 | Customer Feedback | customer_ops | `0 2 * * *` | — | no | no | ✅ implemented |
 | A47 | Commission Tracking | finance | `0 3 * * *` | flag `AFFILIATE_ENABLED`; commission report imported or network reporting API configured | no | yes | ✅ implemented |
 | A48 | Payment Reconciliation | finance | `0 * * * *` | env `PAYPAL_CLIENT_ID` | no | yes | ✅ implemented |
 | A49 | Profitability Analysis | finance | `0 4 * * *` | — | no | no | ✅ implemented |

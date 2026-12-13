@@ -86,3 +86,52 @@ export const customerSupport: AgentHandler = async (ctx) => {
   await ctx.setState(out);
   return out;
 };
+
+// ─── A46 Customer Feedback (S19): recurring issues from genuine enquiries and returns ───
+export const customerFeedback: AgentHandler = async (ctx) => {
+  const byCategory = (await ctx.db.query(`SELECT coalesce(category,'untriaged') category,
+      count(*) FILTER (WHERE created_at > now() - interval '30 days')::int last30, count(*) FILTER (WHERE created_at > now() - interval '60 days' AND created_at <= now() - interval '30 days')::int prev30
+     FROM customer_enquiries WHERE created_at > now() - interval '60 days' GROUP BY 1 ORDER BY 2 DESC`)).rows;
+  const returnReasons = (await ctx.db.query(`SELECT lower(coalesce(reason,'not given')) reason, count(*)::int n FROM returns WHERE created_at > now() - interval '90 days' GROUP BY 1 ORDER BY 2 DESC LIMIT 10`)).rows;
+  const slowReplies = Number((await ctx.db.query(`SELECT count(*) n FROM customer_enquiries WHERE status='open' AND created_at < now() - interval '48 hours'`)).rows[0].n);
+  const rising = byCategory.filter((c) => c.last30 >= 5 && c.last30 >= 2 * Math.max(1, c.prev30)).map((c) => c.category);
+  if (rising.length) await ctx.log('warn', 'enquiry categories rising sharply', { rising });
+  const out = { enquiriesByCategory: byCategory, returnReasons90d: returnReasons, openOver48h: slowReplies, risingIssues: rising };
+  await ctx.setState(out);
+  return out;
+};
+
+// ─── A29 International SEO (S14, S16): market coverage, no fake localisation ───
+export const internationalSeo: AgentHandler = async (ctx) => {
+  const markets = (await ctx.db.query(`SELECT c.code, c.name, c.currency_code, c.languages,
+      count(DISTINCT o.product_id) FILTER (WHERE o.status='active')::int products_with_local_offers
+     FROM countries c LEFT JOIN offers o ON o.country_code=c.code WHERE c.is_active GROUP BY 1,2,3,4 ORDER BY 5 DESC, 1`)).rows;
+  const visitors = new Map<string, number>((await ctx.db.query(`SELECT country_code, count(DISTINCT session_id)::int n FROM analytics_events WHERE occurred_at > now() - interval '28 days' AND country_code IS NOT NULL GROUP BY 1`)).rows.map((r) => [r.country_code, r.n]));
+  const demandWithoutOffers = markets.filter((m) => (visitors.get(m.code) ?? 0) >= 20 && m.products_with_local_offers === 0).map((m) => ({ country: m.code, sessions28d: visitors.get(m.code) }));
+  const out = {
+    marketsWithOffers: markets.filter((m) => m.products_with_local_offers > 0).map((m) => ({ country: m.code, products: m.products_with_local_offers, currency: m.currency_code })),
+    marketsWithoutOffers: markets.filter((m) => m.products_with_local_offers === 0).length,
+    demandWithoutOffers,
+    hreflang: 'Pages are served in English at one URL per product with prices chosen by the visitor’s market; no translated pages exist yet, so no hreflang alternates are published (publishing them without translations would mislead search engines).',
+  };
+  await ctx.setState(out);
+  return out;
+};
+
+// ─── A05 CMO (S24): weekly marketing priorities from what the other agents measured ───
+export const cmo: AgentHandler = async (ctx) => {
+  const states = Object.fromEntries((await ctx.db.query(`SELECT code, persistent_state s FROM agent_definitions WHERE code IN ('A07','A29','A50','A51','A22')`)).rows.map((r) => [r.code, r.s]));
+  const priorities: string[] = [];
+  const unmet = (states.A07?.unmetDemand ?? []) as { query: string; n: number }[];
+  if (unmet.length) priorities.push(`Source products for searches with no results: ${unmet.slice(0, 5).map((u) => `"${u.query}" (${u.n})`).join(', ')}.`);
+  const demand = (states.A29?.demandWithoutOffers ?? []) as { country: string }[];
+  if (demand.length) priorities.push(`Visitors arrive from ${demand.map((d) => d.country).join(', ')} but no local offers exist: apply to programmes covering these markets.`);
+  const cand = (states.A22?.higherRateCandidates ?? []) as { name: string; cat: string }[];
+  if (cand.length) priorities.push(`Verify and consider applying to ${cand.slice(0, 3).map((c) => `${c.name} (${c.cat})`).join(', ')}: published rates beat our current best.`);
+  const sessions = Number(states.A51?.sessions28d ?? 0);
+  if (sessions < 2000) priorities.push(`Traffic is ${sessions} sessions in 28 days: focus on organic content (buying guides, comparisons) and free tools before any experiments. Paid advertising budget stays 0 until you set one.`);
+  if (!priorities.length) priorities.push('No data-backed priority this week; keep publishing verified content and adding authorised feeds.');
+  const out = { week: ctx.now.toISOString().slice(0, 10), priorities, basedOn: Object.keys(states) };
+  await ctx.setState(out);
+  return out;
+};

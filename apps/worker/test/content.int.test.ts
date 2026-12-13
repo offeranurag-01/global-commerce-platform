@@ -52,4 +52,25 @@ describe('content and support agents', () => {
     expect(a).toEqual({ kind: 'legal', urgency: 'urgent' });
     expect((await run('A41')).triaged).toBe(0);
   });
+
+  it('A46 counts recurring issues and slow replies', async () => {
+    await db.query(`UPDATE customer_enquiries SET created_at = now() - interval '3 days'`);
+    const r = await run('A46');
+    expect(r.openOver48h).toBe(2);
+    expect(r.enquiriesByCategory).toEqual(expect.arrayContaining([{ category: 'privacy', last30: 1, prev30: 0 }]));
+  });
+
+  it('A29 reports market coverage and demand without local offers, publishes no fake hreflang', async () => {
+    await db.query(`INSERT INTO analytics_events (event, session_id, country_code) SELECT 'page_view', 's'||g, 'DE' FROM generate_series(1,25) g`);
+    const r = await run('A29');
+    expect(r.demandWithoutOffers).toEqual([{ country: 'DE', sessions28d: 25 }]);
+    expect(r.hreflang).toMatch(/no hreflang alternates/);
+  });
+
+  it('A05 turns measured data into priorities and keeps paid ads at zero', async () => {
+    const r = await run('A05');
+    expect(r.priorities.join(' ')).toMatch(/air fryer/);
+    expect(r.priorities.join(' ')).toMatch(/DE/);
+    expect(r.priorities.join(' ')).toMatch(/Paid advertising budget stays 0/);
+  });
 });

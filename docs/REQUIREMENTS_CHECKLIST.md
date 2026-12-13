@@ -45,7 +45,7 @@ Update the mark **only** when the evidence column can point at a test or file.
 | S1.1 | Act across 15 executive/team roles (CEO…International BD) | ◐ Represented by the 60 logical agents (S19) grouped into departments |
 | S1.2 | Build the complete business OS, not just a website (agents, workflows, backend, DB, monitoring, analytics, marketing, infra) | ◐ Phase 1 foundation built (see PROJECT_STATUS.md) |
 | S1.3 | Owner keeps payment gateway, banking, financial authorisations | ⏳ Owner Action Centre |
-| S1.4 | Automate all other routine operations where authorised | ◐ 33 of 60 agents automate routine operations |
+| S1.4 | Automate all other routine operations where authorised | ◐ 36 of 60 agents automate routine operations |
 | S1.5 | No fake agents / simulated integrations / dummy sales / fabricated analytics / dead buttons | HR.1 |
 
 ## S2 — Primary business objectives
@@ -320,7 +320,7 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 | 02 | COO | Executive | — | ☑ handler + tests |
 | 03 | CFO | Executive | — | ☑ handler + tests |
 | 04 | CTO | Executive | — | ☑ handler + tests |
-| 05 | CMO | Executive | — | ☐ registered, disabled (handler not implemented) |
+| 05 | CMO | Executive | — | ☑ weekly priorities from measured data (unmet searches, markets without offers, better programmes, traffic level); paid ads stay at 0; test |
 | 06 | Product Discovery | Product research | authorised feeds | ☑ handler + tests |
 | 07 | Trend Research | Product research | data source | ◐ rising and unmet searches from on-site search (test); external trend sources ⏳ none connected |
 | 08 | Competitor Research | Product research | permitted data | ☐ registered, disabled (handler not implemented) |
@@ -344,7 +344,7 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 | 26 | Content Verification | SEO | — | ☑ drafts approved/rejected on length, prohibited claims, affiliate disclosure, hard-coded prices, dead product references; published pages rechecked weekly; test |
 | 27 | Internal Linking | SEO | — | ☑ up to 6 related products per live product (same brand, nearest price, cheaper alternatives); shown on product pages; stale links removed; test |
 | 28 | Search Performance | SEO | Search Console | ⏳ |
-| 29 | International SEO | SEO | — | ☐ registered, disabled (handler not implemented) |
+| 29 | International SEO | SEO | — | ◐ market coverage and demand-without-offers report (test); hreflang deliberately not published until translated pages exist |
 | 30 | Social Media Manager | Marketing | platform accounts | ⏳ |
 | 31 | Short Video Production | Marketing | video tooling | ⏳ |
 | 32 | YouTube Management | Marketing | YouTube API | ⏳ |
@@ -361,7 +361,7 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 | 43 | Shipping Management | Customer ops | supplier tracking | ⏳ |
 | 44 | Return Management | Customer ops | — | ☐ registered, disabled (handler not implemented) |
 | 45 | Customer Retention | Customer ops | email provider | ☑ handler + tests |
-| 46 | Customer Feedback | Customer ops | — | ☐ registered, disabled (handler not implemented) |
+| 46 | Customer Feedback | Customer ops | — | ☑ enquiry categories month on month, return reasons, replies older than 48 h, rising-issue warnings; test |
 | 47 | Commission Tracking | Finance | network APIs | ☑ CSV report import (Awin/Impact/CJ-style columns), paid never regresses, stuck-pending and overdue-report owner actions, reversal-rate warning; network APIs ⏳ need approvals |
 | 48 | Payment Reconciliation | Finance | PayPal | ☑ every paid order must match a verified capture of the same amount (critical owner action if not); unprocessed and unverified webhook counts; abandoned checkouts; 30-day totals; test |
 | 49 | Profitability Analysis | Finance | — | ☑ handler + tests |
@@ -563,7 +563,7 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 | AC13 | All free tools functional | ◐ | 38 of 40 work (23 calculators, 15 catalogue); T12 and T16 await external sources and show the reason, no dead links |
 | AC14 | AI recs reference real products | ◐ | assistant queries catalogue only; empty until real products |
 | AC15 | Scheduled jobs run independently | ☑ | BullMQ schedulers test |
-| AC16 | All 60 agents have implemented tasks | ◐ | 33 of 60; rest shown disabled with reason |
+| AC16 | All 60 agents have implemented tasks | ◐ | 36 of 60; rest shown disabled with reason |
 | AC17 | Agents survive restarts | ☑ | restart test |
 | AC18 | Failed tasks retry safely | ☑ | failure → owner action → retry test |
 | AC19 | Agent costs monitored | ☑ | agent_costs + A57 |
