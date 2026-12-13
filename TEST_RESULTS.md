@@ -24,6 +24,8 @@ _Run: 13 Dec 2026, build session 1, Node 22, PostgreSQL 16 + pgvector, Redis 7. 
 
 - PayPal sandbox self-test run by the owner from Admin → Settings on the live site (13 Dec): ✓ authenticate, ✓ create sandbox order 8D056416ED429104X (CREATED, never approved or captured), ✓ webhook registered at https://buysense.online/api/webhooks/paypal. AC23 part 1 passed; part 2 (buyer approval + capture + webhook delivery) needs a first direct-sale product.
 
+- Cuelinks API v3 (13 Dec, build session): client, A19 conversion and A47 sync pass 8 worker tests and 1 API self-test test against a **stubbed** Cuelinks API (token header, channel id, key hidden in errors, status mapping, other channels skipped, incremental `updated_since`, paid never regresses, suspended programme skipped). **A real call has not been verified yet**; the evidence goes here once the owner runs Admin → Settings → Test Cuelinks on buysense.online.
+
 ## Not yet tested (honest list)
 - Docker image build and `docker compose up` on a real VPS (not used yet; Hostinger web hosting chosen).
 - Any external integration: affiliate networks, PayPal sandbox, LLM, SMTP, social (none built or credentialed yet).

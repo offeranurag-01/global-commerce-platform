@@ -23,6 +23,9 @@ PayPal checkout built and tested against a local stand-in; closed until the owne
 ## Catalogue
 Feed importer live (Admin → Feeds). **Known limit:** the opportunity score (S9) gives 0 for customer demand until the site has search/traffic data, so imported products may stay in `research` below the 70 threshold at launch. The threshold is editable (PATCH /admin/targets/publish_threshold); decide with the owner before lowering it.
 
+## Cuelinks (13 Dec)
+API v3 built and tested against a stub; the key is set on production. Waiting for the owner to press Admin → Settings → Test Cuelinks so a real call can be recorded in TEST_RESULTS.md. A success marks the programme integrated, which starts A19 link conversion and A47 transaction sync.
+
 ## In progress / next (in order)
 1. **Product importers** (S8): CSV/XML/JSON feed adapters with provenance, dedupe on import, rate limits → Agent A06. Needed as soon as the first programme approves.
 2. **LLM provider abstraction** + cost metering → unlocks A16, A20, A25, A40 full mode (needs `LLM_API_KEY`).

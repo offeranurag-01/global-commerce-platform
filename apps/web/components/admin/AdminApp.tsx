@@ -186,13 +186,22 @@ function EmailTest() {
   </div>);
 }
 
+function CuelinksTest() {
+  const [r, setR] = useState<Json>(null); const [busy, setBusy] = useState(false);
+  return (<div className="card space-y-2"><h3 className="text-base">Cuelinks (affiliate network)</h3>
+    <p className="text-xs text-ink-600">Signs in with the API key, searches campaigns, converts one sample link and reads recent transactions. On success the Cuelinks programme is marked integrated, so product links and commission sync start.</p>
+    <button className="btn-primary" disabled={busy} onClick={async () => { setBusy(true); const x = await call('/admin/affiliate/cuelinks/selftest', { method: 'POST' }); setR(x.data ?? { ok: false, steps: [{ step: 'request', ok: false, detail: `HTTP ${x.status}` }] }); setBusy(false); }}>{busy ? 'Testing…' : 'Test Cuelinks'}</button>
+    {r && <ul className="text-sm">{r.steps?.map((s: Json) => <li key={s.step} className="break-all">{s.ok ? '✓' : '✗'} {s.step}{s.detail ? `: ${s.detail}` : ''}</li>)}</ul>}
+  </div>);
+}
+
 function Settings() {
   const [d, setD] = useState<Json>(null);
   useEffect(() => { void call('/admin/settings').then((r) => r.ok && setD(r.data)); }, []);
   if (!d) return null;
   return (<div className="grid gap-4 md:grid-cols-2">
     <div className="card"><h3 className="text-base">Budgets</h3><ul className="mt-2 text-sm">{d.budgets.map((b: Json) => <li key={b.key} className="flex justify-between py-1"><span>{b.key}</span><span className="tabular">{b.currency_code} {b.amount}</span></li>)}</ul></div>
-    <EmailTest /><PayPalTest />
+    <EmailTest /><PayPalTest /><CuelinksTest />
     <Countries />
     <DirectSaleReadiness initial={d.settings.find((x: Json) => x.key === 'direct_sale_readiness')?.value} />
     <div className="card"><h3 className="text-base">Targets (objectives, not guarantees)</h3><ul className="mt-2 text-sm">{d.targets.map((b: Json) => <li key={b.key} className="flex justify-between py-1"><span>{b.key}</span><span className="tabular">{b.value} {b.unit}</span></li>)}</ul></div>

@@ -1,15 +1,18 @@
 import { buildAffiliateLink, validateTrackedUrl, trackedLinkHosts } from '@gacp/core';
+import { cuelinksConfig, cuelinksConvert, cuelinksTransactionsSince, cuelinksToCommissions, ensureCuelinksProgramme, importCommissions, CUELINKS_LINK_HOSTS } from '@gacp/db';
 import type { AgentHandler } from '../context.js';
 
 /** Publisher ids live in env vars named AFF_*; any other name is refused so a template can never read other secrets. */
 export const PUBLISHER_ENV = /^AFF_[A-Z0-9_]{2,60}$/;
 const LIVE_PROGRAMME = ['approved', 'integrated'];
 const BATCH = 2000;
+/** Cuelinks link conversions per A19 run (one API call each). */
+export const CUELINKS_CONVERT_CAP = 200;
 
 // ─── A19 Affiliate Link Management (S6.8) ───
 export const affiliateLinks: AgentHandler = async (ctx) => {
   const state = await ctx.getState<{ cursor?: string; suspendedIds?: string[] }>();
-  const out = { checked: 0, built: 0, disabled: 0, suspended: 0, restored: 0, buildFailures: 0, templateRequests: 0, passComplete: false };
+  const out = { checked: 0, built: 0, cuelinksConverted: 0, cuelinksNotAffiliated: 0, cuelinksErrors: 0, disabled: 0, suspended: 0, restored: 0, buildFailures: 0, templateRequests: 0, passComplete: false };
 
   // Offers this agent suspended earlier come back for re-validation once their programme is live again.
   const prev = state.suspendedIds ?? [];
@@ -22,7 +25,7 @@ export const affiliateLinks: AgentHandler = async (ctx) => {
   }
 
   const rows = (await ctx.db.query(`
-    SELECT o.id, o.status, o.destination_url, o.tracked_url, o.programme_id, ap.name programme, ap.status programme_status,
+    SELECT o.id, o.status, o.destination_url, o.tracked_url, o.programme_id, ap.name programme, ap.status programme_status, ap.checks->>'integration' integration,
            t.template, t.append_params, t.allowed_hosts, t.publisher_id_ref
       FROM offers o
       LEFT JOIN affiliate_programmes ap ON ap.id=o.programme_id
@@ -32,6 +35,7 @@ export const affiliateLinks: AgentHandler = async (ctx) => {
      WHERE o.model IN ('affiliate','software_affiliate','lead_gen') AND o.status IN ('pending','active','stale','suspended')
        AND ($1::uuid IS NULL OR o.id > $1) ORDER BY o.id LIMIT $2`, [state.cursor ?? null, BATCH])).rows;
 
+  const cue = cuelinksConfig(ctx.env);
   const needTemplate = new Map<string, string>();
   for (const o of rows) {
     out.checked++;
@@ -45,6 +49,19 @@ export const affiliateLinks: AgentHandler = async (ctx) => {
     }
     if (o.status === 'suspended') { stillSuspended.delete(o.id); continue; }
     const merchantHosts: string[] = o.allowed_hosts ?? [];
+    const isCue = o.integration === 'cuelinks';
+    // Cuelinks: ask the API, which also says whether the merchant actually pays on this channel.
+    if (!o.tracked_url && isCue && cue && o.destination_url) {
+      if (out.cuelinksConverted + out.cuelinksNotAffiliated + out.cuelinksErrors >= CUELINKS_CONVERT_CAP) continue;
+      try {
+        const r = await cuelinksConvert(cue, o.destination_url, `offer-${o.id}`.slice(0, 50));
+        if (!r.affiliated) { out.cuelinksNotAffiliated++; await ctx.log('info', 'cuelinks: merchant not affiliated, no link built', { offer: o.id }); continue; }
+        const v = validateTrackedUrl(r.tracking_url, [...CUELINKS_LINK_HOSTS, ...merchantHosts]);
+        if (!v.ok) throw new Error(v.reason);
+        await ctx.db.query(`UPDATE offers SET tracked_url=$2 WHERE id=$1`, [o.id, v.url]); out.cuelinksConverted++;
+      } catch (e) { out.cuelinksErrors++; await ctx.log('warn', 'cuelinks link conversion failed', { offer: o.id, reason: (e as Error).message }); }
+      continue;
+    }
     if (!o.tracked_url) {
       if (!o.template) { if (o.programme_id) needTemplate.set(o.programme_id, o.programme); continue; }
       if (!o.destination_url) continue;
@@ -60,7 +77,7 @@ export const affiliateLinks: AgentHandler = async (ctx) => {
       } catch (e) { out.buildFailures++; await ctx.log('warn', 'tracked link not built', { offer: o.id, programme: o.programme, reason: (e as Error).message }); }
       continue;
     }
-    const v = validateTrackedUrl(o.tracked_url, o.template ? trackedLinkHosts(o.template, merchantHosts) : null);
+    const v = validateTrackedUrl(o.tracked_url, isCue ? [...CUELINKS_LINK_HOSTS, ...merchantHosts] : o.template ? trackedLinkHosts(o.template, merchantHosts) : null);
     if (!v.ok) {
       await ctx.db.query(`UPDATE offers SET status='disabled', tracked_url=NULL WHERE id=$1`, [o.id]);
       out.disabled++;
@@ -85,12 +102,13 @@ export const affiliateLinks: AgentHandler = async (ctx) => {
 // ─── A47 Commission Tracking (S23) ───
 export const commissionTracking: AgentHandler = async (ctx) => {
   const month = ctx.now.toISOString().slice(0, 7);
+  const cuelinks = await syncCuelinks(ctx);
   const programmes = (await ctx.db.query(`SELECT id, name, coalesce(attribution_window_days, 30) win, checks->>'last_report_import_at' last_import,
       (SELECT count(*) FROM affiliate_clicks k JOIN offers o ON o.id=k.offer_id WHERE o.programme_id=ap.id AND k.clicked_at > now() - interval '35 days')::int clicks35
      FROM affiliate_programmes ap WHERE status = ANY($1) ORDER BY name`, [LIVE_PROGRAMME])).rows;
   const totals = (await ctx.db.query(`SELECT ap.name programme, c.currency_code currency, c.status, count(*)::int n, sum(c.amount)::float amount
       FROM commissions c JOIN affiliate_programmes ap ON ap.id=c.programme_id GROUP BY 1,2,3 ORDER BY 1,2,3`)).rows;
-  const out: Record<string, unknown> = { liveProgrammes: programmes.length, totals, stuckPending: [] as unknown[], highReversal: [] as unknown[], reportsOverdue: [] as string[] };
+  const out: Record<string, unknown> = { cuelinks, liveProgrammes: programmes.length, totals, stuckPending: [] as unknown[], highReversal: [] as unknown[], reportsOverdue: [] as string[] };
 
   for (const p of programmes) {
     const stuck = (await ctx.db.query(`SELECT count(*)::int n, coalesce(sum(amount),0)::float amount FROM commissions
@@ -120,3 +138,25 @@ export const commissionTracking: AgentHandler = async (ctx) => {
   await ctx.setState(out);
   return out;
 };
+
+/** Pulls Cuelinks transactions changed since the last sync into the commissions ledger (only once the API is verified). */
+async function syncCuelinks(ctx: Parameters<AgentHandler>[0]): Promise<Record<string, unknown> | null> {
+  const cue = cuelinksConfig(ctx.env);
+  if (!cue) return null;
+  const p = await ensureCuelinksProgramme(ctx.db);
+  if (!LIVE_PROGRAMME.includes(p.status)) return { skipped: `programme is ${p.status}; Admin → Settings → Test Cuelinks marks it integrated` };
+  const state = await ctx.getState<{ cuelinksSince?: string }>();
+  const since = state.cuelinksSince ?? new Date(ctx.now.getTime() - 90 * 86400_000).toISOString();
+  const startedAt = ctx.now.toISOString();
+  try {
+    const txns = await cuelinksTransactionsSince(cue, since);
+    const { rows, skipped } = cuelinksToCommissions(txns, cue.channelId);
+    const stats = await importCommissions(ctx.db, p.id, rows);
+    await ctx.db.query(`UPDATE affiliate_programmes SET checks = checks || jsonb_build_object('last_report_import_at', $2::text) WHERE id=$1`, [p.id, startedAt]);
+    await ctx.setState({ ...state, cuelinksSince: startedAt });
+    return { since, fetched: txns.length, skipped, ...stats };
+  } catch (e) {
+    await ctx.log('warn', 'cuelinks transaction sync failed', { reason: (e as Error).message });
+    return { since, error: (e as Error).message };
+  }
+}

@@ -3,7 +3,8 @@ import type { Request } from 'express';
 import type pg from 'pg';
 import { z } from 'zod';
 import { CronExpressionParser } from 'cron-parser';
-import { financeSummary, catalogueCounts, trafficSummary, agentSummary, ownerActionSummary, importCommissions, sendMail, smtpConfig, verifySmtp, checkMailDns } from '@gacp/db';
+import { financeSummary, catalogueCounts, trafficSummary, agentSummary, ownerActionSummary, importCommissions, sendMail, smtpConfig, verifySmtp, checkMailDns,
+  cuelinksConfig, cuelinksPing, cuelinksCampaigns, cuelinksConvert, cuelinksTransactionsSince, markCuelinksIntegrated, CUELINKS_LINK_HOSTS } from '@gacp/db';
 import { parseCommissionReport } from '@gacp/core';
 import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
@@ -394,6 +395,38 @@ export class AdminController {
     await this.db.query(`INSERT INTO integration_credentials (integration, secret_ref, status, verified_at, notes) VALUES ('smtp','env:SMTP_*',$1,CASE WHEN $2 THEN now() END,'email self-test')
       ON CONFLICT (integration) DO UPDATE SET status=EXCLUDED.status, notes=EXCLUDED.notes, verified_at=COALESCE(EXCLUDED.verified_at, integration_credentials.verified_at)`, [steps[0].ok && steps[1]?.ok ? 'verified' : 'failed', !!(steps[0].ok && steps[1]?.ok)]);
     await audit(this.db, req.user.id, 'email_selftest', 'integration', 'smtp', { ok, steps }, req.ip);
+    return { ok, steps };
+  }
+
+  /** Cuelinks API v3 self-test: real calls with CUELINKS_API_KEY. Converts one link and reads transactions; changes nothing at Cuelinks. */
+  @Post('affiliate/cuelinks/selftest')
+  @HttpCode(200)
+  async cuelinksSelfTest(@Req() req: AReq) {
+    const c = cuelinksConfig(process.env);
+    const steps: { step: string; ok: boolean; detail?: string }[] = [];
+    if (!c) return { ok: false, steps: [{ step: 'credentials', ok: false, detail: 'set CUELINKS_API_KEY (and CUELINKS_CHANNEL_ID) in Hostinger environment variables' }] };
+    steps.push({ step: 'channel id', ok: c.channelId !== null, detail: c.channelId ? String(c.channelId) : 'CUELINKS_CHANNEL_ID not set; links would go to the default channel' });
+    const run = async (step: string, f: () => Promise<string>) => {
+      try { steps.push({ step, ok: true, detail: await f() }); return true; } catch (e) { steps.push({ step, ok: false, detail: (e as Error).message }); return false; }
+    };
+    const pinged = await run('sign in (GET /ping)', async () => { const p = await cuelinksPing(c); const cur = (p as { publisher?: { currency?: string } }).publisher?.currency; return cur ? `key accepted, account currency ${cur}` : 'key accepted'; });
+    let converted = false;
+    if (pinged) {
+      await run('campaign search (read:campaigns)', async () => { const r = await cuelinksCampaigns(c, 'amazon'); return `${r.data?.length ?? 0} campaigns match "amazon"`; });
+      converted = await run('convert a link (write:links)', async () => {
+        const r = await cuelinksConvert(c, 'https://www.amazon.in/', 'selftest');
+        const host = new URL(r.tracking_url).hostname;
+        if (!CUELINKS_LINK_HOSTS.some((h) => host === h || host.endsWith('.' + h))) throw new Error(`unexpected tracking host ${host}`);
+        return `affiliated=${r.affiliated}${r.campaign ? `, campaign ${r.campaign.name}` : ''}, host ${host}`;
+      });
+      await run('read transactions (read:transactions)', async () => { const t = await cuelinksTransactionsSince(c, new Date(Date.now() - 30 * 86400_000).toISOString(), 1); return `${t.length} transactions updated in the last 30 days`; });
+    }
+    const ok = steps.every((x) => x.ok);
+    const verified = pinged && converted;
+    if (verified) await markCuelinksIntegrated(this.db, c.channelId);
+    await this.db.query(`INSERT INTO integration_credentials (integration, secret_ref, status, verified_at, notes) VALUES ('cuelinks','env:CUELINKS_*',$1,CASE WHEN $2 THEN now() END,'api v3 self-test')
+      ON CONFLICT (integration) DO UPDATE SET status=EXCLUDED.status, notes=EXCLUDED.notes, verified_at=COALESCE(EXCLUDED.verified_at, integration_credentials.verified_at)`, [verified ? 'verified' : 'failed', verified]);
+    await audit(this.db, req.user.id, 'cuelinks_selftest', 'integration', 'cuelinks', { ok, steps }, req.ip);
     return { ok, steps };
   }
 

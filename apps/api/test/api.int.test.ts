@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import request from 'supertest';
 import pg from 'pg';
 import { randomBytes } from 'node:crypto';
@@ -185,5 +185,35 @@ describe('public catalogue and affiliate redirect', () => {
       expect(sent.at(-1)).toMatchObject({ to: 'q@example.test', subject: 'Re: Order', replyTo: 'info@example.test' });
       expect((await db.query(`SELECT status FROM customer_enquiries WHERE id=$1`, [e])).rows[0].status).toBe('answered');
     } finally { delete process.env.SMTP_USER; delete process.env.SMTP_PASSWORD; }
+  });
+  it('Cuelinks self-test makes real-shaped API calls and marks the programme integrated only on success', async () => {
+    const auth = { Authorization: `Bearer ${adminToken}` };
+    let r = await request(http).post('/admin/affiliate/cuelinks/selftest').set(auth).expect(200);
+    expect(r.body.steps[0]).toMatchObject({ step: 'credentials', ok: false });
+    const seen: string[] = [];
+    vi.stubGlobal('fetch', async (input: URL | string, init?: RequestInit) => {
+      const u = new URL(String(input)); seen.push(`${init?.method ?? 'GET'} ${u.pathname}`);
+      const json = (status: number, data: unknown) => new Response(JSON.stringify(data), { status });
+      if ((init?.headers as Record<string, string>).Authorization !== 'Token good-key') return json(401, { error: 'invalid token' });
+      if (u.pathname.endsWith('/ping')) return json(200, { publisher: { currency: 'INR' } });
+      if (u.pathname.endsWith('/campaigns')) return json(200, { data: [{ id: 1, name: 'Amazon' }] });
+      if (u.pathname.endsWith('/links/convert')) return json(200, { data: { tracking_url: 'https://linksredirect.com/?cid=342266&url=x', affiliated: true, original_url: 'https://www.amazon.in/', campaign: { id: 1, name: 'Amazon' } } });
+      if (u.pathname.endsWith('/transactions')) return json(200, { data: [], meta: { next_page: null } });
+      return json(404, {});
+    });
+    process.env.CUELINKS_CHANNEL_ID = '342266';
+    try {
+      process.env.CUELINKS_API_KEY = 'bad-key';
+      r = await request(http).post('/admin/affiliate/cuelinks/selftest').set(auth).expect(200);
+      expect(r.body.ok).toBe(false);
+      expect(JSON.stringify(r.body)).not.toContain('bad-key');
+      expect((await db.query(`SELECT status FROM affiliate_programmes WHERE name='Cuelinks'`)).rows[0].status).toBe('research_candidate');
+      process.env.CUELINKS_API_KEY = 'good-key';
+      r = await request(http).post('/admin/affiliate/cuelinks/selftest').set(auth).expect(200);
+      expect(r.body.ok).toBe(true);
+      expect(seen.slice(-4)).toEqual(['GET /pub_api/v3/ping', 'GET /pub_api/v3/campaigns', 'POST /pub_api/v3/links/convert', 'GET /pub_api/v3/transactions']);
+      expect((await db.query(`SELECT status FROM affiliate_programmes WHERE name='Cuelinks'`)).rows[0].status).toBe('integrated');
+      expect((await db.query(`SELECT status FROM integration_credentials WHERE integration='cuelinks'`)).rows[0].status).toBe('verified');
+    } finally { vi.unstubAllGlobals(); delete process.env.CUELINKS_API_KEY; delete process.env.CUELINKS_CHANNEL_ID; }
   });
 });

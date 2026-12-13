@@ -117,7 +117,7 @@ Update the mark **only** when the evidence column can point at a test or file.
 | ID | Requirement | Status |
 |---|---|---|
 | S6.1 | Affiliate Partnership Agent: discover, evaluate, apply, manage | ☐ agents 16–19 |
-| S6.2 | Research candidates: 24 global networks listed (Amazon Associates … Cuelinks, EarnKaro, others) | ☐ seeded as `research_candidate` |
+| S6.2 | Research candidates: 24 global networks listed (Amazon Associates … Cuelinks, EarnKaro, others) | ☐ seeded as `research_candidate` · Cuelinks: channel 342266 verified; API v3 links + commission sync built, stub-tested (worker cuelinks.int.test.ts, api self-test); ⏳ live self-test by owner |
 | S6.3 | Software & AI programmes (HubSpot … recurring SaaS) | ☐ seeded |
 | S6.4 | Digital product programmes (Udemy … individual publishers) | ☐ seeded |
 | S6.5 | Travel programmes (booking platforms … regional) | ☐ seeded |

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1 — 13 Dec 2026
+### Added
+- Cuelinks API v3 (reads `CUELINKS_API_KEY`, `CUELINKS_CHANNEL_ID`): Admin → Settings → Test Cuelinks runs real calls (ping, campaign search, link conversion, transactions) and marks the programme integrated only on success. A19 converts product links through the API and skips merchants that do not pay on the channel; A47 syncs transactions incrementally into the commission ledger (a paid commission never moves back). Tested against a stubbed API; live verification pending.
+
 ## 0.5.0 — 13 Dec 2026
 ### Added
 - Email through Hostinger SMTP (S18, S19): send log with daily limit (migration 0006), admin email self-test with SPF/DKIM/DMARC check, price alerts with confirm-by-email and one-click stop (List-Unsubscribe), support replies sent from Admin → Support. Earlier unconfirmed alerts are switched off until re-confirmed.
