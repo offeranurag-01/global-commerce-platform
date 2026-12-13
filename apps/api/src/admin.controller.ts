@@ -3,13 +3,37 @@ import type { Request } from 'express';
 import type pg from 'pg';
 import { z } from 'zod';
 import { CronExpressionParser } from 'cron-parser';
-import { financeSummary, catalogueCounts, trafficSummary, agentSummary, ownerActionSummary } from '@gacp/db';
+import { financeSummary, catalogueCounts, trafficSummary, agentSummary, ownerActionSummary, importCommissions } from '@gacp/db';
+import { parseCommissionReport } from '@gacp/core';
 import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
 import { paypalConfig, sandboxSelfTest } from './paypal.js';
 
 type AReq = Request & { user: SessionUser };
 const AgentCode = z.string().regex(/^A\d{2}$/);
+const Uuid = z.string().uuid();
+const LIVE_PROGRAMME = ['approved', 'integrated'];
+const ProgrammeFields = z.object({
+  name: z.string().min(2).max(120), kind: z.enum(['network', 'software', 'digital', 'travel', 'direct']),
+  programmeUrl: z.string().url().max(500).refine((u) => u.startsWith('https://'), 'https only').optional(),
+  status: z.enum(['research_candidate', 'verifying', 'eligible', 'ineligible', 'ready_to_apply', 'awaiting_owner', 'applied', 'pending', 'approved', 'rejected', 'integrated', 'suspended']),
+  countries: z.array(z.string().regex(/^[A-Z]{2}$/)).max(250).optional(), commissionDesc: z.string().max(500).optional(),
+  commissionRate: z.number().min(0).max(0.99).optional(), attributionWindowDays: z.number().int().min(0).max(365).optional(),
+  payoutThreshold: z.number().min(0).max(1_000_000).optional(), payoutCurrency: z.string().regex(/^[A-Z]{3}$/).optional(),
+});
+const PROGRAMME_COLS: Record<string, string> = { name: 'name', kind: 'kind', programmeUrl: 'programme_url', status: 'status', countries: 'countries', commissionDesc: 'commission_desc',
+  commissionRate: 'commission_rate', attributionWindowDays: 'attribution_window_days', payoutThreshold: 'payout_threshold', payoutCurrency: 'payout_currency' };
+const MAX_REPORT_BYTES = 6 * 1024 * 1024;
+const issues = (e: z.ZodError) => e.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
+async function readText(req: Request, max: number): Promise<string> {
+  const chunks: Buffer[] = []; let n = 0;
+  for await (const c of req as unknown as AsyncIterable<Buffer>) { n += c.length; if (n > max) throw new BadRequestException(`report larger than ${max / 1024 / 1024} MB`); chunks.push(c); }
+  return Buffer.concat(chunks).toString('utf8');
+}
+async function satisfy(db: pg.Pool, note: string) {
+  await db.query(`INSERT INTO system_settings (key, value) VALUES ('satisfied_requirements', jsonb_build_array($1::text))
+    ON CONFLICT (key) DO UPDATE SET value = CASE WHEN system_settings.value ? $1 THEN system_settings.value ELSE system_settings.value || jsonb_build_array($1::text) END`, [note]);
+}
 
 /**
  * Admin control centre API (S21). Every number comes from the database;
@@ -186,6 +210,79 @@ export class AdminController {
     return (await this.db.query(`SELECT * FROM affiliate_programmes ORDER BY status, name`)).rows;
   }
 
+  @Post('partners/programmes')
+  async addProgramme(@Body() body: unknown, @Req() req: AReq) {
+    const p = ProgrammeFields.safeParse(body);
+    if (!p.success) throw new BadRequestException(issues(p.error));
+    const keys = Object.keys(p.data) as (keyof typeof p.data)[];
+    const id = (await this.db.query(`INSERT INTO affiliate_programmes (${keys.map((k) => PROGRAMME_COLS[k]).join(',')}) VALUES (${keys.map((_, i) => `$${i + 1}`).join(',')})
+      ON CONFLICT (name) DO NOTHING RETURNING id`, keys.map((k) => p.data[k]))).rows[0]?.id;
+    if (!id) throw new BadRequestException('a programme with that name already exists');
+    await audit(this.db, req.user.id, 'programme_create', 'programme', id, p.data, req.ip);
+    return { id };
+  }
+
+  @Patch('partners/programmes/:id')
+  async editProgramme(@Param('id') id: string, @Body() body: unknown, @Req() req: AReq) {
+    if (!Uuid.safeParse(id).success) throw new BadRequestException('bad id');
+    const p = ProgrammeFields.partial().safeParse(body);
+    if (!p.success) throw new BadRequestException(issues(p.error));
+    const keys = Object.keys(p.data) as (keyof typeof p.data)[];
+    if (!keys.length) throw new BadRequestException('nothing to change');
+    const r = await this.db.query(`UPDATE affiliate_programmes SET ${keys.map((k, i) => `${PROGRAMME_COLS[k]}=$${i + 2}`).join(', ')}, updated_at=now() WHERE id=$1`, [id, ...keys.map((k) => p.data[k])]);
+    if (!r.rowCount) throw new NotFoundException();
+    await audit(this.db, req.user.id, 'programme_update', 'programme', id, p.data, req.ip);
+    return { ok: true };
+  }
+
+  @Get('partners/programmes/:id/templates')
+  async templates(@Param('id') id: string) {
+    if (!Uuid.safeParse(id).success) throw new BadRequestException();
+    return (await this.db.query(`SELECT id, country_code, template, append_params, allowed_hosts, publisher_id_ref, sub_id_param FROM affiliate_link_templates WHERE programme_id=$1 ORDER BY country_code NULLS FIRST`, [id])).rows;
+  }
+
+  /** Link templates (S6.8): publisher ids stay in env vars named AFF_*; only the name is stored. */
+  @Post('partners/programmes/:id/templates')
+  async addTemplate(@Param('id') id: string, @Body() body: unknown, @Req() req: AReq) {
+    if (!Uuid.safeParse(id).success) throw new BadRequestException('bad id');
+    const p = z.object({
+      country: z.string().regex(/^[A-Z]{2}$/).optional(),
+      template: z.string().min(5).max(1000).refine((t) => t === '{url}' || (t.startsWith('https://') && /\{(encodedUrl|url)\}/.test(t)), 'must be {url} or an https link containing {encodedUrl} or {url}'),
+      allowedHosts: z.array(z.string().regex(/^[a-z0-9.-]{3,253}$/)).min(1).max(20),
+      appendParams: z.record(z.string().regex(/^[A-Za-z0-9_.-]{1,40}$/), z.string().max(200)).optional(),
+      publisherIdRef: z.string().regex(/^AFF_[A-Z0-9_]{2,60}$/, 'must be an env var name starting with AFF_').optional(),
+      subIdParam: z.string().regex(/^[A-Za-z0-9_]{1,40}$/).optional(),
+    }).safeParse(body);
+    if (!p.success) throw new BadRequestException(issues(p.error));
+    const d = p.data;
+    const r = await this.db.query(`INSERT INTO affiliate_link_templates (programme_id, country_code, template, append_params, allowed_hosts, publisher_id_ref, sub_id_param)
+      SELECT $1,$2,$3,$4,$5,$6,$7 WHERE EXISTS (SELECT 1 FROM affiliate_programmes WHERE id=$1)
+      ON CONFLICT (programme_id, country_code) DO UPDATE SET template=EXCLUDED.template, append_params=EXCLUDED.append_params, allowed_hosts=EXCLUDED.allowed_hosts,
+        publisher_id_ref=EXCLUDED.publisher_id_ref, sub_id_param=EXCLUDED.sub_id_param RETURNING id`,
+      [id, d.country ?? null, d.template, JSON.stringify(d.appendParams ?? {}), d.allowedHosts, d.publisherIdRef ?? null, d.subIdParam ?? null]);
+    if (!r.rowCount) throw new NotFoundException();
+    await audit(this.db, req.user.id, 'link_template_upsert', 'programme', id, d, req.ip);
+    return { id: r.rows[0].id };
+  }
+
+  /** Commission report import (S23, A47). Body is the network's CSV export (Content-Type: text/csv). */
+  @Post('partners/programmes/:id/commissions')
+  async importReport(@Param('id') id: string, @Query('currency') currency: string | undefined, @Req() req: AReq) {
+    if (!Uuid.safeParse(id).success) throw new BadRequestException();
+    if (!String(req.headers['content-type'] ?? '').startsWith('text/csv')) throw new BadRequestException('send the report as text/csv');
+    const prog = (await this.db.query(`SELECT status, payout_currency FROM affiliate_programmes WHERE id=$1`, [id])).rows[0];
+    if (!prog) throw new NotFoundException();
+    if (!LIVE_PROGRAMME.includes(prog.status)) throw new BadRequestException('commission reports can only be imported for approved programmes');
+    const cur = currency && /^[A-Z]{3}$/.test(currency) ? currency : (prog.payout_currency ?? 'USD');
+    const { rows, errors } = parseCommissionReport(await readText(req, MAX_REPORT_BYTES), cur);
+    if (!rows.length) throw new BadRequestException(errors.slice(0, 5).join('; ') || 'no rows');
+    const stats = await importCommissions(this.db, id, rows);
+    await this.db.query(`UPDATE affiliate_programmes SET checks = checks || jsonb_build_object('last_report_import_at', now()::text), updated_at=now() WHERE id=$1`, [id]);
+    await satisfy(this.db, 'commission report imported or network reporting API configured');
+    await audit(this.db, req.user.id, 'commission_import', 'programme', id, { ...stats, rows: rows.length, errors: errors.length }, req.ip);
+    return { ...stats, rows: rows.length, errors: errors.slice(0, 20), errorCount: errors.length };
+  }
+
   @Get('partners/suppliers')
   async suppliers() {
     return (await this.db.query(`SELECT * FROM suppliers ORDER BY status, name`)).rows;
@@ -259,16 +356,17 @@ export class AdminController {
       country: z.string().regex(/^[A-Z]{2}$/), currency: z.string().regex(/^[A-Z]{3}$/), linksAreTracked: z.boolean().default(false),
       usageAuthorisation: z.string().min(10).max(1000), imageUsageRights: z.string().min(5).max(500).optional(),
       maxRowsPerRun: z.number().int().min(1).max(100000).default(2000), defaultCommissionRate: z.number().min(0).max(0.99).optional(),
+      programmeId: Uuid.optional(),
     }).safeParse(body);
     if (!p.success) throw new BadRequestException(p.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '));
     const host = new URL(p.data.url).hostname;
     if (/^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|0\.)/.test(host) || host.endsWith('.internal')) throw new BadRequestException('private addresses are not allowed');
     const d = p.data;
     const id = (await this.db.query(`INSERT INTO product_feeds (name, merchant_name, model, format, url, auth_header_env, json_path, field_mapping, country_code, default_currency,
-        links_are_tracked, usage_authorisation, image_usage_rights, max_rows_per_run, default_commission_rate)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
+        links_are_tracked, usage_authorisation, image_usage_rights, max_rows_per_run, default_commission_rate, programme_id)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id`,
       [d.name, d.merchantName, d.model, d.format, d.url, d.authHeaderEnv ?? null, d.jsonPath ?? null, JSON.stringify(d.fieldMapping ?? {}), d.country, d.currency,
-       d.linksAreTracked, d.usageAuthorisation, d.imageUsageRights ?? null, d.maxRowsPerRun, d.defaultCommissionRate ?? null])).rows[0].id;
+       d.linksAreTracked, d.usageAuthorisation, d.imageUsageRights ?? null, d.maxRowsPerRun, d.defaultCommissionRate ?? null, d.programmeId ?? null])).rows[0].id;
     // Registering an authorised feed satisfies Product Discovery's dependency (S29.4)
     await this.db.query(`INSERT INTO system_settings (key, value) VALUES ('satisfied_requirements', '["at least one authorised product feed configured"]'::jsonb)
       ON CONFLICT (key) DO UPDATE SET value = CASE WHEN system_settings.value ? 'at least one authorised product feed configured' THEN system_settings.value

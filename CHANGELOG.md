@@ -2,6 +2,9 @@
 
 ## 0.5.0 — 13 Dec 2026
 ### Added
+- Affiliate Link Management agent A19: builds tracked links from owner-entered templates (publisher ids only from `AFF_*` env vars), removes links on hosts outside the programme, suspends offers when a programme is not approved and restores them when it is.
+- Commission Tracking agent A47 and commission report import (CSV from Awin/Impact/CJ-style exports): idempotent, a paid commission never moves back, stuck-pending and overdue-report owner actions, reversal-rate warnings.
+- Admin → Programmes: add programmes, change status, link templates, commission report upload; feeds can be tied to a programme.
 - Free tools (S13): product comparison page (/compare, T1), laptop selector (T5), desktop PC build checker (T7), software cost & recommendations (T9), compatibility checker (T17), laptop upgrade advice (T33), subscription renewal reminders as calendar files (T38). 38 of 40 tools work; T12 and T16 show what they await, with no link.
 - "Compare with other products" on product pages.
 ### Security

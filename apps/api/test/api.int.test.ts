@@ -87,6 +87,23 @@ describe('admin auth with mandatory MFA', () => {
     expect(r.body.continued).toBe(true);
     expect((await db.query(`SELECT 1 FROM agent_tasks WHERE agent_code='A19' AND dedupe_key=$1`, [`owner-action-continue:${a.rows[0].id}`])).rowCount).toBe(1);
   });
+  it('owner registers a programme, a link template and imports a commission report (A19, A47)', async () => {
+    const auth = { Authorization: `Bearer ${token}` };
+    await request(http).post('/admin/partners/programmes').set(auth).send({ name: 'x', kind: 'network', status: 'approved' }).expect(400);
+    const { body: { id } } = await request(http).post('/admin/partners/programmes').set(auth).send({ name: 'Awin Test', kind: 'network', status: 'pending', payoutCurrency: 'GBP' }).expect(201);
+    await request(http).post(`/admin/partners/programmes/${id}/templates`).set(auth).send({ template: 'https://www.awin1.com/c?id={publisherId}&ued={encodedUrl}', allowedHosts: ['acme.example'], publisherIdRef: 'DATABASE_URL' }).expect(400);
+    await request(http).post(`/admin/partners/programmes/${id}/templates`).set(auth).send({ template: 'https://www.awin1.com/c?id={publisherId}&ued={encodedUrl}', allowedHosts: ['acme.example'], publisherIdRef: 'AFF_AWIN' }).expect(201);
+    expect((await request(http).get(`/admin/partners/programmes/${id}/templates`).set(auth).expect(200)).body).toHaveLength(1);
+    const csv = 'id,commissionStatus,commissionAmount,transactionDate\nT1,approved,4.5,2026-12-01\nT2,bogus,1,2026-12-01';
+    await request(http).post(`/admin/partners/programmes/${id}/commissions`).set(auth).set('Content-Type', 'text/csv').send(csv).expect(400); // not approved yet
+    await request(http).patch(`/admin/partners/programmes/${id}`).set(auth).send({ status: 'approved' }).expect(200);
+    const r = await request(http).post(`/admin/partners/programmes/${id}/commissions`).set(auth).set('Content-Type', 'text/csv').send(csv).expect(201);
+    expect(r.body).toMatchObject({ inserted: 1, rows: 1, errorCount: 1 });
+    expect((await db.query(`SELECT currency_code FROM commissions WHERE network_transaction_id='T1'`)).rows[0].currency_code).toBe('GBP');
+    const s = (await db.query(`SELECT value FROM system_settings WHERE key='satisfied_requirements'`)).rows[0].value;
+    expect(s).toContain('commission report imported or network reporting API configured');
+    expect((await db.query(`SELECT count(*)::int n FROM audit_logs WHERE action IN ('programme_create','link_template_upsert','commission_import')`)).rows[0].n).toBe(3);
+  });
 });
 
 describe('public catalogue and affiliate redirect', () => {

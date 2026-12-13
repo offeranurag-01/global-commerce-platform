@@ -45,7 +45,7 @@ Update the mark **only** when the evidence column can point at a test or file.
 | S1.1 | Act across 15 executive/team roles (CEO…International BD) | ◐ Represented by the 60 logical agents (S19) grouped into departments |
 | S1.2 | Build the complete business OS, not just a website (agents, workflows, backend, DB, monitoring, analytics, marketing, infra) | ◐ Phase 1 foundation built (see PROJECT_STATUS.md) |
 | S1.3 | Owner keeps payment gateway, banking, financial authorisations | ⏳ Owner Action Centre |
-| S1.4 | Automate all other routine operations where authorised | ◐ 21 of 60 agents automate routine operations |
+| S1.4 | Automate all other routine operations where authorised | ◐ 24 of 60 agents automate routine operations |
 | S1.5 | No fake agents / simulated integrations / dummy sales / fabricated analytics / dead buttons | HR.1 |
 
 ## S2 — Primary business objectives
@@ -126,7 +126,7 @@ Update the mark **only** when the evidence column can point at a test or file.
 | S6.8 | Never false identities, duplicate accounts, invented traffic, misrepresentation | HR.4 |
 | S6.9 | Never bypass CAPTCHA/OTP/KYC/security/rules | HR.4 |
 | S6.10 | Owner consent/verification → consolidated owner action; continue independent applications; resume after approval | ☐ |
-| S6.11 | Partnership CRM with 21 fields (merchant, URL, category, country, application date, status, approval date, rejection reason, commission, payout method, threshold, traffic channels, API status, feed status, products imported, sales, pending/approved/reversed commissions, amount received, next action) | ☐ |
+| S6.11 | Partnership CRM with 21 fields (merchant, URL, category, country, application date, status, approval date, rejection reason, commission, payout method, threshold, traffic channels, API status, feed status, products imported, sales, pending/approved/reversed commissions, amount received, next action) | ◐ Admin → Programmes: status, markets, commission, cookie window, payout threshold, link templates, report imports; full 21-field CRM view pending |
 
 ## S7 — Dropshipping supplier agent
 
@@ -334,7 +334,7 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 | 16 | Affiliate Discovery | Partnership | web research | ☐ registered, disabled (handler not implemented) |
 | 17 | Affiliate Registration | Partnership | owner identity, programme rules | ⏳ |
 | 18 | Affiliate Approval Monitor | Partnership | business email access | ⏳ |
-| 19 | Affiliate Link Management | Partnership | approved programmes | ⏳ |
+| 19 | Affiliate Link Management | Partnership | approved programmes | ☑ builds links from owner templates (publisher id from AFF_* env only), removes off-host links, suspends/restores offers with programme status; test |
 | 20 | Supplier Discovery | Partnership | — | ☐ registered, disabled (handler not implemented) |
 | 21 | Supplier Performance | Partnership | supplier accounts | ⏳ |
 | 22 | Commission Optimisation | Partnership | — | ☐ registered, disabled (handler not implemented) |
@@ -362,7 +362,7 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 | 44 | Return Management | Customer ops | — | ☐ registered, disabled (handler not implemented) |
 | 45 | Customer Retention | Customer ops | email provider | ☑ handler + tests |
 | 46 | Customer Feedback | Customer ops | — | ☐ registered, disabled (handler not implemented) |
-| 47 | Commission Tracking | Finance | network APIs | ⏳ |
+| 47 | Commission Tracking | Finance | network APIs | ☑ CSV report import (Awin/Impact/CJ-style columns), paid never regresses, stuck-pending and overdue-report owner actions, reversal-rate warning; network APIs ⏳ need approvals |
 | 48 | Payment Reconciliation | Finance | PayPal | ⏳ |
 | 49 | Profitability Analysis | Finance | — | ☑ handler + tests |
 | 50 | Business Intelligence | Finance | — | ☐ registered, disabled (handler not implemented) |
@@ -563,7 +563,7 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 | AC13 | All free tools functional | ◐ | 38 of 40 work (23 calculators, 15 catalogue); T12 and T16 await external sources and show the reason, no dead links |
 | AC14 | AI recs reference real products | ◐ | assistant queries catalogue only; empty until real products |
 | AC15 | Scheduled jobs run independently | ☑ | BullMQ schedulers test |
-| AC16 | All 60 agents have implemented tasks | ◐ | 21 of 60; rest shown disabled with reason |
+| AC16 | All 60 agents have implemented tasks | ◐ | 24 of 60; rest shown disabled with reason |
 | AC17 | Agents survive restarts | ☑ | restart test |
 | AC18 | Failed tasks retry safely | ☑ | failure → owner action → retry test |
 | AC19 | Agent costs monitored | ☑ | agent_costs + A57 |

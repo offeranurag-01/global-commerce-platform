@@ -2,7 +2,7 @@
 
 Generated from `packages/core/src/agents.ts` by `scripts/gen-agent-registry.mjs`. Do not edit by hand.
 
-**22 of 60 agents have implemented handlers.** The rest run as `disabled` with the reason "handler not implemented yet" — they are never faked.
+**24 of 60 agents have implemented handlers.** The rest run as `disabled` with the reason "handler not implemented yet" — they are never faked.
 
 Schedules below are defaults (UTC unless noted). The live schedule is in `agent_definitions.schedule` and can be edited from the dashboard.
 
@@ -26,7 +26,7 @@ Schedules below are defaults (UTC unless noted). The live schedule is in `agent_
 | A16 | Affiliate Discovery | partnership | `0 5 * * *` | — | yes | no | ⏳ not yet |
 | A17 | Affiliate Registration | partnership | `0 6 * * *` | flag `AUTOMATIC_APPLICATIONS_ENABLED`; verified owner business details | no | no | ⏳ not yet |
 | A18 | Affiliate Approval Monitor | partnership | `0 */6 * * *` | env `BUSINESS_MAILBOX_IMAP_URL` | no | no | ⏳ not yet |
-| A19 | Affiliate Link Management | partnership | `0 */6 * * *` | flag `AFFILIATE_ENABLED` | no | no | ⏳ not yet |
+| A19 | Affiliate Link Management | partnership | `0 */6 * * *` | flag `AFFILIATE_ENABLED` | no | no | ✅ implemented |
 | A20 | Supplier Discovery | partnership | `0 7 * * *` | — | yes | no | ⏳ not yet |
 | A21 | Supplier Performance | partnership | `0 */6 * * *` | flag `DROPSHIPPING_ENABLED` | no | no | ⏳ not yet |
 | A22 | Commission Optimisation | partnership | `0 8 * * 1` | — | no | no | ⏳ not yet |
@@ -54,7 +54,7 @@ Schedules below are defaults (UTC unless noted). The live schedule is in `agent_
 | A44 | Return Management | customer_ops | `event` | — | no | yes | ⏳ not yet |
 | A45 | Customer Retention | customer_ops | `*/15 * * * *` | — | no | no | ✅ implemented |
 | A46 | Customer Feedback | customer_ops | `0 2 * * *` | — | no | no | ⏳ not yet |
-| A47 | Commission Tracking | finance | `0 3 * * *` | flag `AFFILIATE_ENABLED`; at least one approved network with reporting API | no | yes | ⏳ not yet |
+| A47 | Commission Tracking | finance | `0 3 * * *` | flag `AFFILIATE_ENABLED`; commission report imported or network reporting API configured | no | yes | ✅ implemented |
 | A48 | Payment Reconciliation | finance | `0 * * * *` | env `PAYPAL_CLIENT_ID` | no | yes | ⏳ not yet |
 | A49 | Profitability Analysis | finance | `0 4 * * *` | — | no | no | ✅ implemented |
 | A50 | Business Intelligence | finance | `0 5 * * 1` | — | yes | no | ⏳ not yet |

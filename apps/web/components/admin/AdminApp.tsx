@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 
 /* Admin control centre (S21). Every figure is read from the API, which reads the DB.
    Buttons call real endpoints; nothing here is decorative. */
@@ -192,7 +192,8 @@ function Settings() {
 
 /** S8 product feeds: register owner-authorised feeds; the Product Discovery agent (A06) imports them. */
 function Feeds() {
-  const [rows, setRows] = useState<Json[]>([]); const [msg, setMsg] = useState('');
+  const [rows, setRows] = useState<Json[]>([]); const [msg, setMsg] = useState(''); const [progs, setProgs] = useState<Json[]>([]);
+  useEffect(() => void call('/admin/partners/programmes').then((r) => r.ok && setProgs(r.data.filter((p: Json) => p.status !== 'research_candidate'))), []);
   const load = useCallback(() => void call('/admin/feeds').then((r) => r.ok && setRows(r.data)), []);
   useEffect(load, [load]);
   return (<div className="space-y-4">
@@ -211,7 +212,7 @@ function Feeds() {
       e.preventDefault(); const f = new FormData(e.currentTarget); const g = (k: string) => String(f.get(k) ?? '').trim();
       const body: Json = { name: g('name'), merchantName: g('merchant'), model: g('model'), format: g('format'), url: g('url'), country: g('country').toUpperCase(), currency: g('currency').toUpperCase(),
         linksAreTracked: f.get('tracked') === 'on', usageAuthorisation: g('auth'), maxRowsPerRun: Number(g('max') || 2000) };
-      if (g('authEnv')) body.authHeaderEnv = g('authEnv'); if (g('images')) body.imageUsageRights = g('images'); if (g('commission')) body.defaultCommissionRate = Number(g('commission')) / 100; if (g('jsonPath')) body.jsonPath = g('jsonPath');
+      if (g('authEnv')) body.authHeaderEnv = g('authEnv'); if (g('images')) body.imageUsageRights = g('images'); if (g('commission')) body.defaultCommissionRate = Number(g('commission')) / 100; if (g('jsonPath')) body.jsonPath = g('jsonPath'); if (g('programme')) body.programmeId = g('programme');
       const r = await call('/admin/feeds', { method: 'POST', body: JSON.stringify(body) });
       setMsg(r.ok ? 'Feed added.' : `Not added: ${r.data?.message ?? r.status}`); if (r.ok) { (e.target as HTMLFormElement).reset(); load(); }
     }}>
@@ -229,13 +230,97 @@ function Feeds() {
       <input name="max" type="number" min={1} max={100000} placeholder="Rows per run (2000)" className="input" />
       <textarea name="auth" required minLength={10} placeholder="What authorises us to use this feed? (programme or contract terms)" className="input md:col-span-2" />
       <input name="images" placeholder="Image usage rights (leave empty to skip images)" className="input md:col-span-2" />
+      <select name="programme" className="input md:col-span-2" defaultValue=""><option value="">Affiliate programme (optional; links offers to its status and link template)</option>{progs.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.status})</option>)}</select>
       <label className="flex items-center gap-2 text-sm md:col-span-2"><input name="tracked" type="checkbox" /> Product links in this feed already carry our affiliate tracking</label>
       <button className="btn-primary md:col-span-2">Add feed</button>
     </form>
   </div>);
 }
 
-const TABS = ['Overview', 'Agents', 'Feeds', 'Owner actions', 'Failed tasks', 'Reports', 'Settings'] as const;
+const PROGRAMME_STATUSES = ['research_candidate', 'verifying', 'eligible', 'ineligible', 'ready_to_apply', 'awaiting_owner', 'applied', 'pending', 'approved', 'rejected', 'integrated', 'suspended'];
+
+function ProgrammeTools({ p, onChange }: { p: Json; onChange: () => void }) {
+  const [tpls, setTpls] = useState<Json[]>([]); const [msg, setMsg] = useState('');
+  const load = useCallback(() => void call(`/admin/partners/programmes/${p.id}/templates`).then((r) => r.ok && setTpls(r.data)), [p.id]);
+  useEffect(load, [load]);
+  const live = p.status === 'approved' || p.status === 'integrated';
+  return (<div className="mt-2 grid gap-3 rounded bg-ink-50 p-3 text-sm md:grid-cols-2">
+    <div>
+      <h4 className="font-medium">Link templates</h4>
+      {!tpls.length ? <p className="text-ink-600">None yet. Offers without tracked links stay hidden.</p> :
+        <ul className="mt-1 space-y-1">{tpls.map((t) => <li key={t.id} className="break-all"><b>{t.country_code ?? 'All markets'}</b>: {t.template} <span className="text-ink-500">· hosts {t.allowed_hosts.join(', ')}{t.publisher_id_ref ? ` · id from ${t.publisher_id_ref}` : ''}</span></li>)}</ul>}
+      <form className="mt-2 grid gap-1" onSubmit={async (e) => {
+        e.preventDefault(); const f = new FormData(e.currentTarget); const g = (k: string) => String(f.get(k) ?? '').trim();
+        const body: Json = { template: g('template'), allowedHosts: g('hosts').split(/[\s,]+/).filter(Boolean).map((h) => h.toLowerCase()) };
+        if (g('country')) body.country = g('country').toUpperCase(); if (g('ref')) body.publisherIdRef = g('ref');
+        const r = await call(`/admin/partners/programmes/${p.id}/templates`, { method: 'POST', body: JSON.stringify(body) });
+        setMsg(r.ok ? 'Template saved. Links are built on the next Affiliate Link Management run.' : `Not saved: ${r.data?.message ?? r.status}`); if (r.ok) load();
+      }}>
+        <input name="template" required placeholder="https://network…?id={publisherId}&url={encodedUrl}" className="input" />
+        <input name="hosts" required placeholder="Merchant hosts (acme.com, shop.acme.com)" className="input" />
+        <div className="flex gap-1"><input name="country" maxLength={2} placeholder="Market (blank = all)" className="input" /><input name="ref" placeholder="Publisher id env var (AFF_…)" className="input" /></div>
+        <button className="btn-ghost">Save template</button>
+      </form>
+    </div>
+    <div>
+      <h4 className="font-medium">Commission report</h4>
+      <p className="text-ink-600">{p.checks?.last_report_import_at ? `Last imported ${new Date(p.checks.last_report_import_at).toLocaleString()}` : 'Never imported.'} Export transactions as CSV from the network dashboard and upload it here. Network figures are the source of truth.</p>
+      {live ? <input type="file" accept=".csv,text/csv" aria-label={`Commission report for ${p.name}`} className="mt-2 text-sm" onChange={async (e) => {
+        const file = e.target.files?.[0]; if (!file) return;
+        const res = await fetch(`/api/admin/partners/programmes/${p.id}/commissions`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'text/csv' }, body: await file.text() });
+        const d = await res.json().catch(() => null);
+        setMsg(res.ok ? `Imported ${d.rows} rows: ${d.inserted} new, ${d.updated} updated, ${d.unchanged} unchanged${d.refused ? `, ${d.refused} refused (already paid)` : ''}${d.errorCount ? `; ${d.errorCount} lines skipped (${d.errors.slice(0, 2).join('; ')})` : ''}.` : `Not imported: ${d?.message ?? res.status}`);
+        e.target.value = ''; onChange();
+      }} /> : <p className="mt-2 text-ink-500">Available once the programme is approved.</p>}
+    </div>
+    {msg && <p className="md:col-span-2">{msg}</p>}
+  </div>);
+}
+
+function Programmes() {
+  const [rows, setRows] = useState<Json[]>([]); const [msg, setMsg] = useState(''); const [open, setOpen] = useState<string | null>(null); const [all, setAll] = useState(false);
+  const load = useCallback(() => void call('/admin/partners/programmes').then((r) => r.ok && setRows(r.data)), []);
+  useEffect(load, [load]);
+  const shown = all ? rows : rows.filter((p) => p.status !== 'research_candidate');
+  return (<div className="space-y-4">
+    <div className="card overflow-x-auto">
+      <div className="flex items-center justify-between"><h3 className="text-base">Affiliate programmes</h3>
+        <label className="text-sm"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Show research candidates ({rows.filter((p) => p.status === 'research_candidate').length})</label></div>
+      {!shown.length ? <p className="text-sm text-ink-600">No programmes you have applied to yet. Add one below when you apply, and set it to approved when the network approves you.</p> :
+      <table className="mt-2 w-full text-sm"><thead><tr className="text-left"><th>Programme</th><th>Status</th><th>Commission</th><th></th></tr></thead><tbody>
+        {shown.map((p) => <Fragment key={p.id}><tr className="border-t border-ink-100"><td>{p.name}<div className="text-xs text-ink-500">{p.kind}{p.countries?.length ? ` · ${p.countries.join(', ')}` : ''}</div></td>
+          <td><select aria-label={`Status of ${p.name}`} className="input py-1" value={p.status} onChange={async (e) => { const r = await call(`/admin/partners/programmes/${p.id}`, { method: 'PATCH', body: JSON.stringify({ status: e.target.value }) }); setMsg(r.ok ? `${p.name}: ${e.target.value}` : `Not changed (${r.status})`); load(); }}>
+            {PROGRAMME_STATUSES.map((s) => <option key={s}>{s}</option>)}</select></td>
+          <td className="text-xs">{p.commission_desc ?? (p.commission_rate != null ? `${(Number(p.commission_rate) * 100).toFixed(1)}%` : '—')}</td>
+          <td><button className="text-sm text-teal-700 underline" onClick={() => setOpen(open === p.id ? null : p.id)}>{open === p.id ? 'Close' : 'Links & reports'}</button></td></tr>
+          {open === p.id && <tr><td colSpan={4}><ProgrammeTools p={p} onChange={load} /></td></tr>}</Fragment>)}
+      </tbody></table>}
+      {msg && <p className="mt-2 text-sm">{msg}</p>}
+    </div>
+    <form className="card grid gap-2 md:grid-cols-2" onSubmit={async (e) => {
+      e.preventDefault(); const f = new FormData(e.currentTarget); const g = (k: string) => String(f.get(k) ?? '').trim();
+      const body: Json = { name: g('name'), kind: g('kind'), status: g('status') };
+      if (g('url')) body.programmeUrl = g('url'); if (g('countries')) body.countries = g('countries').toUpperCase().split(/[\s,]+/).filter(Boolean);
+      if (g('commission')) body.commissionDesc = g('commission'); if (g('currency')) body.payoutCurrency = g('currency').toUpperCase();
+      if (g('window')) body.attributionWindowDays = Number(g('window')); if (g('threshold')) body.payoutThreshold = Number(g('threshold'));
+      const r = await call('/admin/partners/programmes', { method: 'POST', body: JSON.stringify(body) });
+      setMsg(r.ok ? 'Programme added.' : `Not added: ${r.data?.message ?? r.status}`); if (r.ok) { (e.target as HTMLFormElement).reset(); load(); }
+    }}>
+      <h3 className="text-base md:col-span-2">Add a programme</h3>
+      <input name="name" required placeholder="Name (e.g. Awin – Acme UK)" className="input" />
+      <input name="url" type="url" placeholder="https://… programme page" className="input" />
+      <select name="kind" className="input" defaultValue="network">{['network', 'software', 'digital', 'travel', 'direct'].map((m) => <option key={m}>{m}</option>)}</select>
+      <select name="status" className="input" defaultValue="applied">{PROGRAMME_STATUSES.map((m) => <option key={m}>{m}</option>)}</select>
+      <input name="countries" placeholder="Markets (GB, US, IN…)" className="input" />
+      <input name="commission" placeholder="Commission terms (e.g. 5% on sales)" className="input" />
+      <input name="window" type="number" min={0} max={365} placeholder="Cookie window (days)" className="input" />
+      <div className="flex gap-1"><input name="threshold" type="number" min={0} placeholder="Payout threshold" className="input" /><input name="currency" maxLength={3} placeholder="Currency" className="input w-24" /></div>
+      <button className="btn-primary md:col-span-2">Add programme</button>
+    </form>
+  </div>);
+}
+
+const TABS = ['Overview', 'Agents', 'Programmes', 'Feeds', 'Owner actions', 'Failed tasks', 'Reports', 'Settings'] as const;
 
 export function AdminApp() {
   const [authed, setAuthed] = useState<boolean | null>(null); const [tab, setTab] = useState<(typeof TABS)[number]>('Overview'); const [ov, setOv] = useState<Json>(null);
@@ -258,6 +343,7 @@ export function AdminApp() {
       <div className="mt-6">
         {tab === 'Overview' && ov && <Overview d={ov} />}
         {tab === 'Agents' && <Agents />}
+        {tab === 'Programmes' && <Programmes />}
         {tab === 'Feeds' && <Feeds />}
         {tab === 'Owner actions' && <OwnerActions />}
         {tab === 'Failed tasks' && <Failed />}
