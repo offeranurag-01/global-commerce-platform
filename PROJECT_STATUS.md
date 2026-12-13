@@ -14,7 +14,7 @@ Phase 1 (foundation) is built and tested. Parts of phases 2, 3, 5 and 6 are in p
 - Pricing engine (S10 formula reproduces 30.77), scoring (S9), dedupe (GTIN/MPN/fuzzy), affiliate link builder with attribution protection
 - Orchestrator: 60 agents registered, 21 with real handlers, DB-stored schedules, no duplicate schedulers on restart, emergency pause, budget pause, retries, escalation to owner actions
 - Admin API + dashboard: MFA login, real-time overview from DB, agent table with run/pause/resume/logs/schedule/budget/permissions, failed tasks + retry, owner action centre with automatic continuation, daily reports, settings
-- Storefront (BuySense brand): home, categories, search, product page with offers/price history/alerts/structured data, AI assistant (deterministic mode), 19 calculators + 12 catalogue tools (31 of 40), 14 policy drafts, sitemap (eligible pages only), robots
+- Storefront (BuySense brand): home, categories, search, product page with offers/price history/alerts/structured data, AI assistant (deterministic mode), 23 calculators + 15 catalogue tools incl. product comparison (38 of 40; T12 review summariser and T16 coupons await external sources), 14 policy drafts, sitemap (eligible pages only), robots
 - Docker Compose (Postgres+pgvector, Redis AOF, migrate, api, worker, web, Caddy auto-TLS for buysense.online)
 
 ## Checkout
@@ -28,7 +28,7 @@ Feed importer live (Admin → Feeds). **Known limit:** the opportunity score (S9
 2. **LLM provider abstraction** + cost metering → unlocks A16, A20, A25, A40 full mode (needs `LLM_API_KEY`).
 3. **PayPal sandbox** integration: server-side create/capture, webhook signature verification, refunds (needs sandbox keys).
 4. Remaining 39 agent handlers (see AGENT_REGISTRY.md), prioritised by revenue impact: A06, A19, A47, A16, A12, A25, A26, A27, A29, A36, A41.
-5. Remaining 9 tools (comparison, laptop selector, PC builder, software recommender, review summariser, coupons, compatibility, laptop upgrade, renewal reminder).
+5. T12 review summariser and T16 coupons: need a licensed review source and approved voucher feeds (OWNER_ACTIONS).
 6. Customer accounts UI (wishlists, saved comparisons, preferences), referral programme, browser extension.
 7. Remaining dashboard sections (see checklist S21): many are currently covered by Overview/Agents tabs; dedicated pages still to build.
 8. Hindi + other language UI, hreflang, localised URLs.

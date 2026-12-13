@@ -59,6 +59,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
             </ul>
             {hasAffiliate && <p className="mt-3 text-xs text-ink-500">Partner links: the seller handles payment, delivery, returns and warranty. We may earn a commission at no extra cost to you. Prices can change after the time shown.</p>}
           </div>
+          <a href={`/compare?p=${p.slug}`} className="btn-ghost w-full">Compare with other products</a>
           <PriceAlertForm slug={p.slug} />
         </aside>
       </div>

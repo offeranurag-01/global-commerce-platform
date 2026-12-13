@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0 — 13 Dec 2026
+### Added
+- Free tools (S13): product comparison page (/compare, T1), laptop selector (T5), desktop PC build checker (T7), software cost & recommendations (T9), compatibility checker (T17), laptop upgrade advice (T33), subscription renewal reminders as calendar files (T38). 38 of 40 tools work; T12 and T16 show what they await, with no link.
+- "Compare with other products" on product pages.
+### Security
+- zod 4.6.7 and postcss >=8.5.35 (Hostinger scan: 3 high, 2 moderate fixed; pnpm audit clean).
+
 ## 0.4.0 — 13 Dec 2026
 ### Added
 - Product feed importer (S8, AC3): CSV/XML/JSON parsing with network column defaults, owner-registered feeds (Admin → Feeds), Product Discovery agent A06 (sliced runs for the tick budget, stale marking after a full pass), provenance and price history.

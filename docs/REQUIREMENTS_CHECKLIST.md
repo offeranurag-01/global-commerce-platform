@@ -52,7 +52,7 @@ Update the mark **only** when the evidence column can point at a test or file.
 
 | ID | Requirement | Status |
 |---|---|---|
-| S2.1 | Customers can: discover, compare products, compare prices, find cheaper alternatives, save money, discover new products | ◐ Search, product pages, 31 tools, assistant built; awaits real catalogue |
+| S2.1 | Customers can: discover, compare products, compare prices, find cheaper alternatives, save money, discover new products | ◐ Search, product pages, comparison, 38 tools, assistant built; awaits real catalogue |
 | S2.2 | Purchase physical, digital, SaaS, AI tools, PDFs/ebooks, courses, professional services | ☐ (affiliate redirect or direct checkout per model, S3) |
 | S2.3 | Track prices, personalised recommendations, compare sellers worldwide, discounts/offers | ☐ (S18) |
 | S2.4 | Catalogue milestones 1k → 5k → 10k → 25k → 50k; architecture for 1M+ | ☑ milestones in business_targets; 50k load test passes |
@@ -204,23 +204,23 @@ Each tool must be functional, create genuine value, and recommend real catalogue
 
 | # | Tool | Type | Status |
 |---|---|---|---|
-| T1 | AI product comparison | catalogue + AI | ☐ planned |
+| T1 | AI product comparison | catalogue + AI | ☑ /compare: up to 4 products, spec union (missing = "not listed", never guessed), best current offer |
 | T2 | Lowest available price finder | catalogue | ◐ built; uses catalogue (empty until imports) |
 | T3 | Price history checker | catalogue (authorised history) | ◐ built; uses catalogue (empty until imports) |
 | T4 | Price-drop alert | catalogue + notifications | ◐ built; uses catalogue (empty until imports) |
-| T5 | AI laptop selector | wizard + catalogue | ☐ planned |
+| T5 | AI laptop selector | wizard + catalogue | ☑ use/budget wizard → spec advice + laptops from catalogue |
 | T6 | Smartphone comparison | catalogue | ◐ built; uses catalogue (empty until imports) |
-| T7 | Desktop PC builder | compatibility rules + catalogue | ☐ planned |
+| T7 | Desktop PC builder | compatibility rules + catalogue | ☑ socket, RAM type, form factor, GPU length, PSU headroom checks |
 | T8 | Gaming PC budget calculator | calculator | ☑ live calculator |
-| T9 | Software recommendation engine | wizard + catalogue | ☐ planned |
+| T9 | Software recommendation engine | wizard + catalogue | ☑ yearly cost (monthly vs annual) + software-saas catalogue |
 | T10 | Website hosting cost calculator | calculator | ☑ live calculator |
 | T11 | AI subscription comparison | catalogue | ◐ built; uses catalogue (empty until imports) |
-| T12 | Authorised review summariser | AI over authorised reviews | ☐ planned |
+| T12 | Authorised review summariser | AI over authorised reviews | ⏳ awaiting a licensed review source (shown without link, reason displayed) |
 | T13 | Cheaper alternative finder | catalogue | ◐ built; uses catalogue (empty until imports) |
 | T14 | Gift recommendation engine | wizard + catalogue | ◐ built; uses catalogue (empty until imports) |
 | T15 | AI shopping assistant | S12 | ◐ built; uses catalogue (empty until imports) |
-| T16 | Coupon discovery | network coupon feeds | ☐ planned |
-| T17 | Product compatibility checker | rules + specs | ☐ planned |
+| T16 | Coupon discovery | network coupon feeds | ⏳ awaiting approved affiliate networks with voucher feeds |
+| T17 | Product compatibility checker | rules + specs | ☑ charger (W/USB-PD) and RAM upgrade checks |
 | T18 | Subscription cost optimiser | calculator | ☑ live calculator |
 | T19 | Home office setup planner | wizard + catalogue | ☑ live calculator |
 | T20 | Travel packing list generator | rules | ☑ live calculator |
@@ -236,12 +236,12 @@ Each tool must be functional, create genuine value, and recommend real catalogue
 | T30 | Business automation savings calculator | calculator | ☑ live calculator |
 | T31 | Software stack cost calculator | calculator | ☑ live calculator |
 | T32 | Website development cost calculator | calculator | ☑ live calculator |
-| T33 | Laptop upgrade recommendation | wizard | ☐ planned |
+| T33 | Laptop upgrade recommendation | wizard | ☑ upgrade vs replace verdict with reasons |
 | T34 | Computer component price comparison | catalogue | ◐ built; uses catalogue (empty until imports) |
 | T35 | Business equipment budget planner | planner | ☑ live calculator |
 | T36 | Travel equipment budget calculator | calculator | ☑ live calculator |
 | T37 | Online course comparison | catalogue | ◐ built; uses catalogue (empty until imports) |
-| T38 | Subscription renewal reminder | account + notifications | ☐ planned |
+| T38 | Subscription renewal reminder | account + notifications | ☑ downloadable calendar (.ics) reminders with alarms, no account needed; email reminders follow when SMTP is configured |
 | T39 | Shopping budget planner | planner | ☑ live calculator |
 | T40 | AI tool selection wizard | wizard + catalogue | ◐ built; uses catalogue (empty until imports) |
 
@@ -560,7 +560,7 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 | AC10 | Updates don't duplicate listings | ☑ | re-import test |
 | AC11 | Out-of-stock offers managed | ☑ | A14 stale/out-of-stock |
 | AC12 | Customer alerts function | ◐ | alerts stored (api test); email sending needs SMTP |
-| AC13 | All free tools functional | ◐ | 31 of 40 tools; 9 planned shown without links |
+| AC13 | All free tools functional | ◐ | 38 of 40 work (23 calculators, 15 catalogue); T12 and T16 await external sources and show the reason, no dead links |
 | AC14 | AI recs reference real products | ◐ | assistant queries catalogue only; empty until real products |
 | AC15 | Scheduled jobs run independently | ☑ | BullMQ schedulers test |
 | AC16 | All 60 agents have implemented tasks | ◐ | 21 of 60; rest shown disabled with reason |

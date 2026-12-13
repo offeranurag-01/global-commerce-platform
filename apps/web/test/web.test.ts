@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { TOOLS } from '../lib/tools';
+import { TOOLS, toolHref } from '../lib/tools';
 import { CALCULATORS, tvSize, acBtu, runningCost, tco, lensFit, parseItems } from '../lib/calc';
 import { parseQuery } from '../lib/assistant';
 import { LEGAL } from '../lib/legal';
@@ -10,7 +10,7 @@ describe('free tools (S13)', () => {
     expect(TOOLS.map((t) => t.n)).toEqual(Array.from({ length: 40 }, (_, i) => i + 1));
   });
   it('every live tool has a working calculator and every calculator produces output', () => {
-    for (const t of TOOLS.filter((x) => x.status === 'live')) {
+    for (const t of TOOLS.filter((x) => x.status === 'live' && x.slug !== 'renewal-reminder')) {
       const c = CALCULATORS[t.slug];
       expect(c, t.slug).toBeDefined();
       const rows = c!.compute(Object.fromEntries(c!.fields.map((f) => [f.key, f.default])));
@@ -43,5 +43,44 @@ describe('assistant query parsing (S12)', () => {
 describe('policy pages (S28)', () => {
   it('has all 14 required pages', () => {
     expect(Object.keys(LEGAL).sort()).toEqual(['about', 'advertising-disclosure', 'affiliate-disclosure', 'contact', 'cookies', 'digital-downloads', 'editorial-methodology', 'intellectual-property', 'privacy', 'responsible-ai', 'returns', 'seller-information', 'shipping', 'terms'].sort());
+  });
+});
+
+import { pcBuildCheck, chargerCheck, ramUpgradeCheck, upgradeAdvice, softwareYearCost } from '../lib/calc';
+import { buildIcs } from '../lib/ics';
+describe('new tools', () => {
+  it('PC build checker catches socket, memory, size, length and PSU problems', () => {
+    const good = pcBuildCheck({ cpuSocket: 'AM5', boardSocket: 'AM5', boardRam: 'DDR5', ram: 'DDR5', boardForm: 'ATX', caseMaxForm: 'ATX', cpuW: 120, gpuW: 250, psuW: 750, gpuLen: 300, caseGpuMax: 340 });
+    expect(good.issues).toEqual([]); expect(good.recommendedPsu).toBe(650);
+    const bad = pcBuildCheck({ cpuSocket: 'AM4', boardSocket: 'AM5', boardRam: 'DDR5', ram: 'DDR4', boardForm: 'ATX', caseMaxForm: 'Micro-ATX', cpuW: 120, gpuW: 450, psuW: 600, gpuLen: 350, caseGpuMax: 320 });
+    expect(bad.issues).toHaveLength(5);
+  });
+  it('compatibility and upgrade advice', () => {
+    expect(chargerCheck(30, 65, true, true, 60)).toMatch(/too weak/);
+    expect(chargerCheck(65, 65, false, true, 0)).toMatch(/Power Delivery/);
+    expect(ramUpgradeCheck('LPDDR', 'DDR5 SO-DIMM', 0, true, 16, 8, 8)).toMatch(/Not upgradeable/);
+    expect(upgradeAdvice({ ageYears: 3, ramGb: 8, storage: 'Hard drive (HDD)', use: 'Office & business', ramUpgradeable: true, batteryHealthPct: 0 }).verdict).toMatch(/^Upgrade/);
+    expect(softwareYearCost(5, 10, 20, 100)).toEqual({ monthly: 600, annual: 480, firstYear: 580 });
+  });
+  it('renewal reminders produce a valid calendar with an alarm', () => {
+    const ics = buildIcs([{ name: 'Music, Family', renewsOn: '2027-01-15', amount: '€17', daysBefore: 5, repeat: 'yearly' }], new Date('2026-12-13T00:00:00Z'));
+    expect(ics).toContain('DTSTART;VALUE=DATE:20270115'); expect(ics).toContain('TRIGGER:-P5D'); expect(ics).toContain('RRULE:FREQ=YEARLY'); expect(ics).toContain('Music\\, Family');
+  });
+  it('no tool links to a page that does not exist; unbuilt tools say why', () => {
+    for (const t of TOOLS) if (t.status === 'awaiting') { expect(toolHref(t)).toBeNull(); expect(t.awaiting).toBeTruthy(); }
+    expect(TOOLS.filter((t) => t.status === 'planned')).toEqual([]);
+  });
+});
+
+import { parseCompareSlugs, compareRows } from '../lib/compare';
+describe('product comparison (T1)', () => {
+  it('accepts at most four unique valid slugs', () => {
+    expect(parseCompareSlugs('a,b,a,BAD!,c,d,e')).toEqual(['a', 'b', 'c', 'd']);
+    expect(parseCompareSlugs(undefined)).toEqual([]);
+  });
+  it('lines up specs and never invents missing values', () => {
+    const mk = (slug: string, specs: [string, string][]) => ({ product: { slug, title: slug }, offers: [], specs: specs.map(([key, value]) => ({ key, value, unit: null })) });
+    const rows = compareRows([mk('a', [['RAM', '8 GB'], ['Weight', '1.2 kg']]), mk('b', [['RAM', '8 GB']])]);
+    expect(rows).toEqual([{ key: 'RAM', values: ['8 GB', '8 GB'], differs: false }, { key: 'Weight', values: ['1.2 kg', null], differs: true }]);
   });
 });

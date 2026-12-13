@@ -31,6 +31,7 @@ Most programmes require a live site with real content, a human applicant, identi
 | 3.1 🔴 | Once the site is live, apply to 3–5 networks first (suggested start: Amazon Associates India/US, Awin, Impact, CJ, Cuelinks/EarnKaro for India) | The Affiliate Discovery agent will prepare each application's details; you submit and accept terms |
 | 3.2 🔴 | Complete tax interviews (e.g. W-8BEN for US programmes) and payout details in each network | Owner-only |
 | 3.3 🟠 | After approval, register each programme's product feed in **Admin → Feeds** (URL, market, what authorises its use). If the feed needs a key, add it in Hostinger env vars as `FEED_<NAME>` and enter that name in the form | Product Discovery (A06) imports it on the next tick; products then go through categorisation, compliance screen and scoring |
+| 3.3b 🟢 | Coupon tool (T16): when a network you are approved with offers a voucher/coupon feed (Awin, Impact, CJ, Cuelinks all have one), tell me which; the tool goes live on that feed only | Until then the tool shows "awaiting approved voucher feeds" with no link |
 | 3.4 🟢 | Decide `AUTOMATIC_APPLICATIONS_ENABLED` | Default off. Even when on, the agent only submits where the programme permits automated applications |
 
 ## 4. Payments (only for dropshipping / digital sales; affiliate works without this)
@@ -48,6 +49,7 @@ Most programmes require a live site with real content, a human applicant, identi
 | # | Action | Notes |
 |---|---|---|
 | 5.1 🟠 | AI provider API key with a monthly spend cap set at the provider | `LLM_API_KEY`. Daily cap in the dashboard defaults to USD 1.50 |
+| 5.1b 🟢 | Review summariser (T12): needs a review source we are licensed to summarise (e.g. a network's review feed, or reviews collected on BuySense after purchase). Scraping retailer reviews is not allowed | Tool shows "awaiting a licensed review source" until then |
 | 5.2 🟢 | Verify the domain in Google Search Console; create a service account | `GOOGLE_SEARCH_CONSOLE_CREDENTIALS` |
 
 ## 6. Marketing accounts (all optional, all off by default)

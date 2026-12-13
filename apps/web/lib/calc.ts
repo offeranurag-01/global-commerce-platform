@@ -65,7 +65,147 @@ export function packingList(days: number, climate: string, business: boolean): s
   return list;
 }
 
+
+// ─── PC build compatibility (T7) ───
+export const CPU_SOCKETS = ['AM5', 'AM4', 'LGA1851', 'LGA1700', 'LGA1200'];
+const SOCKET_RAM: Record<string, string[]> = { AM5: ['DDR5'], AM4: ['DDR4'], LGA1851: ['DDR5'], LGA1700: ['DDR4', 'DDR5'], LGA1200: ['DDR4'] };
+const FORM_ORDER = ['Mini-ITX', 'Micro-ATX', 'ATX', 'E-ATX'];
+export function pcBuildCheck(i: { cpuSocket: string; boardSocket: string; boardRam: string; ram: string; boardForm: string; caseMaxForm: string; cpuW: number; gpuW: number; psuW: number; gpuLen: number; caseGpuMax: number }) {
+  const issues: string[] = [], ok: string[] = [];
+  if (i.cpuSocket !== i.boardSocket) issues.push(`CPU socket ${i.cpuSocket} does not fit a ${i.boardSocket} motherboard`); else ok.push('CPU and motherboard sockets match');
+  if (i.ram !== i.boardRam) issues.push(`${i.ram} memory does not fit a ${i.boardRam} motherboard`); else ok.push('Memory type matches the motherboard');
+  if (!(SOCKET_RAM[i.boardSocket] ?? []).includes(i.boardRam)) issues.push(`${i.boardSocket} boards do not use ${i.boardRam}`);
+  if (FORM_ORDER.indexOf(i.boardForm) > FORM_ORDER.indexOf(i.caseMaxForm)) issues.push(`A ${i.boardForm} board does not fit a case that takes up to ${i.caseMaxForm}`); else ok.push('Motherboard fits the case');
+  if (i.gpuLen > 0 && i.caseGpuMax > 0) { if (i.gpuLen > i.caseGpuMax) issues.push(`Graphics card (${i.gpuLen} mm) is longer than the case allows (${i.caseGpuMax} mm)`); else ok.push('Graphics card fits the case'); }
+  // Rule of thumb: components' rated power plus ~100 W for the rest, with ~30% headroom for transient spikes.
+  const recommended = Math.ceil(((i.cpuW + i.gpuW + 100) * 1.3) / 50) * 50;
+  if (i.psuW < recommended) issues.push(`Power supply ${i.psuW} W is below the recommended ${recommended} W`); else ok.push(`Power supply has headroom (recommended ≥ ${recommended} W)`);
+  return { issues, ok, recommendedPsu: recommended };
+}
+
+// ─── Accessory compatibility (T17) ───
+export function chargerCheck(chargerW: number, deviceW: number, chargerPd: boolean, devicePd: boolean, cableW: number) {
+  if (devicePd && !chargerPd) return 'Charges slowly at best: the device fast-charges over USB Power Delivery, but this charger does not support it.';
+  const eff = Math.min(chargerW, cableW || chargerW);
+  if (eff >= deviceW) return `Full-speed charging: up to ${deviceW} W (charger ${chargerW} W, cable ${cableW || 'not limiting'}${cableW ? ' W' : ''}).`;
+  if (eff >= deviceW * 0.5) return `Works, but slower: about ${eff} W of the ${deviceW} W the device can take.`;
+  return `Probably too weak: ${eff} W against a ${deviceW} W device. A laptop may charge only while asleep or not at all.`;
+}
+export function ramUpgradeCheck(laptopType: string, moduleType: string, slots: number, soldered: boolean, maxGb: number, currentGb: number, addGb: number) {
+  if (soldered && slots === 0) return 'Not upgradeable: memory is soldered and there is no free slot.';
+  if (laptopType !== moduleType) return `Will not fit: the laptop uses ${laptopType}, the module is ${moduleType}.`;
+  if (currentGb + addGb > maxGb) return `Over the supported maximum: ${currentGb + addGb} GB vs ${maxGb} GB supported.`;
+  return `Compatible on type and capacity: ${currentGb} → ${currentGb + addGb} GB. Match the speed to the laptop's spec sheet for best results.`;
+}
+
+// ─── Laptop upgrade vs replace (T33) ───
+export function upgradeAdvice(i: { ageYears: number; ramGb: number; storage: string; use: string; ramUpgradeable: boolean; batteryHealthPct: number }) {
+  const needRam = i.use === 'Video/photo editing' || i.use === 'Software development' ? 16 : i.use === 'Gaming' ? 16 : 8;
+  const steps: string[] = [];
+  if (i.storage === 'Hard drive (HDD)') steps.push('Swap the hard drive for an SSD: the single biggest speed-up for an older laptop');
+  if (i.ramGb < needRam && i.ramUpgradeable) steps.push(`Add memory to at least ${needRam} GB`);
+  if (i.batteryHealthPct > 0 && i.batteryHealthPct < 70) steps.push('Replace the battery (health below 70%)');
+  const blocked = i.ramGb < needRam && !i.ramUpgradeable;
+  const verdict = i.ageYears >= 7 ? 'Replace: at this age, parts and OS support usually run out'
+    : blocked ? `Replace: ${i.ramGb} GB is below the ${needRam} GB this use needs and memory can't be upgraded`
+    : steps.length ? 'Upgrade: the fixes below are cheaper than a new laptop' : 'Keep: no obvious bottleneck for this use';
+  return { verdict, steps, needRam };
+}
+
+// ─── Laptop selector (T5) ───
+export function laptopSpec(use: string, portability: string) {
+  const base: Record<string, { cpu: string; ram: number; storage: number; gpu: string }> = {
+    'Study & browsing': { cpu: 'any recent 4-core', ram: 8, storage: 256, gpu: 'integrated' },
+    'Office & business': { cpu: 'recent 6-core', ram: 16, storage: 512, gpu: 'integrated' },
+    'Software development': { cpu: 'recent 8-core', ram: 16, storage: 512, gpu: 'integrated' },
+    'Video/photo editing': { cpu: 'recent 8-core or better', ram: 32, storage: 1000, gpu: 'dedicated, 8 GB VRAM' },
+    Gaming: { cpu: 'recent 6–8 core', ram: 16, storage: 1000, gpu: 'dedicated, 8 GB VRAM or more' },
+  };
+  const b = base[use] ?? base['Study & browsing']!;
+  const weight = portability === 'Carry it daily' ? 'under 1.5 kg, 13–14" screen' : portability === 'Sometimes' ? 'under 2 kg, 14–15.6"' : 'any weight; 15.6–17" screen is fine';
+  return { ...b, weight };
+}
+
+// ─── Software cost (T9) ───
+export function softwareYearCost(users: number, perUserMonthly: number, annualDiscountPct: number, setup: number) {
+  const monthly = users * perUserMonthly * 12;
+  const annual = monthly * (1 - annualDiscountPct / 100);
+  return { monthly, annual, firstYear: annual + setup };
+}
+
 export const CALCULATORS: Record<string, Calculator> = {
+  'pc-builder': {
+    fields: [
+      { key: 'cs', label: 'CPU socket', type: 'select', default: 'AM5', options: CPU_SOCKETS },
+      { key: 'bs', label: 'Motherboard socket', type: 'select', default: 'AM5', options: CPU_SOCKETS },
+      { key: 'br', label: 'Motherboard memory type', type: 'select', default: 'DDR5', options: ['DDR4', 'DDR5'] },
+      { key: 'r', label: 'Memory kit type', type: 'select', default: 'DDR5', options: ['DDR4', 'DDR5'] },
+      { key: 'bf', label: 'Motherboard size', type: 'select', default: 'ATX', options: FORM_ORDER },
+      { key: 'cf', label: 'Largest board the case takes', type: 'select', default: 'ATX', options: FORM_ORDER },
+      { key: 'cw', label: 'CPU power (TDP / PPT)', type: 'number', default: '120', unit: 'W' },
+      { key: 'gw', label: 'Graphics card power (TBP)', type: 'number', default: '250', unit: 'W' },
+      { key: 'gl', label: 'Graphics card length', type: 'number', default: '300', unit: 'mm' },
+      { key: 'cg', label: 'Case max GPU length', type: 'number', default: '340', unit: 'mm' },
+      { key: 'p', label: 'Power supply', type: 'number', default: '750', unit: 'W' },
+    ],
+    compute: (v) => {
+      const r = pcBuildCheck({ cpuSocket: v.cs!, boardSocket: v.bs!, boardRam: v.br!, ram: v.r!, boardForm: v.bf!, caseMaxForm: v.cf!, cpuW: num(v.cw), gpuW: num(v.gw), psuW: num(v.p), gpuLen: num(v.gl), caseGpuMax: num(v.cg) });
+      return [{ label: 'Verdict', value: r.issues.length ? `${r.issues.length} problem${r.issues.length > 1 ? 's' : ''}` : 'Compatible', strong: true },
+        ...r.issues.map((x) => ({ label: '✗', value: x })), ...r.ok.map((x) => ({ label: '✓', value: x })), { label: 'Recommended PSU', value: `${r.recommendedPsu} W` }];
+    },
+    note: 'Checks sockets, memory type, board size, GPU length and power. PSU rule of thumb: (CPU + GPU + 100 W) × 1.3. Always confirm with each maker’s compatibility list (e.g. BIOS version for new CPUs).',
+  },
+  compatibility: {
+    fields: [
+      { key: 'kind', label: 'What are you checking?', type: 'select', default: 'Charger → device', options: ['Charger → device', 'Memory upgrade → laptop'] },
+      { key: 'cw', label: 'Charger output', type: 'number', default: '65', unit: 'W', help: 'Charger check' },
+      { key: 'dw', label: 'Device maximum charging', type: 'number', default: '65', unit: 'W', help: 'Charger check' },
+      { key: 'cpd', label: 'Charger supports USB Power Delivery?', type: 'select', default: 'Yes', options: ['Yes', 'No'] },
+      { key: 'dpd', label: 'Device fast-charges via USB-C PD?', type: 'select', default: 'Yes', options: ['Yes', 'No'] },
+      { key: 'cab', label: 'Cable rating (0 if unknown)', type: 'number', default: '60', unit: 'W', help: 'Most USB-C cables carry 60 W; 100 W/240 W cables are marked' },
+      { key: 'lt', label: 'Laptop memory type', type: 'select', default: 'DDR5 SO-DIMM', options: ['DDR4 SO-DIMM', 'DDR5 SO-DIMM', 'LPDDR (soldered)'], help: 'Memory check' },
+      { key: 'mt', label: 'Module type', type: 'select', default: 'DDR5 SO-DIMM', options: ['DDR4 SO-DIMM', 'DDR5 SO-DIMM'] },
+      { key: 'slots', label: 'Free memory slots', type: 'number', default: '1' },
+      { key: 'max', label: 'Maximum supported memory', type: 'number', default: '64', unit: 'GB' },
+      { key: 'cur', label: 'Installed now', type: 'number', default: '16', unit: 'GB' },
+      { key: 'add', label: 'Adding', type: 'number', default: '16', unit: 'GB' },
+    ],
+    compute: (v) => v.kind === 'Charger → device'
+      ? [{ label: 'Result', value: chargerCheck(num(v.cw), num(v.dw), v.cpd === 'Yes', v.dpd === 'Yes', num(v.cab)), strong: true }]
+      : [{ label: 'Result', value: ramUpgradeCheck(v.lt === 'LPDDR (soldered)' ? 'LPDDR' : v.lt!, v.mt!, num(v.slots), v.lt === 'LPDDR (soldered)', num(v.max), num(v.cur), num(v.add)), strong: true }],
+    note: 'Based on the numbers you enter from the product labels or spec sheets.',
+  },
+  'laptop-upgrade': {
+    fields: [
+      { key: 'age', label: 'Laptop age', type: 'number', default: '4', unit: 'years' },
+      { key: 'ram', label: 'Memory installed', type: 'number', default: '8', unit: 'GB' },
+      { key: 'up', label: 'Can memory be upgraded?', type: 'select', default: 'Yes', options: ['Yes', 'No / not sure'] },
+      { key: 'st', label: 'Storage', type: 'select', default: 'Hard drive (HDD)', options: ['Hard drive (HDD)', 'SSD'] },
+      { key: 'bat', label: 'Battery health (0 if unknown)', type: 'number', default: '0', unit: '%' },
+      { key: 'use', label: 'Main use', type: 'select', default: 'Office & business', options: ['Study & browsing', 'Office & business', 'Software development', 'Video/photo editing', 'Gaming'] },
+    ],
+    compute: (v) => { const r = upgradeAdvice({ ageYears: num(v.age), ramGb: num(v.ram), storage: v.st!, use: v.use!, ramUpgradeable: v.up === 'Yes', batteryHealthPct: num(v.bat) }); return [{ label: 'Verdict', value: r.verdict, strong: true }, ...r.steps.map((x, i) => ({ label: `Step ${i + 1}`, value: x }))]; },
+    note: 'General guidance from common bottlenecks; check your model’s manual for what can be replaced.',
+  },
+  'laptop-selector': {
+    fields: [
+      { key: 'use', label: 'Main use', type: 'select', default: 'Office & business', options: ['Study & browsing', 'Office & business', 'Software development', 'Video/photo editing', 'Gaming'] },
+      { key: 'port', label: 'How often will you carry it?', type: 'select', default: 'Sometimes', options: ['Carry it daily', 'Sometimes', 'Rarely leaves the desk'] },
+    ],
+    compute: (v) => { const r = laptopSpec(v.use!, v.port!); return [{ label: 'Processor', value: r.cpu }, { label: 'Memory', value: `${r.ram} GB or more`, strong: true }, { label: 'Storage', value: `${r.storage >= 1000 ? '1 TB' : `${r.storage} GB`} SSD or more` }, { label: 'Graphics', value: r.gpu }, { label: 'Size & weight', value: r.weight }]; },
+    note: 'Minimums for a comfortable few years of use. Matching laptops from our approved partners are listed below.',
+  },
+  'software-recommender': {
+    fields: [
+      { key: 'u', label: 'Users', type: 'number', default: '5' },
+      { key: 'p', label: 'Price per user per month', type: 'number', default: '12' },
+      { key: 'd', label: 'Annual billing discount', type: 'number', default: '17', unit: '%' },
+      { key: 's', label: 'One-off setup / migration', type: 'number', default: '0' },
+    ],
+    compute: (v) => { const r = softwareYearCost(num(v.u), num(v.p), num(v.d), num(v.s)); return [{ label: 'Paying monthly, per year', value: fmt(r.monthly) }, { label: 'Paying annually, per year', value: fmt(r.annual), strong: true }, { label: 'Annual billing saves', value: fmt(r.monthly - r.annual) }, { label: 'First-year total', value: fmt(r.firstYear) }]; },
+    note: 'Compare the true yearly cost of plans; software from our approved partners is listed below.',
+  },
+
   'tv-size': {
     fields: [{ key: 'd', label: 'Viewing distance', type: 'number', default: '250' }, { key: 'u', label: 'Unit', type: 'select', default: 'cm', options: ['cm', 'in'] }],
     compute: (v) => { const r = tvSize(num(v.d), v.u as 'cm' | 'in'); return [{ label: 'Comfortable (30° field of view)', value: `${fmt(r.smpte30, 0)}" diagonal`, strong: true }, { label: 'Cinematic (40° field of view)', value: `${fmt(r.thx40, 0)}" diagonal` }]; },
