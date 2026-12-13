@@ -265,22 +265,24 @@ function ProgrammeTools({ p, onChange }: { p: Json; onChange: () => void }) {
   const [tpls, setTpls] = useState<Json[]>([]); const [msg, setMsg] = useState('');
   const load = useCallback(() => void call(`/admin/partners/programmes/${p.id}/templates`).then((r) => r.ok && setTpls(r.data)), [p.id]);
   useEffect(load, [load]);
-  const live = p.status === 'approved' || p.status === 'integrated';
+  const live = ['approved', 'integrated', 'provisional'].includes(p.status);
   return (<div className="mt-2 grid gap-3 rounded bg-ink-50 p-3 text-sm md:grid-cols-2">
     <div>
       <h4 className="font-medium">Link templates</h4>
       {!tpls.length ? <p className="text-ink-600">None yet. Offers without tracked links stay hidden.</p> :
-        <ul className="mt-1 space-y-1">{tpls.map((t) => <li key={t.id} className="break-all"><b>{t.country_code ?? 'All markets'}</b>: {t.template} <span className="text-ink-500">· hosts {t.allowed_hosts.join(', ')}{t.publisher_id_ref ? ` · id from ${t.publisher_id_ref}` : ''}</span></li>)}</ul>}
+        <ul className="mt-1 space-y-1">{tpls.map((t) => <li key={t.id} className="break-all"><b>{t.country_code ?? 'All markets'}</b>: {t.template} <span className="text-ink-500">· hosts {t.allowed_hosts.join(', ')}{t.publisher_id_ref ? ` · id from ${t.publisher_id_ref}` : ''}{Object.keys(t.append_params ?? {}).length ? ` · adds ${Object.keys(t.append_params).join(', ')}` : ''}</span></li>)}</ul>}
       <form className="mt-2 grid gap-1" onSubmit={async (e) => {
         e.preventDefault(); const f = new FormData(e.currentTarget); const g = (k: string) => String(f.get(k) ?? '').trim();
         const body: Json = { template: g('template'), allowedHosts: g('hosts').split(/[\s,]+/).filter(Boolean).map((h) => h.toLowerCase()) };
         if (g('country')) body.country = g('country').toUpperCase(); if (g('ref')) body.publisherIdRef = g('ref');
+        if (g('tagParam')) body.appendParams = { [g('tagParam')]: '{publisherId}' };
         const r = await call(`/admin/partners/programmes/${p.id}/templates`, { method: 'POST', body: JSON.stringify(body) });
         setMsg(r.ok ? 'Template saved. Links are built on the next Affiliate Link Management run.' : `Not saved: ${r.data?.message ?? r.status}`); if (r.ok) load();
       }}>
         <input name="template" required placeholder="https://network…?id={publisherId}&url={encodedUrl}" className="input" />
         <input name="hosts" required placeholder="Merchant hosts (acme.com, shop.acme.com)" className="input" />
         <div className="flex gap-1"><input name="country" maxLength={2} placeholder="Market (blank = all)" className="input" /><input name="ref" placeholder="Publisher id env var (AFF_…)" className="input" /></div>
+        <input name="tagParam" pattern="[A-Za-z0-9_.-]{1,40}" placeholder="Id parameter added to the product URL (e.g. tag for Amazon; leave blank for network templates)" className="input" />
         <button className="btn-ghost">Save template</button>
       </form>
     </div>
