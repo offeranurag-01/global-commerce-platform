@@ -1,14 +1,15 @@
 /**
  * Policy page drafts (S28.2). These are DRAFTS written from the spec's rules and
  * general good practice. They are not legal advice and must be reviewed by a
- * qualified professional before direct sales go live. Placeholders in
- * [BRACKETS] are filled from the owner's business details (owner action).
+ * qualified professional before direct sales go live. Company details come
+ * from lib/business.ts; remaining [BRACKETS] are owner decisions (OWNER_ACTIONS).
  */
+import { BUSINESS, BUSINESS_ADDRESS } from './business';
 export interface LegalDoc { title: string; body: string[] }
 
 const B = 'BuySense';
-const ENTITY = '[LEGAL ENTITY NAME], [REGISTERED ADDRESS, INDIA]';
-const CONTACT = '[SUPPORT EMAIL]';
+const ENTITY = `${BUSINESS.legalName}, ${BUSINESS_ADDRESS}`;
+const CONTACT = BUSINESS.email;
 
 export const LEGAL: Record<string, LegalDoc> = {
   about: { title: 'About us', body: [
@@ -16,9 +17,10 @@ export const LEGAL: Record<string, LegalDoc> = {
     `${B} is operated by ${ENTITY}.`,
     'We earn money mainly through commissions from partner stores, and, where we sell products ourselves, from those sales. We explain this on every page.'] },
   contact: { title: 'Contact us', body: [
-    `Email: ${CONTACT}. We aim to reply within two business days.`,
+    `Email: ${CONTACT}. Phone: ${BUSINESS.phone}. We aim to reply within two business days.`,
+    `Registered office: ${BUSINESS.legalName}, ${BUSINESS_ADDRESS}.`,
     'For orders bought from a partner store, please contact that store directly: they handle payment, delivery, returns and warranty.',
-    'Grievance officer (India): [NAME], [EMAIL]. Complaints are acknowledged within 24 hours and resolved within 15 days.'] },
+    `Grievance officer (India): [NAME], ${CONTACT}, ${BUSINESS.phone}. Complaints are acknowledged within 48 hours and resolved within one month.`] },
   privacy: { title: 'Privacy policy', body: [
     `This policy explains what personal data ${B} collects, why, and your rights. Controller: ${ENTITY}.`,
     'What we collect: account details you give us (email, password hash), saved items and alerts, orders you place with us directly, and, only with your consent, analytics about how you use the site.',
@@ -60,7 +62,7 @@ export const LEGAL: Record<string, LegalDoc> = {
     'We respect copyright and trademarks. We only use product images and content we are authorised to use.',
     `To report infringing content, email ${CONTACT} with the work, the page URL, and your contact details. We review reports promptly and remove infringing material.`] },
   'seller-information': { title: 'Seller information', body: [
-    `For direct sales the seller is ${ENTITY}. [GSTIN if registered]. Contact: ${CONTACT}.`,
+    `For direct sales the seller is ${BUSINESS.legalName} (${BUSINESS.constitution}), ${BUSINESS_ADDRESS}. GSTIN: ${BUSINESS.gstin}. Contact: ${CONTACT}, ${BUSINESS.phone}.`,
     'For partner offers the seller is the store named on the offer.'] },
   'editorial-methodology': { title: 'Editorial and ranking methodology', body: [
     'How we rank: relevance to your search, product quality signals, value for money, current availability and your stated preferences. Commission is not an input to rankings.',

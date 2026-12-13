@@ -2,6 +2,7 @@
 
 ## 0.5.0 — 13 Dec 2026
 ### Added
+- Company details (S28): Shashwatek Innovations Private Limited, GSTIN, registered address, info@buysense.online and phone on Contact, About, Seller information, policies, footer, Organization structured data and the `business_details` setting.
 - CMO A05 weekly priorities, International SEO A29 coverage report, Customer Feedback A46. 36 of 60 agents implemented.
 - Contact form (Contact page) and Admin → Support inbox; Customer Support A41 triages enquiries and drafts replies only from published policy (migration 0005). Product Listing A12 (SEO meta from stored data), Content Verification A26, Trend Research A07 (on-site search). 33 of 60 agents implemented.
 - Payment Reconciliation A48 (paid orders must match a verified capture), Internal Linking A27 (related products on product pages, migration 0004), Commission Optimisation A22, Business Intelligence A50, Conversion Optimisation A51. 29 of 60 agents implemented.

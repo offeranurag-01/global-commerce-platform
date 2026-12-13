@@ -113,6 +113,7 @@ export async function seed(pool: pg.Pool): Promise<Record<string, number>> {
       // S7.6 direct-sale gate items only the owner can confirm; all false until confirmed in Admin → Settings
       // Estimated variable costs for direct sales (owner should replace with real PayPal/supplier figures)
       ['direct_cost_defaults', { packaging: 0, paymentFixedFee: 0.3, dutiesAndTaxes: 0, paymentProcessingRate: 0.044, fxRate: 0.03, returnProvisionRate: 0.03, replacementProvisionRate: 0.01, riskReserveRate: 0.01, note: 'estimates: confirm against your PayPal fee schedule and supplier terms' }],
+      ['business_details', { legalName: 'Shashwatek Innovations Private Limited', constitution: 'Private Limited Company', gstin: '09ABQCS6175A1Z0', state: 'Uttar Pradesh', stateCode: '09', city: 'Lucknow', postalCode: '226010', email: 'info@buysense.online', phone: '+91-9151554418' }],
       ['direct_sale_readiness', { supplierOrderingVerified: false, returnResponsibilityEstablished: false, taxRequirementsAddressed: false, fundingLimitsConfigured: false, maxOrderValueUsd: 0 }],
     ];
     for (const [k, v] of settings)

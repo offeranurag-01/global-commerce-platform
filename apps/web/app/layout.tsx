@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import { BUSINESS, BUSINESS_ADDRESS } from '@/lib/business';
 import { Sora, Inter } from 'next/font/google';
 import Link from 'next/link';
 import { Suspense } from 'react';
@@ -21,7 +22,10 @@ export const metadata: Metadata = {
 };
 export const viewport: Viewport = { themeColor: '#0B2033', width: 'device-width', initialScale: 1 };
 
-const orgJsonLd = { '@context': 'https://schema.org', '@type': 'Organization', name: BRAND, url: SITE_URL, logo: `${SITE_URL}/icon-512.png` };
+const orgJsonLd = { '@context': 'https://schema.org', '@type': 'Organization', name: BRAND, legalName: BUSINESS.legalName, url: SITE_URL, logo: `${SITE_URL}/icon-512.png`,
+  email: BUSINESS.email, telephone: BUSINESS.phone, taxID: BUSINESS.gstin,
+  address: { '@type': 'PostalAddress', streetAddress: BUSINESS.address.street, addressLocality: BUSINESS.address.city, addressRegion: BUSINESS.address.region, postalCode: BUSINESS.address.postalCode, addressCountry: BUSINESS.address.country },
+  contactPoint: { '@type': 'ContactPoint', contactType: 'customer support', email: BUSINESS.email, telephone: BUSINESS.phone } };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -58,6 +62,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <div><h2 className="mb-2 text-white text-sm">Company</h2><ul className="space-y-1"><li><Link href="/legal/about">About us</Link></li><li><Link href="/legal/contact">Contact</Link></li><li><Link href="/legal/editorial-methodology">How we rank</Link></li><li><Link href="/legal/responsible-ai">Responsible AI</Link></li></ul></div>
             <div><h2 className="mb-2 text-white text-sm">Policies</h2><ul className="space-y-1"><li><Link href="/legal/privacy">Privacy</Link></li><li><Link href="/legal/terms">Terms</Link></li><li><Link href="/legal/affiliate-disclosure">Affiliate disclosure</Link></li><li><Link href="/legal">All policies</Link></li></ul></div>
           </div>
+          <p className="border-t border-ink-800 px-4 py-4 text-center text-xs text-ink-300">{BRAND} is operated by {BUSINESS.legalName}, {BUSINESS_ADDRESS}. GSTIN {BUSINESS.gstin}. <a href={`mailto:${BUSINESS.email}`} className="underline">{BUSINESS.email}</a> · <a href={`tel:${BUSINESS.phone.replace(/-/g, '')}`} className="underline">{BUSINESS.phone}</a></p>
         </footer>
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(orgJsonLd) }} />
       </body>

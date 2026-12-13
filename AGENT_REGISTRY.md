@@ -48,7 +48,7 @@ Schedules below are defaults (UTC unless noted). The live schedule is in `agent_
 | A38 | Referral Management | marketing | `0 22 * * *` | — | no | no | ⏳ not yet |
 | A39 | Advertising Management | marketing | `0 23 * * *` | flag `PAID_ADVERTISING_ENABLED` | no | no | ⏳ not yet |
 | A40 | AI Shopping Assistant | customer_ops | `event` | — | yes | no | ⏳ not yet |
-| A41 | Customer Support | customer_ops | `event` | — | yes | no | ✅ implemented |
+| A41 | Customer Support | customer_ops | `event` | — | no | no | ✅ implemented |
 | A42 | Order Management | customer_ops | `event` | flag `DROPSHIPPING_ENABLED`; env `PAYPAL_CLIENT_ID` | no | yes | ⏳ not yet |
 | A43 | Shipping Management | customer_ops | `0 * * * *` | flag `DROPSHIPPING_ENABLED` | no | no | ⏳ not yet |
 | A44 | Return Management | customer_ops | `event` | — | no | yes | ⏳ not yet |
