@@ -1,5 +1,7 @@
 # Requirements Checklist — Global Autonomous AI Commerce Platform
 
+> Checkpoint 13 Dec 2026 (end of day): see PROJECT_STATUS.md "RESUME POINT". Live-verified: PayPal sandbox, SMTP email, Cuelinks API. Amazon Associates India set up (provisional by owner decision).
+
 Source: owner's 34-section specification (13 Dec 2026). Every numbered section,
 every agent (60), every free tool (40), every dashboard section (45) and every
 acceptance criterion (30) is listed here so coverage can be traced.

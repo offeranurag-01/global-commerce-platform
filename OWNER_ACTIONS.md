@@ -1,5 +1,7 @@
 # Owner actions
 
+> **Resume here (end of 13 Dec 2026):** done today: 4b email ✅, 3.1b Cuelinks API ✅ (self-test passed), PayPal sandbox ✅. **Do next, in order:** 3.2e (Amazon `AFF_AMAZON_IN`, status provisional, template) → set `AFFILIATE_ENABLED=true` → add product feeds in Admin → Feeds → continue applications in APPLICATIONS.md (Awin retry, impact.com, CJ, suppliers). End of build: make the GitHub repo private.
+
 Things only the owner can do (identity, money, legal, accounts). Everything else is automated or in progress.
 The live list is in the admin **Owner action centre** (`/admin` → Owner actions); this file is the setup checklist.
 

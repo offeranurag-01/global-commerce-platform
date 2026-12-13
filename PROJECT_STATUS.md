@@ -2,6 +2,19 @@
 
 _Last updated: 13 Dec 2026 (end of build session 1). Update this file at the end of every session; the next session starts here._
 
+## ▶ RESUME POINT — end of 13 Dec 2026 (owner offline; restart here)
+Code is all on `main` (latest: Admin id-parameter field, 99953d1 + this checkpoint). Live at buysense.online on Hostinger + Neon. 36 of 60 agents real; 38 of 40 tools.
+
+**Verified live today:** PayPal sandbox self-test · Email (Hostinger SMTP, SPF/DKIM/DMARC all ✓) · Cuelinks API v3 self-test (programme `integrated`; Amazon India not affiliated on Cuelinks).
+
+**Owner's first steps tomorrow (details in OWNER_ACTIONS.md):**
+1. 3.2e Amazon Associates India (owner chose to show links while Amazon reviews): Hostinger env `AFF_AMAZON_IN=buysense05-21` → redeploy → Admin → Programmes → Amazon Associates India status **provisional** → Links & reports template `{url}`, hosts `amazon.in`, env `AFF_AMAZON_IN`, id parameter `tag`.
+2. Set `AFFILIATE_ENABLED=true` in Hostinger when ready for links to appear.
+3. Add product feeds (Admin → Feeds) tied to Amazon / Cuelinks programmes; nothing shows on the site without products.
+4. Applications still open (tracker `/mnt/project-files/global-commerce/APPLICATIONS.md`): Awin registration errored, impact.com, CJ, suppliers pending; each needs the owner to type passwords / solve CAPTCHAs.
+
+**Next build work (Claude):** Amazon product source (Amazon India allows linking product pages; Product Advertising API needs 3 sales first), LLM provider abstraction gated on `LLM_API_KEY` (A16/A20/A25), then remaining agents per AGENT_REGISTRY.md. Remind owner to make the repo private when the build is complete.
+
 ## Summary
 **Hosting decision (13 Dec):** start on Hostinger web hosting + Neon free Postgres, agents in tick mode, no VPS yet (HOSTING_HOSTINGER.md). Owner decisions on models/markets/niches/PayPal are in BUSINESS_RULES.md.
 
@@ -27,9 +40,9 @@ Feed importer live (Admin → Feeds). **Known limit:** the opportunity score (S9
 API v3 live-verified 13 Dec (owner's self-test, all checks passed); programme is `integrated`, so A19 converts links and A47 syncs transactions. Amazon India is not affiliated on this channel; use Cuelinks merchants that are, or Amazon Associates directly. Next: feeds tied to the Cuelinks programme, and AFFILIATE_ENABLED=true.
 
 ## In progress / next (in order)
-1. **Product importers** (S8): CSV/XML/JSON feed adapters with provenance, dedupe on import, rate limits → Agent A06. Needed as soon as the first programme approves.
+1. ~~Product importers~~ done (A06). ~~PayPal sandbox~~ done and verified. ~~Email~~ verified. ~~Cuelinks API~~ verified.
 2. **LLM provider abstraction** + cost metering → unlocks A16, A20, A25, A40 full mode (needs `LLM_API_KEY`).
-3. **PayPal sandbox** integration: server-side create/capture, webhook signature verification, refunds (needs sandbox keys).
+3. Getting first real products in: Amazon India + Cuelinks merchant feeds (owner adds feeds; see resume point).
 4. Remaining 24 agent handlers (see AGENT_REGISTRY.md). Almost all wait on credentials, flags or approvals: LLM_API_KEY (A16, A20, A25), SMTP (A36), social tokens (A30–A35), Search Console (A24, A28), IMAP (A18), supplier accounts / dropshipping (A21, A42, A43), auto-applications (A17), permitted competitor data (A08), S3 images (A13), paid ads (A39). A38 referrals, A40 assistant and A44 returns need customer accounts / dropshipping flows first.
 5. T12 review summariser and T16 coupons: need a licensed review source and approved voucher feeds (OWNER_ACTIONS).
 6. Customer accounts UI (wishlists, saved comparisons, preferences), referral programme, browser extension.
