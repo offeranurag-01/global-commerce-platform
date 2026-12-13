@@ -5,14 +5,16 @@ The live list is in the admin **Owner action centre** (`/admin` → Owner action
 
 Legend: 🔴 blocks revenue · 🟠 blocks a module · 🟢 improves operations
 
-## 1. Server and domain (needed before anything runs 24/7)
+## 1. Hosting and domain (starter: Hostinger web hosting, no VPS; details in `HOSTING_HOSTINGER.md`)
 | # | Action | Why | Where | Info needed |
 |---|---|---|---|---|
-| 1.1 🔴 | Buy a VPS: Hostinger **KVM 2** (2 vCPU, 8 GB RAM) or larger, Ubuntu 24.04 | Agents must run on a server, not in a chat session (S34) | hostinger.com → VPS | Root SSH access |
-| 1.2 🔴 | Point DNS for `buysense.online` and `www` (A records) to the VPS IP | TLS certificates and the live site | Your domain registrar's DNS panel | VPS IPv4 |
-| 1.3 🔴 | Run the deployment in `DEPLOYMENT.md` (or give me SSH access via a Remote Control session) | Starts all services | VPS | — |
-| 1.4 🟢 | Choose a notification channel for the daily 08:00 IST report and critical alerts (Telegram bot, Slack or Discord webhook) | S22, S33 | — | `OWNER_NOTIFY_WEBHOOK_URL` |
-| 1.5 🟢 | Off-site backup bucket (Backblaze B2 or Cloudflare R2, both have free tiers) | Backups currently stay on the same server | Provider console | `BACKUP_OFFSITE_TARGET` + keys |
+| 1.1 🔴 | Tell me which Hostinger plan you have (Single, Premium, Business, Cloud…) | Node.js apps run on Hostinger web and cloud plans; confirms limits | Hostinger dashboard → Hosting | Plan name |
+| 1.2 🔴 | Create a free **Neon** Postgres project (Singapore region, 0.25 CU) | Hostinger web plans have no Postgres | neon.com | Pooled connection string → `DATABASE_URL` (enter it in Hostinger, never in chat) |
+| 1.3 🔴 | Create the Hostinger **Web App** from the GitHub repo with the build command, entry file and environment variables in `HOSTING_HOSTINGER.md` §B | Puts buysense.online live | Hostinger → Websites → Create site → Web App | Secrets you generate |
+| 1.4 🔴 | Add the 15-minute agent cron (Hostinger Cron Jobs and/or GitHub secrets `TICK_URL`, `CRON_SECRET`) | Agents run on a schedule without a background worker | §C | `CRON_SECRET` |
+| 1.5 🟠 | Add GitHub secrets `DATABASE_URL` and `BACKUP_PASSPHRASE`, run the Backup workflow once | Daily verified, encrypted backups | Repo → Settings → Secrets | Passphrase (keep it safe) |
+| 1.6 🟢 | Choose a notification channel for the daily 08:00 IST report and critical alerts (Telegram bot, Slack or Discord webhook) | S22, S33 | — | `OWNER_NOTIFY_WEBHOOK_URL` |
+| 1.7 🟢 | Later, when traffic or catalogue size outgrows the free limits: buy a VPS and follow `DEPLOYMENT.md` | Continuous agents, bigger imports | hostinger.com → VPS | — |
 
 ## 2. Business identity and legal
 | # | Action | Why | Info needed |
@@ -34,7 +36,7 @@ Most programmes require a live site with real content, a human applicant, identi
 ## 4. Payments (only for dropshipping / digital sales; affiliate works without this)
 | # | Action | Notes |
 |---|---|---|
-| 4.1 🟠 | PayPal Business account, verified | Check current PayPal India rules for receiving international payments before relying on it |
+| 4.1 🟠 | PayPal Business account, verified (owner's chosen provider) | **Known limit:** PayPal shut down domestic payments in India in 2021, so an Indian PayPal account can take payments from buyers **outside India** only. Indian buyers cannot pay by PayPal; for India the site shows affiliate offers only until another option is approved by you. International receipts need the purpose code and export documentation PayPal asks for |
 | 4.2 🟠 | Create a PayPal REST app; give me **sandbox** Client ID/Secret first | `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`, `PAYPAL_WEBHOOK_ID` |
 | 4.3 🟠 | Decide refund/return terms and funding limits for supplier orders | Required before `DROPSHIPPING_ENABLED` (S7 activation gate) |
 | 4.4 🟠 | Live switch: only after sandbox tests pass, set `PAYPAL_ENV=live` **and** `PAYPAL_LIVE_ENABLED=true` | Two separate switches by design |

@@ -1,5 +1,13 @@
 # Business rules
 
+## Owner decisions (13 Dec 2026)
+- Business models: **affiliate and dropshipping both built from the start** (digital products too, per spec). Each still goes live only when its activation gate passes (payment configured, supplier verified, delivery/returns/tax known, positive profit).
+- Markets: **worldwide**. Affiliate offers can show wherever the programme allows; direct (dropship) sales open per country only when that country's gate passes.
+- Niches: **all 18 categories**, per the S5 allocation.
+- Payments: **PayPal**. Indian PayPal accounts cannot take payments from buyers in India (domestic service closed 2021), so direct checkout is for buyers outside India; India gets affiliate offers until the owner approves another option.
+- Hosting: start on **Hostinger web hosting + Neon** (no VPS yet); see HOSTING_HOSTINGER.md.
+
+
 | Rule | Value / behaviour | Configurable where | Spec |
 |---|---|---|---|
 | Business models | `affiliate`, `software_affiliate`, `dropship`, `digital`, `print_on_demand`, `lead_gen` stored per offer | `offers.model` | S3 |

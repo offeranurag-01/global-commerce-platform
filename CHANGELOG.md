@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0 — 13 Dec 2026
+### Added
+- Shared-hosting deployment for Hostinger web plans: `apps/server` single process (website + API + `/internal/tick`), agent tick mode (`apps/worker/src/tick.ts`), first-admin bootstrap, `BACKUP_MODE=external`.
+- GitHub Actions: `Agent tick` (every 15 min) and `Backup` (daily, restore-verified, encrypted).
+- HOSTING_HOSTINGER.md; owner decisions recorded in BUSINESS_RULES.md (both models, worldwide, all niches, PayPal with India limit).
+### Changed
+- A52 health skips Redis when the deployment has none. API `createApp` moved to `app.ts` so it can be embedded.
+
 ## 0.1.0 — 13 Dec 2026 (build session 1)
 ### Added
 - Requirements traceability checklist for the full 34-section spec.

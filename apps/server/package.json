@@ -1,0 +1,26 @@
+{
+  "name": "@gacp/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Single-process entry for shared hosting (Hostinger web/cloud plans): website + API + tick endpoint in one Node app. The VPS/Docker deployment does not use this.",
+  "main": "server.mjs",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@gacp/api": "workspace:*",
+    "@gacp/db": "workspace:*",
+    "@gacp/worker": "workspace:*",
+    "@gacp/web": "workspace:*",
+    "express": "^5.1.0",
+    "next": "^15.5.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "supertest": "^7.1.0",
+    "vitest": "^4.0.0"
+  }
+}

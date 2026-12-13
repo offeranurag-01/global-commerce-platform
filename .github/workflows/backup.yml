@@ -1,0 +1,60 @@
+# Daily encrypted database backup for the shared-hosting setup (BACKUP_MODE=external).
+# Dumps the production database, verifies it by restoring into a throwaway Postgres,
+# encrypts it with BACKUP_PASSPHRASE, keeps it as a workflow artifact for 30 days,
+# and records the result so the Backup agent (A54) can check it (AC28).
+# Needs repository secrets DATABASE_URL and BACKUP_PASSPHRASE. Skips until both are set.
+name: Backup
+on:
+  schedule: [{ cron: '30 21 * * *' }]   # 03:00 IST
+  workflow_dispatch:
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      scratch:
+        image: pgvector/pgvector:pg17
+        env: { POSTGRES_PASSWORD: postgres }
+        ports: ['5433:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+    steps:
+      - name: Check secrets
+        id: check
+        run: |
+          if [ -z "$DATABASE_URL" ] || [ -z "$BACKUP_PASSPHRASE" ]; then echo "secrets not set; skipping"; echo "skip=1" >> "$GITHUB_OUTPUT"; fi
+      - name: Dump
+        if: steps.check.outputs.skip != '1'
+        run: |
+          mkdir -p out
+          docker run --rm --network host -v "$PWD/out:/out" postgres:17 pg_dump --format=custom --no-owner --file=/out/db.dump "$DATABASE_URL"
+          ls -l out/db.dump
+      - name: Verify by restoring into a scratch database
+        if: steps.check.outputs.skip != '1'
+        run: |
+          docker run --rm --network host -v "$PWD/out:/out" postgres:17 sh -c '
+            pg_restore --list /out/db.dump > /out/list.txt &&
+            pg_restore --no-owner --dbname=postgres://postgres:postgres@127.0.0.1:5433/postgres /out/db.dump;
+            psql postgres://postgres:postgres@127.0.0.1:5433/postgres -tAc "SELECT count(*) FROM agent_definitions" > /out/agents.txt'
+          AGENTS=$(cat out/agents.txt | tr -d ' ')
+          TABLES=$(grep -c ' TABLE ' out/list.txt || true)
+          echo "agents=$AGENTS tables=$TABLES"
+          test "$AGENTS" -gt 0
+          echo "TABLES=$TABLES" >> "$GITHUB_ENV"
+      - name: Encrypt
+        if: steps.check.outputs.skip != '1'
+        run: |
+          gpg --batch --yes --symmetric --cipher-algo AES256 --passphrase "$BACKUP_PASSPHRASE" -o out/db.dump.gpg out/db.dump
+          rm out/db.dump
+          echo "SIZE=$(stat -c %s out/db.dump.gpg)" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        if: steps.check.outputs.skip != '1'
+        with: { name: 'db-backup-${{ github.run_id }}', path: out/db.dump.gpg, retention-days: 30 }
+      - name: Record verified backup for agent A54
+        if: steps.check.outputs.skip != '1'
+        run: |
+          NOW=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          docker run --rm --network host postgres:17 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c \
+            "INSERT INTO system_settings (key, value) VALUES ('last_external_backup', '{\"at\":\"$NOW\",\"tables\":$TABLES,\"sizeBytes\":$SIZE,\"run\":\"${{ github.run_id }}\"}'::jsonb) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now()"

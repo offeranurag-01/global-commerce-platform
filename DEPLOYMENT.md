@@ -1,5 +1,7 @@
 # Deployment (Hostinger VPS, Docker Compose)
 
+> Starting without a VPS? Use [HOSTING_HOSTINGER.md](HOSTING_HOSTINGER.md) (Hostinger web hosting + free Neon Postgres). Move here when you outgrow it; no code changes needed.
+
 Target: one Ubuntu 24.04 VPS (Hostinger KVM 2: 2 vCPU / 8 GB RAM is comfortable; KVM 1 works for the first months). Domain: **buysense.online**.
 
 ## 1. One-time server setup

@@ -10,7 +10,7 @@ Follows the spec's phase order (S31). Status per requirement lives in `docs/REQU
 | 4 Integrations | Affiliate networks, suppliers, registrations, feeds, commissions, digital delivery, PayPal sandbox, supplier orders | Not started | Yes: accounts, keys, approvals |
 | 5 Acquisition | 31/40 tools ✅, SEO basics ✅ (metadata, sitemap, structured data, indexability), CMS, marketing agents, email, retention, referrals | Partial | Social/email accounts |
 | 6 Automation | 21/60 agent handlers ✅, schedules ✅, inter-agent tasks ✅, reporting ✅, cost controls ✅, finance ✅, owner centre ✅ | Partial | LLM key for AI agents |
-| 7 Validation | Unit + integration tests ✅ (51), browser/responsive screenshots ✅, sandbox checkout, load test (50k ✅), backup restore ✅, accessibility audit | Partial | PayPal sandbox |
+| 7 Validation | Unit + integration tests ✅ (65), browser/responsive screenshots ✅, sandbox checkout, load test (50k ✅), backup restore ✅, accessibility audit | Partial | PayPal sandbox |
 | 8 Production | Deploy, TLS, activate workflows | Not started | VPS, DNS, `.env` values |
 
 ## Realistic timeline (honest estimate)

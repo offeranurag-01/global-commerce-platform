@@ -1,0 +1,20 @@
+# Runs due agents on shared hosting (no always-on worker allowed there).
+# Needs repository secrets TICK_URL (https://buysense.online/internal/tick) and CRON_SECRET.
+# Skips quietly until both are set. GitHub may delay scheduled runs by several minutes;
+# the agents are idempotent per cron window, so a late tick just catches up once.
+name: Agent tick
+on:
+  schedule: [{ cron: '*/15 * * * *' }]
+  workflow_dispatch:
+concurrency: { group: agent-tick, cancel-in-progress: false }
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Call tick endpoint
+        env: { TICK_URL: '${{ secrets.TICK_URL }}', CRON_SECRET: '${{ secrets.CRON_SECRET }}' }
+        run: |
+          if [ -z "$TICK_URL" ] || [ -z "$CRON_SECRET" ]; then echo "TICK_URL/CRON_SECRET not set yet; skipping"; exit 0; fi
+          curl -fsS --max-time 150 -X POST -H "x-cron-secret: $CRON_SECRET" "$TICK_URL" -o tick.json
+          node -e "const r=require('./tick.json');console.log('ran',r.ran.length,'failed',r.ran.filter(x=>!x.ok).length,'deferred',r.deferred.length,r.skipped||'')"

@@ -22,7 +22,8 @@ export const websiteHealth: AgentHandler = async (ctx) => {
     catch (e) { checks[name] = { ok: false, ms: Date.now() - t, error: (e as Error).message }; }
   };
   await time('database', () => ctx.db.query('SELECT 1'));
-  await time('redis', async () => {
+  // Redis is only part of the VPS (Docker) deployment; tick mode on shared hosting has none.
+  if (ctx.env.REDIS_URL) await time('redis', async () => {
     const r = new IORedis(ctx.env.REDIS_URL ?? 'redis://localhost:6379', { lazyConnect: true, maxRetriesPerRequest: 1 });
     try { await r.connect(); await r.ping(); } finally { r.disconnect(); }
   });
@@ -100,7 +101,31 @@ function run(cmd: string, args: string[], env: NodeJS.ProcessEnv): Promise<strin
   });
 }
 
+/**
+ * BACKUP_MODE=external: the dump is made outside this process (GitHub Actions
+ * workflow `backup.yml`, which dumps, verifies with pg_restore --list, encrypts and
+ * records `last_external_backup`). Here we only verify it is recent; a stale or
+ * missing backup becomes an owner action instead of a silent gap.
+ */
+async function verifyExternalBackup(ctx: Parameters<AgentHandler>[0]) {
+  const r = await ctx.db.query(`SELECT value FROM system_settings WHERE key='last_external_backup'`);
+  const v = r.rows[0]?.value as { at?: string; tables?: number; sizeBytes?: number } | undefined;
+  const ageH = v?.at ? (ctx.now.getTime() - new Date(v.at).getTime()) / 3_600_000 : Infinity;
+  const ok = ageH <= 26 && (v?.tables ?? 0) > 0;
+  if (!ok)
+    await ctx.ownerAction({
+      kind: 'risk', urgency: 'urgent', title: v ? 'Daily backup is overdue' : 'No verified backup yet',
+      reason: v ? `Last verified backup ${ageH.toFixed(1)} hours ago` : 'The backup workflow has not reported a backup',
+      service: 'backups', informationNeeded: 'GitHub repository secrets DATABASE_URL and BACKUP_PASSPHRASE',
+      recommendedResponse: 'Add the secrets (see HOSTING_HOSTINGER.md) and run the "Backup" workflow once from the Actions tab',
+      dedupeKey: `backup:external:${ctx.now.toISOString().slice(0, 10)}`,
+    });
+  await ctx.setState({ lastExternalBackup: v ?? null, ageHours: Number.isFinite(ageH) ? ageH : null });
+  return { mode: 'external', ok, lastBackup: v ?? null };
+}
+
 export const backup: AgentHandler = async (ctx) => {
+  if (ctx.env.BACKUP_MODE === 'external') return verifyExternalBackup(ctx);
   const url = ctx.env.DATABASE_URL;
   if (!url) throw new Error('DATABASE_URL not set');
   const dir = ctx.env.BACKUP_DIR ?? '/backups';

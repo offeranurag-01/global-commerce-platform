@@ -6,6 +6,9 @@ An integration is only marked **Working** after a test against the real service 
 |---|---|---|---|---|
 | PostgreSQL 16 + pgvector | Primary database | Working | `DATABASE_URL` | worker + api integration tests |
 | Redis 7 + BullMQ | Durable queues, schedules | Working | `REDIS_URL` | restart/no-duplicate test |
+| Neon Postgres (free) | Database on shared hosting | Built, untested against live service | `DATABASE_URL` | same SQL as local Postgres 16; pgvector/pg_trgm/citext/pgcrypto all offered by Neon; verify on first deploy |
+| Hostinger Web App (Node.js) | Website + API + tick endpoint | Built, untested against live service | — | `apps/server` runs locally under production build (146 MB RAM); Hostinger build of the pnpm monorepo to verify on first deploy |
+| GitHub Actions (tick, backup) | Agent schedule, encrypted backups | Built, untested against live service | repo secrets | skip cleanly until secrets exist |
 | Caddy / Let's Encrypt | TLS for buysense.online | Built, untested against live service | `ACME_EMAIL` | needs VPS + DNS |
 | Owner notification webhook | Daily report, critical alerts | Built, untested against live service | `OWNER_NOTIFY_WEBHOOK_URL` | owner action 1.4 |
 | Affiliate networks (Amazon, Awin, Impact, CJ, …) | Products, links, commissions | Not built · Awaiting owner | per network | 61 candidates seeded as `research_candidate`; nothing verified yet |

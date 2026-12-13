@@ -81,6 +81,40 @@ importers:
         specifier: ^4.0.0
         version: 4.1.12(@types/node@22.20.8)(vite@8.4.2(@types/node@22.20.8)(jiti@1.21.7))
 
+  apps/server:
+    dependencies:
+      '@gacp/api':
+        specifier: workspace:*
+        version: link:../api
+      '@gacp/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@gacp/web':
+        specifier: workspace:*
+        version: link:../web
+      '@gacp/worker':
+        specifier: workspace:*
+        version: link:../worker
+      express:
+        specifier: ^5.1.0
+        version: 5.2.1
+      next:
+        specifier: ^15.5.0
+        version: 15.5.29(@types/node@22.20.8)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      react:
+        specifier: ^19.1.0
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.1.0
+        version: 19.3.1(react@19.3.1)
+    devDependencies:
+      supertest:
+        specifier: ^7.1.0
+        version: 7.3.2
+      vitest:
+        specifier: ^4.0.0
+        version: 4.1.12(@types/node@22.20.8)(vite@8.4.2(@types/node@22.20.8)(jiti@1.21.7))
+
   apps/web:
     dependencies:
       '@gacp/core':

@@ -9,6 +9,9 @@ _Run: 13 Dec 2026, build session 1, Node 22, PostgreSQL 16 + pgvector, Redis 7. 
 | `@gacp/api` integration | **11 / 11 pass** | RFC 6238 TOTP vectors; admin MFA enforced; overview from DB; agent run/pause/resume/schedule/permissions; emergency pause; owner-action continuation; catalogue search; `/go` redirect preserves `tag=store-21` and logs click; price alerts |
 | `@gacp/web` unit | **5 / 5 pass** | Calculators (incl. TV size 61.48″), assistant query parser, 40 tools registered with honest status |
 | `next build` | **pass** (72 pages) | All storefront, tool, policy and admin routes compile |
+| `@gacp/worker` tick mode | **8 / 8 pass** | No Redis; health first; no duplicate runs in a cron window; overlapping ticks blocked by lock; next occurrence runs; run-now requests; retry with back-off then stop at limit (AC18); A54 external-backup check; emergency pause |
+| `@gacp/server` integration | **6 / 6 pass** | `/api/*` and `/go/*` routed to API, other paths to website, tick endpoint rejects missing/wrong secret and runs agents with it, first-admin bootstrap never overwrites |
+| Manual: single-process server | pass | Production build on one port: `/`, `/tools`, `/admin`, `/sitemap.xml`, `/api/health` = 200; authorised tick ran all due agents; 146 MB RSS |
 | Manual: live local stack | pass | Home, tools, assistant, sitemap return 200; run-now tasks for A52, A57, A23, A56 succeeded; A56 filed "Business legal details needed" owner action |
 | Manual: screenshots | pass | Desktop + mobile home and a tool page render on-brand (see project files) |
 

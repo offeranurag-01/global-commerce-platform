@@ -1,0 +1,102 @@
+/**
+ * Tick mode: runs agents from a periodic HTTP/cron call instead of an always-on
+ * BullMQ worker. Used on hosting that forbids background processes (Hostinger
+ * web/cloud plans). Same handlers, same checks (emergency pause, budget, dependencies),
+ * same agent_runs records; the schedule source is still agent_definitions (S20.8).
+ *
+ * Guarantees:
+ *  - Only one tick runs at a time (Postgres advisory lock), so overlapping cron calls never double-run an agent.
+ *  - An agent runs at most once per cron occurrence (compared with last_run_at), so missed ticks catch up once, not N times.
+ *  - Failures retry on later ticks with exponential backoff up to the agent's attempt limit, then escalate (AC18).
+ *  - Work stops starting new agents when the time budget is spent; the rest run on the next tick.
+ */
+import type pg from 'pg';
+import { AGENTS, flagsFromEnv } from '@gacp/core';
+import { CronExpressionParser } from 'cron-parser';
+import { HANDLERS } from './handlers/index.js';
+import { processJob, refreshAgentStates, type RunJobData } from './orchestrator.js';
+
+const TICK_LOCK = 727002;
+
+export interface TickResult {
+  skipped?: string;
+  ran: { agent: string; trigger: string; ok: boolean; error?: string }[];
+  deferred: string[];
+  elapsedMs: number;
+}
+
+function prevOccurrence(cron: string, tz: string, now: Date): Date | null {
+  try { return CronExpressionParser.parse(cron, { tz, currentDate: now }).prev().toDate(); } catch { return null; }
+}
+
+export async function runTick(db: pg.Pool, env: Record<string, string | undefined>, opts: { budgetMs?: number; now?: Date } = {}): Promise<TickResult> {
+  const started = Date.now();
+  const budget = opts.budgetMs ?? Number(env.TICK_BUDGET_MS ?? 90_000);
+  const now = opts.now ?? new Date();
+  const client = await db.connect();
+  const result: TickResult = { ran: [], deferred: [], elapsedMs: 0 };
+  try {
+    const lock = await client.query('SELECT pg_try_advisory_lock($1) AS ok', [TICK_LOCK]);
+    if (!lock.rows[0].ok) return { ...result, skipped: 'another tick is running' };
+    try {
+      const flags = flagsFromEnv(env);
+      await refreshAgentStates(db, env, flags);
+      const settings = Object.fromEntries((await db.query(`SELECT key, value FROM system_settings WHERE key='emergency_pause'`)).rows.map((r) => [r.key, r.value]));
+      const emergency = settings.emergency_pause === true;
+      const byCode = new Map(AGENTS.map((a) => [a.code, a]));
+      const queue: { agent: string; trigger: RunJobData['trigger']; attemptsMade: number; taskId?: string }[] = [];
+
+      // 1. Owner "run now" requests from the dashboard
+      const reqs = await db.query(`UPDATE agent_tasks SET status='running', attempts=attempts+1, updated_at=now()
+        WHERE id IN (SELECT id FROM agent_tasks WHERE kind='run_now' AND status='queued' ORDER BY created_at LIMIT 20 FOR UPDATE SKIP LOCKED) RETURNING id, agent_code`);
+      for (const r of reqs.rows) queue.push({ agent: r.agent_code, trigger: 'manual', attemptsMade: 0, taskId: r.id });
+
+      // 2. Scheduled agents whose latest cron occurrence has not run yet, and retries
+      const rows = (await db.query(`
+        SELECT d.code, d.schedule, d.timezone, d.state, d.last_run_at,
+          (SELECT status FROM agent_runs r WHERE r.agent_code=d.code AND r.status IN ('succeeded','failed') ORDER BY started_at DESC LIMIT 1) AS last_status,
+          (SELECT finished_at FROM agent_runs r WHERE r.agent_code=d.code AND r.status='failed' ORDER BY started_at DESC LIMIT 1) AS last_failed_at,
+          (SELECT max(started_at) FROM agent_runs r WHERE r.agent_code=d.code AND r.status='succeeded') AS last_success_at
+        FROM agent_definitions d WHERE d.schedule <> 'event' ORDER BY d.code`)).rows;
+      for (const r of rows) {
+        if (!HANDLERS[r.code] || !['scheduled', 'failed', 'idle'].includes(r.state)) continue;
+        if (emergency && r.code !== 'A52') continue;
+        const def = byCode.get(r.code);
+        const prev = prevOccurrence(r.schedule, r.timezone, now);
+        if (!prev || !def) continue;
+        const lastRun: Date | null = r.last_run_at;
+        if (!lastRun || lastRun < prev) { queue.push({ agent: r.code, trigger: 'schedule', attemptsMade: 0 }); continue; }
+        // Retry: consecutive failures since the last success, below the attempt limit, after backoff
+        if (r.last_status === 'failed') {
+          const consecutive = (await db.query(`SELECT count(*)::int AS n FROM agent_runs WHERE agent_code=$1 AND status='failed' AND started_at > coalesce($2::timestamptz, '-infinity')`, [r.code, r.last_success_at])).rows[0].n as number;
+          const wait = def.retry.backoffMs * 2 ** Math.max(0, consecutive - 1);
+          if (consecutive < def.retry.attempts && r.last_failed_at && now.getTime() - new Date(r.last_failed_at).getTime() >= wait)
+            queue.push({ agent: r.code, trigger: 'retry', attemptsMade: consecutive });
+        }
+      }
+      // Health first, then the rest in code order
+      queue.sort((a, b) => (a.agent === 'A52' ? -1 : b.agent === 'A52' ? 1 : 0));
+
+      for (const item of queue) {
+        if (Date.now() - started > budget) { result.deferred.push(item.agent); if (item.taskId) await db.query(`UPDATE agent_tasks SET status='queued' WHERE id=$1`, [item.taskId]); continue; }
+        const def = byCode.get(item.agent);
+        const job = { id: `tick-${now.getTime()}-${item.agent}`, data: { agentCode: item.agent, trigger: item.trigger }, attemptsMade: item.attemptsMade, opts: { attempts: item.trigger === 'manual' ? 1 : def?.retry.attempts ?? 3 } };
+        try {
+          await processJob(db, env, job as never);
+          result.ran.push({ agent: item.agent, trigger: item.trigger, ok: true });
+        } catch (e) {
+          result.ran.push({ agent: item.agent, trigger: item.trigger, ok: false, error: (e as Error).message.slice(0, 300) });
+        }
+        if (item.taskId) await db.query(`UPDATE agent_tasks SET status='done', updated_at=now() WHERE id=$1`, [item.taskId]);
+      }
+      await db.query(`INSERT INTO system_settings (key, value) VALUES ('last_tick', $1::jsonb)
+                      ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value`, [JSON.stringify({ at: now.toISOString(), ran: result.ran.length, deferred: result.deferred.length })]);
+    } finally {
+      await client.query('SELECT pg_advisory_unlock($1)', [TICK_LOCK]);
+    }
+  } finally {
+    client.release();
+    result.elapsedMs = Date.now() - started;
+  }
+  return result;
+}

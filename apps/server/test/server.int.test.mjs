@@ -1,0 +1,56 @@
+// Single-process server used on Hostinger web hosting. Requires TEST_DATABASE_URL.
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import request from 'supertest';
+const { createPool } = await import("@gacp/db");
+import { randomBytes } from 'node:crypto';
+
+process.env.NODE_ENV = 'test';
+process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
+process.env.APP_ENCRYPTION_KEY = randomBytes(32).toString('base64');
+process.env.RATE_LIMIT_PER_MINUTE = '10000';
+const SECRET = randomBytes(24).toString('hex');
+const env = { ...process.env, CRON_SECRET: SECRET, BACKUP_MODE: 'external' };
+
+const { migrate, seed } = await import('@gacp/db');
+const { buildServer } = await import('../app.mjs');
+const { bootstrapAdmin } = await import('../bootstrap-admin.mjs');
+let db, app, api;
+
+beforeAll(async () => {
+  db = createPool(process.env.TEST_DATABASE_URL);
+  await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
+  await migrate(db); await seed(db);
+  ({ app, api } = await buildServer({ db, env, nextHandler: (req, res) => res.status(200).send('next') }));
+});
+afterAll(async () => { await api?.close(); await db?.end(); });
+
+describe('single-process server', () => {
+  it('serves the API under /api', async () => {
+    const r = await request(app).get('/api/health').expect(200);
+    expect(r.body.ok ?? r.body.status).toBeTruthy();
+  });
+  it('routes /go through the API redirect handler', async () => {
+    await request(app).get('/go/00000000-0000-0000-0000-000000000000').expect(404);
+  });
+  it('hands every other path to the website', async () => {
+    const r = await request(app).get('/categories').expect(200);
+    expect(r.text).toBe('next');
+  });
+  it('rejects tick calls without the cron secret', async () => {
+    await request(app).post('/internal/tick').expect(401);
+    await request(app).post('/internal/tick').set('x-cron-secret', 'wrong').expect(401);
+  });
+  it('runs due agents on an authorised tick', async () => {
+    const r = await request(app).post('/internal/tick').set('x-cron-secret', SECRET).expect(200);
+    expect(r.body.ran.length).toBeGreaterThan(0);
+    const last = await db.query(`SELECT value FROM system_settings WHERE key='last_tick'`);
+    expect(last.rows[0].value.ran).toBe(r.body.ran.length);
+  });
+  it('bootstraps the first admin once and never overwrites an existing one', async () => {
+    expect(await bootstrapAdmin(db, { ADMIN_BOOTSTRAP_EMAIL: 'a@example.com', ADMIN_BOOTSTRAP_PASSWORD: 'short' })).toMatch(/refused/);
+    expect(await bootstrapAdmin(db, { ADMIN_BOOTSTRAP_EMAIL: 'Owner@Example.com', ADMIN_BOOTSTRAP_PASSWORD: 'a long passphrase here' })).toBe('created admin owner@example.com');
+    expect(await bootstrapAdmin(db, { ADMIN_BOOTSTRAP_EMAIL: 'other@example.com', ADMIN_BOOTSTRAP_PASSWORD: 'another long passphrase' })).toMatch(/already exists/);
+    const login = await request(app).post('/api/auth/login').send({ email: 'owner@example.com', password: 'a long passphrase here' });
+    expect(login.status).toBeLessThan(300);
+  });
+});
