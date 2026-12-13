@@ -1,0 +1,125 @@
+import type pg from 'pg';
+import {
+  AGENTS, CATEGORIES, COUNTRIES, CURRENCY_MINOR_UNITS, AFFILIATE_CANDIDATES, SUPPLIER_CANDIDATES,
+  SPEC_CATEGORY_ALLOCATION, CATALOGUE_MILESTONES,
+} from '@gacp/core';
+
+const LANGUAGE_NAMES: Record<string, string> = {
+  en: 'English', fr: 'French', hi: 'Hindi', de: 'German', it: 'Italian', es: 'Spanish', nl: 'Dutch',
+  ar: 'Arabic', ja: 'Japanese', sv: 'Swedish', pt: 'Portuguese', ms: 'Malay', id: 'Indonesian',
+};
+
+export function slugify(s: string): string {
+  return s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/'/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+}
+
+/**
+ * Upserts agent definitions from code. Owner edits to schedule, enabled, paused,
+ * budget and permissions made in the dashboard are preserved (S20.8).
+ */
+export async function syncAgents(db: pg.Pool | pg.PoolClient): Promise<number> {
+  for (const a of AGENTS) {
+    await db.query(
+      `INSERT INTO agent_definitions (code, slug, name, department, purpose, schedule, timezone, permissions, tools,
+         requires, uses_llm, financial, daily_cost_limit_usd, retry_attempts, retry_backoff_ms)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+       ON CONFLICT (code) DO UPDATE SET slug=EXCLUDED.slug, name=EXCLUDED.name, department=EXCLUDED.department,
+         purpose=EXCLUDED.purpose, tools=EXCLUDED.tools, requires=EXCLUDED.requires, uses_llm=EXCLUDED.uses_llm,
+         financial=EXCLUDED.financial, updated_at=now()`,
+      [a.code, a.slug, a.name, a.department, a.purpose, a.schedule, a.timezone ?? 'UTC', a.permissions, a.tools,
+        JSON.stringify(a.requires), a.usesLlm, a.financial, a.dailyCostLimitUsd, a.retry.attempts, a.retry.backoffMs],
+    );
+  }
+  return AGENTS.length;
+}
+
+export async function seed(pool: pg.Pool): Promise<Record<string, number>> {
+  const c = await pool.connect();
+  const counts: Record<string, number> = {};
+  try {
+    await c.query('BEGIN');
+    for (const [code, mu] of Object.entries(CURRENCY_MINOR_UNITS))
+      await c.query('INSERT INTO currencies (code, minor_units) VALUES ($1,$2) ON CONFLICT (code) DO NOTHING', [code, mu]);
+    const langs = new Set(COUNTRIES.flatMap((x) => x.languages));
+    for (const l of langs)
+      await c.query('INSERT INTO languages (code, name) VALUES ($1,$2) ON CONFLICT DO NOTHING', [l, LANGUAGE_NAMES[l] ?? l]);
+    for (const x of COUNTRIES)
+      await c.query('INSERT INTO countries (code, name, currency_code, languages) VALUES ($1,$2,$3,$4) ON CONFLICT (code) DO NOTHING', [x.code, x.name, x.currency, x.languages]);
+    counts.countries = COUNTRIES.length;
+
+    let cats = 0;
+    for (const [i, cat] of CATEGORIES.entries()) {
+      const { rows } = await c.query(
+        `INSERT INTO categories (slug, name, scoring_profile, margin_key, target_count, sort_order)
+         VALUES ($1,$2,$3,$4,$5,$6)
+         ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name RETURNING id`,
+        [cat.slug, cat.name, cat.scoringProfile, cat.marginKey ?? null, SPEC_CATEGORY_ALLOCATION[cat.slug] ?? null, i],
+      );
+      cats++;
+      for (const [j, child] of cat.children.entries()) {
+        await c.query(
+          `INSERT INTO categories (parent_id, slug, name, scoring_profile, margin_key, sort_order)
+           VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (slug) DO NOTHING`,
+          [rows[0].id, `${cat.slug}--${slugify(child)}`, child, cat.scoringProfile, cat.marginKey ?? null, j],
+        );
+        cats++;
+      }
+    }
+    counts.categories = cats;
+
+    for (const p of AFFILIATE_CANDIDATES)
+      await c.query(`INSERT INTO affiliate_programmes (name, kind, next_action) VALUES ($1,$2,'verify from official source') ON CONFLICT (name) DO NOTHING`, [p.name, p.kind]);
+    counts.affiliate_candidates = AFFILIATE_CANDIDATES.length;
+    for (const s of SUPPLIER_CANDIDATES)
+      await c.query(`INSERT INTO suppliers (name) VALUES ($1) ON CONFLICT (name) DO NOTHING`, [s]);
+    counts.supplier_candidates = SUPPLIER_CANDIDATES.length;
+
+    counts.agents = await syncAgents(c);
+
+    // Budgets (S24, S17): owner-configurable. Paid ads default ZERO.
+    const budgets: [string, number, string][] = [
+      ['implementation_inr', 75000, 'INR'],
+      ['monthly_tech_inr', 10000, 'INR'],
+      ['paid_ads_monthly_usd', 0, 'USD'],
+      ['ai_daily_usd', 1.5, 'USD'],
+    ];
+    for (const [k, v, cur] of budgets)
+      await c.query('INSERT INTO budgets (key, amount, currency_code) VALUES ($1,$2,$3) ON CONFLICT (key) DO NOTHING', [k, v, cur]);
+
+    const targets: [string, number, string, string][] = [
+      ...CATALOGUE_MILESTONES.map((m, i) => [`catalogue_milestone_${i + 1}`, m, 'unique_products', 'objective, not guaranteed'] as [string, number, string, string]),
+      ['revenue_milestone_1', 1000, 'USD/month', 'objective, not guaranteed'],
+      ['revenue_milestone_2', 5000, 'USD/month', 'objective, not guaranteed'],
+      ['revenue_milestone_3', 10000, 'USD/month', 'objective, not guaranteed'],
+      ['revenue_long_term', 100000, 'USD/month', 'ambition, not guaranteed'],
+      ['operating_profit_initial', 2000, 'USD/month', 'objective, not guaranteed'],
+      ['publish_threshold', 70, 'score', 'S9.4'],
+      ['daily_research_cap', 5000, 'products/day', 'S8.6'],
+      ['daily_validate_cap', 1000, 'products/day', 'S8.6'],
+      ['daily_publish_cap', 1000, 'products/day', 'S8.6'],
+    ];
+    for (const [k, v, u, n] of targets)
+      await c.query('INSERT INTO business_targets (key, value, unit, note) VALUES ($1,$2,$3,$4) ON CONFLICT (key) DO NOTHING', [k, v, u, n]);
+
+    for (const r of ['owner', 'admin', 'operator', 'analyst', 'customer'])
+      await c.query('INSERT INTO roles (name) VALUES ($1) ON CONFLICT DO NOTHING', [r]);
+
+    const settings: [string, unknown][] = [
+      ['emergency_pause', false],
+      ['site_url', process.env.SITE_URL ?? 'https://buysense.online'],
+      ['brand_name', process.env.BRAND_NAME ?? null],
+      ['social_daily_caps', { youtube_shorts: 2, instagram_reels: 2, facebook: 2, pinterest: 5, linkedin: 1, x: 2 }],
+      ['content_monthly_targets', { comparisons: 30, buying_guides: 20, alternatives: 20, analyses: 10, educational: 10, tools: 3 }],
+    ];
+    for (const [k, v] of settings)
+      await c.query('INSERT INTO system_settings (key, value) VALUES ($1,$2) ON CONFLICT (key) DO NOTHING', [k, JSON.stringify(v)]);
+
+    await c.query('COMMIT');
+  } catch (e) {
+    await c.query('ROLLBACK');
+    throw e;
+  } finally {
+    c.release();
+  }
+  return counts;
+}

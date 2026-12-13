@@ -1,0 +1,173 @@
+import { describe, it, expect } from 'vitest';
+import {
+  minimumSellingPrice, minimumSellingPriceRaw, contributionMargin, markup, decideDirectSale, PricingError,
+  scoreProduct, DEFAULT_WEIGHTS, SCORING_PROFILES, validateWeights, customerRank,
+  SPEC_CATEGORY_ALLOCATION, sumAllocation, rebalanceAllocation,
+  flagsFromEnv, directSaleBlockers, allowedAdSpend, MODULE_FLAGS,
+  AGENTS, unmetRequirements,
+  CATEGORIES, COUNTRIES,
+  normaliseGtin, canonicalKey, compareProducts,
+  buildAffiliateLink, linkPreservesAttribution, AffiliateLinkError,
+  expectedAffiliateEarnings,
+} from '../src/index.js';
+
+const allChecks = { legal: true, licence: true, safety: true, distributionRights: true };
+
+describe('pricing (S10)', () => {
+  it('reproduces the spec example exactly: 20/(1-0.10-0.25) = 30.77', () => {
+    expect(minimumSellingPriceRaw(20, 0.1, 0.25)).toBeCloseTo(30.769230, 5);
+    expect(minimumSellingPrice(20, 0.1, 0.25)).toBe(30.77);
+  });
+  it('achieves at least the target margin at the rounded price', () => {
+    expect(contributionMargin(30.77, 20, 0.1)).toBeGreaterThanOrEqual(0.25);
+  });
+  it('margin and markup are different', () => {
+    // cost 20, price 30.77, no variable fees
+    expect(markup(30.77, 20)).toBeCloseTo(0.5385, 3);
+    expect(contributionMargin(30.77, 20, 0)).toBeCloseTo(0.35, 2);
+  });
+  it('rejects impossible rate combinations', () => {
+    expect(() => minimumSellingPrice(10, 0.6, 0.4)).toThrow(PricingError);
+    expect(() => minimumSellingPrice(-1, 0.1, 0.1)).toThrow(PricingError);
+  });
+  const fixed = { supplierCost: 12, shipping: 5, packaging: 1, paymentFixedFee: 0.3, dutiesAndTaxes: 1.7 };
+  const rates = { paymentProcessingRate: 0.044, fxRate: 0.03, returnProvisionRate: 0.01, replacementProvisionRate: 0.006, riskReserveRate: 0.01 };
+  it('lists at target price when uncontested', () => {
+    const r = decideDirectSale({ fixed, rates, targetMargin: 0.25, minimumMargin: 0.15 });
+    expect(r.action).toBe('list');
+    if (r.action === 'list') expect(r.margin).toBeGreaterThanOrEqual(0.25);
+  });
+  it('matches a competitor down to the floor but not below', () => {
+    const r = decideDirectSale({ fixed, rates, targetMargin: 0.25, minimumMargin: 0.15, lowestCompetingPrice: 27 });
+    expect(r.action).toBe('list');
+    if (r.action === 'list') { expect(r.price).toBe(27); expect(r.margin).toBeGreaterThanOrEqual(0.15); }
+    const s = decideDirectSale({ fixed, rates, targetMargin: 0.25, minimumMargin: 0.15, lowestCompetingPrice: 20 });
+    expect(s.action).toBe('suspend');
+    const a = decideDirectSale({ fixed, rates, targetMargin: 0.25, minimumMargin: 0.15, lowestCompetingPrice: 20, affiliateAlternativeExists: true });
+    expect(a.action).toBe('consider_affiliate');
+    const b = decideDirectSale({ fixed, rates, targetMargin: 0.25, minimumMargin: 0.15, lowestCompetingPrice: 20, backupSupplierExists: true });
+    expect(b.action).toBe('find_other_supplier');
+  });
+  it('affiliate expected earnings account for reversals', () => {
+    expect(expectedAffiliateEarnings({ merchantPrice: 100, commissionRate: 0.04, expectedReversalRate: 0.25 }).perSale).toBeCloseTo(3);
+  });
+});
+
+describe('scoring (S9)', () => {
+  it('default weights match spec and sum to 100', () => {
+    expect(DEFAULT_WEIGHTS).toMatchObject({ customerDemand: 20, expectedContribution: 20, merchantReliability: 15, competitivePosition: 10, deliveryQuality: 10, returnRisk: 10, searchOpportunity: 5, dataQuality: 5, recurringIncome: 5 });
+    for (const p of Object.values(SCORING_PROFILES)) expect(() => validateWeights(p)).not.toThrow();
+  });
+  it('perfect inputs score 100 and publish; threshold is 70', () => {
+    const all1 = Object.fromEntries(Object.keys(DEFAULT_WEIGHTS).map((k) => [k, 1]));
+    expect(scoreProduct(all1, allChecks).score).toBe(100);
+    const r = scoreProduct({ customerDemand: 1, expectedContribution: 1, merchantReliability: 1, competitivePosition: 0.5 }, allChecks);
+    expect(r.score).toBe(60);
+    expect(r.publishable).toBe(false);
+  });
+  it('compliance overrides score', () => {
+    const all1 = Object.fromEntries(Object.keys(DEFAULT_WEIGHTS).map((k) => [k, 1]));
+    const r = scoreProduct(all1, { ...allChecks, distributionRights: false });
+    expect(r.publishable).toBe(false);
+    expect(r.blockedBy).toEqual(['distributionRights']);
+  });
+  it('customer ranking ignores commission and zeroes unavailable items', () => {
+    expect(customerRank({ relevance: 1, quality: 1, value: 1, available: false })).toBe(0);
+    // @ts-expect-error commission is not an accepted input
+    customerRank({ relevance: 1, quality: 1, value: 1, available: true, commission: 1 });
+  });
+});
+
+describe('catalogue (S5)', () => {
+  it('spec allocation sums to exactly 50,000 and rebalances to any target', () => {
+    expect(sumAllocation(SPEC_CATEGORY_ALLOCATION)).toBe(50000);
+    const r = rebalanceAllocation(SPEC_CATEGORY_ALLOCATION, 1000);
+    expect(sumAllocation(r)).toBe(1000);
+    expect(rebalanceAllocation(SPEC_CATEGORY_ALLOCATION, 50000)).toEqual(SPEC_CATEGORY_ALLOCATION);
+    expect(Object.keys(r)).toHaveLength(18);
+    for (const v of Object.values(r)) expect(Number.isInteger(v)).toBe(true);
+  });
+});
+
+describe('flags & gates (S29, S7.6, S17)', () => {
+  it('all flags default off', () => {
+    const f = flagsFromEnv({});
+    expect(MODULE_FLAGS.every((k) => f[k] === false)).toBe(true);
+    expect(flagsFromEnv({ AFFILIATE_ENABLED: 'true' }).AFFILIATE_ENABLED).toBe(true);
+  });
+  it('paid ad spend is zero unless enabled', () => {
+    expect(allowedAdSpend(flagsFromEnv({}), 1000, 0)).toBe(0);
+    expect(allowedAdSpend(flagsFromEnv({ PAID_ADVERTISING_ENABLED: '1' }), 1000, 400)).toBe(600);
+  });
+  it('direct sale gate lists every unmet precondition', () => {
+    const b = directSaleBlockers({ flags: flagsFromEnv({}), paymentConfigured: false, supplierOrderingVerified: false, deliveryCostKnown: false, returnResponsibilityEstablished: false, taxRequirementsAddressed: false, fundingLimitsConfigured: false, profitabilityPositive: false, countryDirectSalesEnabled: false });
+    expect(b).toHaveLength(9);
+  });
+});
+
+describe('agents (S19)', () => {
+  it('has exactly 60 unique agents A01..A60 with full definitions', () => {
+    expect(AGENTS).toHaveLength(60);
+    expect(new Set(AGENTS.map((a) => a.code)).size).toBe(60);
+    expect(new Set(AGENTS.map((a) => a.slug)).size).toBe(60);
+    AGENTS.forEach((a, i) => {
+      expect(a.code).toBe(`A${String(i + 1).padStart(2, '0')}`);
+      expect(a.purpose.length).toBeGreaterThan(10);
+      expect(a.schedule === 'event' || a.schedule.split(' ').length === 5).toBe(true);
+      expect(a.retry.attempts).toBeGreaterThan(0);
+    });
+  });
+  it('owner report runs 08:00 Asia/Kolkata', () => {
+    const r = AGENTS.find((a) => a.code === 'A60')!;
+    expect(r.schedule).toBe('0 8 * * *');
+    expect(r.timezone).toBe('Asia/Kolkata');
+  });
+  it('advertising agent waits for PAID_ADVERTISING_ENABLED', () => {
+    const ad = AGENTS.find((a) => a.code === 'A39')!;
+    expect(unmetRequirements(ad, {}, flagsFromEnv({}))).toContain('PAID_ADVERTISING_ENABLED is off');
+  });
+  it('financial agents never use an LLM (S27.10)', () => {
+    for (const a of AGENTS.filter((x) => x.financial)) expect(a.usesLlm).toBe(false);
+  });
+});
+
+describe('seed data (S4, S14)', () => {
+  it('18 categories and 24 markets', () => {
+    expect(CATEGORIES).toHaveLength(18);
+    expect(COUNTRIES).toHaveLength(24);
+    expect(CATEGORIES.find((c) => c.slug === 'electronics')!.children).toHaveLength(19);
+  });
+});
+
+describe('dedupe (S5.4)', () => {
+  it('normalises EAN/UPC to the same GTIN-14', () => {
+    expect(normaliseGtin('036000291452')).toBe('00036000291452');
+    expect(normaliseGtin('0036000291452')).toBe('00036000291452');
+    expect(normaliseGtin('036000291453')).toBeNull(); // bad check digit
+  });
+  it('matches exact keys and flags probable title matches', () => {
+    expect(compareProducts({ gtin: '036000291452', title: 'A' }, { gtin: '0036000291452', title: 'B' }).kind).toBe('exact');
+    expect(canonicalKey({ brand: 'Acme', mpn: 'X-100', title: 't' })).toBe('mpn:acme:x100');
+    const p = compareProducts({ brand: 'Acme', title: 'Acme Wireless Mouse M100 Black' }, { brand: 'ACME', title: 'Acme wireless mouse M100 - black' });
+    expect(p.kind).toBe('probable');
+  });
+});
+
+describe('affiliate links (S6, AC6)', () => {
+  const t = { template: '{url}', appendParams: { tag: 'store-21' }, allowedHosts: ['example-merchant.com'] };
+  it('appends attribution and preserves existing params', () => {
+    const l = buildAffiliateLink('https://www.example-merchant.com/p/1?color=red', t);
+    expect(l).toContain('color=red');
+    expect(linkPreservesAttribution(l, t)).toBe(true);
+  });
+  it('refuses foreign hosts and overwriting another attribution', () => {
+    expect(() => buildAffiliateLink('https://evil.com/p', t)).toThrow(AffiliateLinkError);
+    expect(() => buildAffiliateLink('https://example-merchant.com/p?tag=someone-else', t)).toThrow(AffiliateLinkError);
+  });
+  it('supports network redirect templates', () => {
+    const nt = { template: 'https://net.example/c?pid={publisherId}&u={encodedUrl}', publisherId: 'P1', allowedHosts: ['example-merchant.com'], appendParams: { ref: 'abc' } };
+    const l = buildAffiliateLink('https://example-merchant.com/x', nt);
+    expect(l.startsWith('https://net.example/c?pid=P1&u=')).toBe(true);
+    expect(linkPreservesAttribution(l, nt)).toBe(true);
+  });
+});

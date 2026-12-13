@@ -1,0 +1,398 @@
+/**
+ * Deterministic operational handlers. Each one does real work against the
+ * database; none of them fabricates data. Where an input source is missing the
+ * result says so explicitly instead of inventing a value.
+ */
+import { spawn } from 'node:child_process';
+import { mkdir, stat, readdir, unlink } from 'node:fs/promises';
+import path from 'node:path';
+import { Redis as IORedis } from 'ioredis';
+import {
+  scoreProduct, SCORING_PROFILES, DEFAULT_PUBLISH_THRESHOLD, decideDirectSale, sumFixed, sumVariable,
+  normaliseText, type ScoringProfileName, type FixedCosts, type VariableRates,
+} from '@gacp/core';
+import type { AgentHandler } from '../context.js';
+
+// ─── A52 Website health ───
+export const websiteHealth: AgentHandler = async (ctx) => {
+  const checks: Record<string, { ok: boolean; ms: number; error?: string }> = {};
+  const time = async (name: string, fn: () => Promise<unknown>) => {
+    const t = Date.now();
+    try { await fn(); checks[name] = { ok: true, ms: Date.now() - t }; }
+    catch (e) { checks[name] = { ok: false, ms: Date.now() - t, error: (e as Error).message }; }
+  };
+  await time('database', () => ctx.db.query('SELECT 1'));
+  await time('redis', async () => {
+    const r = new IORedis(ctx.env.REDIS_URL ?? 'redis://localhost:6379', { lazyConnect: true, maxRetriesPerRequest: 1 });
+    try { await r.connect(); await r.ping(); } finally { r.disconnect(); }
+  });
+  for (const [name, url] of [['api', ctx.env.API_HEALTH_URL], ['web', ctx.env.WEB_HEALTH_URL]] as const) {
+    if (!url) continue;
+    await time(name, async () => {
+      const res = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    });
+  }
+  const failed = Object.entries(checks).filter(([, v]) => !v.ok).map(([k]) => k);
+  if (failed.length) {
+    await ctx.ownerAction({
+      kind: 'risk', urgency: 'critical', title: `Service down: ${failed.join(', ')}`,
+      reason: 'Health check failed', service: 'infrastructure',
+      recommendedResponse: 'Check `docker compose ps` and logs on the server',
+      dedupeKey: `health:${failed.sort().join(',')}:${ctx.now.toISOString().slice(0, 13)}`,
+    });
+  }
+  await ctx.setState({ lastHealth: checks });
+  return { checks, failed };
+};
+
+// ─── A59 Automation supervisor ───
+export const automationSupervisor: AgentHandler = async (ctx) => {
+  // Runs stuck in "running" for over an hour are marked failed (worker crashed mid-run).
+  const stuck = await ctx.db.query(
+    `UPDATE agent_runs SET status='failed', finished_at=now(), error='stale: no completion within 60 minutes'
+     WHERE status='running' AND started_at < now() - interval '60 minutes' RETURNING agent_code`,
+  );
+  // Inter-agent tasks: failed tasks under the attempt limit go back to the queue; others to dead letter.
+  const requeued = await ctx.db.query(
+    `UPDATE agent_tasks SET status='queued', updated_at=now() WHERE status='failed' AND attempts < 5 RETURNING id`,
+  );
+  const dead = await ctx.db.query(
+    `UPDATE agent_tasks SET status='dead_letter', updated_at=now() WHERE status='failed' AND attempts >= 5 RETURNING id`,
+  );
+  const failedAgents = await ctx.db.query(`SELECT code FROM agent_definitions WHERE state='failed'`);
+  return { stuckRunsFailed: stuck.rowCount, tasksRequeued: requeued.rowCount, tasksDeadLettered: dead.rowCount, agentsInFailedState: failedAgents.rows.map((r) => r.code) };
+};
+
+// ─── A57 Cost control ───
+export const costControl: AgentHandler = async (ctx) => {
+  const perAgent = await ctx.db.query(
+    `SELECT d.code, d.daily_cost_limit_usd::float AS lim, coalesce(sum(c.cost_usd),0)::float AS spent
+       FROM agent_definitions d LEFT JOIN agent_costs c ON c.agent_code=d.code AND c.incurred_at >= date_trunc('day', now())
+      GROUP BY d.code, d.daily_cost_limit_usd`,
+  );
+  const over = perAgent.rows.filter((r) => r.lim > 0 && r.spent >= r.lim).map((r) => r.code);
+  const total = perAgent.rows.reduce((s, r) => s + r.spent, 0);
+  const budget = await ctx.db.query(`SELECT amount::float AS a FROM budgets WHERE key='ai_daily_usd'`);
+  const dailyBudget = budget.rows[0]?.a ?? 0;
+  const globalOver = dailyBudget > 0 && total >= dailyBudget;
+  // Non-essential LLM agents are budget-paused; customer & financial agents keep running (S24.6).
+  const essential = new Set(['A40', 'A41', 'A42', 'A44', 'A48', 'A52', 'A59']);
+  const toPause = globalOver
+    ? (await ctx.db.query(`SELECT code FROM agent_definitions WHERE uses_llm`)).rows.map((r) => r.code).filter((c) => !essential.has(c))
+    : over.filter((c) => !essential.has(c));
+  await ctx.db.query(`UPDATE system_settings SET value = $1::jsonb, updated_at=now() WHERE key='budget_paused_agents'`, [JSON.stringify(toPause)]);
+  await ctx.db.query(`INSERT INTO system_settings (key, value) VALUES ('budget_paused_agents', $1::jsonb) ON CONFLICT (key) DO NOTHING`, [JSON.stringify(toPause)]);
+  if (globalOver)
+    await ctx.ownerAction({ kind: 'financial_limit', urgency: 'urgent', title: 'Daily AI budget reached', reason: `AI spend today $${total.toFixed(2)} ≥ budget $${dailyBudget}`, service: 'cost control', recommendedResponse: 'Raise ai_daily_usd in System settings or leave paused until tomorrow', dedupeKey: `ai-budget:${ctx.now.toISOString().slice(0, 10)}` });
+  return { aiSpendTodayUsd: total, dailyBudgetUsd: dailyBudget, budgetPaused: toPause };
+};
+
+// ─── A54 Backup management ───
+function run(cmd: string, args: string[], env: NodeJS.ProcessEnv): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const p = spawn(cmd, args, { env });
+    let out = '', err = '';
+    p.stdout.on('data', (d) => (out += d));
+    p.stderr.on('data', (d) => (err += d));
+    p.on('error', reject);
+    p.on('close', (code) => (code === 0 ? resolve(out) : reject(new Error(`${cmd} exited ${code}: ${err.slice(0, 500)}`))));
+  });
+}
+
+export const backup: AgentHandler = async (ctx) => {
+  const url = ctx.env.DATABASE_URL;
+  if (!url) throw new Error('DATABASE_URL not set');
+  const dir = ctx.env.BACKUP_DIR ?? '/backups';
+  await mkdir(dir, { recursive: true });
+  const file = path.join(dir, `db-${ctx.now.toISOString().replace(/[:.]/g, '-')}.dump`);
+  await run('pg_dump', ['--format=custom', '--no-owner', `--file=${file}`, url], process.env);
+  const size = (await stat(file)).size;
+  // Structural verification of every backup
+  const listing = await run('pg_restore', ['--list', file], process.env);
+  const tables = (listing.match(/ TABLE /g) ?? []).length;
+  let restoreTest: Record<string, unknown> | null = null;
+  // Weekly full restore test (S20.6) into a throwaway database, Sundays or on demand.
+  if (ctx.now.getUTCDay() === 0 || ctx.env.BACKUP_RESTORE_TEST === 'always') {
+    const u = new URL(url);
+    const testDb = `restore_test_${Date.now()}`;
+    const admin = new URL(url); admin.pathname = '/postgres';
+    const target = new URL(url); target.pathname = `/${testDb}`;
+    await run('psql', [admin.toString(), '-c', `CREATE DATABASE ${testDb}`], process.env);
+    try {
+      await run('pg_restore', ['--no-owner', `--dbname=${target.toString()}`, file], process.env);
+      const cnt = await run('psql', [target.toString(), '-tAc', 'SELECT count(*) FROM agent_definitions'], process.env);
+      restoreTest = { ok: Number(cnt.trim()) > 0, agentRows: Number(cnt.trim()), source: u.pathname };
+    } finally {
+      await run('psql', [admin.toString(), '-c', `DROP DATABASE IF EXISTS ${testDb}`], process.env).catch(() => {});
+    }
+  }
+  // retention
+  const keep = Number(ctx.env.BACKUP_KEEP ?? 14);
+  const dumps = (await readdir(dir)).filter((f) => f.startsWith('db-') && f.endsWith('.dump')).sort();
+  for (const f of dumps.slice(0, Math.max(0, dumps.length - keep))) await unlink(path.join(dir, f));
+  await ctx.setState({ lastBackup: { file, size, tables, at: ctx.now.toISOString(), restoreTest } });
+  if (!ctx.env.BACKUP_OFFSITE_TARGET)
+    await ctx.ownerAction({ kind: 'risk', title: 'Backups are stored on the same server only', reason: 'No off-site backup target configured', service: 'backups', informationNeeded: 'An S3-compatible bucket (e.g. Backblaze B2, Cloudflare R2) and access keys', recommendedResponse: 'Create a bucket and set BACKUP_OFFSITE_TARGET', dedupeKey: 'backup:offsite-missing' });
+  return { file, sizeBytes: size, tables, restoreTest };
+};
+
+// ─── A14 Inventory monitoring + A58 Data quality ───
+export const inventoryMonitoring: AgentHandler = async (ctx) => {
+  const stale = await ctx.db.query(
+    `UPDATE offers SET status='stale' WHERE status='active' AND price_observed_at + freshness_ttl < now() RETURNING id`,
+  );
+  const oos = await ctx.db.query(
+    `UPDATE products p SET status='out_of_stock', updated_at=now()
+      WHERE p.status='active' AND NOT EXISTS (
+        SELECT 1 FROM offers o WHERE o.product_id=p.id AND o.status='active' AND o.availability IN ('in_stock','preorder'))
+      RETURNING id`,
+  );
+  const back = await ctx.db.query(
+    `UPDATE products p SET status='active', updated_at=now()
+      WHERE p.status='out_of_stock' AND EXISTS (
+        SELECT 1 FROM offers o WHERE o.product_id=p.id AND o.status='active' AND o.availability IN ('in_stock','preorder'))
+      RETURNING id`,
+  );
+  for (const r of back.rows) await ctx.enqueueTask('A45', 'back_in_stock', { productId: r.id }, `bis:${r.id}:${ctx.now.toISOString().slice(0, 10)}`);
+  return { offersMarkedStale: stale.rowCount, productsOutOfStock: oos.rowCount, productsBackInStock: back.rowCount };
+};
+
+export const dataQuality: AgentHandler = async (ctx) => {
+  const q = async (sql: string) => Number((await ctx.db.query(sql)).rows[0].n);
+  const issues = {
+    activeOffersZeroPrice: await q(`SELECT count(*) n FROM offers WHERE status='active' AND price = 0 AND model <> 'lead_gen'`),
+    priceJumpOver50pct: await q(`SELECT count(*) n FROM (SELECT offer_id, price, lag(price) OVER (PARTITION BY offer_id ORDER BY observed_at) prev FROM price_history WHERE observed_at > now() - interval '1 day') t WHERE prev > 0 AND abs(price - prev) / prev > 0.5`),
+    activeProductsNoOffer: await q(`SELECT count(*) n FROM products p WHERE status='active' AND NOT EXISTS (SELECT 1 FROM offers o WHERE o.product_id=p.id)`),
+    offersMissingProvenance: await q(`SELECT count(*) n FROM offers WHERE source_url IS NULL OR commercial_rights IS NULL`),
+    affiliateOffersWithoutTrackedUrl: await q(`SELECT count(*) n FROM offers WHERE model IN ('affiliate','software_affiliate') AND status='active' AND tracked_url IS NULL`),
+    syntheticActiveInProduction: ctx.env.NODE_ENV === 'production' ? await q(`SELECT count(*) n FROM products WHERE is_synthetic AND status='active'`) : 0,
+  };
+  // Zero-priced active offers are suspended rather than shown (HR.7)
+  await ctx.db.query(`UPDATE offers SET status='suspended' WHERE status='active' AND price = 0 AND model <> 'lead_gen'`);
+  if (issues.syntheticActiveInProduction > 0)
+    await ctx.db.query(`UPDATE products SET status='suspended' WHERE is_synthetic AND status='active'`);
+  return issues;
+};
+
+// ─── A09 Product validation ───
+export const productValidation: AgentHandler = async (ctx) => {
+  const thresholdRow = await ctx.db.query(`SELECT value::float v FROM business_targets WHERE key='publish_threshold'`);
+  const threshold = thresholdRow.rows[0]?.v ?? DEFAULT_PUBLISH_THRESHOLD;
+  const capRow = await ctx.db.query(`SELECT value::int v FROM business_targets WHERE key='daily_validate_cap'`);
+  const cap = capRow.rows[0]?.v ?? 1000;
+  const doneToday = Number((await ctx.db.query(`SELECT count(*) n FROM agent_logs WHERE agent_code='A09' AND message='validated' AND logged_at >= date_trunc('day', now())`)).rows[0].n);
+  const limit = Math.max(0, Math.min(200, cap - doneToday));
+  const { rows } = await ctx.db.query(
+    `SELECT p.id, p.product_type, p.description, p.compliance, c.scoring_profile,
+            (SELECT count(*) FROM product_specs s WHERE s.product_id=p.id) specs,
+            (SELECT count(*) FROM product_images i WHERE i.product_id=p.id) images,
+            (SELECT bool_or(m.verified) FROM offers o JOIN merchants m ON m.id=o.merchant_id WHERE o.product_id=p.id) merchant_verified,
+            (SELECT count(*) FROM offers o WHERE o.product_id=p.id AND o.availability='in_stock') in_stock,
+            (SELECT max(o.commission_rate) FROM offers o WHERE o.product_id=p.id) commission,
+            (SELECT count(*) FROM search_history h WHERE h.query ILIKE '%' || split_part(p.title,' ',1) || '%' AND h.searched_at > now() - interval '30 days') demand_hits
+       FROM products p LEFT JOIN categories c ON c.id=p.category_id
+      WHERE p.status IN ('research','pending') AND p.merged_into IS NULL
+      ORDER BY p.updated_at LIMIT $1`, [limit]);
+  let published = 0, review = 0, research = 0;
+  for (const p of rows) {
+    const comp = p.compliance ?? {};
+    const checks = {
+      legal: comp.legal === true,
+      licence: comp.licence === true,
+      safety: comp.safety === true,
+      distributionRights: p.product_type === 'digital' ? comp.distributionRights === true : comp.distributionRights !== false,
+    };
+    const profile = (p.scoring_profile ?? 'physical') as ScoringProfileName;
+    // Inputs come only from data we hold; missing data scores 0 rather than being guessed.
+    const r = scoreProduct({
+      customerDemand: Math.min(1, Number(p.demand_hits) / 20),
+      expectedContribution: p.commission != null ? Math.min(1, Number(p.commission) / 0.1) : 0,
+      merchantReliability: p.merchant_verified ? 1 : 0,
+      deliveryQuality: Number(p.in_stock) > 0 ? 0.7 : 0,
+      dataQuality: Math.min(1, ((p.description?.length ?? 0) >= 200 ? 0.4 : 0) + Math.min(0.3, Number(p.specs) * 0.06) + (Number(p.images) > 0 ? 0.3 : 0)),
+    }, checks, SCORING_PROFILES[profile], threshold);
+    const status = r.blockedBy.length ? 'needs_review' : r.publishable ? 'active' : 'research';
+    if (status === 'active') published++; else if (status === 'needs_review') review++; else research++;
+    await ctx.db.query(
+      `UPDATE products SET opportunity_score=$2, score_breakdown=$3, status=$4, updated_at=now(),
+              published_at = CASE WHEN $4='active' AND published_at IS NULL THEN now() ELSE published_at END WHERE id=$1`,
+      [p.id, r.score, JSON.stringify({ ...r.breakdown, blockedBy: r.blockedBy }), status],
+    );
+    await ctx.log('info', 'validated', { productId: p.id, score: r.score, status });
+  }
+  return { evaluated: rows.length, published, needsReview: review, keptInResearch: research, threshold };
+};
+
+// ─── A10 Categorisation (rule-based keyword match on subcategory names) ───
+export const productCategorisation: AgentHandler = async (ctx) => {
+  const cats = (await ctx.db.query(`SELECT id, name FROM categories WHERE parent_id IS NOT NULL AND status='active'`)).rows
+    .map((c) => ({ id: c.id as string, tokens: normaliseText(c.name).split(' ').filter((t: string) => t.length > 3).map((t: string) => t.replace(/s$/, '')) }));
+  const { rows } = await ctx.db.query(`SELECT id, title FROM products WHERE category_id IS NULL AND merged_into IS NULL LIMIT 500`);
+  let assigned = 0;
+  for (const p of rows) {
+    const title = normaliseText(p.title);
+    let best: { id: string; hits: number } | null = null;
+    for (const c of cats) {
+      const hits = c.tokens.filter((t) => title.includes(t)).length;
+      if (hits > 0 && (!best || hits > best.hits)) best = { id: c.id, hits };
+    }
+    if (best) { await ctx.db.query(`UPDATE products SET category_id=$2 WHERE id=$1`, [p.id, best.id]); assigned++; }
+    else await ctx.db.query(`UPDATE products SET status='needs_review' WHERE id=$1 AND status='research'`, [p.id]);
+  }
+  return { uncategorised: rows.length, assigned };
+};
+
+// ─── A11 Duplicate detection ───
+export const duplicateDetection: AgentHandler = async (ctx) => {
+  const r = await ctx.db.query(
+    `INSERT INTO duplicate_candidates (product_a, product_b, similarity)
+     SELECT a.id, b.id, similarity(a.title, b.title)
+       FROM products a JOIN products b
+         ON a.id < b.id AND a.brand_id IS NOT DISTINCT FROM b.brand_id AND a.title % b.title
+      WHERE a.merged_into IS NULL AND b.merged_into IS NULL
+        AND (a.updated_at > now() - interval '2 hours' OR b.updated_at > now() - interval '2 hours')
+        AND similarity(a.title, b.title) >= 0.8
+     ON CONFLICT DO NOTHING RETURNING id`,
+  );
+  const open = Number((await ctx.db.query(`SELECT count(*) n FROM duplicate_candidates WHERE status='open'`)).rows[0].n);
+  return { newCandidates: r.rowCount, openCandidates: open };
+};
+
+// ─── A15 Dynamic pricing ───
+export const dynamicPricing: AgentHandler = async (ctx) => {
+  const { rows } = await ctx.db.query(
+    `SELECT o.id, o.product_id, o.price::float price, o.cost_breakdown, c.margin_key,
+            (SELECT min(x.price)::float FROM offers x WHERE x.product_id=o.product_id AND x.id<>o.id AND x.status='active' AND x.country_code=o.country_code) competitor,
+            EXISTS (SELECT 1 FROM offers x WHERE x.product_id=o.product_id AND x.model IN ('affiliate','software_affiliate') AND x.status='active') has_affiliate
+       FROM offers o JOIN products p ON p.id=o.product_id LEFT JOIN categories c ON c.id=p.category_id
+      WHERE o.model IN ('dropship','print_on_demand','digital') AND o.cost_breakdown IS NOT NULL`,
+  );
+  const results = { repriced: 0, suspended: 0, unchanged: 0, errors: 0 };
+  for (const o of rows) {
+    try {
+      const cb = o.cost_breakdown as { fixed: FixedCosts; rates: VariableRates; targetMargin: number; minimumMargin: number };
+      const d = decideDirectSale({ fixed: cb.fixed, rates: cb.rates, targetMargin: cb.targetMargin, minimumMargin: cb.minimumMargin, lowestCompetingPrice: o.competitor, affiliateAlternativeExists: o.has_affiliate });
+      if (d.action === 'list') {
+        if (Math.abs(d.price - o.price) >= 0.01) {
+          await ctx.db.query(`UPDATE offers SET price=$2, min_price=$3, price_observed_at=now() WHERE id=$1`, [o.id, d.price, d.price]);
+          await ctx.db.query(`INSERT INTO price_history (offer_id, price, currency_code, source) SELECT id, price, currency_code, 'dynamic-pricing' FROM offers WHERE id=$1`, [o.id]);
+          results.repriced++;
+        } else results.unchanged++;
+      } else {
+        await ctx.db.query(`UPDATE offers SET status='suspended', min_price=$2 WHERE id=$1`, [o.id, d.minPrice]);
+        await ctx.log('warn', `direct offer suspended: ${d.action}`, { offerId: o.id, reason: d.reason, fixed: sumFixed(cb.fixed), variable: sumVariable(cb.rates) });
+        results.suspended++;
+      }
+    } catch (e) {
+      results.errors++;
+      await ctx.log('error', 'pricing failed', { offerId: o.id, error: (e as Error).message });
+    }
+  }
+  return results;
+};
+
+// ─── A23 Technical SEO: indexability (S16.5) ───
+export const technicalSeo: AgentHandler = async (ctx) => {
+  const r = await ctx.db.query(
+    `UPDATE products p SET indexable = (
+        p.status='active' AND p.merged_into IS NULL
+        AND (length(coalesce(p.description,'')) >= 200 OR (SELECT count(*) FROM product_specs s WHERE s.product_id=p.id) >= 3)
+        AND EXISTS (SELECT 1 FROM offers o WHERE o.product_id=p.id AND o.status='active'))
+      WHERE p.indexable IS DISTINCT FROM (
+        p.status='active' AND p.merged_into IS NULL
+        AND (length(coalesce(p.description,'')) >= 200 OR (SELECT count(*) FROM product_specs s WHERE s.product_id=p.id) >= 3)
+        AND EXISTS (SELECT 1 FROM offers o WHERE o.product_id=p.id AND o.status='active'))
+      RETURNING indexable`,
+  );
+  const counts = (await ctx.db.query(`SELECT count(*) FILTER (WHERE indexable) idx, count(*) FILTER (WHERE status='active') active FROM products`)).rows[0];
+  const missingMeta = Number((await ctx.db.query(`SELECT count(*) n FROM articles a WHERE status='published' AND NOT EXISTS (SELECT 1 FROM seo_metadata m WHERE m.entity_type='article' AND m.entity_id=a.id::text)`)).rows[0].n);
+  return { indexabilityChanged: r.rowCount, indexableProducts: Number(counts.idx), activeProducts: Number(counts.active), publishedArticlesMissingMetadata: missingMeta };
+};
+
+// ─── A56 Compliance monitor ───
+export const complianceMonitor: AgentHandler = async (ctx) => {
+  const digital = await ctx.db.query(
+    `UPDATE products SET status='suspended', updated_at=now()
+      WHERE product_type='digital' AND status='active' AND coalesce((compliance->>'distributionRights')::boolean,false)=false
+      RETURNING id`,
+  );
+  const excluded = await ctx.db.query(
+    `UPDATE products p SET status='suspended' FROM categories c WHERE p.category_id=c.id AND c.status='excluded' AND p.status='active' RETURNING p.id`,
+  );
+  const undisclosed = Number((await ctx.db.query(`SELECT count(*) n FROM social_posts WHERE status IN ('scheduled','published') AND disclosure_included = false`)).rows[0].n);
+  await ctx.db.query(`UPDATE social_posts SET status='cancelled' WHERE status='scheduled' AND disclosure_included=false`);
+  const legalEntity = await ctx.db.query(`SELECT value FROM system_settings WHERE key='legal_entity'`);
+  if (!legalEntity.rows.length)
+    await ctx.ownerAction({ kind: 'legal', title: 'Business legal details needed for policy pages', reason: 'Privacy Policy, Terms and Seller Information must name the legal operator and contact address', service: 'compliance', informationNeeded: 'Legal name, registered address, GSTIN (if registered), grievance officer contact (India IT Rules), support email', recommendedResponse: 'Enter in Admin → Compliance; have a lawyer review the generated policy drafts', commercialConsequence: 'Direct sales and some affiliate programmes cannot go live without these pages', dedupeKey: 'compliance:legal-entity' });
+  return { digitalWithoutRightsSuspended: digital.rowCount, excludedCategoryProductsSuspended: excluded.rowCount, postsWithoutDisclosureCancelled: undisclosed };
+};
+
+// ─── A45 Retention: price-drop / back-in-stock alerts ───
+export const customerRetention: AgentHandler = async (ctx) => {
+  const due = await ctx.db.query(
+    `SELECT a.id, a.kind, a.product_id, a.email, a.user_id, a.target_price::float target,
+            (SELECT min(o.price)::float FROM offers o WHERE o.product_id=a.product_id AND o.status='active'
+               AND (a.country_code IS NULL OR o.country_code=a.country_code)
+               AND (a.currency_code IS NULL OR o.currency_code=a.currency_code)) best
+       FROM price_alerts a
+      WHERE a.active AND (a.last_notified_at IS NULL OR a.last_notified_at < now() - interval '24 hours')`,
+  );
+  let queued = 0;
+  for (const a of due.rows) {
+    const hit = (a.kind === 'price_drop' && a.best != null && a.target != null && a.best <= a.target) || (a.kind === 'back_in_stock' && a.best != null);
+    if (!hit) continue;
+    await ctx.enqueueTask('A36', 'transactional_alert', { alertId: a.id, productId: a.product_id, price: a.best }, `alert:${a.id}:${ctx.now.toISOString().slice(0, 10)}`);
+    await ctx.db.query(`UPDATE price_alerts SET last_notified_at=now() WHERE id=$1`, [a.id]);
+    queued++;
+  }
+  return { alertsChecked: due.rowCount, notificationsQueued: queued, emailDelivery: ctx.env.SMTP_URL ? 'configured' : 'awaiting SMTP_URL' };
+};
+
+// ─── A02 COO / A04 CTO ───
+export const coo: AgentHandler = async (ctx) => {
+  const r = (await ctx.db.query(
+    `SELECT (SELECT count(*) FROM orders WHERE status='paid' AND paid_at < now() - interval '2 hours') unforwarded,
+            (SELECT count(*) FROM supplier_orders WHERE status='placed' AND placed_at < now() - interval '5 days') not_shipped,
+            (SELECT count(*) FROM customer_enquiries WHERE status='open' AND created_at < now() - interval '24 hours') old_enquiries,
+            (SELECT count(*) FROM returns WHERE status='requested' AND created_at < now() - interval '48 hours') pending_returns`,
+  )).rows[0];
+  if (Number(r.unforwarded) > 0)
+    await ctx.ownerAction({ kind: 'risk', urgency: 'urgent', title: `${r.unforwarded} paid orders not forwarded to suppliers`, reason: 'Paid orders older than 2 hours without a supplier order', service: 'orders', recommendedResponse: 'Check supplier integration status in Admin → Direct orders', dedupeKey: `coo:unforwarded:${ctx.now.toISOString().slice(0, 13)}` });
+  return Object.fromEntries(Object.entries(r).map(([k, v]) => [k, Number(v)]));
+};
+
+export const cto: AgentHandler = async (ctx) => {
+  const r = await ctx.db.query(
+    `SELECT agent_code, count(*) failures FROM agent_runs WHERE status='failed' AND started_at > now() - interval '6 hours' GROUP BY agent_code ORDER BY 2 DESC`,
+  );
+  const dbSize = (await ctx.db.query(`SELECT pg_database_size(current_database())::bigint b`)).rows[0].b;
+  return { failuresLast6h: r.rows, databaseBytes: Number(dbSize) };
+};
+
+// ─── A53 Database maintenance ───
+export const databaseManagement: AgentHandler = async (ctx) => {
+  await ctx.db.query('ANALYZE');
+  const bloat = await ctx.db.query(
+    `SELECT relname, n_dead_tup, n_live_tup FROM pg_stat_user_tables WHERE n_dead_tup > 10000 AND n_dead_tup > n_live_tup * 0.2 ORDER BY n_dead_tup DESC LIMIT 10`,
+  );
+  const unusedIdx = await ctx.db.query(`SELECT count(*) n FROM pg_stat_user_indexes WHERE idx_scan = 0`);
+  const retention = await ctx.db.query(`DELETE FROM agent_logs WHERE logged_at < now() - interval '90 days'`);
+  return { analyzed: true, tablesNeedingVacuum: bloat.rows, indexesNeverScanned: Number(unusedIdx.rows[0].n), oldLogsDeleted: retention.rowCount };
+};
+
+// ─── A55 Defensive security ───
+export const defensiveSecurity: AgentHandler = async (ctx) => {
+  const r = (await ctx.db.query(
+    `SELECT (SELECT count(*) FROM users WHERE is_admin AND NOT mfa_enabled AND deleted_at IS NULL) admins_without_mfa,
+            (SELECT count(*) FROM audit_logs WHERE action='login_failed' AND at > now() - interval '1 day') failed_logins_24h,
+            (SELECT count(*) FROM payment_events WHERE signature_verified = false AND received_at > now() - interval '1 day') unverified_webhooks_24h,
+            (SELECT count(*) FROM sessions WHERE revoked_at IS NULL AND expires_at < now()) expired_sessions`,
+  )).rows[0];
+  await ctx.db.query(`DELETE FROM sessions WHERE expires_at < now() - interval '7 days'`);
+  if (Number(r.admins_without_mfa) > 0)
+    await ctx.ownerAction({ kind: 'risk', urgency: 'urgent', title: 'Admin account without two-factor authentication', reason: 'Every administrator must enrol TOTP MFA (S27)', service: 'security', recommendedResponse: 'Sign in to Admin and enrol an authenticator app', dedupeKey: 'security:admin-mfa' });
+  if (Number(r.failed_logins_24h) > 50)
+    await ctx.ownerAction({ kind: 'risk', urgency: 'critical', title: 'Unusual number of failed logins', reason: `${r.failed_logins_24h} failed logins in 24h`, service: 'security', dedupeKey: `security:bruteforce:${ctx.now.toISOString().slice(0, 10)}` });
+  return Object.fromEntries(Object.entries(r).map(([k, v]) => [k, Number(v)]));
+};
