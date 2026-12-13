@@ -1,0 +1,117 @@
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import request from 'supertest';
+import pg from 'pg';
+import { randomBytes } from 'node:crypto';
+
+process.env.NODE_ENV = 'test';
+process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
+process.env.APP_ENCRYPTION_KEY = randomBytes(32).toString('base64');
+process.env.RATE_LIMIT_PER_MINUTE = '10000';
+
+const { migrate, seed } = await import('@gacp/db');
+const { createApp } = await import('../dist/main.js');
+const { totp, hashPassword, verifyPassword, encrypt, decrypt, base32Encode } = await import('../dist/security.js');
+
+let db: pg.Pool; let app: any; let http: any;
+const EMAIL = 'owner@example.test', PW = 'correct horse battery staple';
+
+beforeAll(async () => {
+  db = new pg.Pool({ connectionString: process.env.TEST_DATABASE_URL });
+  await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
+  await migrate(db); await seed(db);
+  await db.query(`INSERT INTO users (email, password_hash, is_admin) VALUES ($1,$2,true)`, [EMAIL, await hashPassword(PW)]);
+  app = await createApp(); await app.init(); http = app.getHttpServer();
+});
+afterAll(async () => { await app?.close(); await db?.end(); });
+
+describe('security primitives', () => {
+  it('TOTP matches RFC 6238 test vector', () => {
+    const secret = base32Encode(Buffer.from('12345678901234567890'));
+    expect(totp(secret, 59_000)).toBe('287082');
+    expect(totp(secret, 1111111109_000)).toBe('081804');
+  });
+  it('passwords hash/verify; encryption round-trips', async () => {
+    const h = await hashPassword('another long password');
+    expect(await verifyPassword('another long password', h)).toBe(true);
+    expect(await verifyPassword('wrong', h)).toBe(false);
+    expect(decrypt(encrypt('secret'))).toBe('secret');
+  });
+});
+
+describe('admin auth with mandatory MFA', () => {
+  let token = '';
+  it('rejects bad credentials and logs the attempt', async () => {
+    await request(http).post('/auth/login').send({ email: EMAIL, password: 'nope' }).expect(401);
+    expect((await db.query(`SELECT 1 FROM audit_logs WHERE action='login_failed'`)).rowCount).toBe(1);
+  });
+  it('blocks admin API until MFA is enrolled and verified', async () => {
+    const r = await request(http).post('/auth/login').send({ email: EMAIL, password: PW }).expect(200);
+    expect(r.body.mfaEnrolmentRequired).toBe(true);
+    token = r.body.token;
+    await request(http).get('/admin/overview').set('Authorization', `Bearer ${token}`).expect(403);
+    const e = await request(http).post('/auth/mfa/enrol').set('Authorization', `Bearer ${token}`).expect(200);
+    await request(http).post('/auth/mfa/verify').set('Authorization', `Bearer ${token}`).send({ code: '000000' }).expect(401);
+    await request(http).post('/auth/mfa/verify').set('Authorization', `Bearer ${token}`).send({ code: totp(e.body.secret) }).expect(200);
+  });
+  it('overview returns real DB values (AC2)', async () => {
+    const r = await request(http).get('/admin/overview').set('Authorization', `Bearer ${token}`).expect(200);
+    expect(r.body.agents.totalAgents).toBe(60);
+    expect(r.body.catalogue.unique_products).toBe(0);
+    expect(r.body.finance.today.commissionsApproved).toEqual({});
+  });
+  it('lists 60 agents; run-now, pause, resume, schedule edit work and are audited', async () => {
+    const auth = { Authorization: `Bearer ${token}` };
+    const list = await request(http).get('/admin/agents').set(auth).expect(200);
+    expect(list.body).toHaveLength(60);
+    await request(http).post('/admin/agents/A52/run').set(auth).expect(202);
+    expect((await db.query(`SELECT 1 FROM agent_tasks WHERE agent_code='A52' AND kind='run_now'`)).rowCount).toBe(1);
+    await request(http).post('/admin/agents/A58/pause').set(auth).expect(200);
+    expect((await db.query(`SELECT paused FROM agent_definitions WHERE code='A58'`)).rows[0].paused).toBe(true);
+    await request(http).post('/admin/agents/A58/resume').set(auth).expect(200);
+    await request(http).patch('/admin/agents/A58').set(auth).send({ schedule: 'not a cron' }).expect(400);
+    await request(http).patch('/admin/agents/A58').set(auth).send({ schedule: '0 */3 * * *' }).expect(200);
+    expect((await db.query(`SELECT schedule FROM agent_definitions WHERE code='A58'`)).rows[0].schedule).toBe('0 */3 * * *');
+    await request(http).patch('/admin/agents/A58').set(auth).send({ permissions: ['catalog:write', 'payments:read'] }).expect(400);
+    expect((await db.query(`SELECT count(*)::int n FROM audit_logs WHERE action LIKE 'agent_%'`)).rows[0].n).toBeGreaterThanOrEqual(4);
+  });
+  it('emergency pause toggles', async () => {
+    const auth = { Authorization: `Bearer ${token}` };
+    await request(http).post('/admin/emergency-pause').set(auth).send({ paused: true }).expect(200);
+    expect((await db.query(`SELECT value FROM system_settings WHERE key='emergency_pause'`)).rows[0].value).toBe(true);
+    await request(http).post('/admin/emergency-pause').set(auth).send({ paused: false }).expect(200);
+  });
+  it('owner action completion resumes the waiting agent (S22)', async () => {
+    const auth = { Authorization: `Bearer ${token}` };
+    const a = await db.query(`INSERT INTO owner_actions (kind, title, reason, service, continuation, created_by, dedupe_key) VALUES ('credentials','t','r','s','{"agent":"A19"}','test','k1') RETURNING id`);
+    const r = await request(http).patch(`/admin/owner-actions/${a.rows[0].id}`).set(auth).send({ status: 'done' }).expect(200);
+    expect(r.body.continued).toBe(true);
+    expect((await db.query(`SELECT 1 FROM agent_tasks WHERE agent_code='A19' AND dedupe_key=$1`, [`owner-action-continue:${a.rows[0].id}`])).rowCount).toBe(1);
+  });
+});
+
+describe('public catalogue and affiliate redirect', () => {
+  let offerId = '';
+  beforeAll(async () => {
+    const cat = (await db.query(`SELECT id FROM categories WHERE slug='electronics--laptops'`)).rows[0].id;
+    const p = await db.query(`INSERT INTO products (slug, title, product_type, category_id, status, compliance) VALUES ('test-laptop','Test Laptop 15 inch for video editing','physical',$1,'active','{}') RETURNING id`, [cat]);
+    const o = await db.query(`INSERT INTO offers (product_id, model, country_code, currency_code, price, status, availability, source_merchant, source_product_id, tracked_url)
+      VALUES ($1,'affiliate','US','USD',799,'active','in_stock','m','sku1','https://merchant.example/p/1?tag=store-21') RETURNING id`, [p.rows[0].id]);
+    offerId = o.rows[0].id;
+  });
+  it('search finds real products and logs the query', async () => {
+    const r = await request(http).get('/catalog/search?q=video%20editing&country=US&maxPrice=800').expect(200);
+    expect(r.body.results[0].slug).toBe('test-laptop');
+    expect((await db.query(`SELECT 1 FROM search_history WHERE query='video editing'`)).rowCount).toBe(1);
+  });
+  it('affiliate offers redirect via /go with attribution intact and a logged click (AC6, AC7)', async () => {
+    const pr = await request(http).get('/catalog/products/test-laptop').expect(200);
+    expect(pr.body.offers[0].action).toEqual({ type: 'redirect', url: `/go/${offerId}` });
+    const r = await request(http).get(`/go/${offerId}`).expect(302);
+    expect(r.headers.location).toContain('tag=store-21');
+    expect((await db.query(`SELECT 1 FROM affiliate_clicks WHERE offer_id=$1`, [offerId])).rowCount).toBe(1);
+  });
+  it('validates input and creates price alerts', async () => {
+    await request(http).post('/alerts').send({ email: 'x', productSlug: 'test-laptop', kind: 'price_drop' }).expect(400);
+    await request(http).post('/alerts').send({ email: 'a@b.co', productSlug: 'test-laptop', kind: 'price_drop', targetPrice: 700, currency: 'USD' }).expect(201);
+  });
+});

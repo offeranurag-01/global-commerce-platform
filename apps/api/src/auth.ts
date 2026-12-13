@@ -1,0 +1,120 @@
+import { Body, Controller, HttpCode, Injectable, Post, Req, Res, UnauthorizedException, BadRequestException, type CanActivate, type ExecutionContext, Get, ForbiddenException } from '@nestjs/common';
+import type { Request, Response } from 'express';
+import type pg from 'pg';
+import { z } from 'zod';
+import { InjectPool } from './db.js';
+import { verifyPassword, newToken, sha256, verifyTotp, newTotpSecret, encrypt, decrypt } from './security.js';
+
+export const SESSION_COOKIE = 'sid';
+const SESSION_HOURS = 12;
+
+export interface SessionUser { id: string; email: string; isAdmin: boolean; mfaEnabled: boolean; mfaVerified: boolean; sessionId: string }
+
+export async function audit(db: pg.Pool, actor: string, action: string, subjectType?: string, subjectId?: string, data?: unknown, ip?: string) {
+  await db.query('INSERT INTO audit_logs (actor, action, subject_type, subject_id, data, ip) VALUES ($1,$2,$3,$4,$5,$6)',
+    [actor, action, subjectType ?? null, subjectId ?? null, data == null ? null : JSON.stringify(data), ip ?? null]);
+}
+
+function tokenFrom(req: Request): string | null {
+  const h = req.headers.authorization;
+  if (h?.startsWith('Bearer ')) return h.slice(7);
+  return (req.cookies?.[SESSION_COOKIE] as string | undefined) ?? null;
+}
+
+export async function loadSession(db: pg.Pool, req: Request): Promise<SessionUser | null> {
+  const t = tokenFrom(req);
+  if (!t) return null;
+  const r = await db.query(
+    `SELECT s.id sid, s.mfa_verified, u.id, u.email, u.is_admin, u.mfa_enabled FROM sessions s JOIN users u ON u.id=s.user_id
+      WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at > now() AND u.deleted_at IS NULL`, [sha256(t)]);
+  const row = r.rows[0];
+  if (!row) return null;
+  return { id: row.id, email: row.email, isAdmin: row.is_admin, mfaEnabled: row.mfa_enabled, mfaVerified: row.mfa_verified, sessionId: row.sid };
+}
+
+/** Admin endpoints need an admin session that has passed TOTP (S27: MFA for administrators). */
+@Injectable()
+export class AdminGuard implements CanActivate {
+  constructor(@InjectPool() private db: pg.Pool) {}
+  async canActivate(ctx: ExecutionContext) {
+    const req = ctx.switchToHttp().getRequest<Request & { user?: SessionUser }>();
+    const u = await loadSession(this.db, req);
+    if (!u) throw new UnauthorizedException();
+    if (!u.isAdmin) throw new ForbiddenException();
+    if (!u.mfaEnabled || !u.mfaVerified) throw new ForbiddenException('MFA required');
+    req.user = u;
+    return true;
+  }
+}
+
+const Login = z.object({ email: z.string().email().max(254), password: z.string().min(1).max(512) });
+const Code = z.object({ code: z.string().regex(/^\d{6}$/) });
+
+@Controller('auth')
+export class AuthController {
+  constructor(@InjectPool() private db: pg.Pool) {}
+
+  @Post('login') @HttpCode(200)
+  async login(@Body() body: unknown, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const p = Login.safeParse(body);
+    if (!p.success) throw new BadRequestException('invalid input');
+    const r = await this.db.query(`SELECT id, password_hash, mfa_enabled, is_admin FROM users WHERE email=$1 AND deleted_at IS NULL`, [p.data.email]);
+    const u = r.rows[0];
+    const ok = await verifyPassword(p.data.password, u?.password_hash ?? null);
+    if (!u || !ok) {
+      await audit(this.db, 'anonymous', 'login_failed', 'user', p.data.email, undefined, req.ip);
+      throw new UnauthorizedException('invalid credentials');
+    }
+    const { token, hash } = newToken();
+    await this.db.query(`INSERT INTO sessions (user_id, token_hash, ip, user_agent, expires_at) VALUES ($1,$2,$3,$4, now() + make_interval(hours => $5))`,
+      [u.id, hash, req.ip ?? null, req.headers['user-agent'] ?? null, SESSION_HOURS]);
+    await audit(this.db, u.id, 'login', 'user', u.id, undefined, req.ip);
+    res.cookie(SESSION_COOKIE, token, { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'strict', maxAge: SESSION_HOURS * 3600_000, path: '/' });
+    return { token, mfaRequired: u.mfa_enabled, mfaEnrolmentRequired: u.is_admin && !u.mfa_enabled };
+  }
+
+  /** First-time admin MFA enrolment: returns an otpauth URI for an authenticator app. */
+  @Post('mfa/enrol') @HttpCode(200)
+  async enrol(@Req() req: Request) {
+    const u = await loadSession(this.db, req);
+    if (!u) throw new UnauthorizedException();
+    if (u.mfaEnabled) throw new BadRequestException('already enrolled');
+    const secret = newTotpSecret();
+    await this.db.query(`UPDATE users SET mfa_secret_enc=$2 WHERE id=$1`, [u.id, encrypt(secret)]);
+    const issuer = encodeURIComponent(process.env.BRAND_NAME ?? 'BuySense Admin');
+    return { otpauth: `otpauth://totp/${issuer}:${encodeURIComponent(u.email)}?secret=${secret}&issuer=${issuer}&digits=6&period=30`, secret };
+  }
+
+  @Post('mfa/verify') @HttpCode(200)
+  async verify(@Body() body: unknown, @Req() req: Request) {
+    const p = Code.safeParse(body);
+    if (!p.success) throw new BadRequestException('invalid code');
+    const u = await loadSession(this.db, req);
+    if (!u) throw new UnauthorizedException();
+    const r = await this.db.query(`SELECT mfa_secret_enc FROM users WHERE id=$1`, [u.id]);
+    const enc = r.rows[0]?.mfa_secret_enc;
+    if (!enc || !verifyTotp(decrypt(enc), p.data.code)) {
+      await audit(this.db, u.id, 'mfa_failed', 'user', u.id, undefined, req.ip);
+      throw new UnauthorizedException('invalid code');
+    }
+    await this.db.query(`UPDATE users SET mfa_enabled=true WHERE id=$1`, [u.id]);
+    await this.db.query(`UPDATE sessions SET mfa_verified=true WHERE id=$1`, [u.sessionId]);
+    await audit(this.db, u.id, 'mfa_verified', 'user', u.id, undefined, req.ip);
+    return { ok: true };
+  }
+
+  @Post('logout') @HttpCode(200)
+  async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const u = await loadSession(this.db, req);
+    if (u) await this.db.query(`UPDATE sessions SET revoked_at=now() WHERE id=$1`, [u.sessionId]);
+    res.clearCookie(SESSION_COOKIE, { path: '/' });
+    return { ok: true };
+  }
+
+  @Get('me')
+  async me(@Req() req: Request) {
+    const u = await loadSession(this.db, req);
+    if (!u) throw new UnauthorizedException();
+    return { email: u.email, isAdmin: u.isAdmin, mfaEnabled: u.mfaEnabled, mfaVerified: u.mfaVerified };
+  }
+}
