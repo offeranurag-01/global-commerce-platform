@@ -6,7 +6,9 @@ import { Fragment, useCallback, useEffect, useState } from 'react';
 
 type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 async function call(path: string, init?: RequestInit): Promise<{ ok: boolean; status: number; data: Json }> {
-  const res = await fetch(`/api${path}`, { credentials: 'same-origin', headers: { 'content-type': 'application/json' }, ...init });
+  let res: Response;
+  try { res = await fetch(`/api${path}`, { credentials: 'same-origin', headers: { 'content-type': 'application/json' }, ...init }); }
+  catch { return { ok: false, status: 0, data: null }; } // network error, e.g. the server is restarting after a deploy
   let data: Json = null; try { data = await res.json(); } catch { /* empty */ }
   return { ok: res.ok, status: res.status, data };
 }
@@ -196,9 +198,11 @@ function CuelinksTest() {
 }
 
 function Settings() {
-  const [d, setD] = useState<Json>(null);
-  useEffect(() => { void call('/admin/settings').then((r) => r.ok && setD(r.data)); }, []);
-  if (!d) return null;
+  const [d, setD] = useState<Json>(null); const [err, setErr] = useState<string | null>(null);
+  const load = useCallback(() => { setErr(null); void call('/admin/settings').then((r) => r.ok ? setD(r.data) : setErr(r.status ? `HTTP ${r.status}` : 'server not reachable (it may be restarting after a deploy)')); }, []);
+  useEffect(load, [load]);
+  if (err) return (<div className="card space-y-2" role="alert"><p className="text-sm">Settings could not load: {err}.</p><button className="btn-primary" onClick={load}>Try again</button></div>);
+  if (!d) return <p className="text-sm text-ink-600">Loading settings…</p>;
   return (<div className="grid gap-4 md:grid-cols-2">
     <div className="card"><h3 className="text-base">Budgets</h3><ul className="mt-2 text-sm">{d.budgets.map((b: Json) => <li key={b.key} className="flex justify-between py-1"><span>{b.key}</span><span className="tabular">{b.currency_code} {b.amount}</span></li>)}</ul></div>
     <EmailTest /><PayPalTest /><CuelinksTest />

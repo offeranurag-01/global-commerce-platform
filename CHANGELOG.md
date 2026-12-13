@@ -3,6 +3,10 @@
 ## 0.5.1 — 13 Dec 2026
 ### Added
 - Cuelinks API v3 (reads `CUELINKS_API_KEY`, `CUELINKS_CHANNEL_ID`): Admin → Settings → Test Cuelinks runs real calls (ping, campaign search, link conversion, transactions) and marks the programme integrated only on success. A19 converts product links through the API and skips merchants that do not pay on the channel; A47 syncs transactions incrementally into the commission ledger (a paid commission never moves back). Tested against a stubbed API; live verification pending.
+### Fixed
+- Admin → Settings no longer shows a blank page when the server is restarting after a deploy: it shows the error and a Try again button.
+### Verified
+- Email self-test passed live (SMTP sign-in, test message, SPF, DKIM, DMARC).
 
 ## 0.5.0 — 13 Dec 2026
 ### Added

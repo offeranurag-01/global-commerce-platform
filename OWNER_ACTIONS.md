@@ -54,7 +54,7 @@ Most programmes require a live site with real content, a human applicant, identi
 |---|---|---|
 | 4b.1 🔴 | In Hostinger → Websites → buysense.online → **Environment variables**, add `SMTP_USER` = `info@buysense.online` and `SMTP_PASSWORD` = the mailbox password (type it there yourself; never send it in chat or email). Redeploy | Host `smtp.hostinger.com`, port 465 (SSL) are the defaults, nothing else needed |
 | 4b.2 🔴 | Deliverability DNS: in hPanel → **Emails** → buysense.online, open the domain/DNS settings and let Hostinger add its email records (MX, SPF, DKIM). Then add a DMARC TXT record: name `_dmarc`, value `v=DMARC1; p=none; rua=mailto:info@buysense.online` | SPF must include `_spf.mail.hostinger.com`; DKIM uses the `hostingermail-a/b/c._domainkey` records Hostinger provides. Without these, alerts land in spam |
-| 4b.3 🟠 | Admin → Settings → **Test email**: signs in, sends a test to info@, and checks SPF, DKIM and DMARC. All lines should show ✓ | Price alerts open to visitors only once email works (they need a confirm-by-email step) |
+| 4b.3 ✅ | **Done 13 Dec: all 5 checks passed.** Admin → Settings → **Test email**: signs in, sends a test to info@, and checks SPF, DKIM and DMARC. All lines should show ✓ | Price alerts open to visitors only once email works (they need a confirm-by-email step) |
 
 ## 5. AI and content
 | # | Action | Notes |

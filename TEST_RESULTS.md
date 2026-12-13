@@ -26,7 +26,9 @@ _Run: 13 Dec 2026, build session 1, Node 22, PostgreSQL 16 + pgvector, Redis 7. 
 
 - Cuelinks API v3 (13 Dec, build session): client, A19 conversion and A47 sync pass 8 worker tests and 1 API self-test test against a **stubbed** Cuelinks API (token header, channel id, key hidden in errors, status mapping, other channels skipped, incremental `updated_since`, paid never regresses, suspended programme skipped). **A real call has not been verified yet**; the evidence goes here once the owner runs Admin → Settings → Test Cuelinks on buysense.online.
 
+- Email (Hostinger SMTP), live on buysense.online, deploy a365618 (13 Dec): Admin → Settings → Test email passed all 5 checks: ✓ SMTP sign-in to smtp.hostinger.com:465 as info@buysense.online, ✓ test message sent, ✓ SPF, ✓ DKIM (hostingermail-a/b/c), ✓ DMARC (`v=DMARC1; p=none; rua=mailto:info@buysense.online`). Price-alert confirm emails and support replies are now live; a real alert round trip is still to be observed.
+
 ## Not yet tested (honest list)
 - Docker image build and `docker compose up` on a real VPS (not used yet; Hostinger web hosting chosen).
-- Any external integration: affiliate networks, PayPal sandbox, LLM, SMTP, social (none built or credentialed yet).
+- External integrations still unverified live: Cuelinks (built, awaiting owner's self-test), other affiliate networks, LLM, social. PayPal sandbox and SMTP are verified (above).
 - Accessibility audit (axe/Lighthouse) and cross-browser device testing.
