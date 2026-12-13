@@ -248,7 +248,7 @@ export class AdminController {
     const p = z.object({
       country: z.string().regex(/^[A-Z]{2}$/).optional(),
       template: z.string().min(5).max(1000).refine((t) => t === '{url}' || (t.startsWith('https://') && /\{(encodedUrl|url)\}/.test(t)), 'must be {url} or an https link containing {encodedUrl} or {url}'),
-      allowedHosts: z.array(z.string().regex(/^[a-z0-9.-]{3,253}$/)).min(1).max(20),
+      allowedHosts: z.array(z.string().regex(/^[a-z0-9.-]{3,253}$/)).min(1).max(200), // networks like Cuelinks cover many merchants
       appendParams: z.record(z.string().regex(/^[A-Za-z0-9_.-]{1,40}$/), z.string().max(200)).optional(),
       publisherIdRef: z.string().regex(/^AFF_[A-Z0-9_]{2,60}$/, 'must be an env var name starting with AFF_').optional(),
       subIdParam: z.string().regex(/^[A-Za-z0-9_]{1,40}$/).optional(),
