@@ -1,0 +1,55 @@
+/** A07, A12, A26, A41 on real Postgres data. Requires TEST_DATABASE_URL. */
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import pg from 'pg';
+import { migrate, seed } from '@gacp/db';
+import { processJob } from '../src/orchestrator.js';
+
+const DB = process.env.TEST_DATABASE_URL!;
+const env: Record<string, string> = { DATABASE_URL: DB, SUPPORT_EMAIL: 'help@example.test' };
+let db: pg.Pool;
+const run = (code: string) => processJob(db, env, { id: `t-${Date.now()}-${Math.random()}`, data: { agentCode: code, trigger: 'manual' }, attemptsMade: 0, opts: { attempts: 1 } } as never) as Promise<any>;
+
+beforeAll(async () => {
+  db = new pg.Pool({ connectionString: DB });
+  await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
+  await migrate(db); await seed(db);
+});
+afterAll(async () => { await db?.end(); });
+
+describe('content and support agents', () => {
+  it('A12 writes listing meta once and again only after the product changes', async () => {
+    const id = (await db.query(`INSERT INTO products (slug, title, product_type, status, description) VALUES ('desk-lamp','LED desk lamp','physical','active','A dimmable LED lamp with a USB port for charging a phone.') RETURNING id`)).rows[0].id;
+    expect((await run('A12')).listingsWritten).toBe(1);
+    expect((await db.query(`SELECT title, description FROM seo_metadata WHERE entity_id=$1`, [id])).rows[0]).toEqual({ title: 'LED desk lamp | BuySense', description: 'A dimmable LED lamp with a USB port for charging a phone. Compare current offers and price history.' });
+    expect((await run('A12')).listingsWritten).toBe(0);
+    await db.query(`UPDATE products SET title='LED desk lamp v2', updated_at=now() + interval '1 second' WHERE id=$1`, [id]);
+    expect((await run('A12')).listingsWritten).toBe(1);
+  });
+
+  it('A26 approves clean drafts and rejects failing ones with reasons', async () => {
+    const body = 'word '.repeat(320);
+    await db.query(`INSERT INTO articles (slug, kind, title, body_md, status) VALUES ('good','buying_guide','How to choose a lamp',$1,'verifying'), ('bad','buying_guide','Lamps',$2,'verifying')`, [body, body + ' best price guaranteed']);
+    const r = await run('A26');
+    expect(r).toMatchObject({ approved: 1, rejected: 1 });
+    const bad = (await db.query(`SELECT status, verification FROM articles WHERE slug='bad'`)).rows[0];
+    expect(bad.status).toBe('rejected'); expect(bad.verification.issues).toContain('prohibited claim: unverifiable price claim');
+  });
+
+  it('A07 reports rising and unmet searches from our own data only', async () => {
+    await db.query(`INSERT INTO search_history (query, results, searched_at) SELECT 'Air Fryer', 0, now() - interval '1 day' FROM generate_series(1,4)`);
+    await db.query(`INSERT INTO search_history (query, results, searched_at) VALUES ('air fryer', 0, now() - interval '10 days')`);
+    const r = await run('A07');
+    expect(r.risingSearches[0]).toMatchObject({ query: 'air fryer', this_week: 4, prev_week: 1, growth: 2.5 });
+    expect(r.unmetDemand[0]).toMatchObject({ query: 'air fryer', n: 5 });
+  });
+
+  it('A41 triages enquiries, drafts policy replies, and asks the owner to reply', async () => {
+    await db.query(`INSERT INTO customer_enquiries (email, subject, body) VALUES ('a@example.test','Data','Please delete my personal data'), ('b@example.test',NULL,'Hello there, nice site')`);
+    const r = await run('A41');
+    expect(r).toMatchObject({ triaged: 2, drafted: 1, openEnquiries: 2, byCategory: { privacy: 1, other: 1 } });
+    expect((await db.query(`SELECT reply_draft FROM customer_enquiries WHERE email='a@example.test'`)).rows[0].reply_draft).toContain('help@example.test');
+    const a = (await db.query(`SELECT kind, urgency FROM owner_actions WHERE dedupe_key LIKE 'a41-waiting-%'`)).rows[0];
+    expect(a).toEqual({ kind: 'legal', urgency: 'urgent' });
+    expect((await run('A41')).triaged).toBe(0);
+  });
+});

@@ -63,6 +63,7 @@ export class PublicController {
        WHERE o.product_id=$1 AND o.status='active' AND ($2::char(2) IS NULL OR o.country_code=$2) ORDER BY o.price`, [p.id, country && Country.safeParse(country).success ? country : null])).rows;
     const specs = (await this.db.query(`SELECT key, value, unit FROM product_specs WHERE product_id=$1 ORDER BY key`, [p.id])).rows;
     const images = (await this.db.query(`SELECT url, alt_text FROM product_images WHERE product_id=$1 ORDER BY sort_order`, [p.id])).rows;
+    const seo = (await this.db.query(`SELECT title, description FROM seo_metadata WHERE entity_type='product' AND entity_id=$1 AND locale='en'`, [p.id])).rows[0] ?? null;
     // Related products from the Internal Linking agent (A27); only live products with a current offer.
     const related = (await this.db.query(`SELECT r.id, r.slug, r.title, c.name category, best.price::float price, best.currency_code, best.model, best.price_observed_at, l.reason
         FROM product_links l JOIN products r ON r.id=l.related_id AND r.status='active' LEFT JOIN categories c ON c.id=r.category_id
@@ -70,7 +71,7 @@ export class PublicController {
        WHERE l.product_id=$1 ORDER BY l.score DESC LIMIT 6`, [p.id])).rows;
     // Affiliate offers are shown with a redirect URL; direct offers go to cart. Never mixed (S3.I).
     return {
-      product, specs, images, related,
+      product, specs, images, related, seo,
       offers: offers.map((o) => ({ ...o, action: ['affiliate', 'software_affiliate', 'lead_gen'].includes(o.model) ? { type: 'redirect', url: `/go/${o.id}` } : { type: 'add_to_cart', offerId: o.id } })),
     };
   }
@@ -104,6 +105,22 @@ export class PublicController {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Robots-Tag', 'noindex, nofollow');
     res.redirect(302, url.toString());
+  }
+
+  /** Contact form (S19). Stored for the Customer Support agent; replies are sent by a person. */
+  @Post('contact') @HttpCode(201)
+  async contact(@Body() body: unknown) {
+    const p = z.object({
+      email: z.string().email().max(254), subject: z.string().max(200).optional(), message: z.string().min(10).max(5000),
+      website: z.string().max(0).optional(), // honeypot: must stay empty
+    }).safeParse(body);
+    if (!p.success) throw new BadRequestException('please give a valid email and a message of at least 10 characters');
+    const recent = Number((await this.db.query(`SELECT count(*) n FROM customer_enquiries WHERE email=$1 AND created_at > now() - interval '1 hour'`, [p.data.email])).rows[0].n);
+    if (recent >= 5) throw new BadRequestException('too many messages; please wait before sending another');
+    const id = (await this.db.query(`INSERT INTO customer_enquiries (email, subject, body) VALUES ($1,$2,$3) RETURNING id`, [p.data.email, p.data.subject ?? null, p.data.message])).rows[0].id;
+    // Customer Support (A41) is event-driven: queue it to triage on the next agent tick.
+    await this.db.query(`INSERT INTO agent_tasks (agent_code, created_by, kind, dedupe_key) VALUES ('A41','api','run_now',$1) ON CONFLICT (dedupe_key) DO NOTHING`, [`a41-enquiry:${id}`]);
+    return { ok: true };
   }
 
   /** Price-drop / back-in-stock alerts (S18). Double opt-in handled by the email agent once SMTP is configured. */

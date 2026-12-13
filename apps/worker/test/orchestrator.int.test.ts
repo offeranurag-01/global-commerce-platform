@@ -9,7 +9,7 @@ import { Queue, Job } from 'bullmq';
 import { migrate, seed, financeSummary, catalogueCounts } from '@gacp/db';
 import { start, processJob, QUEUE, refreshAgentStates } from '../src/orchestrator.js';
 import { HANDLERS } from '../src/handlers/index.js';
-import { flagsFromEnv } from '@gacp/core';
+import { flagsFromEnv, AGENTS } from '@gacp/core';
 
 const DB = process.env.TEST_DATABASE_URL!;
 const REDIS = process.env.REDIS_URL ?? 'redis://localhost:6379/15';
@@ -54,7 +54,7 @@ describe('agents and scheduling', () => {
     await b.stop();
     const keys = scheds.map((s) => s.key);
     expect(new Set(keys).size).toBe(keys.length);
-    expect(keys.length).toBe(Object.keys(HANDLERS).length);
+    expect(keys.length).toBe(Object.keys(HANDLERS).filter((c) => AGENTS.find((d) => d.code === c)?.schedule !== 'event').length);
     const owner = scheds.find((s) => s.key === 'agent:A60')!;
     expect(owner.tz).toBe('Asia/Kolkata');
   });

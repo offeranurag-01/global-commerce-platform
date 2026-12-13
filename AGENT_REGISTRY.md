@@ -2,7 +2,7 @@
 
 Generated from `packages/core/src/agents.ts` by `scripts/gen-agent-registry.mjs`. Do not edit by hand.
 
-**29 of 60 agents have implemented handlers.** The rest run as `disabled` with the reason "handler not implemented yet" — they are never faked.
+**33 of 60 agents have implemented handlers.** The rest run as `disabled` with the reason "handler not implemented yet" — they are never faked.
 
 Schedules below are defaults (UTC unless noted). The live schedule is in `agent_definitions.schedule` and can be edited from the dashboard.
 
@@ -14,12 +14,12 @@ Schedules below are defaults (UTC unless noted). The live schedule is in `agent_
 | A04 | CTO Agent | executive | `0 */6 * * *` | — | no | no | ✅ implemented |
 | A05 | CMO Agent | executive | `0 3 * * 1` | — | yes | no | ⏳ not yet |
 | A06 | Product Discovery | product_research | `0 0 * * *` | at least one authorised product feed configured | no | no | ✅ implemented |
-| A07 | Trend Research | product_research | `0 1 * * *` | — | no | no | ⏳ not yet |
+| A07 | Trend Research | product_research | `0 1 * * *` | — | no | no | ✅ implemented |
 | A08 | Competitor Research | product_research | `0 4 * * 0` | permitted competitor data source | no | no | ⏳ not yet |
 | A09 | Product Validation | product_research | `*/30 * * * *` | — | no | no | ✅ implemented |
 | A10 | Product Categorisation | product_research | `*/30 * * * *` | — | no | no | ✅ implemented |
 | A11 | Duplicate Detection | product_research | `15 * * * *` | — | no | no | ✅ implemented |
-| A12 | Product Listing | product_research | `0 */2 * * *` | — | no | no | ⏳ not yet |
+| A12 | Product Listing | product_research | `0 */2 * * *` | — | no | no | ✅ implemented |
 | A13 | Product Image Management | product_research | `30 */2 * * *` | env `S3_ENDPOINT` | no | no | ⏳ not yet |
 | A14 | Inventory Monitoring | product_research | `0 * * * *` | — | no | no | ✅ implemented |
 | A15 | Dynamic Pricing | product_research | `0 */6 * * *` | — | no | no | ✅ implemented |
@@ -33,7 +33,7 @@ Schedules below are defaults (UTC unless noted). The live schedule is in `agent_
 | A23 | Technical SEO | seo | `0 9 * * *` | — | no | no | ✅ implemented |
 | A24 | Keyword Research | seo | `0 10 * * 1` | env `GOOGLE_SEARCH_CONSOLE_CREDENTIALS` | no | no | ⏳ not yet |
 | A25 | Content Writing | seo | `0 11 * * *` | env `LLM_API_KEY` | yes | no | ⏳ not yet |
-| A26 | Content Verification | seo | `30 11 * * *` | — | no | no | ⏳ not yet |
+| A26 | Content Verification | seo | `30 11 * * *` | — | no | no | ✅ implemented |
 | A27 | Internal Linking | seo | `0 12 * * *` | — | no | no | ✅ implemented |
 | A28 | Search Performance | seo | `0 13 * * *` | env `GOOGLE_SEARCH_CONSOLE_CREDENTIALS` | no | no | ⏳ not yet |
 | A29 | International SEO | seo | `0 14 * * *` | — | no | no | ⏳ not yet |
@@ -48,7 +48,7 @@ Schedules below are defaults (UTC unless noted). The live schedule is in `agent_
 | A38 | Referral Management | marketing | `0 22 * * *` | — | no | no | ⏳ not yet |
 | A39 | Advertising Management | marketing | `0 23 * * *` | flag `PAID_ADVERTISING_ENABLED` | no | no | ⏳ not yet |
 | A40 | AI Shopping Assistant | customer_ops | `event` | — | yes | no | ⏳ not yet |
-| A41 | Customer Support | customer_ops | `event` | — | yes | no | ⏳ not yet |
+| A41 | Customer Support | customer_ops | `event` | — | yes | no | ✅ implemented |
 | A42 | Order Management | customer_ops | `event` | flag `DROPSHIPPING_ENABLED`; env `PAYPAL_CLIENT_ID` | no | yes | ⏳ not yet |
 | A43 | Shipping Management | customer_ops | `0 * * * *` | flag `DROPSHIPPING_ENABLED` | no | no | ⏳ not yet |
 | A44 | Return Management | customer_ops | `event` | — | no | yes | ⏳ not yet |

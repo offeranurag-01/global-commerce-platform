@@ -320,7 +320,28 @@ function Programmes() {
   </div>);
 }
 
-const TABS = ['Overview', 'Agents', 'Programmes', 'Feeds', 'Owner actions', 'Failed tasks', 'Reports', 'Settings'] as const;
+function Support() {
+  const [status, setStatus] = useState('open'); const [rows, setRows] = useState<Json[]>([]);
+  const load = useCallback(() => void call(`/admin/support?status=${status}`).then((r) => r.ok && setRows(r.data)), [status]);
+  useEffect(load, [load]);
+  return (<div className="card">
+    <div className="flex items-center justify-between"><h3 className="text-base">Customer enquiries</h3>
+      <select aria-label="Show" className="input w-40 py-1" value={status} onChange={(e) => setStatus(e.target.value)}>{['open', 'escalated', 'answered', 'closed'].map((s) => <option key={s}>{s}</option>)}</select></div>
+    <p className="mt-1 text-xs text-ink-500">Email sending is not set up, so reply from your own mailbox. Drafts are built only from published policy; check them before sending.</p>
+    {!rows.length ? <p className="mt-3 text-sm text-ink-600">Nothing here.</p> : <ul className="mt-3 space-y-4">{rows.map((e) => (
+      <li key={e.id} className="border-t border-ink-100 pt-3 text-sm">
+        <div className="flex flex-wrap justify-between gap-2"><b>{e.subject || '(no subject)'}</b><span className="text-xs text-ink-500">{e.email} · {new Date(e.created_at).toLocaleString()}{e.category ? ` · ${e.category}` : ''}</span></div>
+        <p className="mt-1 whitespace-pre-line">{e.body}</p>
+        {e.reply_draft && <div className="mt-2 rounded bg-ink-50 p-2"><div className="text-xs text-ink-500">Suggested reply</div>{e.reply_draft}</div>}
+        <div className="mt-2 flex flex-wrap gap-2">
+          <a className="btn-ghost" href={`mailto:${e.email}?subject=${encodeURIComponent('Re: ' + (e.subject || 'your message'))}&body=${encodeURIComponent(e.reply_draft ?? '')}`}>Reply by email</a>
+          {['answered', 'escalated', 'closed'].filter((s) => s !== e.status).map((s) => <button key={s} className="btn-ghost" onClick={async () => { await call(`/admin/support/${e.id}`, { method: 'PATCH', body: JSON.stringify({ status: s }) }); load(); }}>Mark {s}</button>)}
+        </div>
+      </li>))}</ul>}
+  </div>);
+}
+
+const TABS = ['Overview', 'Agents', 'Programmes', 'Feeds', 'Support', 'Owner actions', 'Failed tasks', 'Reports', 'Settings'] as const;
 
 export function AdminApp() {
   const [authed, setAuthed] = useState<boolean | null>(null); const [tab, setTab] = useState<(typeof TABS)[number]>('Overview'); const [ov, setOv] = useState<Json>(null);
@@ -345,6 +366,7 @@ export function AdminApp() {
         {tab === 'Agents' && <Agents />}
         {tab === 'Programmes' && <Programmes />}
         {tab === 'Feeds' && <Feeds />}
+        {tab === 'Support' && <Support />}
         {tab === 'Owner actions' && <OwnerActions />}
         {tab === 'Failed tasks' && <Failed />}
         {tab === 'Reports' && <Reports />}

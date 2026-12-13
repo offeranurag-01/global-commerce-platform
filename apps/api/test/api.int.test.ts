@@ -87,6 +87,16 @@ describe('admin auth with mandatory MFA', () => {
     expect(r.body.continued).toBe(true);
     expect((await db.query(`SELECT 1 FROM agent_tasks WHERE agent_code='A19' AND dedupe_key=$1`, [`owner-action-continue:${a.rows[0].id}`])).rowCount).toBe(1);
   });
+  it('support inbox lists and updates enquiries, audited', async () => {
+    const auth = { Authorization: `Bearer ${token}` };
+    const e = (await db.query(`INSERT INTO customer_enquiries (email, body) VALUES ('s@example.test','Please help with my order') RETURNING id`)).rows[0].id;
+    const list = await request(http).get('/admin/support?status=open').set(auth).expect(200);
+    expect(list.body.map((x: any) => x.id)).toContain(e);
+    await request(http).get('/admin/support?status=nope').set(auth).expect(400);
+    await request(http).patch(`/admin/support/${e}`).set(auth).send({ status: 'answered' }).expect(200);
+    expect((await db.query(`SELECT status FROM customer_enquiries WHERE id=$1`, [e])).rows[0].status).toBe('answered');
+    expect((await db.query(`SELECT 1 FROM audit_logs WHERE action='enquiry_status' AND subject_id=$1`, [e])).rowCount).toBe(1);
+  });
   it('owner registers a programme, a link template and imports a commission report (A19, A47)', async () => {
     const auth = { Authorization: `Bearer ${token}` };
     await request(http).post('/admin/partners/programmes').set(auth).send({ name: 'x', kind: 'network', status: 'approved' }).expect(400);
@@ -138,6 +148,14 @@ describe('public catalogue and affiliate redirect', () => {
     await db.query(`UPDATE products SET status='suspended' WHERE id=$1`, [b]);
     r = await request(http).get('/catalog/products/test-laptop').expect(200);
     expect(r.body.related).toEqual([]);
+  });
+  it('contact form stores genuine messages and rejects bots and floods (S19)', async () => {
+    await request(http).post('/contact').send({ email: 'c@example.test', message: 'short' }).expect(400);
+    await request(http).post('/contact').send({ email: 'c@example.test', message: 'I am a bot filling every field', website: 'http://spam' }).expect(400);
+    for (let i = 0; i < 5; i++) await request(http).post('/contact').send({ email: 'c@example.test', subject: 'Order', message: `Where is my parcel number ${i}?` }).expect(201);
+    await request(http).post('/contact').send({ email: 'c@example.test', message: 'One message too many here' }).expect(400);
+    expect((await db.query(`SELECT count(*)::int n FROM customer_enquiries WHERE email='c@example.test'`)).rows[0].n).toBe(5);
+    expect((await db.query(`SELECT count(*)::int n FROM agent_tasks WHERE agent_code='A41' AND kind='run_now'`)).rows[0].n).toBe(5);
   });
   it('validates input and creates price alerts', async () => {
     await request(http).post('/alerts').send({ email: 'x', productSlug: 'test-laptop', kind: 'price_drop' }).expect(400);

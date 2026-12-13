@@ -45,7 +45,7 @@ Update the mark **only** when the evidence column can point at a test or file.
 | S1.1 | Act across 15 executive/team roles (CEO…International BD) | ◐ Represented by the 60 logical agents (S19) grouped into departments |
 | S1.2 | Build the complete business OS, not just a website (agents, workflows, backend, DB, monitoring, analytics, marketing, infra) | ◐ Phase 1 foundation built (see PROJECT_STATUS.md) |
 | S1.3 | Owner keeps payment gateway, banking, financial authorisations | ⏳ Owner Action Centre |
-| S1.4 | Automate all other routine operations where authorised | ◐ 29 of 60 agents automate routine operations |
+| S1.4 | Automate all other routine operations where authorised | ◐ 33 of 60 agents automate routine operations |
 | S1.5 | No fake agents / simulated integrations / dummy sales / fabricated analytics / dead buttons | HR.1 |
 
 ## S2 — Primary business objectives
@@ -322,12 +322,12 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 | 04 | CTO | Executive | — | ☑ handler + tests |
 | 05 | CMO | Executive | — | ☐ registered, disabled (handler not implemented) |
 | 06 | Product Discovery | Product research | authorised feeds | ☑ handler + tests |
-| 07 | Trend Research | Product research | data source | ☐ registered, disabled (handler not implemented) |
+| 07 | Trend Research | Product research | data source | ◐ rising and unmet searches from on-site search (test); external trend sources ⏳ none connected |
 | 08 | Competitor Research | Product research | permitted data | ☐ registered, disabled (handler not implemented) |
 | 09 | Product Validation | Product research | — | ☑ handler + tests |
 | 10 | Product Categorisation | Product research | — (LLM optional) | ☑ handler + tests |
 | 11 | Duplicate Detection | Product research | — | ☑ handler + tests |
-| 12 | Product Listing | Product research | — (LLM optional) | ☐ registered, disabled (handler not implemented) |
+| 12 | Product Listing | Product research | — (LLM optional) | ☑ SEO title (≤60) and description (≤155) from stored data only, refreshed when the product changes, gaps reported; used by product pages; test |
 | 13 | Product Image Management | Product research | object storage | ☐ registered, disabled (handler not implemented) |
 | 14 | Inventory Monitoring | Product research | feeds | ☑ handler + tests |
 | 15 | Dynamic Pricing | Product research | — | ☑ handler + tests |
@@ -341,7 +341,7 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 | 23 | Technical SEO | SEO | — | ☑ handler + tests |
 | 24 | Keyword Research | SEO | keyword data source | ⏳ |
 | 25 | Content Writing | SEO | LLM key | ⏳ |
-| 26 | Content Verification | SEO | — | ☐ registered, disabled (handler not implemented) |
+| 26 | Content Verification | SEO | — | ☑ drafts approved/rejected on length, prohibited claims, affiliate disclosure, hard-coded prices, dead product references; published pages rechecked weekly; test |
 | 27 | Internal Linking | SEO | — | ☑ up to 6 related products per live product (same brand, nearest price, cheaper alternatives); shown on product pages; stale links removed; test |
 | 28 | Search Performance | SEO | Search Console | ⏳ |
 | 29 | International SEO | SEO | — | ☐ registered, disabled (handler not implemented) |
@@ -356,7 +356,7 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 | 38 | Referral Management | Marketing | — | ☐ registered, disabled (handler not implemented) |
 | 39 | Advertising Management | Marketing | owner budget (default 0) | ⏳ |
 | 40 | AI Shopping Assistant | Customer ops | LLM key (degraded mode without) | ☐ registered, disabled (handler not implemented) |
-| 41 | Customer Support | Customer ops | — | ☐ registered, disabled (handler not implemented) |
+| 41 | Customer Support | Customer ops | — | ◐ contact form → triage by category, replies drafted only from policy, owner reminded daily (privacy = urgent); Admin → Support inbox; sending needs SMTP ⏳; test |
 | 42 | Order Management | Customer ops | PayPal | ⏳ |
 | 43 | Shipping Management | Customer ops | supplier tracking | ⏳ |
 | 44 | Return Management | Customer ops | — | ☐ registered, disabled (handler not implemented) |
@@ -563,7 +563,7 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 | AC13 | All free tools functional | ◐ | 38 of 40 work (23 calculators, 15 catalogue); T12 and T16 await external sources and show the reason, no dead links |
 | AC14 | AI recs reference real products | ◐ | assistant queries catalogue only; empty until real products |
 | AC15 | Scheduled jobs run independently | ☑ | BullMQ schedulers test |
-| AC16 | All 60 agents have implemented tasks | ◐ | 29 of 60; rest shown disabled with reason |
+| AC16 | All 60 agents have implemented tasks | ◐ | 33 of 60; rest shown disabled with reason |
 | AC17 | Agents survive restarts | ☑ | restart test |
 | AC18 | Failed tasks retry safely | ☑ | failure → owner action → retry test |
 | AC19 | Agent costs monitored | ☑ | agent_costs + A57 |

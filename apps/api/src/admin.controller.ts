@@ -283,6 +283,23 @@ export class AdminController {
     return { ...stats, rows: rows.length, errors: errors.slice(0, 20), errorCount: errors.length };
   }
 
+  // ─── Customer support inbox (S19, A41) ───
+  @Get('support')
+  async support(@Query('status') status = 'open') {
+    if (!['open', 'answered', 'escalated', 'closed'].includes(status)) throw new BadRequestException();
+    return (await this.db.query(`SELECT id, email, subject, body, status, category, reply_draft, created_at FROM customer_enquiries WHERE status=$1 ORDER BY created_at LIMIT 200`, [status])).rows;
+  }
+
+  @Patch('support/:id')
+  async supportUpdate(@Param('id') id: string, @Body() body: unknown, @Req() req: AReq) {
+    const p = z.object({ status: z.enum(['open', 'answered', 'escalated', 'closed']) }).safeParse(body);
+    if (!p.success || !Uuid.safeParse(id).success) throw new BadRequestException();
+    const r = await this.db.query(`UPDATE customer_enquiries SET status=$2 WHERE id=$1`, [id, p.data.status]);
+    if (!r.rowCount) throw new NotFoundException();
+    await audit(this.db, req.user.id, 'enquiry_status', 'enquiry', id, p.data, req.ip);
+    return { ok: true };
+  }
+
   @Get('partners/suppliers')
   async suppliers() {
     return (await this.db.query(`SELECT * FROM suppliers ORDER BY status, name`)).rows;

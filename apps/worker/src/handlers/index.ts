@@ -4,6 +4,7 @@ import * as fin from './finance.js';
 import * as disc from './discovery.js';
 import * as partners from './partners.js';
 import * as insights from './insights.js';
+import * as content from './content.js';
 
 /**
  * Agent code → implemented handler. An agent with no entry here is NOT faked:
@@ -16,14 +17,18 @@ export const HANDLERS: Record<string, AgentHandler> = {
   A03: fin.cfo,
   A04: op.cto,
   A06: disc.productDiscovery,
+  A07: content.trendResearch,
   A09: op.productValidation,
   A10: op.productCategorisation,
   A11: op.duplicateDetection,
+  A12: content.productListing,
   A14: op.inventoryMonitoring,
   A15: op.dynamicPricing,
   A22: insights.commissionOptimisation,
   A23: op.technicalSeo,
+  A26: content.contentVerification,
   A27: insights.internalLinking,
+  A41: content.customerSupport,
   A45: op.customerRetention,
   A19: partners.affiliateLinks,
   A47: partners.commissionTracking,

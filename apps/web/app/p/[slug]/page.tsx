@@ -4,7 +4,7 @@ import { ProductGrid } from '@/components/ProductGrid';
 import { PriceAlertForm } from '@/components/PriceAlertForm';
 
 interface Offer { id: string; model: string; price: number; currency_code: string; availability: string; delivery_info: string | null; price_observed_at: string; merchant: string | null; merchant_rating: number | null; action: { type: 'redirect'; url: string } | { type: 'add_to_cart'; offerId: string } }
-interface ProductResp { product: { id: string; slug: string; title: string; description: string | null; brand: string | null; category_name: string | null; benefits: string[] | null; limitations: string[] | null; indexable: boolean; status: string }; specs: { key: string; value: string; unit: string | null }[]; images: { url: string; alt_text: string | null }[]; offers: Offer[]; related?: SearchResult[] }
+interface ProductResp { product: { id: string; slug: string; title: string; description: string | null; brand: string | null; category_name: string | null; benefits: string[] | null; limitations: string[] | null; indexable: boolean; status: string }; specs: { key: string; value: string; unit: string | null }[]; images: { url: string; alt_text: string | null }[]; offers: Offer[]; related?: SearchResult[]; seo?: { title: string | null; description: string | null } | null }
 
 async function load(slug: string) { return /^[a-z0-9-]{1,200}$/.test(slug) ? api<ProductResp>(`/catalog/products/${slug}`, { revalidate: 300 }) : null; }
 
@@ -12,7 +12,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { slug } = await params;
   const d = await load(slug);
   if (!d) return {};
-  return { title: d.product.title, description: d.product.description?.slice(0, 155), alternates: { canonical: `/p/${d.product.slug}` }, robots: { index: d.product.indexable, follow: true } };
+  return { title: d.seo?.title ? { absolute: d.seo.title } : d.product.title, description: d.seo?.description ?? d.product.description?.slice(0, 155), alternates: { canonical: `/p/${d.product.slug}` }, robots: { index: d.product.indexable, follow: true } };
 }
 
 export default async function ProductPage({ params }: { params: Promise<{ slug: string }> }) {
