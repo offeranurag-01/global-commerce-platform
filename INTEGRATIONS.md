@@ -15,6 +15,7 @@ An integration is only marked **Working** after a test against the real service 
 | Product feeds (CSV/XML/JSON) | Catalogue import | Not built | per network | next session |
 | Dropshipping suppliers (CJ, Printful, Printify, …) | Supplier orders | Not built · Awaiting owner | per supplier | 21 candidates seeded |
 | PayPal REST + webhooks | Direct checkout | Not built · Awaiting owner (sandbox keys) | `PAYPAL_*` | schema ready (payment_events, idempotency) |
+| BillDesk | Direct checkout for buyers in India | Not built · Awaiting owner (merchant approval, UAT credentials, API docs) | `BILLDESK_*` | routing + flag done and tested; API adapter after approval |
 | LLM provider | Assistant, content | Not built · Awaiting owner | `LLM_API_KEY` | assistant runs in deterministic mode meanwhile |
 | SMTP / email provider | Alerts, campaigns | Not built · Awaiting owner | `SMTP_URL` | alerts queue as tasks until configured |
 | Google Search Console | Search performance | Not built · Awaiting owner | `GOOGLE_SEARCH_CONSOLE_CREDENTIALS` | |

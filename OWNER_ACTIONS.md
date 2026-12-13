@@ -39,6 +39,7 @@ Most programmes require a live site with real content, a human applicant, identi
 | 4.1 🟠 | PayPal Business account, verified (owner's chosen provider) | **Known limit:** PayPal shut down domestic payments in India in 2021, so an Indian PayPal account can take payments from buyers **outside India** only. Indian buyers cannot pay by PayPal; for India the site shows affiliate offers only until another option is approved by you. International receipts need the purpose code and export documentation PayPal asks for |
 | 4.2 🟠 | Create a PayPal REST app; give me **sandbox** Client ID/Secret first | `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`, `PAYPAL_WEBHOOK_ID` |
 | 4.3 🟠 | Decide refund/return terms and funding limits for supplier orders | Required before `DROPSHIPPING_ENABLED` (S7 activation gate) |
+| 4.5 🟠 | **BillDesk** merchant application (for buyers in India), when you are ready | Needs company/GST/bank KYC with BillDesk. After approval send me the UAT (test) credentials and the API documentation BillDesk provides; I build and test against UAT, then you turn on `BILLDESK_ENABLED` | `BILLDESK_MERCHANT_ID`, `BILLDESK_CLIENT_ID`, `BILLDESK_SECRET` |
 | 4.4 🟠 | Live switch: only after sandbox tests pass, set `PAYPAL_ENV=live` **and** `PAYPAL_LIVE_ENABLED=true` | Two separate switches by design |
 
 ## 5. AI and content

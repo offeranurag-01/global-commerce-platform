@@ -4,7 +4,7 @@
 - Business models: **affiliate and dropshipping both built from the start** (digital products too, per spec). Each still goes live only when its activation gate passes (payment configured, supplier verified, delivery/returns/tax known, positive profit).
 - Markets: **worldwide**. Affiliate offers can show wherever the programme allows; direct (dropship) sales open per country only when that country's gate passes.
 - Niches: **all 18 categories**, per the S5 allocation.
-- Payments: **PayPal**. Indian PayPal accounts cannot take payments from buyers in India (domestic service closed 2021), so direct checkout is for buyers outside India; India gets affiliate offers until the owner approves another option.
+- Payments: **PayPal for buyers outside India** (main focus is worldwide). **BillDesk for buyers in India**, built behind `BILLDESK_ENABLED` (off) until the owner's BillDesk approval. Indian PayPal accounts cannot take payments from buyers in India (domestic service closed 2021). Routing: `selectPaymentProvider` in packages/core/src/payments.ts.
 - Hosting: start on **Hostinger web hosting + Neon** (no VPS yet); see HOSTING_HOSTINGER.md.
 
 

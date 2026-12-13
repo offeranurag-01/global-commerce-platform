@@ -6,3 +6,4 @@ export * from './agents.js';
 export * from './seed-data.js';
 export * from './dedupe.js';
 export * from './affiliate-links.js';
+export * from './payments.js';

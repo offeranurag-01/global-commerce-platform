@@ -171,3 +171,26 @@ describe('affiliate links (S6, AC6)', () => {
     expect(linkPreservesAttribution(l, nt)).toBe(true);
   });
 });
+
+import { selectPaymentProvider } from '../src/payments.js';
+describe('payment routing (S15, owner decision: PayPal worldwide, BillDesk for India)', () => {
+  const off = flagsFromEnv({});
+  const pp = { PAYPAL_CLIENT_ID: 'x', PAYPAL_CLIENT_SECRET: 'y' };
+  const bd = { BILLDESK_MERCHANT_ID: 'm', BILLDESK_CLIENT_ID: 'c', BILLDESK_SECRET: 's' };
+  it('routes buyers outside India to PayPal sandbox by default', () => {
+    expect(selectPaymentProvider('us', off, pp)).toMatchObject({ provider: 'paypal', mode: 'sandbox' });
+  });
+  it('needs both switches for live PayPal', () => {
+    expect(selectPaymentProvider('GB', off, { ...pp, PAYPAL_ENV: 'live' }).mode).toBe('sandbox');
+    expect(selectPaymentProvider('GB', flagsFromEnv({ PAYPAL_LIVE_ENABLED: 'true' }), { ...pp, PAYPAL_ENV: 'live' }).mode).toBe('live');
+  });
+  it('never routes Indian buyers to PayPal; BillDesk only when enabled and configured', () => {
+    expect(selectPaymentProvider('IN', off, { ...pp, ...bd }).provider).toBeNull();
+    const on = flagsFromEnv({ BILLDESK_ENABLED: 'true' });
+    expect(selectPaymentProvider('IN', on, pp).provider).toBeNull();
+    expect(selectPaymentProvider('IN', on, bd)).toMatchObject({ provider: 'billdesk', mode: 'sandbox' });
+  });
+  it('reports missing credentials instead of faking a checkout', () => {
+    expect(selectPaymentProvider('DE', off, {}).reason).toMatch(/not configured/);
+  });
+});
