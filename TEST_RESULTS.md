@@ -15,8 +15,12 @@ _Run: 13 Dec 2026, build session 1, Node 22, PostgreSQL 16 + pgvector, Redis 7. 
 | Manual: live local stack | pass | Home, tools, assistant, sitemap return 200; run-now tasks for A52, A57, A23, A56 succeeded; A56 filed "Business legal details needed" owner action |
 | Manual: screenshots | pass | Desktop + mobile home and a tool page render on-brand (see project files) |
 
+## Production checks (13 Dec 2026, Hostinger + Neon)
+- buysense.online deployed as one Hostinger Web App; Neon Postgres 18.
+- Agent tick: 21 agents ran, 0 failed.
+- Backup workflow run 49104172572: dump, restore into scratch Postgres, encryption and A54 record all passed (first run failed on pg_dump 17 vs server 18; fixed in d734714).
+
 ## Not yet tested (honest list)
-- Docker image build and `docker compose up` on a real VPS (needs server).
-- TLS issuance for buysense.online (needs DNS).
+- Docker image build and `docker compose up` on a real VPS (not used yet; Hostinger web hosting chosen).
 - Any external integration: affiliate networks, PayPal sandbox, LLM, SMTP, social (none built or credentialed yet).
 - Accessibility audit (axe/Lighthouse) and cross-browser device testing.

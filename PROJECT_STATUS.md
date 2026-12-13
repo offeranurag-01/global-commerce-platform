@@ -5,7 +5,7 @@ _Last updated: 13 Dec 2026 (end of build session 1). Update this file at the end
 ## Summary
 **Hosting decision (13 Dec):** start on Hostinger web hosting + Neon free Postgres, agents in tick mode, no VPS yet (HOSTING_HOSTINGER.md). Owner decisions on models/markets/niches/PayPal are in BUSINESS_RULES.md.
 
-Phase 1 (foundation) is built and tested. Parts of phases 2, 3, 5 and 6 are in place. **Nothing is deployed yet** (owner steps in OWNER_ACTIONS.md §1). **No real products, partners or revenue exist yet**; the catalogue is empty by design until affiliate programmes approve the site.
+Phase 1 (foundation) is built and tested. Parts of phases 2, 3, 5 and 6 are in place. **Live at buysense.online since 13 Dec 2026** (Hostinger Web App + Neon; agents via 15-min tick; daily encrypted backups verified). **No real products, partners or revenue exist yet**; the catalogue is empty by design until affiliate programmes approve the site.
 
 ## Done and verified (tests in TEST_RESULTS.md)
 - Requirements traceability: `docs/REQUIREMENTS_CHECKLIST.md` (all 34 sections, 60 agents, 40 tools, 45 dashboard sections, 30 acceptance criteria)
