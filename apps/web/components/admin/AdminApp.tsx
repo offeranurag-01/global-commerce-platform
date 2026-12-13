@@ -259,7 +259,7 @@ function Feeds() {
   </div>);
 }
 
-const PROGRAMME_STATUSES = ['research_candidate', 'verifying', 'eligible', 'ineligible', 'ready_to_apply', 'awaiting_owner', 'applied', 'pending', 'approved', 'rejected', 'integrated', 'suspended'];
+const PROGRAMME_STATUSES = ['research_candidate', 'verifying', 'eligible', 'ineligible', 'ready_to_apply', 'awaiting_owner', 'applied', 'pending', 'provisional', 'approved', 'rejected', 'integrated', 'suspended'];
 
 function ProgrammeTools({ p, onChange }: { p: Json; onChange: () => void }) {
   const [tpls, setTpls] = useState<Json[]>([]); const [msg, setMsg] = useState('');

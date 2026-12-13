@@ -13,11 +13,11 @@ import { paypalConfig, sandboxSelfTest } from './paypal.js';
 type AReq = Request & { user: SessionUser };
 const AgentCode = z.string().regex(/^A\d{2}$/);
 const Uuid = z.string().uuid();
-const LIVE_PROGRAMME = ['approved', 'integrated'];
+const LIVE_PROGRAMME = ['approved', 'integrated', 'provisional'];
 const ProgrammeFields = z.object({
   name: z.string().min(2).max(120), kind: z.enum(['network', 'software', 'digital', 'travel', 'direct']),
   programmeUrl: z.string().url().max(500).refine((u) => u.startsWith('https://'), 'https only').optional(),
-  status: z.enum(['research_candidate', 'verifying', 'eligible', 'ineligible', 'ready_to_apply', 'awaiting_owner', 'applied', 'pending', 'approved', 'rejected', 'integrated', 'suspended']),
+  status: z.enum(['research_candidate', 'verifying', 'eligible', 'ineligible', 'ready_to_apply', 'awaiting_owner', 'applied', 'pending', 'provisional', 'approved', 'rejected', 'integrated', 'suspended']),
   countries: z.array(z.string().regex(/^[A-Z]{2}$/)).max(250).optional(), commissionDesc: z.string().max(500).optional(),
   commissionRate: z.number().min(0).max(0.99).optional(), attributionWindowDays: z.number().int().min(0).max(365).optional(),
   payoutThreshold: z.number().min(0).max(1_000_000).optional(), payoutCurrency: z.string().regex(/^[A-Z]{3}$/).optional(),
@@ -273,7 +273,7 @@ export class AdminController {
     if (!String(req.headers['content-type'] ?? '').startsWith('text/csv')) throw new BadRequestException('send the report as text/csv');
     const prog = (await this.db.query(`SELECT status, payout_currency FROM affiliate_programmes WHERE id=$1`, [id])).rows[0];
     if (!prog) throw new NotFoundException();
-    if (!LIVE_PROGRAMME.includes(prog.status)) throw new BadRequestException('commission reports can only be imported for approved programmes');
+    if (!LIVE_PROGRAMME.includes(prog.status)) throw new BadRequestException('commission reports can only be imported for approved, integrated or provisional programmes');
     const cur = currency && /^[A-Z]{3}$/.test(currency) ? currency : (prog.payout_currency ?? 'USD');
     const { rows, errors } = parseCommissionReport(await readText(req, MAX_REPORT_BYTES), cur);
     if (!rows.length) throw new BadRequestException(errors.slice(0, 5).join('; ') || 'no rows');

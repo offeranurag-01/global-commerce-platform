@@ -25,6 +25,22 @@ beforeAll(async () => {
 afterAll(async () => { await db?.end(); });
 
 describe('A19 affiliate link management', () => {
+  it('builds Amazon-style tag links for a provisional programme, from the AFF_* env var', async () => {
+    const amz = (await db.query(`INSERT INTO affiliate_programmes (name, kind, status) VALUES ('Amazon test','network','applied') RETURNING id`)).rows[0].id;
+    await db.query(`INSERT INTO affiliate_link_templates (programme_id, template, allowed_hosts, publisher_id_ref, append_params)
+      VALUES ($1,'{url}','{amazon.in}','AFF_AMAZON_IN','{"tag":"{publisherId}"}')`, [amz]);
+    const id = await offer('amz1', { programme: amz, dest: 'https://www.amazon.in/dp/B0TEST1234' });
+    await run('A19');
+    expect(await status(id)).toEqual({ status: 'suspended', tracked_url: null }); // applied: no links yet
+    await db.query(`UPDATE affiliate_programmes SET status='provisional' WHERE id=$1`, [amz]);
+    const noEnv = await processJob(db, env, { id: `t-${Date.now()}`, data: { agentCode: 'A19', trigger: 'manual' }, attemptsMade: 0, opts: { attempts: 1 } } as never) as any;
+    expect(noEnv.restored).toBe(1);
+    await processJob(db, { ...env, AFF_AMAZON_IN: 'buysense05-21' }, { id: `t-${Date.now()}-b`, data: { agentCode: 'A19', trigger: 'manual' }, attemptsMade: 0, opts: { attempts: 1 } } as never);
+    expect((await status(id)).tracked_url).toBe('https://www.amazon.in/dp/B0TEST1234?tag=buysense05-21');
+    await db.query(`DELETE FROM offers WHERE id=$1`, [id]);
+    await db.query(`DELETE FROM affiliate_programmes WHERE id=$1`, [amz]);
+  });
+
   it('asks the owner for a template when offers have no link', async () => {
     const id = await offer('1');
     const r = await run('A19');

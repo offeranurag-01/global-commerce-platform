@@ -3,6 +3,8 @@
 ## 0.5.1 — 13 Dec 2026
 ### Added
 - Cuelinks API v3 (reads `CUELINKS_API_KEY`, `CUELINKS_CHANNEL_ID`): Admin → Settings → Test Cuelinks runs real calls (ping, campaign search, link conversion, transactions) and marks the programme integrated only on success. A19 converts product links through the API and skips merchants that do not pay on the channel; A47 syncs transactions incrementally into the commission ledger (a paid commission never moves back). Tested against a stubbed API; live verification pending.
+- Programme status `provisional` (migration 0007): for programmes whose terms allow promoting while they review the site (e.g. Amazon Associates). Treated like approved for links and commission imports; set only by an admin.
+- Link templates can put the publisher id into an appended parameter (`{"tag":"{publisherId}"}`), for Amazon-style tag links. The id still comes only from an `AFF_*` env var.
 ### Fixed
 - Admin → Settings no longer shows a blank page when the server is restarting after a deploy: it shows the error and a Try again button.
 ### Verified

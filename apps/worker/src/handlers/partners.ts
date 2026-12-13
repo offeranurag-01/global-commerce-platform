@@ -4,7 +4,8 @@ import type { AgentHandler } from '../context.js';
 
 /** Publisher ids live in env vars named AFF_*; any other name is refused so a template can never read other secrets. */
 export const PUBLISHER_ENV = /^AFF_[A-Z0-9_]{2,60}$/;
-const LIVE_PROGRAMME = ['approved', 'integrated'];
+/** 'provisional' = the programme's terms allow promoting while it reviews the site (set by an admin). */
+const LIVE_PROGRAMME = ['approved', 'integrated', 'provisional'];
 const BATCH = 2000;
 /** Cuelinks link conversions per A19 run (one API call each). */
 export const CUELINKS_CONVERT_CAP = 200;
@@ -68,7 +69,7 @@ export const affiliateLinks: AgentHandler = async (ctx) => {
       const ref: string | null = o.publisher_id_ref;
       if (ref && !PUBLISHER_ENV.test(ref)) { out.buildFailures++; await ctx.log('warn', 'publisher id reference refused (must be AFF_*)', { programme: o.programme }); continue; }
       const publisherId = ref ? ctx.env[ref] : undefined;
-      if (/\{publisherId\}/.test(o.template) && !publisherId) { out.buildFailures++; await ctx.log('warn', 'tracked link not built: publisher id env var not set', { programme: o.programme, env: ref }); continue; }
+      if (/\{publisherId\}/.test(o.template + JSON.stringify(o.append_params ?? {})) && !publisherId) { out.buildFailures++; await ctx.log('warn', 'tracked link not built: publisher id env var not set', { programme: o.programme, env: ref }); continue; }
       try {
         const url = buildAffiliateLink(o.destination_url, { template: o.template, appendParams: o.append_params ?? {}, allowedHosts: merchantHosts, publisherId });
         const v = validateTrackedUrl(url, trackedLinkHosts(o.template, merchantHosts));

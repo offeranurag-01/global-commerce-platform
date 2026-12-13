@@ -39,7 +39,10 @@ export function buildAffiliateLink(merchantUrl: string, t: LinkTemplate, subId?:
   if (!hostAllowed(url.hostname, t.allowedHosts))
     throw new AffiliateLinkError(`host ${url.hostname} not in programme allowlist`);
 
-  for (const [k, v] of Object.entries(t.appendParams ?? {})) {
+  for (const [k, raw] of Object.entries(t.appendParams ?? {})) {
+    // {publisherId} in a value (e.g. Amazon: { tag: '{publisherId}' }) comes from the AFF_* env var, never the database
+    const v = raw.replaceAll('{publisherId}', t.publisherId ?? '');
+    if (!v) throw new AffiliateLinkError(`attribution parameter "${k}" is empty (publisher id env var not set?)`);
     const existing = url.searchParams.get(k);
     if (existing != null && existing !== v)
       throw new AffiliateLinkError(`refusing to overwrite existing attribution parameter "${k}"`);
@@ -71,5 +74,5 @@ export function linkPreservesAttribution(link: string, t: LinkTemplate): boolean
     }
     return u;
   })();
-  return Object.entries(t.appendParams ?? {}).every(([k, v]) => target.searchParams.get(k) === v);
+  return Object.entries(t.appendParams ?? {}).every(([k, v]) => target.searchParams.get(k) === v.replaceAll('{publisherId}', t.publisherId ?? ''));
 }
