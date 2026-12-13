@@ -6,6 +6,7 @@
 ### Fixed
 - Admin → Settings no longer shows a blank page when the server is restarting after a deploy: it shows the error and a Try again button.
 ### Verified
+- Cuelinks API v3 passed the live self-test (sign-in, campaigns, link conversion, transactions); programme integrated.
 - Email self-test passed live (SMTP sign-in, test message, SPF, DKIM, DMARC).
 
 ## 0.5.0 — 13 Dec 2026

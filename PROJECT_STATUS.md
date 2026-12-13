@@ -24,7 +24,7 @@ PayPal checkout built and tested against a local stand-in; closed until the owne
 Feed importer live (Admin → Feeds). **Known limit:** the opportunity score (S9) gives 0 for customer demand until the site has search/traffic data, so imported products may stay in `research` below the 70 threshold at launch. The threshold is editable (PATCH /admin/targets/publish_threshold); decide with the owner before lowering it.
 
 ## Cuelinks (13 Dec)
-API v3 built and tested against a stub; the key is set on production. Waiting for the owner to press Admin → Settings → Test Cuelinks so a real call can be recorded in TEST_RESULTS.md. A success marks the programme integrated, which starts A19 link conversion and A47 transaction sync.
+API v3 live-verified 13 Dec (owner's self-test, all checks passed); programme is `integrated`, so A19 converts links and A47 syncs transactions. Amazon India is not affiliated on this channel; use Cuelinks merchants that are, or Amazon Associates directly. Next: feeds tied to the Cuelinks programme, and AFFILIATE_ENABLED=true.
 
 ## In progress / next (in order)
 1. **Product importers** (S8): CSV/XML/JSON feed adapters with provenance, dedupe on import, rate limits → Agent A06. Needed as soon as the first programme approves.
