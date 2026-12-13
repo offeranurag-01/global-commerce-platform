@@ -10,3 +10,4 @@ export function createPool(url = process.env.DATABASE_URL): pg.Pool {
 export * from './metrics.js';
 export * from './importer.js';
 export * from './commissions.js';
+export * from './mail.js';

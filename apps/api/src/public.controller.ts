@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Param, Post, Query, Req, Res, BadRequestException, NotFoundException, HttpCode } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query, Req, Res, BadRequestException, NotFoundException, ServiceUnavailableException, HttpCode } from '@nestjs/common';
+import { sendMail, smtpConfig } from '@gacp/db';
 import type { Request, Response } from 'express';
 import type pg from 'pg';
 import { z } from 'zod';
@@ -6,6 +7,8 @@ import { randomBytes } from 'node:crypto';
 import { InjectPool } from './db.js';
 
 const Country = z.string().regex(/^[A-Z]{2}$/);
+const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+const page = (title: string, msg: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(title)}</title></head><body style="font-family:system-ui,sans-serif;max-width:520px;margin:15vh auto;padding:0 16px;color:#0B2033"><h1 style="font-size:1.5rem">${esc(title)}</h1><p>${esc(msg)}</p><p><a href="/" style="color:#0B7D72">Back to ${esc(process.env.BRAND_NAME ?? 'BuySense')}</a></p></body></html>`;
 
 @Controller()
 export class PublicController {
@@ -123,7 +126,7 @@ export class PublicController {
     return { ok: true };
   }
 
-  /** Price-drop / back-in-stock alerts (S18). Double opt-in handled by the email agent once SMTP is configured. */
+  /** Price-drop / back-in-stock alerts (S18). Double opt-in: the alert starts only after the email link is clicked. */
   @Post('alerts') @HttpCode(201)
   async alert(@Body() body: unknown) {
     const p = z.object({
@@ -132,11 +135,41 @@ export class PublicController {
       currency: z.string().regex(/^[A-Z]{3}$/).optional(), country: Country.optional(),
     }).safeParse(body);
     if (!p.success) throw new BadRequestException('invalid input');
-    const prod = (await this.db.query(`SELECT id FROM products WHERE slug=$1`, [p.data.productSlug])).rows[0];
+    if (!smtpConfig(process.env)) throw new ServiceUnavailableException('Email alerts are not available yet. Please check back soon.');
+    const prod = (await this.db.query(`SELECT id, title FROM products WHERE slug=$1`, [p.data.productSlug])).rows[0];
     if (!prod) throw new NotFoundException();
-    const r = await this.db.query(`INSERT INTO price_alerts (email, product_id, kind, target_price, currency_code, country_code) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
-      [p.data.email, prod.id, p.data.kind, p.data.targetPrice ?? null, p.data.currency ?? null, p.data.country ?? null]);
-    return { id: r.rows[0].id };
+    const recent = Number((await this.db.query(`SELECT count(*) n FROM price_alerts WHERE email=$1 AND created_at > now() - interval '24 hours'`, [p.data.email])).rows[0].n);
+    if (recent >= 10) throw new BadRequestException('too many alerts for this email today');
+    const confirm = randomBytes(24).toString('base64url'); const stop = randomBytes(24).toString('base64url');
+    const r = await this.db.query(`INSERT INTO price_alerts (email, product_id, kind, target_price, currency_code, country_code, active, confirm_token, stop_token)
+      VALUES ($1,$2,$3,$4,$5,$6,false,$7,$8) RETURNING id`,
+      [p.data.email, prod.id, p.data.kind, p.data.targetPrice ?? null, p.data.currency ?? null, p.data.country ?? null, confirm, stop]);
+    const site = process.env.SITE_URL ?? 'https://buysense.online'; const brand = process.env.BRAND_NAME ?? 'BuySense';
+    const sent = await sendMail(this.db, process.env, { kind: 'alert_confirm', to: p.data.email, relatedId: r.rows[0].id,
+      subject: `Confirm your price alert for ${prod.title}`,
+      text: `Someone (hopefully you) asked ${brand} to email this address when "${prod.title}" ${p.data.kind === 'price_drop' ? `drops to ${p.data.targetPrice ?? 'a lower price'}${p.data.currency ? ` ${p.data.currency}` : ''}` : 'is back in stock'}.\n\nConfirm the alert: ${site}/api/alerts/confirm?token=${confirm}\n\nIf this was not you, ignore this email and nothing will be sent.\n\n${brand}`,
+    });
+    return { id: r.rows[0].id, status: sent.status === 'sent' ? 'confirmation_sent' : 'confirmation_not_sent' };
+  }
+
+  @Get('alerts/confirm')
+  async alertConfirm(@Query('token') token: string, @Res() res: Response) {
+    const ok = typeof token === 'string' && /^[A-Za-z0-9_-]{20,64}$/.test(token)
+      && ((await this.db.query(`UPDATE price_alerts SET confirmed_at=coalesce(confirmed_at, now()), active=true WHERE confirm_token=$1 RETURNING id`, [token])).rowCount ?? 0) > 0;
+    res.setHeader('Cache-Control', 'no-store'); res.setHeader('X-Robots-Tag', 'noindex');
+    res.status(ok ? 200 : 404).type('html').send(page(ok ? 'Alert confirmed' : 'Link not valid', ok ? 'Your price alert is on. Every alert email has a link to stop it.' : 'This confirmation link is not valid or has already been removed.'));
+  }
+
+  /** One-click stop (GET from the email link, POST for List-Unsubscribe-Post). */
+  @Get('alerts/stop')
+  async alertStopGet(@Query('token') token: string, @Res() res: Response) { return this.alertStop(token, res); }
+  @Post('alerts/stop')
+  async alertStopPost(@Query('token') token: string, @Res() res: Response) { return this.alertStop(token, res); }
+  private async alertStop(token: string, res: Response) {
+    const ok = typeof token === 'string' && /^[A-Za-z0-9_-]{20,64}$/.test(token)
+      && ((await this.db.query(`UPDATE price_alerts SET active=false WHERE stop_token=$1 RETURNING id`, [token])).rowCount ?? 0) > 0;
+    res.setHeader('Cache-Control', 'no-store'); res.setHeader('X-Robots-Tag', 'noindex');
+    res.status(ok ? 200 : 404).type('html').send(page(ok ? 'Alert stopped' : 'Link not valid', ok ? 'You will not get any more emails for this alert.' : 'This link is not valid.'));
   }
 
   /** Marketing consent (S17.7). Opt-out always wins and is immediate. */

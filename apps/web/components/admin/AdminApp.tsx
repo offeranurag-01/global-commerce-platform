@@ -177,13 +177,22 @@ function PayPalTest() {
   </div>);
 }
 
+function EmailTest() {
+  const [r, setR] = useState<Json>(null); const [busy, setBusy] = useState(false);
+  return (<div className="card space-y-2"><h3 className="text-base">Email (Hostinger SMTP)</h3>
+    <p className="text-xs text-ink-600">Signs in to the mailbox, sends one test message to it, and checks the SPF, DKIM and DMARC records that keep mail out of spam.</p>
+    <button className="btn-primary" disabled={busy} onClick={async () => { setBusy(true); const x = await call('/admin/email/selftest', { method: 'POST' }); setR(x.data ?? { ok: false, steps: [{ step: 'request', ok: false, detail: `HTTP ${x.status}` }] }); setBusy(false); }}>{busy ? 'Testing…' : 'Test email'}</button>
+    {r && <ul className="text-sm">{r.steps?.map((s: Json) => <li key={s.step} className="break-all">{s.ok ? '✓' : '✗'} {s.step}{s.detail ? `: ${s.detail}` : ''}</li>)}</ul>}
+  </div>);
+}
+
 function Settings() {
   const [d, setD] = useState<Json>(null);
   useEffect(() => { void call('/admin/settings').then((r) => r.ok && setD(r.data)); }, []);
   if (!d) return null;
   return (<div className="grid gap-4 md:grid-cols-2">
     <div className="card"><h3 className="text-base">Budgets</h3><ul className="mt-2 text-sm">{d.budgets.map((b: Json) => <li key={b.key} className="flex justify-between py-1"><span>{b.key}</span><span className="tabular">{b.currency_code} {b.amount}</span></li>)}</ul></div>
-    <PayPalTest />
+    <EmailTest /><PayPalTest />
     <Countries />
     <DirectSaleReadiness initial={d.settings.find((x: Json) => x.key === 'direct_sale_readiness')?.value} />
     <div className="card"><h3 className="text-base">Targets (objectives, not guarantees)</h3><ul className="mt-2 text-sm">{d.targets.map((b: Json) => <li key={b.key} className="flex justify-between py-1"><span>{b.key}</span><span className="tabular">{b.value} {b.unit}</span></li>)}</ul></div>
@@ -321,20 +330,26 @@ function Programmes() {
 }
 
 function Support() {
-  const [status, setStatus] = useState('open'); const [rows, setRows] = useState<Json[]>([]);
+  const [status, setStatus] = useState('open'); const [rows, setRows] = useState<Json[]>([]); const [note, alertMsg] = useState('');
   const load = useCallback(() => void call(`/admin/support?status=${status}`).then((r) => r.ok && setRows(r.data)), [status]);
   useEffect(load, [load]);
   return (<div className="card">
     <div className="flex items-center justify-between"><h3 className="text-base">Customer enquiries</h3>
       <select aria-label="Show" className="input w-40 py-1" value={status} onChange={(e) => setStatus(e.target.value)}>{['open', 'escalated', 'answered', 'closed'].map((s) => <option key={s}>{s}</option>)}</select></div>
-    <p className="mt-1 text-xs text-ink-500">Email sending is not set up, so reply from your own mailbox. Drafts are built only from published policy; check them before sending.</p>
+    <p className="mt-1 text-xs text-ink-500">Replies are sent from the business mailbox once email is set up (Settings → Test email). Drafts are built only from published policy; check them before sending.</p>
+    {note && <p className="mt-1 text-sm text-danger">{note}</p>}
     {!rows.length ? <p className="mt-3 text-sm text-ink-600">Nothing here.</p> : <ul className="mt-3 space-y-4">{rows.map((e) => (
       <li key={e.id} className="border-t border-ink-100 pt-3 text-sm">
         <div className="flex flex-wrap justify-between gap-2"><b>{e.subject || '(no subject)'}</b><span className="text-xs text-ink-500">{e.email} · {new Date(e.created_at).toLocaleString()}{e.category ? ` · ${e.category}` : ''}</span></div>
         <p className="mt-1 whitespace-pre-line">{e.body}</p>
         {e.reply_draft && <div className="mt-2 rounded bg-ink-50 p-2"><div className="text-xs text-ink-500">Suggested reply</div>{e.reply_draft}</div>}
+        {e.status !== 'answered' && <form className="mt-2 space-y-2" onSubmit={async (ev) => {
+          ev.preventDefault(); const text = String(new FormData(ev.currentTarget).get('reply') ?? '');
+          const r = await call(`/admin/support/${e.id}/reply`, { method: 'POST', body: JSON.stringify({ text }) });
+          if (r.ok) load(); else alertMsg(r.data?.message ?? `Not sent (${r.status})`);
+        }}><textarea name="reply" defaultValue={e.reply_draft ?? ''} rows={4} minLength={10} required className="input" aria-label={`Reply to ${e.email}`} /><button className="btn-primary">Send reply</button></form>}
         <div className="mt-2 flex flex-wrap gap-2">
-          <a className="btn-ghost" href={`mailto:${e.email}?subject=${encodeURIComponent('Re: ' + (e.subject || 'your message'))}&body=${encodeURIComponent(e.reply_draft ?? '')}`}>Reply by email</a>
+          <a className="btn-ghost" href={`mailto:${e.email}?subject=${encodeURIComponent('Re: ' + (e.subject || 'your message'))}&body=${encodeURIComponent(e.reply_draft ?? '')}`}>Reply from my own mail app</a>
           {['answered', 'escalated', 'closed'].filter((s) => s !== e.status).map((s) => <button key={s} className="btn-ghost" onClick={async () => { await call(`/admin/support/${e.id}`, { method: 'PATCH', body: JSON.stringify({ status: s }) }); load(); }}>Mark {s}</button>)}
         </div>
       </li>))}</ul>}

@@ -1,4 +1,5 @@
 import { listingMeta, verifyArticle, categoriseEnquiry, replyDraft } from '@gacp/core';
+import { smtpConfig } from '@gacp/db';
 import type { AgentHandler } from '../context.js';
 
 const BATCH = 1000;
@@ -79,8 +80,8 @@ export const customerSupport: AgentHandler = async (ctx) => {
   if (waiting.n > 0) {
     await ctx.ownerAction({ kind: waiting.privacy ? 'legal' : 'other', urgency: waiting.privacy ? 'urgent' : 'normal', service: 'Customer support',
       title: `${waiting.n} customer enquiries waiting for a reply`, dedupeKey: `a41-waiting-${ctx.now.toISOString().slice(0, 10)}`,
-      reason: `Oldest from ${new Date(waiting.oldest).toISOString().slice(0, 10)}.${waiting.privacy ? ` ${waiting.privacy} are privacy requests with legal deadlines.` : ''} Email sending is not configured, so replies go from your own mailbox.`,
-      recommendedResponse: 'Open Admin → Support, use the drafted reply where one is shown, send it, then mark the enquiry answered.' });
+      reason: `Oldest from ${new Date(waiting.oldest).toISOString().slice(0, 10)}.${waiting.privacy ? ` ${waiting.privacy} are privacy requests with legal deadlines.` : ''} ${smtpConfig(ctx.env) ? 'Reply from Admin → Support; replies go from the business mailbox.' : 'Email sending is not configured, so replies go from your own mailbox.'}`,
+      recommendedResponse: 'Open Admin → Support, check the drafted reply where one is shown, and send it.' });
   }
   const out = { triaged: open.length, drafted, byCategory, openEnquiries: waiting.n };
   await ctx.setState(out);

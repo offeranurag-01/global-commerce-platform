@@ -1,0 +1,78 @@
+import nodemailer from 'nodemailer';
+import { promises as dns } from 'node:dns';
+import type pg from 'pg';
+
+/**
+ * Outgoing email through the owner's SMTP mailbox (Hostinger by default).
+ * The password lives only in the SMTP_PASSWORD env var; it is never stored or logged.
+ */
+export interface SmtpConfig { host: string; port: number; secure: boolean; user: string; pass: string; from: string; dailyLimit: number }
+
+export function smtpConfig(env: Record<string, string | undefined>): SmtpConfig | null {
+  if (!env.SMTP_USER || !env.SMTP_PASSWORD) return null;
+  const port = Number(env.SMTP_PORT ?? 465);
+  return {
+    host: env.SMTP_HOST ?? 'smtp.hostinger.com', port, secure: port === 465, user: env.SMTP_USER, pass: env.SMTP_PASSWORD,
+    from: env.MAIL_FROM ?? `${env.BRAND_NAME ?? 'BuySense'} <${env.SMTP_USER}>`, dailyLimit: Number(env.MAIL_DAILY_LIMIT ?? 300),
+  };
+}
+
+export type MailKind = 'selftest' | 'alert_confirm' | 'price_alert' | 'support_reply' | 'owner_report';
+export interface MailInput { kind: MailKind; to: string; subject: string; text: string; replyTo?: string; relatedId?: string; listUnsubscribe?: string }
+export type MailResult = { status: 'sent'; messageId: string } | { status: 'failed' | 'skipped'; error: string };
+
+type Transport = { sendMail(m: Record<string, unknown>): Promise<{ messageId: string }>; verify(): Promise<unknown> };
+let transportFactory: (c: SmtpConfig) => Transport = (c) =>
+  nodemailer.createTransport({ host: c.host, port: c.port, secure: c.secure, auth: { user: c.user, pass: c.pass }, connectionTimeout: 15_000, greetingTimeout: 15_000, socketTimeout: 30_000 }) as unknown as Transport;
+/** Tests replace the transport; production always uses nodemailer. */
+export function setMailTransportForTests(f: (c: SmtpConfig) => Transport) { transportFactory = f; }
+
+const oneLine = (s: string) => s.replace(/[\r\n]+/g, ' ').slice(0, 200);
+
+export async function sendMail(db: pg.Pool, env: Record<string, string | undefined>, m: MailInput): Promise<MailResult> {
+  const c = smtpConfig(env);
+  const log = async (status: string, id: string | null, error: string | null) =>
+    db.query(`INSERT INTO email_log (kind, to_email, subject, status, provider_message_id, error, related_id) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+      [m.kind, m.to, oneLine(m.subject), status, id, error, m.relatedId ?? null]);
+  if (!c) { await log('skipped', null, 'SMTP not configured'); return { status: 'skipped', error: 'SMTP not configured' }; }
+  const today = Number((await db.query(`SELECT count(*) n FROM email_log WHERE status='sent' AND sent_at > now() - interval '24 hours'`)).rows[0].n);
+  if (today >= c.dailyLimit) { await log('skipped', null, 'daily send limit reached'); return { status: 'skipped', error: 'daily send limit reached' }; }
+  try {
+    const headers: Record<string, string> = {};
+    if (m.listUnsubscribe) { headers['List-Unsubscribe'] = `<${m.listUnsubscribe}>`; headers['List-Unsubscribe-Post'] = 'List-Unsubscribe=One-Click'; }
+    const r = await transportFactory(c).sendMail({ from: c.from, to: m.to, replyTo: m.replyTo, subject: oneLine(m.subject), text: m.text, headers });
+    await log('sent', r.messageId ?? null, null);
+    return { status: 'sent', messageId: r.messageId };
+  } catch (e) {
+    const msg = String((e as Error).message ?? e).replace(c.pass, '***').slice(0, 300);
+    await log('failed', null, msg);
+    return { status: 'failed', error: msg };
+  }
+}
+
+export async function verifySmtp(env: Record<string, string | undefined>): Promise<{ ok: boolean; error?: string }> {
+  const c = smtpConfig(env);
+  if (!c) return { ok: false, error: 'SMTP_USER and SMTP_PASSWORD are not set' };
+  try { await transportFactory(c).verify(); return { ok: true }; } catch (e) { return { ok: false, error: String((e as Error).message).replace(c.pass, '***').slice(0, 300) }; }
+}
+
+/** Deliverability records for the sending domain (SPF, DKIM, DMARC, MX). */
+export async function checkMailDns(domain: string, resolver: Pick<typeof dns, 'resolveTxt' | 'resolveMx' | 'resolveCname'> = dns) {
+  const txt = async (n: string) => { try { return (await resolver.resolveTxt(n)).map((r) => r.join('')); } catch { return []; } };
+  const spf = (await txt(domain)).find((t) => t.toLowerCase().startsWith('v=spf1')) ?? null;
+  const dmarc = (await txt(`_dmarc.${domain}`)).find((t) => t.toUpperCase().startsWith('V=DMARC1')) ?? null;
+  const dkim: string[] = [];
+  for (const sel of ['hostingermail-a', 'hostingermail-b', 'hostingermail-c', 'default']) {
+    const name = `${sel}._domainkey.${domain}`;
+    let found = false;
+    try { found = (await resolver.resolveCname(name)).length > 0; } catch { /* not a CNAME */ }
+    if (!found) found = (await txt(name)).some((t) => t.includes('p='));
+    if (found) dkim.push(sel);
+  }
+  let mx: string[] = [];
+  try { mx = (await resolver.resolveMx(domain)).map((r) => r.exchange); } catch { /* none */ }
+  return {
+    spf, spfIncludesHostinger: !!spf && spf.includes('_spf.mail.hostinger.com'), dkimSelectors: dkim, dmarc, mx,
+    ok: !!spf && spf.includes('_spf.mail.hostinger.com') && dkim.length > 0 && !!dmarc,
+  };
+}

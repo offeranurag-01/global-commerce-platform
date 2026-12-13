@@ -43,7 +43,7 @@ Schedules below are defaults (UTC unless noted). The live schedule is in `agent_
 | A33 | Instagram and Facebook | marketing | `0 17 * * *` | flag `SOCIAL_PUBLISHING_ENABLED`; env `META_PAGE_ACCESS_TOKEN` | no | no | ⏳ not yet |
 | A34 | Pinterest Marketing | marketing | `0 18 * * *` | flag `SOCIAL_PUBLISHING_ENABLED`; env `PINTEREST_ACCESS_TOKEN` | no | no | ⏳ not yet |
 | A35 | LinkedIn Marketing | marketing | `0 19 * * 1-5` | flag `SOCIAL_PUBLISHING_ENABLED`; env `LINKEDIN_ACCESS_TOKEN` | no | no | ⏳ not yet |
-| A36 | Email Marketing | marketing | `0 20 * * *` | flag `EMAIL_MARKETING_ENABLED`; env `SMTP_URL` | no | no | ⏳ not yet |
+| A36 | Email Marketing | marketing | `0 20 * * *` | flag `EMAIL_MARKETING_ENABLED`; env `SMTP_PASSWORD` | no | no | ⏳ not yet |
 | A37 | Partnership Marketing | marketing | `0 21 * * 2` | — | yes | no | ⏳ not yet |
 | A38 | Referral Management | marketing | `0 22 * * *` | — | no | no | ⏳ not yet |
 | A39 | Advertising Management | marketing | `0 23 * * *` | flag `PAID_ADVERTISING_ENABLED` | no | no | ⏳ not yet |

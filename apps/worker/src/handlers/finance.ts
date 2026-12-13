@@ -76,7 +76,7 @@ export const ownerReporting: AgentHandler = async (ctx) => {
       newContent: await q(`SELECT count(*) n FROM articles WHERE published_at >= $1 AND published_at < $2`),
       videosPublished: await q(`SELECT count(*) n FROM social_posts WHERE platform IN ('youtube','tiktok') AND published_at >= $1 AND published_at < $2`),
       socialPosts: await q(`SELECT count(*) n FROM social_posts WHERE published_at >= $1 AND published_at < $2`),
-      emailPerformance: ctx.env.SMTP_URL ? 'see email provider stats' : 'email not configured',
+      emailPerformance: ctx.env.SMTP_PASSWORD ? 'see email provider stats' : 'email not configured',
       searchImpressions: ctx.env.GOOGLE_SEARCH_CONSOLE_CREDENTIALS ? 'see Search Performance agent' : 'Search Console not connected',
       advertisingExpenditure: fin.expenses.marketing ?? {},
     },

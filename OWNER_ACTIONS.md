@@ -29,6 +29,7 @@ Most programmes require a live site with real content, a human applicant, identi
 | # | Action | Notes |
 |---|---|---|
 | 3.1 🔴 | Once the site is live, apply to 3–5 networks first (suggested start: Amazon Associates India/US, Awin, Impact, CJ, Cuelinks/EarnKaro for India) | The Affiliate Discovery agent will prepare each application's details; you submit and accept terms |
+| 3.1b 🔴 | **Cuelinks (existing account, registered with info@boltbaba.in)**: log in and add buysense.online as a new website/channel in that same account (do not open a second account; duplicate accounts break Cuelinks' terms). Check that the account's payout and tax details are for the business you want paid (Shashwatek Innovations or the other entity) | Then from the Cuelinks dashboard send me: (1) the **deep-link format** from the link generator (make one link for any product and paste it; I turn the product URL into `{encodedUrl}`), (2) whether **product/coupon feeds** are enabled for the site and their URL format, (3) the **API key** goes only into Hostinger env var `AFF_CUELINKS_API_KEY`, and your publisher/channel id into `AFF_CUELINKS` |
 | 3.2 🔴 | Complete tax interviews (e.g. W-8BEN for US programmes) and payout details in each network | Owner-only |
 | 3.2b 🟠 | When you apply to a programme, add it in **Admin → Programmes** (status `applied`). When the network approves you, set it to `approved`. Offers from a programme that is not approved are hidden automatically. After the first approval, set `AFFILIATE_ENABLED=true` in Hostinger env vars | Affiliate Link Management (A19) and Commission Tracking (A47) start once that flag is on |
 | 3.2c 🟠 | For each approved programme whose feed does not already carry your tracking: Admin → Programmes → Links & reports → add the network's deep-link template (use `{encodedUrl}` where the product URL goes and `{publisherId}` for your id) and the merchant's hosts. Put your publisher id in a Hostinger env var named `AFF_<NAME>` (e.g. `AFF_AWIN`) and enter that name | A19 builds the links on its next run (every 6 h). The id never goes into the database or git |
@@ -47,6 +48,13 @@ Most programmes require a live site with real content, a human applicant, identi
 | 4.3 🟠 | Decide refund/return terms and funding limits for supplier orders | Required before `DROPSHIPPING_ENABLED` (S7 activation gate) |
 | 4.5 🟠 | **BillDesk** merchant application (for buyers in India), when you are ready | Needs company/GST/bank KYC with BillDesk. After approval send me the UAT (test) credentials and the API documentation BillDesk provides; I build and test against UAT, then you turn on `BILLDESK_ENABLED` | `BILLDESK_MERCHANT_ID`, `BILLDESK_CLIENT_ID`, `BILLDESK_SECRET` |
 | 4.4 🟠 | Live switch: only after sandbox tests pass, set `PAYPAL_ENV=live` **and** `PAYPAL_LIVE_ENABLED=true` | Two separate switches by design |
+
+## 4b. Email (Hostinger mailbox info@buysense.online) — decided 13 Dec
+| # | Action | Notes |
+|---|---|---|
+| 4b.1 🔴 | In Hostinger → Websites → buysense.online → **Environment variables**, add `SMTP_USER` = `info@buysense.online` and `SMTP_PASSWORD` = the mailbox password (type it there yourself; never send it in chat or email). Redeploy | Host `smtp.hostinger.com`, port 465 (SSL) are the defaults, nothing else needed |
+| 4b.2 🔴 | Deliverability DNS: in hPanel → **Emails** → buysense.online, open the domain/DNS settings and let Hostinger add its email records (MX, SPF, DKIM). Then add a DMARC TXT record: name `_dmarc`, value `v=DMARC1; p=none; rua=mailto:info@buysense.online` | SPF must include `_spf.mail.hostinger.com`; DKIM uses the `hostingermail-a/b/c._domainkey` records Hostinger provides. Without these, alerts land in spam |
+| 4b.3 🟠 | Admin → Settings → **Test email**: signs in, sends a test to info@, and checks SPF, DKIM and DMARC. All lines should show ✓ | Price alerts open to visitors only once email works (they need a confirm-by-email step) |
 
 ## 5. AI and content
 | # | Action | Notes |

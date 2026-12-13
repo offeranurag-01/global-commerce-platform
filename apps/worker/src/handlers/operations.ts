@@ -3,6 +3,7 @@
  * database; none of them fabricates data. Where an input source is missing the
  * result says so explicitly instead of inventing a value.
  */
+import { sendMail, smtpConfig } from '@gacp/db';
 import { spawn } from 'node:child_process';
 import { mkdir, stat, readdir, unlink } from 'node:fs/promises';
 import path from 'node:path';
@@ -368,25 +369,34 @@ export const complianceMonitor: AgentHandler = async (ctx) => {
   return { digitalWithoutRightsSuspended: digital.rowCount, excludedCategoryProductsSuspended: excluded.rowCount, postsWithoutDisclosureCancelled: undisclosed };
 };
 
-// ─── A45 Retention: price-drop / back-in-stock alerts ───
+// ─── A45 Retention: price-drop / back-in-stock alerts (S18) ───
+// Only confirmed (double opt-in) alerts are emailed; each email carries a one-click stop link.
 export const customerRetention: AgentHandler = async (ctx) => {
   const due = await ctx.db.query(
-    `SELECT a.id, a.kind, a.product_id, a.email, a.user_id, a.target_price::float target,
-            (SELECT min(o.price)::float FROM offers o WHERE o.product_id=a.product_id AND o.status='active'
+    `SELECT a.id, a.kind, a.email, a.target_price::float target, a.stop_token, p.title, p.slug,
+            b.price::float best, b.currency_code
+       FROM price_alerts a JOIN products p ON p.id=a.product_id AND p.status='active'
+       LEFT JOIN LATERAL (SELECT o.price, o.currency_code FROM offers o WHERE o.product_id=a.product_id AND o.status='active'
                AND (a.country_code IS NULL OR o.country_code=a.country_code)
-               AND (a.currency_code IS NULL OR o.currency_code=a.currency_code)) best
-       FROM price_alerts a
-      WHERE a.active AND (a.last_notified_at IS NULL OR a.last_notified_at < now() - interval '24 hours')`,
+               AND (a.currency_code IS NULL OR o.currency_code=a.currency_code) ORDER BY o.price LIMIT 1) b ON true
+      WHERE a.active AND a.confirmed_at IS NOT NULL AND a.email IS NOT NULL
+        AND (a.last_notified_at IS NULL OR a.last_notified_at < now() - interval '24 hours') LIMIT 500`,
   );
-  let queued = 0;
+  const site = ctx.env.SITE_URL ?? 'https://buysense.online'; const brand = ctx.env.BRAND_NAME ?? 'BuySense';
+  let sent = 0, failed = 0, skipped = 0;
   for (const a of due.rows) {
     const hit = (a.kind === 'price_drop' && a.best != null && a.target != null && a.best <= a.target) || (a.kind === 'back_in_stock' && a.best != null);
     if (!hit) continue;
-    await ctx.enqueueTask('A36', 'transactional_alert', { alertId: a.id, productId: a.product_id, price: a.best }, `alert:${a.id}:${ctx.now.toISOString().slice(0, 10)}`);
-    await ctx.db.query(`UPDATE price_alerts SET last_notified_at=now() WHERE id=$1`, [a.id]);
-    queued++;
+    const stop = `${site}/api/alerts/stop?token=${a.stop_token}`;
+    const r = await sendMail(ctx.db, ctx.env, { kind: 'price_alert', to: a.email, relatedId: a.id, listUnsubscribe: stop,
+      subject: a.kind === 'price_drop' ? `Price drop: ${a.title} is now ${a.best} ${a.currency_code}` : `Back in stock: ${a.title}`,
+      text: `${a.title} is ${a.kind === 'price_drop' ? `now ${a.best} ${a.currency_code}, at or below your target of ${a.target}` : 'available again'}.\n\nSee current offers: ${site}/p/${a.slug}\n\nPrices come from partner stores and can change at any time.\n\nStop this alert: ${stop}\n\n${brand}`,
+    });
+    if (r.status === 'sent') { sent++; await ctx.db.query(`UPDATE price_alerts SET last_notified_at=now() WHERE id=$1`, [a.id]); }
+    else if (r.status === 'failed') failed++; else skipped++;
   }
-  return { alertsChecked: due.rowCount, notificationsQueued: queued, emailDelivery: ctx.env.SMTP_URL ? 'configured' : 'awaiting SMTP_URL' };
+  if (failed) await ctx.log('warn', 'price alert emails failed', { failed });
+  return { alertsChecked: due.rowCount, emailsSent: sent, emailsFailed: failed, emailsSkipped: skipped, emailDelivery: smtpConfig(ctx.env) ? 'configured' : 'awaiting SMTP_USER / SMTP_PASSWORD' };
 };
 
 // ─── A02 COO / A04 CTO ───

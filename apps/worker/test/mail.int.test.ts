@@ -1,0 +1,65 @@
+/** Email sending (S18, S19) with a stand-in SMTP transport, and price alerts A45. Requires TEST_DATABASE_URL. */
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import pg from 'pg';
+import { migrate, seed, sendMail, setMailTransportForTests, checkMailDns, smtpConfig } from '@gacp/db';
+import { processJob } from '../src/orchestrator.js';
+
+const DB = process.env.TEST_DATABASE_URL!;
+const SMTP = { SMTP_USER: 'info@example.test', SMTP_PASSWORD: 'p@ss-secret', MAIL_DAILY_LIMIT: '3', SITE_URL: 'https://shop.example' };
+let db: pg.Pool; const sent: any[] = []; let fail = false;
+const run = (code: string, env: Record<string, string>) => processJob(db, { DATABASE_URL: DB, ...env }, { id: `t-${Date.now()}-${Math.random()}`, data: { agentCode: code, trigger: 'manual' }, attemptsMade: 0, opts: { attempts: 1 } } as never) as Promise<any>;
+
+beforeAll(async () => {
+  db = new pg.Pool({ connectionString: DB });
+  await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
+  await migrate(db); await seed(db);
+  setMailTransportForTests(() => ({ sendMail: async (m: any) => { if (fail) throw new Error('535 auth failed for p@ss-secret'); sent.push(m); return { messageId: `id-${sent.length}` }; }, verify: async () => true }));
+});
+afterAll(async () => { await db?.end(); });
+
+describe('mail sender', () => {
+  it('defaults to Hostinger SMTP over SSL and needs user and password', () => {
+    expect(smtpConfig({})).toBeNull();
+    expect(smtpConfig(SMTP)).toMatchObject({ host: 'smtp.hostinger.com', port: 465, secure: true, from: 'BuySense <info@example.test>' });
+    expect(smtpConfig({ ...SMTP, SMTP_PORT: '587' })!.secure).toBe(false);
+  });
+  it('logs every attempt, hides the password in errors, and enforces the daily limit', async () => {
+    expect((await sendMail(db, {}, { kind: 'selftest', to: 'a@example.test', subject: 's', text: 't' })).status).toBe('skipped');
+    fail = true;
+    const f = await sendMail(db, SMTP, { kind: 'selftest', to: 'a@example.test', subject: 's', text: 't' });
+    expect(f).toMatchObject({ status: 'failed' }); expect((f as any).error).not.toContain('p@ss-secret');
+    fail = false;
+    for (let i = 0; i < 3; i++) expect((await sendMail(db, SMTP, { kind: 'selftest', to: 'a@example.test', subject: 'line\nbreak', text: 't' })).status).toBe('sent');
+    expect(sent[0].subject).toBe('line break');
+    expect(await sendMail(db, SMTP, { kind: 'selftest', to: 'a@example.test', subject: 's', text: 't' })).toEqual({ status: 'skipped', error: 'daily send limit reached' });
+    expect((await db.query(`SELECT status, count(*)::int n FROM email_log GROUP BY 1 ORDER BY 1`)).rows).toEqual([{ status: 'failed', n: 1 }, { status: 'sent', n: 3 }, { status: 'skipped', n: 2 }]);
+    await db.query(`DELETE FROM email_log`);
+  });
+  it('checks SPF, DKIM and DMARC records', async () => {
+    const r = { resolveTxt: async (n: string) => n === 'example.test' ? [['v=spf1 include:_spf.mail.hostinger.com ~all']] : n === '_dmarc.example.test' ? [['v=DMARC1; p=none']] : [],
+      resolveCname: async (n: string) => n.startsWith('hostingermail-a.') ? ['hostingermail-a.dkim.mail.hostinger.com'] : [], resolveMx: async () => [{ exchange: 'mx1.hostinger.com', priority: 5 }] };
+    expect(await checkMailDns('example.test', r as any)).toMatchObject({ ok: true, dkimSelectors: ['hostingermail-a'], mx: ['mx1.hostinger.com'] });
+    const none = { resolveTxt: async () => [], resolveCname: async () => { throw new Error('ENODATA'); }, resolveMx: async () => [] };
+    expect(await checkMailDns('example.test', none as any)).toMatchObject({ ok: false, spf: null, dmarc: null, dkimSelectors: [] });
+  });
+});
+
+describe('A45 price alerts', () => {
+  it('emails only confirmed alerts that are hit, with a stop link, at most once a day', async () => {
+    const pid = (await db.query(`INSERT INTO products (slug, title, product_type, status) VALUES ('kettle','Steel kettle','physical','active') RETURNING id`)).rows[0].id;
+    await db.query(`INSERT INTO offers (product_id, model, country_code, currency_code, price, status, source_merchant, source_product_id, tracked_url) VALUES ($1,'affiliate','GB','GBP',25,'active','m','k1','https://m.example/k')`, [pid]);
+    await db.query(`INSERT INTO price_alerts (email, product_id, kind, target_price, active, confirmed_at, stop_token) VALUES
+      ('yes@example.test',$1,'price_drop',30,true,now(),'stoptoken-aaaaaaaaaaaaaaaaaaaa'),
+      ('unconfirmed@example.test',$1,'price_drop',30,true,NULL,'stoptoken-bbbbbbbbbbbbbbbbbbbb'),
+      ('notyet@example.test',$1,'price_drop',20,true,now(),'stoptoken-cccccccccccccccccccc')`, [pid]);
+    sent.length = 0;
+    expect(await run('A45', {})).toMatchObject({ emailsSent: 0, emailsSkipped: 1, emailDelivery: 'awaiting SMTP_USER / SMTP_PASSWORD' });
+    const r = await run('A45', SMTP);
+    expect(r).toMatchObject({ emailsSent: 1 });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ to: 'yes@example.test', subject: 'Price drop: Steel kettle is now 25 GBP' });
+    expect(sent[0].text).toContain('https://shop.example/api/alerts/stop?token=stoptoken-aaaaaaaaaaaaaaaaaaaa');
+    expect(sent[0].headers['List-Unsubscribe']).toBe('<https://shop.example/api/alerts/stop?token=stoptoken-aaaaaaaaaaaaaaaaaaaa>');
+    expect((await run('A45', SMTP)).emailsSent).toBe(0);
+  });
+});

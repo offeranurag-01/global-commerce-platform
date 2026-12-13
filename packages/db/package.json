@@ -4,7 +4,12 @@
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
-  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
@@ -12,6 +17,16 @@
     "seed": "node dist/seed-cli.js",
     "test": "vitest run"
   },
-  "dependencies": { "@gacp/core": "workspace:*", "pg": "^8.16.0" },
-  "devDependencies": { "typescript": "^5.9.0", "vitest": "^4.0.0", "@types/node": "^22.0.0", "@types/pg": "^8.15.0" }
+  "dependencies": {
+    "@gacp/core": "workspace:*",
+    "nodemailer": "^10.6.6",
+    "pg": "^8.16.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/nodemailer": "^8.0.2",
+    "@types/pg": "^8.15.0",
+    "typescript": "^5.9.0",
+    "vitest": "^4.0.0"
+  }
 }

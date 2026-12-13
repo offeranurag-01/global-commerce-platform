@@ -8,7 +8,8 @@ process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
 process.env.APP_ENCRYPTION_KEY = randomBytes(32).toString('base64');
 process.env.RATE_LIMIT_PER_MINUTE = '10000';
 
-const { migrate, seed } = await import('@gacp/db');
+const { migrate, seed, setMailTransportForTests } = await import('@gacp/db');
+let adminToken = '';
 const { createApp } = await import('../dist/main.js');
 const { totp, hashPassword, verifyPassword, encrypt, decrypt, base32Encode } = await import('../dist/security.js');
 
@@ -52,6 +53,7 @@ describe('admin auth with mandatory MFA', () => {
     const e = await request(http).post('/auth/mfa/enrol').set('Authorization', `Bearer ${token}`).expect(200);
     await request(http).post('/auth/mfa/verify').set('Authorization', `Bearer ${token}`).send({ code: '000000' }).expect(401);
     await request(http).post('/auth/mfa/verify').set('Authorization', `Bearer ${token}`).send({ code: totp(e.body.secret) }).expect(200);
+    adminToken = token;
   });
   it('overview returns real DB values (AC2)', async () => {
     const r = await request(http).get('/admin/overview').set('Authorization', `Bearer ${token}`).expect(200);
@@ -157,8 +159,31 @@ describe('public catalogue and affiliate redirect', () => {
     expect((await db.query(`SELECT count(*)::int n FROM customer_enquiries WHERE email='c@example.test'`)).rows[0].n).toBe(5);
     expect((await db.query(`SELECT count(*)::int n FROM agent_tasks WHERE agent_code='A41' AND kind='run_now'`)).rows[0].n).toBe(5);
   });
-  it('validates input and creates price alerts', async () => {
+  it('price alerts need email set up, then double opt-in, with one-click stop (S18)', async () => {
     await request(http).post('/alerts').send({ email: 'x', productSlug: 'test-laptop', kind: 'price_drop' }).expect(400);
-    await request(http).post('/alerts').send({ email: 'a@b.co', productSlug: 'test-laptop', kind: 'price_drop', targetPrice: 700, currency: 'USD' }).expect(201);
+    const body = { email: 'a@b.co', productSlug: 'test-laptop', kind: 'price_drop', targetPrice: 700, currency: 'USD' };
+    await request(http).post('/alerts').send(body).expect(503); // no SMTP: refused honestly
+    const sent: any[] = [];
+    setMailTransportForTests(() => ({ sendMail: async (m: any) => { sent.push(m); return { messageId: `m${sent.length}` }; }, verify: async () => true }));
+    process.env.SMTP_USER = 'info@example.test'; process.env.SMTP_PASSWORD = 'not-a-real-password';
+    try {
+      const r = await request(http).post('/alerts').send(body).expect(201);
+      expect(r.body.status).toBe('confirmation_sent');
+      const a = (await db.query(`SELECT active, confirm_token, stop_token FROM price_alerts WHERE id=$1`, [r.body.id])).rows[0];
+      expect(a.active).toBe(false);
+      expect(sent[0].to).toBe('a@b.co'); expect(sent[0].text).toContain(`/api/alerts/confirm?token=${a.confirm_token}`);
+      await request(http).get('/alerts/confirm?token=nope-nope-nope-nope-nope').expect(404);
+      await request(http).get(`/alerts/confirm?token=${a.confirm_token}`).expect(200);
+      expect((await db.query(`SELECT active, confirmed_at IS NOT NULL c FROM price_alerts WHERE id=$1`, [r.body.id])).rows[0]).toEqual({ active: true, c: true });
+      await request(http).post(`/alerts/stop?token=${a.stop_token}`).expect(200);
+      expect((await db.query(`SELECT active FROM price_alerts WHERE id=$1`, [r.body.id])).rows[0].active).toBe(false);
+      expect((await db.query(`SELECT count(*)::int n FROM email_log WHERE kind='alert_confirm' AND status='sent'`)).rows[0].n).toBe(1);
+      // support reply goes from the mailbox and marks the enquiry answered
+      const e = (await db.query(`INSERT INTO customer_enquiries (email, subject, body) VALUES ('q@example.test','Order','Where is it?') RETURNING id`)).rows[0].id;
+      await request(http).post(`/admin/support/${e}/reply`).set('Authorization', `Bearer ${adminToken}`).send({ text: 'short' }).expect(400);
+      await request(http).post(`/admin/support/${e}/reply`).set('Authorization', `Bearer ${adminToken}`).send({ text: 'Thanks, your parcel left our partner today.' }).expect(200);
+      expect(sent.at(-1)).toMatchObject({ to: 'q@example.test', subject: 'Re: Order', replyTo: 'info@example.test' });
+      expect((await db.query(`SELECT status FROM customer_enquiries WHERE id=$1`, [e])).rows[0].status).toBe('answered');
+    } finally { delete process.env.SMTP_USER; delete process.env.SMTP_PASSWORD; }
   });
 });

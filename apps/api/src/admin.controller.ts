@@ -3,7 +3,7 @@ import type { Request } from 'express';
 import type pg from 'pg';
 import { z } from 'zod';
 import { CronExpressionParser } from 'cron-parser';
-import { financeSummary, catalogueCounts, trafficSummary, agentSummary, ownerActionSummary, importCommissions } from '@gacp/db';
+import { financeSummary, catalogueCounts, trafficSummary, agentSummary, ownerActionSummary, importCommissions, sendMail, smtpConfig, verifySmtp, checkMailDns } from '@gacp/db';
 import { parseCommissionReport } from '@gacp/core';
 import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
@@ -300,6 +300,25 @@ export class AdminController {
     return { ok: true };
   }
 
+  /** Reply to an enquiry from the business mailbox. A person writes or approves every reply (S19). */
+  @Post('support/:id/reply')
+  @HttpCode(200)
+  async supportReply(@Param('id') id: string, @Body() body: unknown, @Req() req: AReq) {
+    const p = z.object({ text: z.string().min(10).max(10000) }).safeParse(body);
+    if (!p.success || !Uuid.safeParse(id).success) throw new BadRequestException('write a reply of at least 10 characters');
+    const e = (await this.db.query(`SELECT email, subject, body FROM customer_enquiries WHERE id=$1`, [id])).rows[0];
+    if (!e) throw new NotFoundException();
+    const c = smtpConfig(process.env);
+    if (!c) throw new BadRequestException('email is not set up (SMTP_USER / SMTP_PASSWORD)');
+    const quoted = e.body.split('\n').map((l: string) => `> ${l}`).join('\n');
+    const r = await sendMail(this.db, process.env, { kind: 'support_reply', to: e.email, replyTo: c.user, relatedId: id,
+      subject: `Re: ${e.subject || 'your message'}`, text: `${p.data.text}\n\n${process.env.BRAND_NAME ?? 'BuySense'} support\n\n${quoted}` });
+    if (r.status !== 'sent') throw new BadRequestException(`not sent: ${r.error}`);
+    await this.db.query(`UPDATE customer_enquiries SET status='answered' WHERE id=$1`, [id]);
+    await audit(this.db, req.user.id, 'enquiry_reply', 'enquiry', id, { messageId: r.messageId }, req.ip);
+    return { ok: true };
+  }
+
   @Get('partners/suppliers')
   async suppliers() {
     return (await this.db.query(`SELECT * FROM suppliers ORDER BY status, name`)).rows;
@@ -351,6 +370,31 @@ export class AdminController {
       ON CONFLICT (integration) DO UPDATE SET status=EXCLUDED.status, notes=EXCLUDED.notes, verified_at=COALESCE(EXCLUDED.verified_at, integration_credentials.verified_at)`, [result.ok ? 'verified' : 'failed', result.ok]);
     await audit(this.db, req.user.id, 'paypal_selftest', 'integration', 'paypal', result, req.ip);
     return result;
+  }
+
+  /** Email self-test: SMTP login, one test message to the mailbox itself, and SPF/DKIM/DMARC records. */
+  @Post('email/selftest')
+  @HttpCode(200)
+  async emailSelfTest(@Req() req: AReq) {
+    const env = process.env; const c = smtpConfig(env);
+    const steps: { step: string; ok: boolean; detail?: string }[] = [];
+    if (!c) return { ok: false, steps: [{ step: 'credentials', ok: false, detail: 'set SMTP_USER and SMTP_PASSWORD in Hostinger environment variables' }] };
+    const v = await verifySmtp(env);
+    steps.push({ step: `sign in to ${c.host}:${c.port}`, ok: v.ok, detail: v.ok ? `as ${c.user}` : v.error });
+    if (v.ok) {
+      const s = await sendMail(this.db, env, { kind: 'selftest', to: c.user, subject: `${env.BRAND_NAME ?? 'BuySense'} email test`, text: 'This is a test message from your site\'s admin self-test. If you can read it, outgoing email works.' });
+      steps.push({ step: `send a test message to ${c.user}`, ok: s.status === 'sent', detail: s.status === 'sent' ? 'check the inbox (and spam folder)' : s.error });
+    }
+    const domain = c.user.split('@')[1];
+    const d = await checkMailDns(domain);
+    steps.push({ step: 'SPF record', ok: d.spfIncludesHostinger, detail: d.spf ?? 'missing' });
+    steps.push({ step: 'DKIM record', ok: d.dkimSelectors.length > 0, detail: d.dkimSelectors.length ? d.dkimSelectors.join(', ') : 'missing' });
+    steps.push({ step: 'DMARC record', ok: !!d.dmarc, detail: d.dmarc ?? 'missing' });
+    const ok = steps.every((x) => x.ok);
+    await this.db.query(`INSERT INTO integration_credentials (integration, secret_ref, status, verified_at, notes) VALUES ('smtp','env:SMTP_*',$1,CASE WHEN $2 THEN now() END,'email self-test')
+      ON CONFLICT (integration) DO UPDATE SET status=EXCLUDED.status, notes=EXCLUDED.notes, verified_at=COALESCE(EXCLUDED.verified_at, integration_credentials.verified_at)`, [steps[0].ok && steps[1]?.ok ? 'verified' : 'failed', !!(steps[0].ok && steps[1]?.ok)]);
+    await audit(this.db, req.user.id, 'email_selftest', 'integration', 'smtp', { ok, steps }, req.ip);
+    return { ok, steps };
   }
 
   // ─── Product feeds (S8, AC3) ───
