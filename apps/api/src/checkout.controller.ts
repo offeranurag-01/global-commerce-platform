@@ -1,0 +1,204 @@
+/**
+ * Direct checkout (S15) for dropship / digital / print-on-demand offers.
+ * - Prices, shipping and totals come from the database, never from the browser.
+ * - An order is marked paid ONLY from a verified server-side capture or a signature-verified
+ *   webhook whose amount and currency match the order (S15.10, AC24). Never from a return page.
+ * - Idempotency key on order creation and PayPal-Request-Id on create/capture (S27.8).
+ * - Every precondition of the S7.6 gate is checked; failures return the reason (no fake checkout).
+ */
+import { Body, Controller, Headers, HttpCode, Param, Post, BadRequestException, ConflictException, NotFoundException, Get } from '@nestjs/common';
+import type pg from 'pg';
+import { z } from 'zod';
+import { CURRENCY_MINOR_UNITS, directSaleBlockers, flagsFromEnv, selectPaymentProvider } from '@gacp/core';
+import { InjectPool } from './db.js';
+import { encrypt } from './security.js';
+import { captureOrder, createOrder, formatAmount, paypalConfig, verifyWebhook, type PayPalOrder } from './paypal.js';
+
+const DIRECT_MODELS = ['dropship', 'digital', 'print_on_demand'];
+
+const CreateBody = z.object({
+  email: z.string().email().max(254),
+  country: z.string().regex(/^[A-Z]{2}$/),
+  idempotencyKey: z.string().min(16).max(100),
+  items: z.array(z.object({ offerId: z.string().uuid(), quantity: z.number().int().min(1).max(20) })).min(1).max(20),
+  shippingAddress: z.object({
+    name: z.string().min(1).max(120), line1: z.string().min(1).max(200), line2: z.string().max(200).optional(),
+    city: z.string().min(1).max(100), region: z.string().max(100).optional(), postalCode: z.string().max(20), country: z.string().regex(/^[A-Z]{2}$/),
+  }).optional(),
+});
+
+async function ownerAction(db: pg.Pool | pg.PoolClient, a: { kind: string; title: string; reason: string; urgency?: string; dedupeKey: string; recommended?: string }) {
+  await db.query(`INSERT INTO owner_actions (kind, title, reason, service, urgency, created_by, dedupe_key, recommended_response)
+                  VALUES ($1,$2,$3,'payments',$4,'checkout',$5,$6) ON CONFLICT (dedupe_key) DO NOTHING`,
+    [a.kind, a.title, a.reason, a.urgency ?? 'normal', a.dedupeKey, a.recommended ?? null]);
+}
+
+@Controller()
+export class CheckoutController {
+  constructor(@InjectPool() private db: pg.Pool) {}
+
+  private env() { return process.env; }
+
+  /** Lets the storefront show whether checkout exists for a country, and why not. */
+  @Get('checkout/availability/:country')
+  async availability(@Param('country') country: string) {
+    if (!/^[A-Z]{2}$/.test(country)) throw new BadRequestException();
+    const route = selectPaymentProvider(country, flagsFromEnv(this.env()), this.env());
+    const blockers = await this.gateBlockers(country, route.provider !== null);
+    return { available: blockers.length === 0, provider: route.provider, mode: route.mode, reasons: blockers };
+  }
+
+  private async gateBlockers(country: string, paymentConfigured: boolean, offerChecks?: { deliveryCostKnown: boolean; profitabilityPositive: boolean }) {
+    const flags = flagsFromEnv(this.env());
+    const c = (await this.db.query(`SELECT direct_sales_enabled FROM countries WHERE code=$1`, [country])).rows[0];
+    const ready = (await this.db.query(`SELECT value FROM system_settings WHERE key='direct_sale_readiness'`)).rows[0]?.value ?? {};
+    const b = directSaleBlockers({
+      flags, paymentConfigured,
+      supplierOrderingVerified: !!ready.supplierOrderingVerified,
+      deliveryCostKnown: offerChecks?.deliveryCostKnown ?? true,
+      returnResponsibilityEstablished: !!ready.returnResponsibilityEstablished,
+      taxRequirementsAddressed: !!ready.taxRequirementsAddressed,
+      fundingLimitsConfigured: !!ready.fundingLimitsConfigured && Number(ready.maxOrderValueUsd) > 0,
+      profitabilityPositive: offerChecks?.profitabilityPositive ?? true,
+      countryDirectSalesEnabled: !!c?.direct_sales_enabled,
+    });
+    return b;
+  }
+
+  @Post('checkout/orders')
+  async create(@Body() body: unknown): Promise<Record<string, unknown>> {
+    const p = CreateBody.safeParse(body);
+    if (!p.success) throw new BadRequestException('invalid order');
+    const o = p.data;
+    const env = this.env();
+    const existing = (await this.db.query(`SELECT id, paypal_order_id, status FROM orders WHERE idempotency_key=$1`, [o.idempotencyKey])).rows[0];
+    if (existing) return { orderId: existing.id, paypalOrderId: existing.paypal_order_id, status: existing.status, duplicate: true };
+
+    const route = selectPaymentProvider(o.country, flagsFromEnv(env), env);
+    if (!route.provider) throw new ConflictException({ reasons: [route.reason] });
+    if (route.provider !== 'paypal') throw new ConflictException({ reasons: ['BillDesk checkout is not built yet: awaiting merchant approval and API documentation'] });
+
+    const offers = (await this.db.query(`
+      SELECT o.id, o.model, o.price::float price, o.shipping_price::float shipping, o.min_price::float min_price, o.currency_code, o.country_code,
+             o.availability, o.status, o.is_synthetic, o.location_eligibility
+        FROM offers o WHERE o.id = ANY($1::uuid[])`, [o.items.map((i) => i.offerId)])).rows;
+    if (offers.length !== new Set(o.items.map((i) => i.offerId)).size) throw new NotFoundException('offer not found');
+    const problems: string[] = [];
+    for (const off of offers) {
+      if (!DIRECT_MODELS.includes(off.model)) problems.push(`${off.id}: affiliate offers are bought on the merchant's site`);
+      if (off.status !== 'active' || off.availability !== 'in_stock') problems.push(`${off.id}: not available`);
+      if (off.is_synthetic && env.NODE_ENV === 'production') problems.push(`${off.id}: test data`);
+      if (off.country_code !== o.country && !(off.location_eligibility ?? []).includes(o.country)) problems.push(`${off.id}: not sold to ${o.country}`);
+      if (off.min_price != null && off.price < off.min_price) problems.push(`${off.id}: price below minimum contribution`);
+    }
+    const currencies = new Set(offers.map((x) => x.currency_code));
+    if (currencies.size !== 1) problems.push('items must share one currency');
+    const deliveryCostKnown = offers.every((x) => x.model === 'digital' || x.shipping != null);
+    const blockers = await this.gateBlockers(o.country, true, { deliveryCostKnown, profitabilityPositive: !problems.some((x) => x.includes('minimum')) });
+    if (blockers.length || problems.length) throw new ConflictException({ reasons: [...blockers, ...problems] });
+    if (offers.some((x) => x.model !== 'digital') && !o.shippingAddress) throw new BadRequestException('shipping address required');
+
+    const currency = [...currencies][0] as string;
+    const mu = CURRENCY_MINOR_UNITS[currency] ?? 2;
+    const qty = new Map(o.items.map((i) => [i.offerId, i.quantity]));
+    const round = (n: number) => Math.round(n * 10 ** mu) / 10 ** mu;
+    const subtotal = round(offers.reduce((s, x) => s + x.price * qty.get(x.id)!, 0));
+    const shipping = round(offers.reduce((s, x) => s + (x.shipping ?? 0), 0));
+    const tax = 0; // taxes are configured by the owner before taxRequirementsAddressed is confirmed
+    const total = round(subtotal + shipping + tax);
+
+    const ready = (await this.db.query(`SELECT value FROM system_settings WHERE key='direct_sale_readiness'`)).rows[0]?.value ?? {};
+    const fx = (await this.db.query(`SELECT rate::float FROM exchange_rates WHERE base='USD' AND quote=$1 ORDER BY fetched_at DESC LIMIT 1`, [currency])).rows[0]?.rate;
+    const totalUsd = currency === 'USD' ? total : fx ? total / fx : null;
+    if (totalUsd == null) throw new ConflictException({ reasons: [`no exchange rate for ${currency} to check the order limit`] });
+    if (totalUsd > Number(ready.maxOrderValueUsd)) throw new ConflictException({ reasons: ['order exceeds the owner-approved maximum order value'] });
+
+    const client = await this.db.connect();
+    let orderId: string;
+    try {
+      await client.query('BEGIN');
+      orderId = (await client.query(`INSERT INTO orders (email, country_code, currency_code, subtotal, shipping, tax, total, status, idempotency_key, shipping_address_enc, payment_provider, payment_mode)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,'created',$8,$9,'paypal',$10) RETURNING id`,
+        [o.email, o.country, currency, subtotal, shipping, tax, total, o.idempotencyKey, o.shippingAddress ? encrypt(JSON.stringify(o.shippingAddress)) : null, route.mode])).rows[0].id;
+      for (const x of offers)
+        await client.query(`INSERT INTO order_items (order_id, offer_id, quantity, unit_price) VALUES ($1,$2,$3,$4)`, [orderId, x.id, qty.get(x.id), x.price]);
+      await client.query('COMMIT');
+    } catch (e) {
+      await client.query('ROLLBACK');
+      if ((e as { code?: string }).code === '23505') return this.create(body); // concurrent duplicate: return the first
+      throw e;
+    } finally { client.release(); }
+
+    const site = env.SITE_URL ?? 'https://buysense.online';
+    const pp = await createOrder(paypalConfig(env, route.mode === 'live'), {
+      orderId, currency, total: formatAmount(total, mu), itemTotal: formatAmount(subtotal, mu), shipping: formatAmount(shipping, mu), tax: formatAmount(tax, mu),
+      requestId: `create-${o.idempotencyKey}`, returnUrl: `${site}/checkout/return?order=${orderId}`, cancelUrl: `${site}/checkout/cancel?order=${orderId}`,
+    });
+    await this.db.query(`UPDATE orders SET paypal_order_id=$2, status='payment_pending' WHERE id=$1`, [orderId, pp.id]);
+    const approve = pp.links?.find((l) => l.rel === 'payer-action' || l.rel === 'approve')?.href ?? null;
+    return { orderId, paypalOrderId: pp.id, approveUrl: approve, total, currency, mode: route.mode };
+  }
+
+  /** Called after the buyer approves on PayPal. The capture response, not the browser, decides "paid". */
+  @Post('checkout/orders/:id/capture')
+  @HttpCode(200)
+  async capture(@Param('id') id: string) {
+    if (!z.string().uuid().safeParse(id).success) throw new BadRequestException();
+    const order = (await this.db.query(`SELECT id, status, paypal_order_id, total::float total, currency_code, payment_mode FROM orders WHERE id=$1`, [id])).rows[0];
+    if (!order?.paypal_order_id) throw new NotFoundException();
+    if (order.status === 'paid' || order.status === 'fulfilment_pending') return { orderId: id, status: order.status };
+    const pp = await captureOrder(paypalConfig(this.env(), order.payment_mode === 'live'), order.paypal_order_id, `capture-${id}`);
+    return { orderId: id, status: await this.applyCapture(order, pp, true) };
+  }
+
+  private async applyCapture(order: { id: string; total: number; currency_code: string }, pp: PayPalOrder, verified: boolean): Promise<string> {
+    const cap = pp.purchase_units?.[0]?.payments?.captures?.[0];
+    const mu = CURRENCY_MINOR_UNITS[order.currency_code] ?? 2;
+    const amountOk = cap && cap.amount.currency_code === order.currency_code && Math.abs(Number(cap.amount.value) - order.total) < 10 ** -mu / 2;
+    await this.db.query(`INSERT INTO payment_events (provider, provider_event_id, event_type, order_id, amount, currency_code, signature_verified, payload, processed_at)
+      VALUES ('paypal',$1,'CAPTURE_RESPONSE',$2,$3,$4,$5,$6,now()) ON CONFLICT (provider, provider_event_id) DO NOTHING`,
+      [`capture-response:${cap?.id ?? pp.id}`, order.id, cap ? Number(cap.amount.value) : null, cap?.amount.currency_code ?? null, verified, JSON.stringify(pp)]);
+    if (pp.status === 'COMPLETED' && cap?.status === 'COMPLETED' && amountOk && verified) {
+      const r = await this.db.query(`UPDATE orders SET status='paid', paid_at=now(), provider_capture_id=$2 WHERE id=$1 AND status IN ('created','payment_pending') RETURNING id`, [order.id, cap.id]);
+      if (r.rowCount) await ownerAction(this.db, { kind: 'other', title: `New paid order ${order.id.slice(0, 8)} to fulfil`, reason: `Payment captured: ${cap.amount.value} ${cap.amount.currency_code}`, dedupeKey: `order-paid:${order.id}`, recommended: 'Place the supplier order (automatic supplier ordering is off)' });
+      return 'paid';
+    }
+    if (cap && !amountOk) {
+      await this.db.query(`UPDATE orders SET status='disputed' WHERE id=$1`, [order.id]);
+      await ownerAction(this.db, { kind: 'risk', urgency: 'critical', title: `Payment amount mismatch on order ${order.id.slice(0, 8)}`, reason: `Captured ${cap.amount.value} ${cap.amount.currency_code}, expected ${order.total} ${order.currency_code}`, dedupeKey: `order-mismatch:${order.id}` });
+      return 'disputed';
+    }
+    return 'payment_pending';
+  }
+
+  /** PayPal webhooks: signature verified with PayPal before anything changes (S15). Replays are ignored. */
+  @Post('webhooks/paypal')
+  @HttpCode(200)
+  async webhook(@Body() event: { id?: string; event_type?: string; resource?: Record<string, any> }, @Headers() headers: Record<string, string>) {
+    if (!event?.id || !event.event_type) throw new BadRequestException();
+    const env = this.env();
+    const live = env.PAYPAL_ENV === 'live' && flagsFromEnv(env).PAYPAL_LIVE_ENABLED;
+    let verified = false;
+    try { verified = await verifyWebhook(paypalConfig(env, live), headers, event); } catch { verified = false; }
+    const res = event.resource ?? {};
+    const orderId: string | null = res.custom_id ?? res.purchase_units?.[0]?.custom_id ?? null;
+    const ins = await this.db.query(`INSERT INTO payment_events (provider, provider_event_id, event_type, order_id, amount, currency_code, signature_verified, payload)
+      VALUES ('paypal',$1,$2,$3,$4,$5,$6,$7) ON CONFLICT (provider, provider_event_id) DO NOTHING RETURNING id`,
+      [event.id, event.event_type, orderId && z.string().uuid().safeParse(orderId).success ? orderId : null, res.amount?.value ? Number(res.amount.value) : null, res.amount?.currency_code ?? null, verified, JSON.stringify(event)]);
+    if (!ins.rowCount) return { ok: true, duplicate: true };
+    if (!verified) return { ok: true, ignored: 'signature not verified' };
+    const order = orderId ? (await this.db.query(`SELECT id, total::float total, currency_code, status FROM orders WHERE id=$1`, [orderId])).rows[0] : null;
+    if (order) {
+      if (event.event_type === 'PAYMENT.CAPTURE.COMPLETED')
+        await this.applyCapture(order, { id: res.id, status: 'COMPLETED', purchase_units: [{ payments: { captures: [{ id: res.id, status: res.status, amount: res.amount }] } }] }, true);
+      else if (event.event_type === 'PAYMENT.CAPTURE.REFUNDED')
+        await this.db.query(`UPDATE orders SET status='refunded' WHERE id=$1`, [order.id]);
+      else if (event.event_type === 'PAYMENT.CAPTURE.DENIED' || event.event_type === 'PAYMENT.CAPTURE.REVERSED')
+        await this.db.query(`UPDATE orders SET status='cancelled' WHERE id=$1 AND status IN ('created','payment_pending')`, [order.id]);
+    }
+    if (event.event_type?.startsWith('CUSTOMER.DISPUTE'))
+      await ownerAction(this.db, { kind: 'dispute', urgency: 'urgent', title: 'PayPal dispute opened', reason: `${event.event_type} ${event.id}`, dedupeKey: `dispute:${event.id}`, recommended: 'Respond in the PayPal Resolution Center' });
+    await this.db.query(`UPDATE payment_events SET processed_at=now() WHERE provider='paypal' AND provider_event_id=$1`, [event.id]);
+    return { ok: true };
+  }
+}

@@ -136,12 +136,45 @@ function Reports() {
   return <ul className="space-y-3">{rows.map((r) => <li key={r.period_start} className="card"><h3 className="text-base">Daily report {r.period_start.slice(0, 10)}</h3><pre className="mt-2 max-h-80 overflow-auto text-xs">{JSON.stringify(r.report, null, 2)}</pre></li>)}</ul>;
 }
 
+const READINESS: [string, string][] = [
+  ['supplierOrderingVerified', 'Supplier ordering tested end to end'],
+  ['returnResponsibilityEstablished', 'Returns and refunds responsibility agreed'],
+  ['taxRequirementsAddressed', 'Tax / GST requirements handled'],
+  ['fundingLimitsConfigured', 'Funding limits set'],
+];
+/** S7.6 direct-sale gate: items only the owner can confirm. Saved through PATCH /admin/settings/direct_sale_readiness. */
+function DirectSaleReadiness({ initial }: { initial: Json }) {
+  const [v, setV] = useState<Json>({ supplierOrderingVerified: false, returnResponsibilityEstablished: false, taxRequirementsAddressed: false, fundingLimitsConfigured: false, maxOrderValueUsd: 0, ...(initial ?? {}) });
+  const [msg, setMsg] = useState('');
+  return (<form className="card space-y-2" onSubmit={async (e) => { e.preventDefault(); const r = await call('/admin/settings/direct_sale_readiness', { method: 'PATCH', body: JSON.stringify({ ...v, maxOrderValueUsd: Number(v.maxOrderValueUsd) }) }); setMsg(r.ok ? 'Saved' : `Not saved (${r.status})`); }}>
+    <h3 className="text-base">Direct sales readiness (dropshipping)</h3>
+    <p className="text-xs text-ink-600">Checkout opens only when all of these are confirmed, DROPSHIPPING_ENABLED is on, PayPal keys are set and the country is enabled.</p>
+    {READINESS.map(([k, label]) => <label key={k} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!v[k]} onChange={(e) => setV({ ...v, [k]: e.target.checked })} />{label}</label>)}
+    <label className="label" htmlFor="maxo">Maximum order value (USD)</label>
+    <input id="maxo" type="number" min={0} max={100000} className="input" value={v.maxOrderValueUsd} onChange={(e) => setV({ ...v, maxOrderValueUsd: e.target.value })} />
+    <button className="btn-primary">Save</button>{msg && <span className="ml-2 text-sm">{msg}</span>}
+  </form>);
+}
+
+function Countries() {
+  const [rows, setRows] = useState<Json[]>([]);
+  const load = useCallback(() => void call('/admin/countries').then((r) => r.ok && setRows(r.data)), []);
+  useEffect(load, [load]);
+  return (<div className="card"><h3 className="text-base">Direct sales by country</h3>
+    <p className="text-xs text-ink-600">India uses BillDesk (not built until approval); PayPal serves buyers outside India.</p>
+    <ul className="mt-2 max-h-72 overflow-auto text-sm">{rows.map((c) => <li key={c.code} className="flex items-center justify-between py-1"><span>{c.name} ({c.currency_code})</span>
+      <input type="checkbox" aria-label={`Direct sales in ${c.name}`} checked={c.direct_sales_enabled} onChange={async (e) => { await call(`/admin/countries/${c.code}`, { method: 'PATCH', body: JSON.stringify({ directSalesEnabled: e.target.checked }) }); load(); }} /></li>)}</ul>
+  </div>);
+}
+
 function Settings() {
   const [d, setD] = useState<Json>(null);
   useEffect(() => { void call('/admin/settings').then((r) => r.ok && setD(r.data)); }, []);
   if (!d) return null;
   return (<div className="grid gap-4 md:grid-cols-2">
     <div className="card"><h3 className="text-base">Budgets</h3><ul className="mt-2 text-sm">{d.budgets.map((b: Json) => <li key={b.key} className="flex justify-between py-1"><span>{b.key}</span><span className="tabular">{b.currency_code} {b.amount}</span></li>)}</ul></div>
+    <Countries />
+    <DirectSaleReadiness initial={d.settings.find((x: Json) => x.key === 'direct_sale_readiness')?.value} />
     <div className="card"><h3 className="text-base">Targets (objectives, not guarantees)</h3><ul className="mt-2 text-sm">{d.targets.map((b: Json) => <li key={b.key} className="flex justify-between py-1"><span>{b.key}</span><span className="tabular">{b.value} {b.unit}</span></li>)}</ul></div>
   </div>);
 }

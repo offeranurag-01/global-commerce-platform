@@ -17,6 +17,9 @@ Phase 1 (foundation) is built and tested. Parts of phases 2, 3, 5 and 6 are in p
 - Storefront (BuySense brand): home, categories, search, product page with offers/price history/alerts/structured data, AI assistant (deterministic mode), 19 calculators + 12 catalogue tools (31 of 40), 14 policy drafts, sitemap (eligible pages only), robots
 - Docker Compose (Postgres+pgvector, Redis AOF, migrate, api, worker, web, Caddy auto-TLS for buysense.online)
 
+## Checkout
+PayPal checkout built and tested against a local stand-in; closed until the owner adds sandbox keys and confirms the direct-sale readiness items (OWNER_ACTIONS 4.2, 4.3a). BillDesk routing ready, adapter after approval.
+
 ## In progress / next (in order)
 1. **Product importers** (S8): CSV/XML/JSON feed adapters with provenance, dedupe on import, rate limits → Agent A06. Needed as soon as the first programme approves.
 2. **LLM provider abstraction** + cost metering → unlocks A16, A20, A25, A40 full mode (needs `LLM_API_KEY`).

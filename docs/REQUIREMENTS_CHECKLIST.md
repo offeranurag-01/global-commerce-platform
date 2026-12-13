@@ -571,7 +571,7 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 | AC21 | SEO metadata correct | ◐ | metadata + JSON-LD on pages; Search Console pending |
 | AC22 | Sitemaps contain eligible pages | ☑ | sitemap from indexable rows |
 | AC23 | Payment sandbox tested | ⏳ | sandbox keys |
-| AC24 | No live payments without authorisation | ☑ | PAYPAL_LIVE_ENABLED=false; no payment code yet |
+| AC24 | No live payments without authorisation | ☑ | live needs PAYPAL_ENV=live + PAYPAL_LIVE_ENABLED (core test); paid only on verified capture (checkout test) |
 | AC25 | Digital purchases use secure delivery | ⏳ | digital delivery not built; rights gate A56 done |
 | AC26 | Marketing respects consent | ◐ | consent endpoint; email marketing off |
 | AC27 | Reports separate pending vs approved income | ☑ | finance test |

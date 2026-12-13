@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0 — 13 Dec 2026
+### Added
+- PayPal checkout (S15): order creation with server-side totals and idempotency, Orders v2 create/capture, webhook signature verification and replay protection, amount-mismatch escalation, fulfilment owner action on payment.
+- Payment routing: PayPal for buyers outside India, BillDesk for India behind `BILLDESK_ENABLED` (adapter after approval).
+- Storefront: Buy now → /checkout, PayPal return/cancel pages; admin: direct-sale readiness form and per-country direct-sales switches.
+- Migration 0002 (orders.payment_provider, payment_mode, provider_capture_id).
+
 ## 0.2.0 — 13 Dec 2026
 ### Added
 - Shared-hosting deployment for Hostinger web plans: `apps/server` single process (website + API + `/internal/tick`), agent tick mode (`apps/worker/src/tick.ts`), first-admin bootstrap, `BACKUP_MODE=external`.

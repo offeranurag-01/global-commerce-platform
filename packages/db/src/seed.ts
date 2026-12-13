@@ -110,6 +110,8 @@ export async function seed(pool: pg.Pool): Promise<Record<string, number>> {
       ['brand_name', process.env.BRAND_NAME ?? null],
       ['social_daily_caps', { youtube_shorts: 2, instagram_reels: 2, facebook: 2, pinterest: 5, linkedin: 1, x: 2 }],
       ['content_monthly_targets', { comparisons: 30, buying_guides: 20, alternatives: 20, analyses: 10, educational: 10, tools: 3 }],
+      // S7.6 direct-sale gate items only the owner can confirm; all false until confirmed in Admin → Settings
+      ['direct_sale_readiness', { supplierOrderingVerified: false, returnResponsibilityEstablished: false, taxRequirementsAddressed: false, fundingLimitsConfigured: false, maxOrderValueUsd: 0 }],
     ];
     for (const [k, v] of settings)
       await c.query('INSERT INTO system_settings (key, value) VALUES ($1,$2) ON CONFLICT (key) DO NOTHING', [k, JSON.stringify(v)]);

@@ -53,7 +53,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
                   {o.delivery_info && <p className="text-xs text-ink-500">{o.delivery_info}</p>}
                   {o.action.type === 'redirect'
                     ? <a href={o.action.url} rel="sponsored nofollow noopener" target="_blank" className="btn-primary mt-3 w-full">Buy from {o.merchant ?? 'seller'} ↗</a>
-                    : <p className="mt-3 text-xs text-ink-500">Direct checkout opens once payments are activated.</p>}
+                    : <a href={`/checkout?offer=${o.action.offerId}`} className="btn-primary mt-3 w-full">Buy now</a>}
                 </li>
               ))}
             </ul>

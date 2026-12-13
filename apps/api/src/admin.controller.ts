@@ -209,6 +209,37 @@ export class AdminController {
     return { ok: true };
   }
 
+  /** S7.6 items only the owner can confirm before direct sales can open. */
+  @Patch('settings/direct_sale_readiness')
+  async readiness(@Body() body: unknown, @Req() req: AReq) {
+    const p = z.object({
+      supplierOrderingVerified: z.boolean(), returnResponsibilityEstablished: z.boolean(),
+      taxRequirementsAddressed: z.boolean(), fundingLimitsConfigured: z.boolean(),
+      maxOrderValueUsd: z.number().min(0).max(100_000),
+    }).safeParse(body);
+    if (!p.success) throw new BadRequestException();
+    await this.db.query(`INSERT INTO system_settings (key, value, updated_at, updated_by) VALUES ('direct_sale_readiness',$1,now(),$2)
+      ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now(), updated_by=$2`, [JSON.stringify(p.data), req.user.id]);
+    await audit(this.db, req.user.id, 'direct_sale_readiness_update', 'setting', 'direct_sale_readiness', p.data, req.ip);
+    return { ok: true };
+  }
+
+  @Get('countries')
+  async countries() {
+    return (await this.db.query(`SELECT code, name, currency_code, affiliate_enabled, direct_sales_enabled FROM countries ORDER BY name`)).rows;
+  }
+
+  /** S14.5: direct sales are opened per country by the owner. */
+  @Patch('countries/:code')
+  async country(@Param('code') code: string, @Body() body: unknown, @Req() req: AReq) {
+    const p = z.object({ directSalesEnabled: z.boolean() }).safeParse(body);
+    if (!p.success || !/^[A-Z]{2}$/.test(code)) throw new BadRequestException();
+    const r = await this.db.query(`UPDATE countries SET direct_sales_enabled=$2 WHERE code=$1`, [code, p.data.directSalesEnabled]);
+    if (!r.rowCount) throw new NotFoundException();
+    await audit(this.db, req.user.id, 'country_direct_sales', 'country', code, p.data, req.ip);
+    return { ok: true };
+  }
+
   @Get('categories')
   async categories() {
     return (await this.db.query(`SELECT c.id, c.parent_id, c.slug, c.name, c.status, c.target_count,
