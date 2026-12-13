@@ -63,9 +63,14 @@ export class PublicController {
        WHERE o.product_id=$1 AND o.status='active' AND ($2::char(2) IS NULL OR o.country_code=$2) ORDER BY o.price`, [p.id, country && Country.safeParse(country).success ? country : null])).rows;
     const specs = (await this.db.query(`SELECT key, value, unit FROM product_specs WHERE product_id=$1 ORDER BY key`, [p.id])).rows;
     const images = (await this.db.query(`SELECT url, alt_text FROM product_images WHERE product_id=$1 ORDER BY sort_order`, [p.id])).rows;
+    // Related products from the Internal Linking agent (A27); only live products with a current offer.
+    const related = (await this.db.query(`SELECT r.id, r.slug, r.title, c.name category, best.price::float price, best.currency_code, best.model, best.price_observed_at, l.reason
+        FROM product_links l JOIN products r ON r.id=l.related_id AND r.status='active' LEFT JOIN categories c ON c.id=r.category_id
+        JOIN LATERAL (SELECT price, currency_code, model, price_observed_at FROM offers WHERE product_id=r.id AND status='active' ORDER BY price LIMIT 1) best ON true
+       WHERE l.product_id=$1 ORDER BY l.score DESC LIMIT 6`, [p.id])).rows;
     // Affiliate offers are shown with a redirect URL; direct offers go to cart. Never mixed (S3.I).
     return {
-      product, specs, images,
+      product, specs, images, related,
       offers: offers.map((o) => ({ ...o, action: ['affiliate', 'software_affiliate', 'lead_gen'].includes(o.model) ? { type: 'redirect', url: `/go/${o.id}` } : { type: 'add_to_cart', offerId: o.id } })),
     };
   }

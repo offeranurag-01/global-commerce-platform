@@ -1,9 +1,10 @@
 import { notFound } from 'next/navigation';
-import { api, money, ago, SITE_URL } from '@/lib/api';
+import { api, money, ago, SITE_URL, type SearchResult } from '@/lib/api';
+import { ProductGrid } from '@/components/ProductGrid';
 import { PriceAlertForm } from '@/components/PriceAlertForm';
 
 interface Offer { id: string; model: string; price: number; currency_code: string; availability: string; delivery_info: string | null; price_observed_at: string; merchant: string | null; merchant_rating: number | null; action: { type: 'redirect'; url: string } | { type: 'add_to_cart'; offerId: string } }
-interface ProductResp { product: { id: string; slug: string; title: string; description: string | null; brand: string | null; category_name: string | null; benefits: string[] | null; limitations: string[] | null; indexable: boolean; status: string }; specs: { key: string; value: string; unit: string | null }[]; images: { url: string; alt_text: string | null }[]; offers: Offer[] }
+interface ProductResp { product: { id: string; slug: string; title: string; description: string | null; brand: string | null; category_name: string | null; benefits: string[] | null; limitations: string[] | null; indexable: boolean; status: string }; specs: { key: string; value: string; unit: string | null }[]; images: { url: string; alt_text: string | null }[]; offers: Offer[]; related?: SearchResult[] }
 
 async function load(slug: string) { return /^[a-z0-9-]{1,200}$/.test(slug) ? api<ProductResp>(`/catalog/products/${slug}`, { revalidate: 300 }) : null; }
 
@@ -63,6 +64,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
           <PriceAlertForm slug={p.slug} />
         </aside>
       </div>
+      {!!d.related?.length && (<section className="mt-12"><h2 className="text-xl">Related products</h2><div className="mt-4"><ProductGrid items={d.related} empty={null} /></div></section>)}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
     </div>
   );

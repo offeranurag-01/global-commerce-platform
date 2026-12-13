@@ -2,7 +2,7 @@
 
 Generated from `packages/core/src/agents.ts` by `scripts/gen-agent-registry.mjs`. Do not edit by hand.
 
-**24 of 60 agents have implemented handlers.** The rest run as `disabled` with the reason "handler not implemented yet" — they are never faked.
+**29 of 60 agents have implemented handlers.** The rest run as `disabled` with the reason "handler not implemented yet" — they are never faked.
 
 Schedules below are defaults (UTC unless noted). The live schedule is in `agent_definitions.schedule` and can be edited from the dashboard.
 
@@ -29,12 +29,12 @@ Schedules below are defaults (UTC unless noted). The live schedule is in `agent_
 | A19 | Affiliate Link Management | partnership | `0 */6 * * *` | flag `AFFILIATE_ENABLED` | no | no | ✅ implemented |
 | A20 | Supplier Discovery | partnership | `0 7 * * *` | — | yes | no | ⏳ not yet |
 | A21 | Supplier Performance | partnership | `0 */6 * * *` | flag `DROPSHIPPING_ENABLED` | no | no | ⏳ not yet |
-| A22 | Commission Optimisation | partnership | `0 8 * * 1` | — | no | no | ⏳ not yet |
+| A22 | Commission Optimisation | partnership | `0 8 * * 1` | — | no | no | ✅ implemented |
 | A23 | Technical SEO | seo | `0 9 * * *` | — | no | no | ✅ implemented |
 | A24 | Keyword Research | seo | `0 10 * * 1` | env `GOOGLE_SEARCH_CONSOLE_CREDENTIALS` | no | no | ⏳ not yet |
 | A25 | Content Writing | seo | `0 11 * * *` | env `LLM_API_KEY` | yes | no | ⏳ not yet |
 | A26 | Content Verification | seo | `30 11 * * *` | — | no | no | ⏳ not yet |
-| A27 | Internal Linking | seo | `0 12 * * *` | — | no | no | ⏳ not yet |
+| A27 | Internal Linking | seo | `0 12 * * *` | — | no | no | ✅ implemented |
 | A28 | Search Performance | seo | `0 13 * * *` | env `GOOGLE_SEARCH_CONSOLE_CREDENTIALS` | no | no | ⏳ not yet |
 | A29 | International SEO | seo | `0 14 * * *` | — | no | no | ⏳ not yet |
 | A30 | Social Media Manager | marketing | `0 */4 * * *` | flag `SOCIAL_PUBLISHING_ENABLED` | no | no | ⏳ not yet |
@@ -55,10 +55,10 @@ Schedules below are defaults (UTC unless noted). The live schedule is in `agent_
 | A45 | Customer Retention | customer_ops | `*/15 * * * *` | — | no | no | ✅ implemented |
 | A46 | Customer Feedback | customer_ops | `0 2 * * *` | — | no | no | ⏳ not yet |
 | A47 | Commission Tracking | finance | `0 3 * * *` | flag `AFFILIATE_ENABLED`; commission report imported or network reporting API configured | no | yes | ✅ implemented |
-| A48 | Payment Reconciliation | finance | `0 * * * *` | env `PAYPAL_CLIENT_ID` | no | yes | ⏳ not yet |
+| A48 | Payment Reconciliation | finance | `0 * * * *` | env `PAYPAL_CLIENT_ID` | no | yes | ✅ implemented |
 | A49 | Profitability Analysis | finance | `0 4 * * *` | — | no | no | ✅ implemented |
-| A50 | Business Intelligence | finance | `0 5 * * 1` | — | yes | no | ⏳ not yet |
-| A51 | Conversion Optimisation | finance | `0 6 * * 1` | — | no | no | ⏳ not yet |
+| A50 | Business Intelligence | finance | `0 5 * * 1` | — | yes | no | ✅ implemented |
+| A51 | Conversion Optimisation | finance | `0 6 * * 1` | — | no | no | ✅ implemented |
 | A52 | Website Health Monitor | tech_governance | `*/5 * * * *` | — | no | no | ✅ implemented |
 | A53 | Database Management | tech_governance | `0 3 * * 0` | — | no | no | ✅ implemented |
 | A54 | Backup Management | tech_governance | `0 21 * * *` | — | no | no | ✅ implemented |

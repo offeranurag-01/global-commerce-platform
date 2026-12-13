@@ -127,6 +127,18 @@ describe('public catalogue and affiliate redirect', () => {
     expect(r.headers.location).toContain('tag=store-21');
     expect((await db.query(`SELECT 1 FROM affiliate_clicks WHERE offer_id=$1`, [offerId])).rowCount).toBe(1);
   });
+  it('product page lists related products from internal linking, only live ones', async () => {
+    const cat = (await db.query(`SELECT id FROM categories WHERE slug='electronics--laptops'`)).rows[0].id;
+    const a = (await db.query(`SELECT id FROM products WHERE slug='test-laptop'`)).rows[0].id;
+    const b = (await db.query(`INSERT INTO products (slug, title, product_type, category_id, status) VALUES ('test-laptop-2','Test Laptop 14','physical',$1,'active') RETURNING id`, [cat])).rows[0].id;
+    await db.query(`INSERT INTO offers (product_id, model, country_code, currency_code, price, status, source_merchant, source_product_id, tracked_url) VALUES ($1,'affiliate','US','USD',699,'active','m','sku2','https://merchant.example/p/2')`, [b]);
+    await db.query(`INSERT INTO product_links (product_id, related_id, reason, score) VALUES ($1,$2,'cheaper_alternative',1)`, [a, b]);
+    let r = await request(http).get('/catalog/products/test-laptop').expect(200);
+    expect(r.body.related).toEqual([expect.objectContaining({ slug: 'test-laptop-2', price: 699, reason: 'cheaper_alternative' })]);
+    await db.query(`UPDATE products SET status='suspended' WHERE id=$1`, [b]);
+    r = await request(http).get('/catalog/products/test-laptop').expect(200);
+    expect(r.body.related).toEqual([]);
+  });
   it('validates input and creates price alerts', async () => {
     await request(http).post('/alerts').send({ email: 'x', productSlug: 'test-laptop', kind: 'price_drop' }).expect(400);
     await request(http).post('/alerts').send({ email: 'a@b.co', productSlug: 'test-laptop', kind: 'price_drop', targetPrice: 700, currency: 'USD' }).expect(201);

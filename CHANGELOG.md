@@ -2,6 +2,7 @@
 
 ## 0.5.0 — 13 Dec 2026
 ### Added
+- Payment Reconciliation A48 (paid orders must match a verified capture), Internal Linking A27 (related products on product pages, migration 0004), Commission Optimisation A22, Business Intelligence A50, Conversion Optimisation A51. 29 of 60 agents implemented.
 - Affiliate Link Management agent A19: builds tracked links from owner-entered templates (publisher ids only from `AFF_*` env vars), removes links on hosts outside the programme, suspends offers when a programme is not approved and restores them when it is.
 - Commission Tracking agent A47 and commission report import (CSV from Awin/Impact/CJ-style exports): idempotent, a paid commission never moves back, stuck-pending and overdue-report owner actions, reversal-rate warnings.
 - Admin → Programmes: add programmes, change status, link templates, commission report upload; feeds can be tied to a programme.
