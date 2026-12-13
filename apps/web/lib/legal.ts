@@ -20,7 +20,7 @@ export const LEGAL: Record<string, LegalDoc> = {
     `Email: ${CONTACT}. Phone: ${BUSINESS.phone}. We aim to reply within two business days.`,
     `Registered office: ${BUSINESS.legalName}, ${BUSINESS_ADDRESS}.`,
     'For orders bought from a partner store, please contact that store directly: they handle payment, delivery, returns and warranty.',
-    `Grievance officer (India): [NAME], ${CONTACT}, ${BUSINESS.phone}. Complaints are acknowledged within 48 hours and resolved within one month.`] },
+    `Grievance officer (India): ${BUSINESS.grievanceOfficer}, ${CONTACT}, ${BUSINESS.phone}. Complaints are acknowledged within 48 hours and resolved within one month.`] },
   privacy: { title: 'Privacy policy', body: [
     `This policy explains what personal data ${B} collects, why, and your rights. Controller: ${ENTITY}.`,
     'What we collect: account details you give us (email, password hash), saved items and alerts, orders you place with us directly, and, only with your consent, analytics about how you use the site.',

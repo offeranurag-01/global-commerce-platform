@@ -13,6 +13,7 @@ export const BUSINESS = {
     postalCode: '226010',
     country: 'IN',
   },
+  grievanceOfficer: 'Anurag Srivastava',
   email: 'info@buysense.online',
   phone: '+91-9151554418',
 } as const;

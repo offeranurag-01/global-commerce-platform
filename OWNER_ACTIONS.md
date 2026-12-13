@@ -19,7 +19,7 @@ Legend: 🔴 blocks revenue · 🟠 blocks a module · 🟢 improves operations
 ## 2. Business identity and legal
 | # | Action | Why | Info needed |
 |---|---|---|---|
-| 2.1 ✅🟠 | Legal business details: **done 13 Dec** (Shashwatek Innovations Private Limited, Lucknow; info@buysense.online; +91-9151554418), shown on Contact, About, Seller information, policies, footer and structured data. **Still needed: the grievance officer's name** (India Consumer Protection (E-Commerce) Rules 2020 require a named person) | Shown as [NAME] on the Contact page until provided | Name of the person (can be a director or employee) |
+| 2.1 ✅ | Legal business details: **done 13 Dec** (Shashwatek Innovations Private Limited, Lucknow; info@buysense.online; +91-9151554418; grievance officer Anurag Srivastava), shown on Contact, About, Seller information, policies, footer and structured data | Done | — |
 | 2.2 ✅ | GST: registered, GSTIN 09ABQCS6175A1Z0 (Uttar Pradesh), shown on Seller information | Done 13 Dec | — |
 | 2.3 🟠 | Legal review of the 14 policy drafts at `/legal` | They are drafts, not legal advice | A lawyer's review |
 | 2.4 🟢 | Business email on the domain (e.g. `hello@buysense.online`) | Affiliate programmes reject free-mail applicants more often | Mail provider |
