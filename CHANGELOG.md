@@ -1,0 +1,11 @@
+# Changelog
+
+## 0.1.0 — 13 Dec 2026 (build session 1)
+### Added
+- Requirements traceability checklist for the full 34-section spec.
+- `packages/core`: pricing & margin engine, opportunity scoring with 4 profiles, catalogue allocation, module flags & activation gates, 60-agent registry, dedupe, affiliate link builder, reference data (18 categories / 186 subcategories, 24 markets, 61 affiliate and 21 supplier research candidates).
+- `packages/db`: foundation schema (60+ tables), checksummed migration runner with advisory lock, seed, business metrics.
+- `apps/worker`: BullMQ orchestrator with DB-driven schedules, emergency pause, budget pause, retries, escalation; 21 agent handlers.
+- `apps/api`: NestJS API with mandatory admin MFA, admin control centre, catalogue search, affiliate redirect, alerts, consent, analytics.
+- `apps/web`: BuySense storefront, 31 of 40 free tools, assistant (deterministic), 14 policy drafts, sitemap/robots, admin dashboard.
+- Docker Compose stack with Caddy auto-TLS for buysense.online; deployment, security, business-rules, integrations and owner-action docs.

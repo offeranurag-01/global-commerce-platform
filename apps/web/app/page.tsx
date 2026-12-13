@@ -1,0 +1,58 @@
+import Link from 'next/link';
+import { Suspense } from 'react';
+import { api, type Markets, type SearchResult, BRAND } from '@/lib/api';
+import { SearchBox } from '@/components/SearchBox';
+import { ProductGrid } from '@/components/ProductGrid';
+import { TOOLS, toolHref } from '@/lib/tools';
+import { CATEGORIES } from '@gacp/core';
+
+export const revalidate = 300;
+
+export default async function Home() {
+  const latest = (await api<{ results: SearchResult[] }>('/catalog/search?q='))?.results ?? [];
+  const tools = TOOLS.filter((t) => t.status === 'live').slice(0, 8);
+  return (
+    <>
+      <section className="bg-ink-900 text-white">
+        <div className="mx-auto max-w-7xl px-4 py-14 md:py-20">
+          <h1 className="max-w-3xl text-4xl md:text-5xl">Compare smarter. <span className="text-teal-400">Buy with confidence.</span></h1>
+          <p className="mt-4 max-w-2xl text-ink-200">Compare products, prices and software from trusted sellers worldwide. Honest rankings, clear disclosures and free tools that help you spend less.</p>
+          <div className="mt-8 max-w-2xl rounded-xl bg-white p-2"><Suspense><SearchBox large /></Suspense></div>
+          <p className="mt-3 text-sm text-ink-300">Or <Link href="/assistant" className="text-teal-400 underline">ask the {BRAND} assistant</Link> in plain words.</p>
+        </div>
+      </section>
+
+      <section className="mx-auto max-w-7xl px-4 py-12">
+        <h2 className="text-2xl">Shop by category</h2>
+        <ul className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          {CATEGORIES.map((c) => (
+            <li key={c.slug}><Link href={`/categories/${c.slug}`} className="card block h-full text-sm font-medium hover:border-teal-500">{c.name}</Link></li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="mx-auto max-w-7xl px-4 py-6">
+        <div className="flex items-end justify-between"><h2 className="text-2xl">New arrivals</h2><Link href="/search" className="text-sm text-teal-700">See all</Link></div>
+        <div className="mt-6"><ProductGrid items={latest.slice(0, 8)} empty={<>We only list products from approved partners, with checked prices. The first products appear here as partner programmes approve us.</>} /></div>
+      </section>
+
+      <section className="mx-auto max-w-7xl px-4 py-12">
+        <div className="flex items-end justify-between"><h2 className="text-2xl">Free shopping tools</h2><Link href="/tools" className="text-sm text-teal-700">All tools</Link></div>
+        <ul className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {tools.map((t) => <li key={t.n}><Link href={toolHref(t)!} className="card block h-full hover:border-teal-500"><h3 className="text-base">{t.name}</h3><p className="mt-1 text-sm text-ink-600">{t.blurb}</p></Link></li>)}
+        </ul>
+      </section>
+
+      <section className="mx-auto max-w-7xl px-4 py-6">
+        <div className="card bg-ink-50">
+          <h2 className="text-xl">How {BRAND} works</h2>
+          <ul className="mt-3 grid gap-4 text-sm text-ink-700 md:grid-cols-3">
+            <li><strong>Partner stores:</strong> “Buy from seller” takes you to the seller’s own checkout. They handle payment, delivery and returns. We may earn a commission.</li>
+            <li><strong>Sold by us:</strong> products with “Add to cart” are sold by {BRAND} with our own checkout and clear shipping and return terms.</li>
+            <li><strong>Rankings:</strong> we rank by relevance, quality, value and availability, never by commission. <Link className="underline" href="/legal/editorial-methodology">Read our method</Link>.</li>
+          </ul>
+        </div>
+      </section>
+    </>
+  );
+}

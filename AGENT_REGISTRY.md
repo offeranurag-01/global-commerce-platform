@@ -1,0 +1,73 @@
+# Agent registry
+
+Generated from `packages/core/src/agents.ts` by `scripts/gen-agent-registry.mjs`. Do not edit by hand.
+
+**21 of 60 agents have implemented handlers.** The rest run as `disabled` with the reason "handler not implemented yet" — they are never faked.
+
+Schedules below are defaults (UTC unless noted). The live schedule is in `agent_definitions.schedule` and can be edited from the dashboard.
+
+| Code | Agent | Dept | Default schedule | Requires | LLM | Financial | Handler |
+|---|---|---|---|---|---|---|---|
+| A01 | CEO Agent | executive | `0 2 * * *` | — | yes | no | ✅ implemented |
+| A02 | COO Agent | executive | `0 * * * *` | — | no | no | ✅ implemented |
+| A03 | CFO Agent | executive | `30 1 * * *` | — | no | no | ✅ implemented |
+| A04 | CTO Agent | executive | `0 */6 * * *` | — | no | no | ✅ implemented |
+| A05 | CMO Agent | executive | `0 3 * * 1` | — | yes | no | ⏳ not yet |
+| A06 | Product Discovery | product_research | `0 0 * * *` | at least one authorised product feed configured | no | no | ⏳ not yet |
+| A07 | Trend Research | product_research | `0 1 * * *` | — | no | no | ⏳ not yet |
+| A08 | Competitor Research | product_research | `0 4 * * 0` | permitted competitor data source | no | no | ⏳ not yet |
+| A09 | Product Validation | product_research | `*/30 * * * *` | — | no | no | ✅ implemented |
+| A10 | Product Categorisation | product_research | `*/30 * * * *` | — | no | no | ✅ implemented |
+| A11 | Duplicate Detection | product_research | `15 * * * *` | — | no | no | ✅ implemented |
+| A12 | Product Listing | product_research | `0 */2 * * *` | — | no | no | ⏳ not yet |
+| A13 | Product Image Management | product_research | `30 */2 * * *` | env `S3_ENDPOINT` | no | no | ⏳ not yet |
+| A14 | Inventory Monitoring | product_research | `0 * * * *` | — | no | no | ✅ implemented |
+| A15 | Dynamic Pricing | product_research | `0 */6 * * *` | — | no | no | ✅ implemented |
+| A16 | Affiliate Discovery | partnership | `0 5 * * *` | — | yes | no | ⏳ not yet |
+| A17 | Affiliate Registration | partnership | `0 6 * * *` | flag `AUTOMATIC_APPLICATIONS_ENABLED`; verified owner business details | no | no | ⏳ not yet |
+| A18 | Affiliate Approval Monitor | partnership | `0 */6 * * *` | env `BUSINESS_MAILBOX_IMAP_URL` | no | no | ⏳ not yet |
+| A19 | Affiliate Link Management | partnership | `0 */6 * * *` | flag `AFFILIATE_ENABLED` | no | no | ⏳ not yet |
+| A20 | Supplier Discovery | partnership | `0 7 * * *` | — | yes | no | ⏳ not yet |
+| A21 | Supplier Performance | partnership | `0 */6 * * *` | flag `DROPSHIPPING_ENABLED` | no | no | ⏳ not yet |
+| A22 | Commission Optimisation | partnership | `0 8 * * 1` | — | no | no | ⏳ not yet |
+| A23 | Technical SEO | seo | `0 9 * * *` | — | no | no | ✅ implemented |
+| A24 | Keyword Research | seo | `0 10 * * 1` | env `GOOGLE_SEARCH_CONSOLE_CREDENTIALS` | no | no | ⏳ not yet |
+| A25 | Content Writing | seo | `0 11 * * *` | env `LLM_API_KEY` | yes | no | ⏳ not yet |
+| A26 | Content Verification | seo | `30 11 * * *` | — | no | no | ⏳ not yet |
+| A27 | Internal Linking | seo | `0 12 * * *` | — | no | no | ⏳ not yet |
+| A28 | Search Performance | seo | `0 13 * * *` | env `GOOGLE_SEARCH_CONSOLE_CREDENTIALS` | no | no | ⏳ not yet |
+| A29 | International SEO | seo | `0 14 * * *` | — | no | no | ⏳ not yet |
+| A30 | Social Media Manager | marketing | `0 */4 * * *` | flag `SOCIAL_PUBLISHING_ENABLED` | no | no | ⏳ not yet |
+| A31 | Short Video Production | marketing | `0 15 * * *` | flag `SOCIAL_PUBLISHING_ENABLED`; env `VIDEO_PROVIDER_KEY` | yes | no | ⏳ not yet |
+| A32 | YouTube Management | marketing | `0 16 * * *` | flag `SOCIAL_PUBLISHING_ENABLED`; env `YOUTUBE_OAUTH_REFRESH_TOKEN` | no | no | ⏳ not yet |
+| A33 | Instagram and Facebook | marketing | `0 17 * * *` | flag `SOCIAL_PUBLISHING_ENABLED`; env `META_PAGE_ACCESS_TOKEN` | no | no | ⏳ not yet |
+| A34 | Pinterest Marketing | marketing | `0 18 * * *` | flag `SOCIAL_PUBLISHING_ENABLED`; env `PINTEREST_ACCESS_TOKEN` | no | no | ⏳ not yet |
+| A35 | LinkedIn Marketing | marketing | `0 19 * * 1-5` | flag `SOCIAL_PUBLISHING_ENABLED`; env `LINKEDIN_ACCESS_TOKEN` | no | no | ⏳ not yet |
+| A36 | Email Marketing | marketing | `0 20 * * *` | flag `EMAIL_MARKETING_ENABLED`; env `SMTP_URL` | no | no | ⏳ not yet |
+| A37 | Partnership Marketing | marketing | `0 21 * * 2` | — | yes | no | ⏳ not yet |
+| A38 | Referral Management | marketing | `0 22 * * *` | — | no | no | ⏳ not yet |
+| A39 | Advertising Management | marketing | `0 23 * * *` | flag `PAID_ADVERTISING_ENABLED` | no | no | ⏳ not yet |
+| A40 | AI Shopping Assistant | customer_ops | `event` | — | yes | no | ⏳ not yet |
+| A41 | Customer Support | customer_ops | `event` | — | yes | no | ⏳ not yet |
+| A42 | Order Management | customer_ops | `event` | flag `DROPSHIPPING_ENABLED`; env `PAYPAL_CLIENT_ID` | no | yes | ⏳ not yet |
+| A43 | Shipping Management | customer_ops | `0 * * * *` | flag `DROPSHIPPING_ENABLED` | no | no | ⏳ not yet |
+| A44 | Return Management | customer_ops | `event` | — | no | yes | ⏳ not yet |
+| A45 | Customer Retention | customer_ops | `*/15 * * * *` | — | no | no | ✅ implemented |
+| A46 | Customer Feedback | customer_ops | `0 2 * * *` | — | no | no | ⏳ not yet |
+| A47 | Commission Tracking | finance | `0 3 * * *` | flag `AFFILIATE_ENABLED`; at least one approved network with reporting API | no | yes | ⏳ not yet |
+| A48 | Payment Reconciliation | finance | `0 * * * *` | env `PAYPAL_CLIENT_ID` | no | yes | ⏳ not yet |
+| A49 | Profitability Analysis | finance | `0 4 * * *` | — | no | no | ✅ implemented |
+| A50 | Business Intelligence | finance | `0 5 * * 1` | — | yes | no | ⏳ not yet |
+| A51 | Conversion Optimisation | finance | `0 6 * * 1` | — | no | no | ⏳ not yet |
+| A52 | Website Health Monitor | tech_governance | `*/5 * * * *` | — | no | no | ✅ implemented |
+| A53 | Database Management | tech_governance | `0 3 * * 0` | — | no | no | ✅ implemented |
+| A54 | Backup Management | tech_governance | `0 21 * * *` | — | no | no | ✅ implemented |
+| A55 | Defensive Security | tech_governance | `0 0 * * *` | — | no | no | ✅ implemented |
+| A56 | Compliance Monitor | tech_governance | `0 1 * * 0` | — | no | no | ✅ implemented |
+| A57 | Cost Control | tech_governance | `*/15 * * * *` | — | no | no | ✅ implemented |
+| A58 | Data Quality | tech_governance | `0 */6 * * *` | — | no | no | ✅ implemented |
+| A59 | Automation Supervisor | tech_governance | `*/10 * * * *` | — | no | no | ✅ implemented |
+| A60 | Owner Reporting | tech_governance | `0 8 * * *` Asia/Kolkata | — | no | no | ✅ implemented |
+
+## Common properties (S19)
+Every agent has: unique ID, purpose, BullMQ task queue (shared `agents` queue + `agent_tasks` table for inter-agent work), permissions, approved tools, execution schedule, error handling with retries and exponential backoff, run metrics (`agent_runs`), daily cost limit (`agent_costs`, enforced by A57), activity logs (`agent_logs`), health/state, escalation to the Owner Action Centre after final failure, pause/resume, and persistent state (`agent_definitions.persistent_state`).

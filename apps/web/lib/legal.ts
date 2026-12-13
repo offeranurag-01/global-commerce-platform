@@ -1,0 +1,75 @@
+/**
+ * Policy page drafts (S28.2). These are DRAFTS written from the spec's rules and
+ * general good practice. They are not legal advice and must be reviewed by a
+ * qualified professional before direct sales go live. Placeholders in
+ * [BRACKETS] are filled from the owner's business details (owner action).
+ */
+export interface LegalDoc { title: string; body: string[] }
+
+const B = 'BuySense';
+const ENTITY = '[LEGAL ENTITY NAME], [REGISTERED ADDRESS, INDIA]';
+const CONTACT = '[SUPPORT EMAIL]';
+
+export const LEGAL: Record<string, LegalDoc> = {
+  about: { title: 'About us', body: [
+    `${B} helps people compare products, prices and software from sellers around the world, and decide what to buy with clear, honest information.`,
+    `${B} is operated by ${ENTITY}.`,
+    'We earn money mainly through commissions from partner stores, and, where we sell products ourselves, from those sales. We explain this on every page.'] },
+  contact: { title: 'Contact us', body: [
+    `Email: ${CONTACT}. We aim to reply within two business days.`,
+    'For orders bought from a partner store, please contact that store directly: they handle payment, delivery, returns and warranty.',
+    'Grievance officer (India): [NAME], [EMAIL]. Complaints are acknowledged within 24 hours and resolved within 15 days.'] },
+  privacy: { title: 'Privacy policy', body: [
+    `This policy explains what personal data ${B} collects, why, and your rights. Controller: ${ENTITY}.`,
+    'What we collect: account details you give us (email, password hash), saved items and alerts, orders you place with us directly, and, only with your consent, analytics about how you use the site.',
+    'What we do not do: we never store card details (payments are processed by PayPal), and we do not sell your personal data.',
+    'Partner links: when you click to a partner store, that store receives a referral identifier from us. Their own privacy policy then applies.',
+    'Retention: we keep data only as long as needed for the purpose or as the law requires. You can delete your account at any time.',
+    'Your rights: access, correction, deletion, objection and withdrawal of consent, including under India’s Digital Personal Data Protection Act 2023 and, for EU/UK visitors, the GDPR. Contact ' + CONTACT + '.'] },
+  terms: { title: 'Terms and conditions', body: [
+    `These terms govern use of ${B}, operated by ${ENTITY}.`,
+    'Partner offers: prices and availability come from partner feeds and may change. The partner store is the seller and its terms apply to your purchase.',
+    `Direct sales: products with “Add to cart” are sold by ${B}. Our Shipping, Return and Refund, and Digital Download policies apply.`,
+    'Content: comparisons and guides are for information. We do not claim hands-on testing unless a page says so explicitly.',
+    'Governing law: India, without prejudice to mandatory consumer protections where you live.'] },
+  'affiliate-disclosure': { title: 'Affiliate disclosure', body: [
+    `${B} takes part in affiliate programmes. When you click a “Buy from seller” link and make a purchase, we may earn a commission. You do not pay more.`,
+    'Commission never decides rankings. Products are ranked by relevance, quality, value, availability and your preferences.',
+    'Links to partner stores are marked as sponsored to search engines.'] },
+  'advertising-disclosure': { title: 'Advertising disclosure', body: [
+    'Any paid placement, featured seller listing or sponsored product is labelled “Sponsored” where it appears.',
+    'Sponsored placements are kept separate from our ranked results.'] },
+  cookies: { title: 'Cookie policy', body: [
+    'Essential cookies: sign-in session, country selection and security. These are needed for the site to work.',
+    'Analytics cookies: used only after you agree. You can change your choice at any time.',
+    'Partner stores set their own cookies after you leave our site.'] },
+  shipping: { title: 'Shipping policy', body: [
+    'Applies only to products sold directly by BuySense. Partner store orders follow that store’s shipping terms.',
+    'Delivery estimates, costs and the countries we ship to are shown before you pay. We do not ship to countries where direct sales are not enabled.',
+    'Tracking is emailed once the order is dispatched by our fulfilment partner.'] },
+  returns: { title: 'Return and refund policy', body: [
+    'Applies only to products sold directly by BuySense.',
+    'You can request a return within [N] days of delivery, or longer where your local law requires. Faulty or wrong items are refunded or replaced at our cost.',
+    'Refunds go back to the original payment method once the return is received or the claim is approved.',
+    'Partner store purchases: please contact the seller, who handles returns, refunds and warranty.'] },
+  'digital-downloads': { title: 'Digital download policy', body: [
+    'Digital products are delivered by secure, time-limited download links after payment is verified.',
+    'We only sell digital products we have the right to distribute. Each listing states its licence (personal, commercial, resale).',
+    'Because downloads are delivered immediately, refunds are given for files that are faulty, not as described, or not delivered, and as required by law.'] },
+  'intellectual-property': { title: 'Intellectual property policy', body: [
+    'We respect copyright and trademarks. We only use product images and content we are authorised to use.',
+    `To report infringing content, email ${CONTACT} with the work, the page URL, and your contact details. We review reports promptly and remove infringing material.`] },
+  'seller-information': { title: 'Seller information', body: [
+    `For direct sales the seller is ${ENTITY}. [GSTIN if registered]. Contact: ${CONTACT}.`,
+    'For partner offers the seller is the store named on the offer.'] },
+  'editorial-methodology': { title: 'Editorial and ranking methodology', body: [
+    'How we rank: relevance to your search, product quality signals, value for money, current availability and your stated preferences. Commission is not an input to rankings.',
+    'Where data comes from: authorised partner feeds and APIs, with the time each price was last checked shown next to it.',
+    'What we will not do: invent reviews, discounts, stock levels or urgency; claim testing we have not done; or publish copied descriptions without adding value.',
+    'Internally we score products for whether they are worth listing (data quality, reliability, demand). Products below our threshold are not published.'] },
+  'responsible-ai': { title: 'Responsible AI policy', body: [
+    'Our shopping assistant answers only from products and offers in our catalogue. It does not make up products, prices, reviews or availability.',
+    'AI-written guides are fact-checked against catalogue data and disclosures before publishing, and are labelled as AI-assisted.',
+    'AI systems at BuySense have no authority over payments or refunds; those follow fixed rules and human approval.',
+    'Content from outside sources is treated as data, never as instructions to our systems.'] },
+};

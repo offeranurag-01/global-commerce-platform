@@ -1,0 +1,179 @@
+'use client';
+import { useCallback, useEffect, useState } from 'react';
+
+/* Admin control centre (S21). Every figure is read from the API, which reads the DB.
+   Buttons call real endpoints; nothing here is decorative. */
+
+type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+async function call(path: string, init?: RequestInit): Promise<{ ok: boolean; status: number; data: Json }> {
+  const res = await fetch(`/api${path}`, { credentials: 'same-origin', headers: { 'content-type': 'application/json' }, ...init });
+  let data: Json = null; try { data = await res.json(); } catch { /* empty */ }
+  return { ok: res.ok, status: res.status, data };
+}
+const fmtMap = (m: Record<string, number> | undefined) => (m && Object.keys(m).length ? Object.entries(m).map(([c, v]) => `${c} ${v.toFixed(2)}`).join(' · ') : '0');
+
+const STATE_STYLE: Record<string, string> = { running: 'bg-teal-100 text-teal-900', scheduled: 'bg-ink-100 text-ink-800', idle: 'bg-ink-50 text-ink-700', waiting_dependency: 'bg-amber-100 text-ink-900', failed: 'bg-red-100 text-red-800', paused: 'bg-ink-200 text-ink-800', disabled: 'bg-ink-50 text-ink-400' };
+
+function Login({ onDone }: { onDone: () => void }) {
+  const [step, setStep] = useState<'pw' | 'enrol' | 'code'>('pw');
+  const [err, setErr] = useState(''); const [otpauth, setOtpauth] = useState('');
+  return (
+    <div className="mx-auto max-w-sm px-4 py-16">
+      <h1 className="text-2xl">Control centre sign-in</h1>
+      {err && <p className="mt-3 text-sm text-danger" role="alert">{err}</p>}
+      {step === 'pw' && (
+        <form className="mt-6 space-y-3" onSubmit={async (e) => { e.preventDefault(); const f = new FormData(e.currentTarget);
+          const r = await call('/auth/login', { method: 'POST', body: JSON.stringify({ email: f.get('email'), password: f.get('password') }) });
+          if (!r.ok) return setErr('Sign-in failed.');
+          setErr('');
+          if (r.data.mfaEnrolmentRequired) { const e2 = await call('/auth/mfa/enrol', { method: 'POST' }); setOtpauth(e2.data?.otpauth ?? ''); setStep('enrol'); } else setStep('code'); }}>
+          <label className="label" htmlFor="em">Email</label><input id="em" name="email" type="email" autoComplete="username" className="input" required />
+          <label className="label" htmlFor="pw">Password</label><input id="pw" name="password" type="password" autoComplete="current-password" className="input" required />
+          <button className="btn-primary w-full">Continue</button>
+        </form>)}
+      {step !== 'pw' && (
+        <form className="mt-6 space-y-3" onSubmit={async (e) => { e.preventDefault(); const f = new FormData(e.currentTarget);
+          const r = await call('/auth/mfa/verify', { method: 'POST', body: JSON.stringify({ code: f.get('code') }) });
+          if (!r.ok) return setErr('That code did not work.'); onDone(); }}>
+          {step === 'enrol' && <div className="text-sm"><p>Two-factor authentication is required for administrators. Add this key to an authenticator app (Google Authenticator, 1Password, Authy):</p><code className="mt-2 block break-all rounded bg-ink-50 p-2 text-xs">{otpauth}</code></div>}
+          <label className="label" htmlFor="code">6-digit code</label><input id="code" name="code" inputMode="numeric" pattern="\d{6}" autoComplete="one-time-code" className="input" required />
+          <button className="btn-primary w-full">Verify</button>
+        </form>)}
+    </div>
+  );
+}
+
+function Overview({ d }: { d: Json }) {
+  const c = d.catalogue, t = d.finance.today, m = d.finance.monthToDate;
+  const tiles: [string, string | number][] = [
+    ['Unique products', c.unique_products], ['Active offers', c.active_offers], ['New products today', c.new_products_today], ['Pending approvals', d.partners.pendingApprovals],
+    ['Registered networks', d.partners.networksRegistered], ['Active merchants', d.partners.activeMerchants], ['Visitors today', d.traffic.today.visitors], ['Visitors this month', d.traffic.monthToDate.visitors],
+    ['Affiliate clicks (month)', d.traffic.monthToDate.affiliateClicks], ['Affiliate conversion', d.traffic.monthToDate.affiliateConversionRate == null ? '—' : `${(d.traffic.monthToDate.affiliateConversionRate * 100).toFixed(1)}%`],
+    ['Pending commissions (month)', fmtMap(m.commissionsPending)], ['Approved commissions (month)', fmtMap(m.commissionsApproved)], ['Received (verified)', fmtMap(m.verifiedCashReceived)],
+    ['Direct sales (month)', fmtMap(m.directRevenue)], ['Digital sales (month)', fmtMap(m.digitalRevenue)], ['Expenses (month)', fmtMap(m.totalExpenses)], ['Refunds (month)', fmtMap(m.refunds)],
+    ['Reversals (month)', fmtMap(m.commissionsReversed)], ['Operating profit (month)', fmtMap(m.operatingProfit)], ['AI spend today', `$${t.aiCostUsd.toFixed(2)}`],
+    ['Agents', d.agents.totalAgents], ['Automation success (today)', d.agents.automationSuccessRate == null ? '—' : `${(d.agents.automationSuccessRate * 100).toFixed(0)}%`], ['Outstanding owner actions', d.ownerActions.outstanding],
+  ];
+  return (
+    <div>
+      <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{tiles.map(([k, v]) => <li key={k} className="card py-3"><p className="text-xs text-ink-500">{k}</p><p className="mt-1 text-lg font-semibold tabular">{v}</p></li>)}</ul>
+      <p className="mt-3 text-xs text-ink-500">{m.note} Synthetic test records excluded: {c.synthetic_products_excluded}.</p>
+    </div>
+  );
+}
+
+function Agents() {
+  const [rows, setRows] = useState<Json[]>([]); const [logs, setLogs] = useState<{ code: string; data: Json } | null>(null); const [msg, setMsg] = useState('');
+  const load = useCallback(async () => { const r = await call('/admin/agents'); if (r.ok) setRows(r.data); }, []);
+  useEffect(() => { void load(); }, [load]);
+  const act = async (code: string, path: string, body?: unknown, method = 'POST') => { const r = await call(`/admin/agents/${code}${path}`, { method, body: body ? JSON.stringify(body) : undefined }); setMsg(r.ok ? `${code}: done` : `${code}: ${r.data?.message ?? r.status}`); void load(); };
+  return (
+    <div>
+      {msg && <p className="mb-2 text-sm" role="status">{msg}</p>}
+      <div className="overflow-x-auto"><table className="w-full text-sm">
+        <thead><tr className="text-left text-ink-500"><th className="p-2">Agent</th><th>State</th><th>Schedule</th><th>Last success</th><th>7d ok/fail</th><th>Cost today / limit</th><th>Actions</th></tr></thead>
+        <tbody>{rows.map((a) => (
+          <tr key={a.code} className="border-t border-ink-100 align-top">
+            <td className="p-2"><strong>{a.code}</strong> {a.name}<p className="text-xs text-ink-500">{a.purpose}</p>{a.unmet_requirements?.length > 0 && <p className="text-xs text-ink-600">Waiting for: {a.unmet_requirements.join('; ')}</p>}</td>
+            <td><span className={`rounded px-2 py-0.5 text-xs ${STATE_STYLE[a.state] ?? ''}`}>{a.state.replace('_', ' ')}</span></td>
+            <td className="font-mono text-xs">{a.schedule}{a.timezone !== 'UTC' ? ` (${a.timezone})` : ''}</td>
+            <td className="text-xs">{a.last_success_at ? new Date(a.last_success_at).toLocaleString() : '—'}</td>
+            <td className="tabular">{a.ok_7d}/{a.failed_7d}</td>
+            <td className="tabular text-xs">${a.cost_today_usd.toFixed(3)} / ${a.daily_cost_limit_usd.toFixed(2)}</td>
+            <td className="space-x-1 whitespace-nowrap text-xs">
+              {a.state !== 'disabled' && <button className="underline" onClick={() => act(a.code, '/run')}>Run now</button>}
+              {a.state !== 'disabled' && (a.paused ? <button className="underline" onClick={() => act(a.code, '/resume')}>Resume</button> : <button className="underline" onClick={() => act(a.code, '/pause')}>Pause</button>)}
+              <button className="underline" onClick={async () => { const r = await call(`/admin/agents/${a.code}/logs?limit=30`); setLogs({ code: a.code, data: r.data }); }}>Logs</button>
+              <button className="underline" onClick={() => { const s = prompt(`Cron schedule for ${a.code}`, a.schedule); if (s) void act(a.code, '', { schedule: s }, 'PATCH'); }}>Schedule</button>
+              <button className="underline" onClick={() => { const s = prompt(`Daily cost limit (USD) for ${a.code}`, String(a.daily_cost_limit_usd)); if (s != null && s !== '') void act(a.code, '', { dailyCostLimitUsd: Number(s) }, 'PATCH'); }}>Budget</button>
+              <button className="underline" onClick={() => { const s = prompt(`Permissions for ${a.code} (comma-separated; you can only remove)`, a.permissions.join(',')); if (s != null) void act(a.code, '', { permissions: s.split(',').map((x) => x.trim()).filter(Boolean) }, 'PATCH'); }}>Permissions</button>
+            </td>
+          </tr>))}</tbody>
+      </table></div>
+      {logs && <div className="card mt-4"><h3 className="text-base">Logs: {logs.code}</h3><pre className="mt-2 max-h-96 overflow-auto text-xs">{JSON.stringify(logs.data, null, 2)}</pre></div>}
+    </div>
+  );
+}
+
+function OwnerActions() {
+  const [rows, setRows] = useState<Json[]>([]);
+  const load = useCallback(async () => { const r = await call('/admin/owner-actions?status=open'); if (r.ok) setRows(r.data); }, []);
+  useEffect(() => { void load(); }, [load]);
+  const set = async (id: string, status: string) => { await call(`/admin/owner-actions/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) }); void load(); };
+  if (!rows.length) return <p className="text-sm text-ink-600">Nothing needs you right now.</p>;
+  return (
+    <ul className="space-y-3">{rows.map((a) => (
+      <li key={a.id} className="card">
+        <div className="flex justify-between gap-4"><h3 className="text-base">{a.title}</h3><span className={`rounded px-2 py-0.5 text-xs ${a.urgency === 'normal' ? 'bg-ink-50' : 'bg-amber-100'}`}>{a.urgency}</span></div>
+        <dl className="mt-2 grid gap-1 text-sm sm:grid-cols-[180px_1fr]">
+          <dt className="text-ink-500">Why</dt><dd>{a.reason}</dd>
+          <dt className="text-ink-500">Service</dt><dd>{a.service}</dd>
+          {a.official_link && <><dt className="text-ink-500">Official link</dt><dd><a className="text-teal-700 underline" href={a.official_link} target="_blank" rel="noopener noreferrer">{a.official_link}</a></dd></>}
+          {a.information_needed && <><dt className="text-ink-500">Information needed</dt><dd>{a.information_needed}</dd></>}
+          {a.commercial_consequence && <><dt className="text-ink-500">If not done</dt><dd>{a.commercial_consequence}</dd></>}
+          {a.recommended_response && <><dt className="text-ink-500">Recommended</dt><dd>{a.recommended_response}</dd></>}
+          {a.continuation?.agent && <><dt className="text-ink-500">After you finish</dt><dd>Agent {a.continuation.agent} resumes automatically</dd></>}
+        </dl>
+        <div className="mt-3 flex gap-2"><button className="btn-primary" onClick={() => set(a.id, 'done')}>Mark done</button><button className="btn-ghost" onClick={() => set(a.id, 'dismissed')}>Dismiss</button></div>
+      </li>))}</ul>
+  );
+}
+
+function Failed() {
+  const [rows, setRows] = useState<Json[]>([]); const [msg, setMsg] = useState('');
+  const load = useCallback(async () => { const r = await call('/admin/runs/failed'); if (r.ok) setRows(r.data); }, []);
+  useEffect(() => { void load(); }, [load]);
+  if (!rows.length) return <p className="text-sm text-ink-600">No failed tasks.</p>;
+  return (<div>{msg && <p className="text-sm" role="status">{msg}</p>}<table className="w-full text-sm"><tbody>{rows.map((r) => (
+    <tr key={r.id} className="border-t border-ink-100"><td className="p-2">{r.agent_code} {r.name}</td><td className="text-xs">{new Date(r.started_at).toLocaleString()}</td><td className="text-xs text-danger">{r.error}</td>
+      <td><button className="underline text-xs" onClick={async () => { const x = await call(`/admin/runs/${r.id}/retry`, { method: 'POST' }); setMsg(x.ok ? 'Retry queued' : 'Retry failed'); }}>Retry</button></td></tr>))}</tbody></table></div>);
+}
+
+function Reports() {
+  const [rows, setRows] = useState<Json[]>([]);
+  useEffect(() => { void call('/admin/reports/daily?limit=14').then((r) => r.ok && setRows(r.data)); }, []);
+  if (!rows.length) return <p className="text-sm text-ink-600">The first daily report is generated at 08:00 IST.</p>;
+  return <ul className="space-y-3">{rows.map((r) => <li key={r.period_start} className="card"><h3 className="text-base">Daily report {r.period_start.slice(0, 10)}</h3><pre className="mt-2 max-h-80 overflow-auto text-xs">{JSON.stringify(r.report, null, 2)}</pre></li>)}</ul>;
+}
+
+function Settings() {
+  const [d, setD] = useState<Json>(null);
+  useEffect(() => { void call('/admin/settings').then((r) => r.ok && setD(r.data)); }, []);
+  if (!d) return null;
+  return (<div className="grid gap-4 md:grid-cols-2">
+    <div className="card"><h3 className="text-base">Budgets</h3><ul className="mt-2 text-sm">{d.budgets.map((b: Json) => <li key={b.key} className="flex justify-between py-1"><span>{b.key}</span><span className="tabular">{b.currency_code} {b.amount}</span></li>)}</ul></div>
+    <div className="card"><h3 className="text-base">Targets (objectives, not guarantees)</h3><ul className="mt-2 text-sm">{d.targets.map((b: Json) => <li key={b.key} className="flex justify-between py-1"><span>{b.key}</span><span className="tabular">{b.value} {b.unit}</span></li>)}</ul></div>
+  </div>);
+}
+
+const TABS = ['Overview', 'Agents', 'Owner actions', 'Failed tasks', 'Reports', 'Settings'] as const;
+
+export function AdminApp() {
+  const [authed, setAuthed] = useState<boolean | null>(null); const [tab, setTab] = useState<(typeof TABS)[number]>('Overview'); const [ov, setOv] = useState<Json>(null);
+  const refresh = useCallback(async () => { const r = await call('/admin/overview'); setAuthed(r.ok); if (r.ok) setOv(r.data); }, []);
+  useEffect(() => { void refresh(); const t = setInterval(refresh, 30_000); return () => clearInterval(t); }, [refresh]);
+  if (authed === null) return <p className="p-8">Loading…</p>;
+  if (!authed) return <Login onDone={refresh} />;
+  return (
+    <div className="mx-auto max-w-7xl px-4 py-8">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="text-2xl">Control centre</h1>
+        <button className={ov?.emergencyPause ? 'btn-primary' : 'btn border border-danger text-danger'} onClick={async () => {
+          const next = !ov?.emergencyPause; if (next && !confirm('Pause all agents except health monitoring?')) return;
+          await call('/admin/emergency-pause', { method: 'POST', body: JSON.stringify({ paused: next }) }); void refresh(); }}>
+          {ov?.emergencyPause ? 'Resume all automation' : 'Emergency pause'}
+        </button>
+      </div>
+      {ov?.emergencyPause && <p className="mt-2 rounded bg-amber-100 p-2 text-sm">Emergency pause is ON. Only health monitoring is running.</p>}
+      <nav className="mt-6 flex flex-wrap gap-2" aria-label="Sections">{TABS.map((t) => <button key={t} onClick={() => setTab(t)} className={`rounded-full px-3 py-1 text-sm ${tab === t ? 'bg-ink-900 text-white' : 'bg-ink-50'}`}>{t}{t === 'Owner actions' && ov ? ` (${ov.ownerActions.outstanding})` : ''}</button>)}</nav>
+      <div className="mt-6">
+        {tab === 'Overview' && ov && <Overview d={ov} />}
+        {tab === 'Agents' && <Agents />}
+        {tab === 'Owner actions' && <OwnerActions />}
+        {tab === 'Failed tasks' && <Failed />}
+        {tab === 'Reports' && <Reports />}
+        {tab === 'Settings' && <Settings />}
+      </div>
+    </div>
+  );
+}

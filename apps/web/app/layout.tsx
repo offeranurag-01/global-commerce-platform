@@ -1,0 +1,66 @@
+import type { Metadata, Viewport } from 'next';
+import { Sora, Inter } from 'next/font/google';
+import Link from 'next/link';
+import { Suspense } from 'react';
+import './globals.css';
+import { SITE_URL, BRAND } from '@/lib/api';
+import { SearchBox } from '@/components/SearchBox';
+import { MarketSelector } from '@/components/MarketSelector';
+
+const sora = Sora({ subsets: ['latin'], weight: ['600'], variable: '--font-sora', display: 'swap' });
+const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' });
+
+export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
+  title: { default: `${BRAND}: compare smarter, buy with confidence`, template: `%s · ${BRAND}` },
+  description: 'Compare products, prices and software across trusted sellers worldwide. Free shopping tools, honest recommendations, clear affiliate disclosure.',
+  icons: { icon: [{ url: '/favicon.ico', sizes: '48x48' }, { url: '/favicon.svg', type: 'image/svg+xml' }], apple: '/apple-touch-icon.png' },
+  manifest: '/site.webmanifest',
+  openGraph: { type: 'website', siteName: BRAND, images: ['/og-image-1200x630.png'] },
+  twitter: { card: 'summary_large_image', images: ['/og-image-1200x630.png'] },
+};
+export const viewport: Viewport = { themeColor: '#0B2033', width: 'device-width', initialScale: 1 };
+
+const orgJsonLd = { '@context': 'https://schema.org', '@type': 'Organization', name: BRAND, url: SITE_URL, logo: `${SITE_URL}/icon-512.png` };
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en" className={`${sora.variable} ${inter.variable}`}>
+      <body className="font-sans min-h-screen flex flex-col">
+        <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:p-2 focus:bg-white">Skip to content</a>
+        <header className="border-b border-ink-100 bg-white">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-4 px-4 py-3">
+            <Link href="/" aria-label={`${BRAND} home`} className="shrink-0">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/brand/buysense-logo-light.svg" alt={BRAND} width={140} height={32} className="h-8 w-auto" />
+            </Link>
+            <div className="order-3 w-full md:order-none md:flex-1"><Suspense><SearchBox /></Suspense></div>
+            <nav className="flex items-center gap-3 whitespace-nowrap text-sm font-medium md:gap-4" aria-label="Main">
+              <Link href="/categories" className="hover:text-teal-700">Categories</Link>
+              <Link href="/tools" className="hover:text-teal-700">Free tools</Link>
+              <Link href="/assistant" className="hover:text-teal-700">AI assistant</Link>
+              <MarketSelector />
+            </nav>
+          </div>
+          <p className="bg-ink-50 py-1.5 text-center text-xs text-ink-500">
+            We may earn a commission when you buy through links on {BRAND}. It never changes our rankings. <Link href="/legal/affiliate-disclosure" className="underline">How we make money</Link>
+          </p>
+        </header>
+        <main id="main" className="flex-1">{children}</main>
+        <footer className="mt-16 bg-ink-900 text-ink-200">
+          <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:grid-cols-2 md:grid-cols-4 text-sm">
+            <div>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/brand/buysense-logo-dark.svg" alt={BRAND} width={140} height={32} className="h-8 w-auto" />
+              <p className="mt-3 text-ink-300">Compare smarter. Buy with confidence.</p>
+            </div>
+            <div><h2 className="mb-2 text-white text-sm">Shop</h2><ul className="space-y-1"><li><Link href="/categories">Categories</Link></li><li><Link href="/tools">Free tools</Link></li><li><Link href="/assistant">AI assistant</Link></li></ul></div>
+            <div><h2 className="mb-2 text-white text-sm">Company</h2><ul className="space-y-1"><li><Link href="/legal/about">About us</Link></li><li><Link href="/legal/contact">Contact</Link></li><li><Link href="/legal/editorial-methodology">How we rank</Link></li><li><Link href="/legal/responsible-ai">Responsible AI</Link></li></ul></div>
+            <div><h2 className="mb-2 text-white text-sm">Policies</h2><ul className="space-y-1"><li><Link href="/legal/privacy">Privacy</Link></li><li><Link href="/legal/terms">Terms</Link></li><li><Link href="/legal/affiliate-disclosure">Affiliate disclosure</Link></li><li><Link href="/legal">All policies</Link></li></ul></div>
+          </div>
+        </footer>
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(orgJsonLd) }} />
+      </body>
+    </html>
+  );
+}

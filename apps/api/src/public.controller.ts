@@ -70,6 +70,12 @@ export class PublicController {
     };
   }
 
+  /** Products eligible for the sitemap: only those the SEO agent marked indexable (S16.5, AC22). */
+  @Get('catalog/sitemap')
+  async sitemap() {
+    return (await this.db.query(`SELECT slug, updated_at FROM products WHERE indexable AND status='active' AND merged_into IS NULL AND NOT is_synthetic ORDER BY updated_at DESC LIMIT 50000`)).rows;
+  }
+
   @Get('catalog/products/:slug/price-history')
   async history(@Param('slug') slug: string) {
     if (!/^[a-z0-9-]{1,200}$/.test(slug)) throw new BadRequestException();

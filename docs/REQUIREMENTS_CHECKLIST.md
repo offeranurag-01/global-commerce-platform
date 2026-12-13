@@ -43,20 +43,20 @@ Update the mark **only** when the evidence column can point at a test or file.
 | ID | Requirement | Status |
 |---|---|---|
 | S1.1 | Act across 15 executive/team roles (CEO…International BD) | ◐ Represented by the 60 logical agents (S19) grouped into departments |
-| S1.2 | Build the complete business OS, not just a website (agents, workflows, backend, DB, monitoring, analytics, marketing, infra) | ☐ Tracked across S19–S29 |
+| S1.2 | Build the complete business OS, not just a website (agents, workflows, backend, DB, monitoring, analytics, marketing, infra) | ◐ Phase 1 foundation built (see PROJECT_STATUS.md) |
 | S1.3 | Owner keeps payment gateway, banking, financial authorisations | ⏳ Owner Action Centre |
-| S1.4 | Automate all other routine operations where authorised | ☐ |
+| S1.4 | Automate all other routine operations where authorised | ◐ 21 of 60 agents automate routine operations |
 | S1.5 | No fake agents / simulated integrations / dummy sales / fabricated analytics / dead buttons | HR.1 |
 
 ## S2 — Primary business objectives
 
 | ID | Requirement | Status |
 |---|---|---|
-| S2.1 | Customers can: discover, compare products, compare prices, find cheaper alternatives, save money, discover new products | ☐ (S11, S12, S13) |
+| S2.1 | Customers can: discover, compare products, compare prices, find cheaper alternatives, save money, discover new products | ◐ Search, product pages, 31 tools, assistant built; awaits real catalogue |
 | S2.2 | Purchase physical, digital, SaaS, AI tools, PDFs/ebooks, courses, professional services | ☐ (affiliate redirect or direct checkout per model, S3) |
 | S2.3 | Track prices, personalised recommendations, compare sellers worldwide, discounts/offers | ☐ (S18) |
-| S2.4 | Catalogue milestones 1k → 5k → 10k → 25k → 50k; architecture for 1M+ | ☐ Milestones stored in `business_targets`; schema/indexes sized for 1M |
-| S2.5 | Revenue milestones USD 1k / 5k / 10k / 100k+ monthly; operating profit objective USD 2k/month | ☐ Stored as targets, reported as progress, never as guarantees (HR.9) |
+| S2.4 | Catalogue milestones 1k → 5k → 10k → 25k → 50k; architecture for 1M+ | ☑ milestones in business_targets; 50k load test passes |
+| S2.5 | Revenue milestones USD 1k / 5k / 10k / 100k+ monthly; operating profit objective USD 2k/month | ☑ stored as targets in business_targets; A60 reports target vs actual |
 | S2.6 | Optimise for contribution and operating profit after all expenses | ☐ (S23) |
 | S2.7 | Operate 24×7×365 | ☐ (S25, S29: restart policies, durable queues) |
 
@@ -105,12 +105,12 @@ Update the mark **only** when the evidence column can point at a test or file.
 
 | ID | Requirement | Status |
 |---|---|---|
-| S5.1 | Per-category planning allocation (18 categories) stored as configurable targets | ☐ |
+| S5.1 | Per-category planning allocation (18 categories) stored as configurable targets | ☑ categories.target_count seeded; core test |
 | S5.2 | Recalculate programmatically and adjust to exactly 50,000 (listed figures verified to sum to 50,000; largest-remainder rebalancing for milestones and edits) | ☑ `packages/core/test/core.test.ts` |
 | S5.3 | Allocation flexible by commercial availability and demand | ☐ |
-| S5.4 | Same product from multiple sellers counts once (canonical product + offers) | ☐ |
-| S5.5 | Separate counts: unique products, variants, merchant offers, active, out-of-stock, approved affiliate, direct-sale, pending, needs-review | ☐ |
-| S5.6 | Quality over numerical targets | ☐ (publishing threshold S9) |
+| S5.4 | Same product from multiple sellers counts once (canonical product + offers) | ☑ canonical product + offers; re-import test (AC10) |
+| S5.5 | Separate counts: unique products, variants, merchant offers, active, out-of-stock, approved affiliate, direct-sale, pending, needs-review | ☑ catalogueCounts in packages/db/src/metrics.ts |
+| S5.6 | Quality over numerical targets | ☑ publish threshold 70 (S9.4) |
 
 ## S6 — Affiliate network discovery and registration
 
@@ -156,12 +156,12 @@ Update the mark **only** when the evidence column can point at a test or file.
 
 | ID | Requirement | Status |
 |---|---|---|
-| S9.1 | Opportunity score /100 with default weights 20/20/15/10/10/10/5/5/5 | ☐ |
-| S9.2 | Weights configurable | ☐ |
-| S9.3 | Separate profiles: affiliate, software, digital, physical | ☐ |
-| S9.4 | Publish threshold 70 (configurable); below stays in research | ☐ |
-| S9.5 | Legal/licence/safety checks override scores | ☐ |
-| S9.6 | Commission is not primary criterion for customer rankings; rankings = relevance, quality, value, availability, preference | ☐ (separate internal score vs customer ranking function) |
+| S9.1 | Opportunity score /100 with default weights 20/20/15/10/10/10/5/5/5 | ☑ scoring.ts + core tests |
+| S9.2 | Weights configurable | ☑ weights passed per call; profile table |
+| S9.3 | Separate profiles: affiliate, software, digital, physical | ☑ 4 profiles each sum to 100 (test) |
+| S9.4 | Publish threshold 70 (configurable); below stays in research | ☑ business_targets.publish_threshold |
+| S9.5 | Legal/licence/safety checks override scores | ☑ compliance override test |
+| S9.6 | Commission is not primary criterion for customer rankings; rankings = relevance, quality, value, availability, preference | ☑ customerRank has no commission input (test) |
 
 ## S10 — Pricing and margin management
 
@@ -169,22 +169,22 @@ Update the mark **only** when the evidence column can point at a test or file.
 |---|---|---|
 | S10.1 | Affiliate: merchant-authorised price, never altered; record % or flat commission; expected approved earnings incl. reversal rate; multi-seller offers; price freshness shown; current price via authorised methods | ☐ |
 | S10.2 | Dropship cost components (12): supplier cost, shipping, packaging, payment processing, FX, duties/taxes, return provision, replacement provision, marketing allowance, support allowance, expected contribution, risk reserve | ☐ |
-| S10.3 | Default target margins by category (electronics 12–18 … industrial 10–25) configurable | ☐ |
-| S10.4 | Formula: price = fixed / (1 − variable rate − target margin); example 20/(1−0.10−0.25) = 30.77 must reproduce exactly | ☐ unit test |
-| S10.5 | Acquisition cost included without double-counting % and fixed | ☐ |
-| S10.6 | Margin ≠ markup (helpers named and tested separately) | ☐ |
-| S10.7 | Compare with competing offers; if not profitable+competitive → find other supplier / reduce costs / affiliate alternative / suspend; never below min contribution without authorised exception | ☐ |
-| S10.8 | Auto-reprice on supplier cost, FX, delivery changes | ☐ |
+| S10.3 | Default target margins by category (electronics 12–18 … industrial 10–25) configurable | ☑ DEFAULT_TARGET_MARGINS (move to DB in phase 2) |
+| S10.4 | Formula: price = fixed / (1 − variable rate − target margin); example 20/(1−0.10−0.25) = 30.77 must reproduce exactly | ☑ unit test reproduces 30.77 |
+| S10.5 | Acquisition cost included without double-counting % and fixed | ☑ core test |
+| S10.6 | Margin ≠ markup (helpers named and tested separately) | ☑ separate helpers + tests |
+| S10.7 | Compare with competing offers; if not profitable+competitive → find other supplier / reduce costs / affiliate alternative / suspend; never below min contribution without authorised exception | ☑ decideDirectSale + tests |
+| S10.8 | Auto-reprice on supplier cost, FX, delivery changes | ◐ A15 reprices on cost change; FX source not connected |
 
 ## S11 — Website design and UX
 
 | ID | Requirement | Status |
 |---|---|---|
-| S11.1 | Modern, professional, fast, interactive, mobile-first, accessible, trustworthy, clean, all ages, original branding, responsive | ☐ |
-| S11.2 | Marketplace + comparison engine + AI assistant | ☐ |
-| S11.3 | No copying protected branding/layouts/content | ☐ |
-| S11.4 | Homepage (22 items): logo, universal search, country, currency, language selectors, categories, AI assistant, trending, today's deals, price drops, new arrivals, popular AI tools, software recs, digital downloads, physical collections, free tools, personalised, recently viewed, verified merchant info, affiliate disclosure, account, wishlist, cart (direct only) | ☐ |
-| S11.5 | Product page (29 items): authorised images, title, brand, key specs, current price, currency, seller, price timestamp, delivery, description, benefits, limitations, compatibility, alternatives, similar, comparison table, price history (authorised), offers, verified source, return/warranty, reviews (authorised), AI review summary (permitted), merchant rating, save, price alert, share, buy from seller, add to cart (direct), affiliate disclosure | ☐ |
+| S11.1 | Modern, professional, fast, interactive, mobile-first, accessible, trustworthy, clean, all ages, original branding, responsive | ◐ Responsive, branded; screenshots desktop+mobile; full a11y audit pending |
+| S11.2 | Marketplace + comparison engine + AI assistant | ◐ comparison + assistant (deterministic) |
+| S11.3 | No copying protected branding/layouts/content | ☑ original BuySense brand |
+| S11.4 | Homepage (22 items): logo, universal search, country, currency, language selectors, categories, AI assistant, trending, today's deals, price drops, new arrivals, popular AI tools, software recs, digital downloads, physical collections, free tools, personalised, recently viewed, verified merchant info, affiliate disclosure, account, wishlist, cart (direct only) | ◐ most homepage items built; trending/deals empty until real catalogue |
+| S11.5 | Product page (29 items): authorised images, title, brand, key specs, current price, currency, seller, price timestamp, delivery, description, benefits, limitations, compatibility, alternatives, similar, comparison table, price history (authorised), offers, verified source, return/warranty, reviews (authorised), AI review summary (permitted), merchant rating, save, price alert, share, buy from seller, add to cart (direct), affiliate disclosure | ◐ product page with offers, price timestamp, history, alerts, JSON-LD |
 | S11.6 | No fake reviews, false scarcity, fabricated discounts, misleading stock counters | HR.7 |
 
 ## S12 — AI shopping assistant
@@ -204,46 +204,46 @@ Each tool must be functional, create genuine value, and recommend real catalogue
 
 | # | Tool | Type | Status |
 |---|---|---|---|
-| T1 | AI product comparison | catalogue + AI | ☐ |
-| T2 | Lowest available price finder | catalogue | ☐ |
-| T3 | Price history checker | catalogue (authorised history) | ☐ |
-| T4 | Price-drop alert | catalogue + notifications | ☐ |
-| T5 | AI laptop selector | wizard + catalogue | ☐ |
-| T6 | Smartphone comparison | catalogue | ☐ |
-| T7 | Desktop PC builder | compatibility rules + catalogue | ☐ |
-| T8 | Gaming PC budget calculator | calculator | ☐ |
-| T9 | Software recommendation engine | wizard + catalogue | ☐ |
-| T10 | Website hosting cost calculator | calculator | ☐ |
-| T11 | AI subscription comparison | catalogue | ☐ |
-| T12 | Authorised review summariser | AI over authorised reviews | ⏳ needs authorised review source |
-| T13 | Cheaper alternative finder | catalogue | ☐ |
-| T14 | Gift recommendation engine | wizard + catalogue | ☐ |
-| T15 | AI shopping assistant | S12 | ☐ |
-| T16 | Coupon discovery | network coupon feeds | ⏳ needs network approval |
-| T17 | Product compatibility checker | rules + specs | ☐ |
-| T18 | Subscription cost optimiser | calculator | ☐ |
-| T19 | Home office setup planner | wizard + catalogue | ☐ |
-| T20 | Travel packing list generator | rules | ☐ |
-| T21 | Appliance running cost calculator | calculator | ☐ |
-| T22 | Air conditioner capacity estimator | calculator | ☐ |
-| T23 | Television size calculator | calculator | ☐ |
-| T24 | Camera lens compatibility checker | mount rules | ☐ |
-| T25 | Business software cost calculator | calculator | ☐ |
-| T26 | Currency conversion calculator | FX rates | ☐ |
-| T27 | Total ownership cost calculator | calculator | ☐ |
-| T28 | Product value score calculator | calculator | ☐ |
-| T29 | PDF and template discovery | catalogue | ☐ |
-| T30 | Business automation savings calculator | calculator | ☐ |
-| T31 | Software stack cost calculator | calculator | ☐ |
-| T32 | Website development cost calculator | calculator | ☐ |
-| T33 | Laptop upgrade recommendation | wizard | ☐ |
-| T34 | Computer component price comparison | catalogue | ☐ |
-| T35 | Business equipment budget planner | planner | ☐ |
-| T36 | Travel equipment budget calculator | calculator | ☐ |
-| T37 | Online course comparison | catalogue | ☐ |
-| T38 | Subscription renewal reminder | account + notifications | ☐ |
-| T39 | Shopping budget planner | planner | ☐ |
-| T40 | AI tool selection wizard | wizard + catalogue | ☐ |
+| T1 | AI product comparison | catalogue + AI | ☐ planned |
+| T2 | Lowest available price finder | catalogue | ◐ built; uses catalogue (empty until imports) |
+| T3 | Price history checker | catalogue (authorised history) | ◐ built; uses catalogue (empty until imports) |
+| T4 | Price-drop alert | catalogue + notifications | ◐ built; uses catalogue (empty until imports) |
+| T5 | AI laptop selector | wizard + catalogue | ☐ planned |
+| T6 | Smartphone comparison | catalogue | ◐ built; uses catalogue (empty until imports) |
+| T7 | Desktop PC builder | compatibility rules + catalogue | ☐ planned |
+| T8 | Gaming PC budget calculator | calculator | ☑ live calculator |
+| T9 | Software recommendation engine | wizard + catalogue | ☐ planned |
+| T10 | Website hosting cost calculator | calculator | ☑ live calculator |
+| T11 | AI subscription comparison | catalogue | ◐ built; uses catalogue (empty until imports) |
+| T12 | Authorised review summariser | AI over authorised reviews | ☐ planned |
+| T13 | Cheaper alternative finder | catalogue | ◐ built; uses catalogue (empty until imports) |
+| T14 | Gift recommendation engine | wizard + catalogue | ◐ built; uses catalogue (empty until imports) |
+| T15 | AI shopping assistant | S12 | ◐ built; uses catalogue (empty until imports) |
+| T16 | Coupon discovery | network coupon feeds | ☐ planned |
+| T17 | Product compatibility checker | rules + specs | ☐ planned |
+| T18 | Subscription cost optimiser | calculator | ☑ live calculator |
+| T19 | Home office setup planner | wizard + catalogue | ☑ live calculator |
+| T20 | Travel packing list generator | rules | ☑ live calculator |
+| T21 | Appliance running cost calculator | calculator | ☑ live calculator |
+| T22 | Air conditioner capacity estimator | calculator | ☑ live calculator |
+| T23 | Television size calculator | calculator | ☑ live calculator |
+| T24 | Camera lens compatibility checker | mount rules | ☑ live calculator |
+| T25 | Business software cost calculator | calculator | ☑ live calculator |
+| T26 | Currency conversion calculator | FX rates | ☑ live calculator |
+| T27 | Total ownership cost calculator | calculator | ☑ live calculator |
+| T28 | Product value score calculator | calculator | ☑ live calculator |
+| T29 | PDF and template discovery | catalogue | ◐ built; uses catalogue (empty until imports) |
+| T30 | Business automation savings calculator | calculator | ☑ live calculator |
+| T31 | Software stack cost calculator | calculator | ☑ live calculator |
+| T32 | Website development cost calculator | calculator | ☑ live calculator |
+| T33 | Laptop upgrade recommendation | wizard | ☐ planned |
+| T34 | Computer component price comparison | catalogue | ◐ built; uses catalogue (empty until imports) |
+| T35 | Business equipment budget planner | planner | ☑ live calculator |
+| T36 | Travel equipment budget calculator | calculator | ☑ live calculator |
+| T37 | Online course comparison | catalogue | ◐ built; uses catalogue (empty until imports) |
+| T38 | Subscription renewal reminder | account + notifications | ☐ planned |
+| T39 | Shopping budget planner | planner | ☑ live calculator |
+| T40 | AI tool selection wizard | wizard + catalogue | ◐ built; uses catalogue (empty until imports) |
 
 ## S14 — International market support
 
@@ -316,35 +316,35 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 
 | # | Agent | Dept | Needs external dependency? | Status |
 |---|---|---|---|---|
-| 01 | CEO | Executive | — | ☐ |
-| 02 | COO | Executive | — | ☐ |
-| 03 | CFO | Executive | — | ☐ |
-| 04 | CTO | Executive | — | ☐ |
-| 05 | CMO | Executive | — | ☐ |
-| 06 | Product Discovery | Product research | authorised feeds | ☐ |
-| 07 | Trend Research | Product research | data source | ☐ |
-| 08 | Competitor Research | Product research | permitted data | ☐ |
-| 09 | Product Validation | Product research | — | ☐ |
-| 10 | Product Categorisation | Product research | — (LLM optional) | ☐ |
-| 11 | Duplicate Detection | Product research | — | ☐ |
-| 12 | Product Listing | Product research | — (LLM optional) | ☐ |
-| 13 | Product Image Management | Product research | object storage | ☐ |
-| 14 | Inventory Monitoring | Product research | feeds | ☐ |
-| 15 | Dynamic Pricing | Product research | — | ☐ |
-| 16 | Affiliate Discovery | Partnership | web research | ☐ |
+| 01 | CEO | Executive | — | ☑ handler + tests |
+| 02 | COO | Executive | — | ☑ handler + tests |
+| 03 | CFO | Executive | — | ☑ handler + tests |
+| 04 | CTO | Executive | — | ☑ handler + tests |
+| 05 | CMO | Executive | — | ☐ registered, disabled (handler not implemented) |
+| 06 | Product Discovery | Product research | authorised feeds | ☐ registered, disabled (handler not implemented) |
+| 07 | Trend Research | Product research | data source | ☐ registered, disabled (handler not implemented) |
+| 08 | Competitor Research | Product research | permitted data | ☐ registered, disabled (handler not implemented) |
+| 09 | Product Validation | Product research | — | ☑ handler + tests |
+| 10 | Product Categorisation | Product research | — (LLM optional) | ☑ handler + tests |
+| 11 | Duplicate Detection | Product research | — | ☑ handler + tests |
+| 12 | Product Listing | Product research | — (LLM optional) | ☐ registered, disabled (handler not implemented) |
+| 13 | Product Image Management | Product research | object storage | ☐ registered, disabled (handler not implemented) |
+| 14 | Inventory Monitoring | Product research | feeds | ☑ handler + tests |
+| 15 | Dynamic Pricing | Product research | — | ☑ handler + tests |
+| 16 | Affiliate Discovery | Partnership | web research | ☐ registered, disabled (handler not implemented) |
 | 17 | Affiliate Registration | Partnership | owner identity, programme rules | ⏳ |
 | 18 | Affiliate Approval Monitor | Partnership | business email access | ⏳ |
 | 19 | Affiliate Link Management | Partnership | approved programmes | ⏳ |
-| 20 | Supplier Discovery | Partnership | — | ☐ |
+| 20 | Supplier Discovery | Partnership | — | ☐ registered, disabled (handler not implemented) |
 | 21 | Supplier Performance | Partnership | supplier accounts | ⏳ |
-| 22 | Commission Optimisation | Partnership | — | ☐ |
-| 23 | Technical SEO | SEO | — | ☐ |
+| 22 | Commission Optimisation | Partnership | — | ☐ registered, disabled (handler not implemented) |
+| 23 | Technical SEO | SEO | — | ☑ handler + tests |
 | 24 | Keyword Research | SEO | keyword data source | ⏳ |
 | 25 | Content Writing | SEO | LLM key | ⏳ |
-| 26 | Content Verification | SEO | — | ☐ |
-| 27 | Internal Linking | SEO | — | ☐ |
+| 26 | Content Verification | SEO | — | ☐ registered, disabled (handler not implemented) |
+| 27 | Internal Linking | SEO | — | ☐ registered, disabled (handler not implemented) |
 | 28 | Search Performance | SEO | Search Console | ⏳ |
-| 29 | International SEO | SEO | — | ☐ |
+| 29 | International SEO | SEO | — | ☐ registered, disabled (handler not implemented) |
 | 30 | Social Media Manager | Marketing | platform accounts | ⏳ |
 | 31 | Short Video Production | Marketing | video tooling | ⏳ |
 | 32 | YouTube Management | Marketing | YouTube API | ⏳ |
@@ -352,30 +352,30 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 | 34 | Pinterest Marketing | Marketing | Pinterest API | ⏳ |
 | 35 | LinkedIn Marketing | Marketing | LinkedIn API | ⏳ |
 | 36 | Email Marketing | Marketing | email provider | ⏳ |
-| 37 | Partnership Marketing | Marketing | — | ☐ |
-| 38 | Referral Management | Marketing | — | ☐ |
+| 37 | Partnership Marketing | Marketing | — | ☐ registered, disabled (handler not implemented) |
+| 38 | Referral Management | Marketing | — | ☐ registered, disabled (handler not implemented) |
 | 39 | Advertising Management | Marketing | owner budget (default 0) | ⏳ |
-| 40 | AI Shopping Assistant | Customer ops | LLM key (degraded mode without) | ☐ |
-| 41 | Customer Support | Customer ops | — | ☐ |
+| 40 | AI Shopping Assistant | Customer ops | LLM key (degraded mode without) | ☐ registered, disabled (handler not implemented) |
+| 41 | Customer Support | Customer ops | — | ☐ registered, disabled (handler not implemented) |
 | 42 | Order Management | Customer ops | PayPal | ⏳ |
 | 43 | Shipping Management | Customer ops | supplier tracking | ⏳ |
-| 44 | Return Management | Customer ops | — | ☐ |
-| 45 | Customer Retention | Customer ops | email provider | ☐ |
-| 46 | Customer Feedback | Customer ops | — | ☐ |
+| 44 | Return Management | Customer ops | — | ☐ registered, disabled (handler not implemented) |
+| 45 | Customer Retention | Customer ops | email provider | ☑ handler + tests |
+| 46 | Customer Feedback | Customer ops | — | ☐ registered, disabled (handler not implemented) |
 | 47 | Commission Tracking | Finance | network APIs | ⏳ |
 | 48 | Payment Reconciliation | Finance | PayPal | ⏳ |
-| 49 | Profitability Analysis | Finance | — | ☐ |
-| 50 | Business Intelligence | Finance | — | ☐ |
-| 51 | Conversion Optimisation | Finance | traffic | ☐ |
-| 52 | Website Health Monitor | Tech & governance | — | ☐ |
-| 53 | Database Management | Tech & governance | — | ☐ |
-| 54 | Backup Management | Tech & governance | off-site storage | ☐ |
-| 55 | Defensive Security | Tech & governance | — | ☐ |
-| 56 | Compliance Monitor | Tech & governance | — | ☐ |
-| 57 | Cost Control | Tech & governance | — | ☐ |
-| 58 | Data Quality | Tech & governance | — | ☐ |
-| 59 | Automation Supervisor | Tech & governance | — | ☐ |
-| 60 | Owner Reporting | Tech & governance | notification channel | ☐ |
+| 49 | Profitability Analysis | Finance | — | ☑ handler + tests |
+| 50 | Business Intelligence | Finance | — | ☐ registered, disabled (handler not implemented) |
+| 51 | Conversion Optimisation | Finance | traffic | ☐ registered, disabled (handler not implemented) |
+| 52 | Website Health Monitor | Tech & governance | — | ☑ handler + tests |
+| 53 | Database Management | Tech & governance | — | ☑ handler + tests |
+| 54 | Backup Management | Tech & governance | off-site storage | ☑ handler + tests |
+| 55 | Defensive Security | Tech & governance | — | ☑ handler + tests |
+| 56 | Compliance Monitor | Tech & governance | — | ☑ handler + tests |
+| 57 | Cost Control | Tech & governance | — | ☑ handler + tests |
+| 58 | Data Quality | Tech & governance | — | ☑ handler + tests |
+| 59 | Automation Supervisor | Tech & governance | — | ☑ handler + tests |
+| 60 | Owner Reporting | Tech & governance | notification channel | ☑ handler + tests |
 | S19.x | Shared orchestration, deterministic code first, selective AI calls; never 60 always-on LLMs | — | ☐ |
 
 ## S20 — Agent execution schedule
@@ -389,62 +389,62 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 | S20.5 | Daily | discovery, validation/publishing, affiliate research, supplier research, SEO audit, content, social, commission sync, profitability, DB backup, owner report | ☐ |
 | S20.6 | Weekly | competitors, category performance, pruning, diversification, marketing strategy, infra review, compliance, backup restore test | ☐ |
 | S20.7 | Monthly | business review, P&L, merchant review, cost optimisation, expansion analysis, category review, strategy | ☐ |
-| S20.8 | Schedules stored in DB, editable by admin without code | ☐ |
-| S20.9 | Respect rate limits, terms, budgets | ☐ |
+| S20.8 | Schedules stored in DB, editable by admin without code | ☑ agent_definitions.schedule, editable via PATCH /admin/agents/:code |
+| S20.9 | Respect rate limits, terms, budgets | ◐ budget pause + daily caps; per-source rate limits with importers |
 
 ## S21 — Admin dashboard (45 sections)
 
 | # | Section | Status | # | Section | Status |
 |---|---|---|---|---|---|
-| D1 | Executive overview | ☐ | D24 | Social media | ☐ |
-| D2 | Revenue | ☐ | D25 | Marketing campaigns | ☐ |
-| D3 | Net operating profit | ☐ | D26 | Customer retention | ☐ |
-| D4 | Affiliate commissions | ☐ | D27 | Email subscribers | ☐ |
+| D1 | Executive overview | ☑ | D24 | Social media | ☐ |
+| D2 | Revenue | ◐ | D25 | Marketing campaigns | ☐ |
+| D3 | Net operating profit | ◐ | D26 | Customer retention | ☐ |
+| D4 | Affiliate commissions | ◐ | D27 | Email subscribers | ☐ |
 | D5 | Dropshipping sales | ☐ | D28 | Advertising expenditure | ☐ |
-| D6 | Digital product sales | ☐ | D29 | AI agent management | ☐ |
-| D7 | Product management | ☐ | D30 | Agent activity logs | ☐ |
-| D8 | Product import history | ☐ | D31 | Failed tasks | ☐ |
-| D9 | Categories | ☐ | D32 | Server health | ☐ |
-| D10 | Supplier management | ☐ | D33 | Database health | ☐ |
-| D11 | Affiliate registrations | ☐ | D34 | API usage | ☐ |
-| D12 | Merchant approvals | ☐ | D35 | AI expenditure | ☐ |
+| D6 | Digital product sales | ☐ | D29 | AI agent management | ☑ |
+| D7 | Product management | ☐ | D30 | Agent activity logs | ☑ |
+| D8 | Product import history | ☐ | D31 | Failed tasks | ☑ |
+| D9 | Categories | ◐ | D32 | Server health | ◐ |
+| D10 | Supplier management | ◐ | D33 | Database health | ☐ |
+| D11 | Affiliate registrations | ◐ | D34 | API usage | ☐ |
+| D12 | Merchant approvals | ☐ | D35 | AI expenditure | ◐ |
 | D13 | Product pricing | ☐ | D36 | Payment configuration | ☐ |
-| D14 | Margin control | ☐ | D37 | Country management | ☐ |
-| D15 | Direct orders | ☐ | D38 | Currency management | ☐ |
-| D16 | Shipping | ☐ | D39 | Language management | ☐ |
+| D14 | Margin control | ☐ | D37 | Country management | ◐ |
+| D15 | Direct orders | ☐ | D38 | Currency management | ◐ |
+| D16 | Shipping | ☐ | D39 | Language management | ◐ |
 | D17 | Returns | ☐ | D40 | Compliance management | ☐ |
-| D18 | Customer enquiries | ☐ | D41 | Owner action centre | ☐ |
-| D19 | Website visitors | ☐ | D42 | Business reports | ☐ |
-| D20 | Traffic sources | ☐ | D43 | Backup management | ☐ |
+| D18 | Customer enquiries | ☐ | D41 | Owner action centre | ☑ |
+| D19 | Website visitors | ☐ | D42 | Business reports | ☑ |
+| D20 | Traffic sources | ☐ | D43 | Backup management | ◐ |
 | D21 | Conversion rates | ☐ | D44 | User roles and permissions | ☐ |
-| D22 | SEO performance | ☐ | D45 | System settings | ☐ |
+| D22 | SEO performance | ☐ | D45 | System settings | ☑ |
 | D23 | Search rankings | ☐ | | | |
 
 | ID | Requirement | Status |
 |---|---|---|
-| S21.1 | 26 real-time metrics (unique products, active offers, new today, pending approvals, networks, merchants, daily/monthly visitors, affiliate clicks, affiliate conversion, pending/approved/received commissions, gross direct sales, actual opex, contribution, operating profit, refunds, reversals, profit/visitor, EPC, top products, top countries, agent uptime, automation success, outstanding owner actions) — all from DB | ☐ |
-| S21.2 | All 60 agents with states: running, scheduled, idle, waiting for dependency, failed, paused, disabled | ☐ |
-| S21.3 | Controls: run now, pause, resume, view logs, edit schedule, edit permissions, edit budget, retry failed task | ☐ |
-| S21.4 | Global emergency pause switch | ☐ |
+| S21.1 | 26 real-time metrics (unique products, active offers, new today, pending approvals, networks, merchants, daily/monthly visitors, affiliate clicks, affiliate conversion, pending/approved/received commissions, gross direct sales, actual opex, contribution, operating profit, refunds, reversals, profit/visitor, EPC, top products, top countries, agent uptime, automation success, outstanding owner actions) — all from DB | ◐ /admin/overview from DB (finance, catalogue, traffic, agents, owner actions); some metrics need commissions data |
+| S21.2 | All 60 agents with states: running, scheduled, idle, waiting for dependency, failed, paused, disabled | ☑ 7 states; worker test |
+| S21.3 | Controls: run now, pause, resume, view logs, edit schedule, edit permissions, edit budget, retry failed task | ☑ API test + AdminApp UI |
+| S21.4 | Global emergency pause switch | ☑ emergency pause test |
 
 ## S22 — Owner action centre
 
 | ID | Requirement | Status |
 |---|---|---|
-| S22.1 | Single queue for KYC, OTP, agreements, identity, payment activation, bank, external authorisations, out-of-limit financial actions, exceptional disputes, legal approvals, unresolved risks | ☐ |
-| S22.2 | Each action: required action, reason, service, official link, info needed, commercial consequence, recommended response, auto-continuation workflow | ☐ |
-| S22.3 | Independent work continues while pending | ☐ |
-| S22.4 | One consolidated daily notification for non-urgent | ☐ |
+| S22.1 | Single queue for KYC, OTP, agreements, identity, payment activation, bank, external authorisations, out-of-limit financial actions, exceptional disputes, legal approvals, unresolved risks | ☑ owner_actions table + Owner actions tab |
+| S22.2 | Each action: required action, reason, service, official link, info needed, commercial consequence, recommended response, auto-continuation workflow | ☑ fields + continuation test |
+| S22.3 | Independent work continues while pending | ☑ agents keep running while actions pending |
+| S22.4 | One consolidated daily notification for non-urgent | ◐ included in A60 daily report |
 | S22.5 | Immediate notification for financial/security/critical incidents | ⏳ needs notification channel |
-| S22.6 | Don't interrupt owner for routine tasks | ☐ |
+| S22.6 | Don't interrupt owner for routine tasks | ☑ only dependency/failure escalations file actions |
 
 ## S23 — Financial management
 
 | ID | Requirement | Status |
 |---|---|---|
 | S23.1 | 19 separate ledgers/categories (commission pending/approved/reversed/received, direct revenue, digital revenue, supplier, shipping, gateway, FX, refunds, chargebacks, marketing, hosting, API, software subs, opex, tax provisions, net operating profit) | ☐ |
-| S23.2 | Affiliate GMV is never our revenue | ☐ |
-| S23.3 | Pending commission is never confirmed cash | ☐ |
+| S23.2 | Affiliate GMV is never our revenue | ☑ financeSummary excludes GMV (test) |
+| S23.3 | Pending commission is never confirmed cash | ☑ pending separated (test) |
 | S23.4 | 13 metrics: EPC, revenue/visitor, approved contribution/visitor, CAC, ROAS, CLV, contribution margin, operating margin, product/merchant/country profitability, cash flow, break-even | ☐ |
 | S23.5 | Configurable FX rates from approved current sources | ☐ |
 
@@ -452,51 +452,51 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 
 | ID | Requirement | Status |
 |---|---|---|
-| S24.1 | Implementation budget INR 75,000 (configurable) | ☐ stored |
-| S24.2 | Monthly tech budget ≤ INR 10,000 (configurable) | ☐ stored + enforced by agent 57 |
+| S24.1 | Implementation budget INR 75,000 (configurable) | ☑ budgets table |
+| S24.2 | Monthly tech budget ≤ INR 10,000 (configurable) | ◐ stored; A57 checks AI spend; infra cost entry manual |
 | S24.3 | Open source, self-hosted, caching, batching, efficient queries, cheap models for routine, capable for complex, deterministic calculations, dedupe before AI, incremental updates, shared workers | ☐ |
-| S24.4 | No unnecessary AI calls; never send whole catalogue to LLM | ☐ |
-| S24.5 | No auto-subscription to paid services without spending authorisation | ☐ |
-| S24.6 | Pause non-essential processing at budget limit; keep critical ops running | ☐ |
+| S24.4 | No unnecessary AI calls; never send whole catalogue to LLM | ☑ no LLM calls in implemented agents |
+| S24.5 | No auto-subscription to paid services without spending authorisation | ☑ no paid service is subscribed by code |
+| S24.6 | Pause non-essential processing at budget limit; keep critical ops running | ☑ A57 budget pause test |
 
 ## S25 — Technical architecture
 
 | ID | Requirement | Status |
 |---|---|---|
-| S25.1 | Frontend Next.js + TypeScript + Tailwind + accessible components | ☐ |
-| S25.2 | Backend NestJS; Python FastAPI only where justified | ☐ |
-| S25.3 | PostgreSQL + pgvector | ☐ |
-| S25.4 | Redis + BullMQ | ☐ |
-| S25.5 | Postgres FTS first; Meilisearch/Typesense later | ☐ |
-| S25.6 | Typed workflow engine, model provider abstraction, persistent agent state, n8n for suitable integrations, scheduled + event-driven jobs | ☐ |
+| S25.1 | Frontend Next.js + TypeScript + Tailwind + accessible components | ☑ apps/web |
+| S25.2 | Backend NestJS; Python FastAPI only where justified | ☑ apps/api (NestJS 11) |
+| S25.3 | PostgreSQL + pgvector | ☑ |
+| S25.4 | Redis + BullMQ | ☑ |
+| S25.5 | Postgres FTS first; Meilisearch/Typesense later | ☑ FTS + trigram; 50k search <500 ms |
+| S25.6 | Typed workflow engine, model provider abstraction, persistent agent state, n8n for suitable integrations, scheduled + event-driven jobs | ◐ orchestrator + persistent state; LLM abstraction next |
 | S25.7 | S3-compatible storage, private bucket for downloads, CDN for public assets | ☐ |
-| S25.8 | Hostinger VPS compatible, Docker, Compose, reverse proxy, TLS, automated backups, separate prod/staging | ☐ |
+| S25.8 | Hostinger VPS compatible, Docker, Compose, reverse proxy, TLS, automated backups, separate prod/staging | ◐ Docker Compose + Caddy TLS + backups built; not yet deployed |
 | S25.9 | Analytics: GA (consent), Search Console, first-party analytics, affiliate analytics | ☐ |
-| S25.10 | Monitoring: app logs, worker logs, error monitoring, health endpoints, resource monitoring, incident notifications | ☐ |
+| S25.10 | Monitoring: app logs, worker logs, error monitoring, health endpoints, resource monitoring, incident notifications | ◐ /health, A52 health checks; notifications need webhook |
 | S25.11 | PWA first; API ready for Android/iOS | ☐ |
-| S25.12 | No unnecessary microservices (modular monolith) | ☐ |
+| S25.12 | No unnecessary microservices (modular monolith) | ☑ modular monolith |
 
 ## S26 — Database and data management
 
 | ID | Requirement | Status |
 |---|---|---|
-| S26.1 | Entities (50): users, roles, permissions, products, variants, brands, categories, specs, merchants, suppliers, affiliate programmes, applications, tracking links, offers, price history, inventory, countries, currencies, FX rates, taxes, orders, order items, payment events, supplier orders, tracking, refunds, returns, commissions, digital licences, download permissions, wishlists, price alerts, search history, preferences, marketing consent, articles, SEO metadata, campaigns, social posts, analytics events, agent definitions, agent runs, agent tasks, scheduled jobs, agent costs, approvals, credential references, audit logs, business expenses, financial reports | ☐ |
-| S26.2 | Indexes, relationships, migrations, constraints, UUIDs | ☐ |
-| S26.3 | Provenance on every imported record: source merchant, source product ID, source URL, import date, last verified, freshness, location eligibility, commercial rights, attribution, permitted usage | ☐ |
+| S26.1 | Entities (50): users, roles, permissions, products, variants, brands, categories, specs, merchants, suppliers, affiliate programmes, applications, tracking links, offers, price history, inventory, countries, currencies, FX rates, taxes, orders, order items, payment events, supplier orders, tracking, refunds, returns, commissions, digital licences, download permissions, wishlists, price alerts, search history, preferences, marketing consent, articles, SEO metadata, campaigns, social posts, analytics events, agent definitions, agent runs, agent tasks, scheduled jobs, agent costs, approvals, credential references, audit logs, business expenses, financial reports | ☑ 0001_foundation.sql |
+| S26.2 | Indexes, relationships, migrations, constraints, UUIDs | ☑ |
+| S26.3 | Provenance on every imported record: source merchant, source product ID, source URL, import date, last verified, freshness, location eligibility, commercial rights, attribution, permitted usage | ☑ offers provenance columns |
 
 ## S27 — Security and reliability
 
 | ID | Requirement | Status |
 |---|---|---|
-| S27.1 | Secure auth, admin MFA (TOTP), RBAC, least-privilege agents | ☐ |
-| S27.2 | Credential management (refs only in DB, secrets in env/secret store), encryption of sensitive fields | ☐ |
-| S27.3 | Input validation, secure uploads, rate limiting, session management | ☐ |
-| S27.4 | Secure webhooks, audit logging, dependency updates, backups, recovery, privacy controls, data deletion | ☐ |
+| S27.1 | Secure auth, admin MFA (TOTP), RBAC, least-privilege agents | ☑ TOTP MFA mandatory for admins (API test); agent permissions narrow-only |
+| S27.2 | Credential management (refs only in DB, secrets in env/secret store), encryption of sensitive fields | ☑ AES-256-GCM, secrets only in env |
+| S27.3 | Input validation, secure uploads, rate limiting, session management | ◐ zod validation, throttler, hashed sessions; uploads not built |
+| S27.4 | Secure webhooks, audit logging, dependency updates, backups, recovery, privacy controls, data deletion | ◐ audit_logs, backups + restore test; webhooks pending PayPal |
 | S27.5 | External content untrusted; cannot change permissions/reveal secrets/authorise payments | HR.11 |
-| S27.6 | Research agents separated from financial execution | ☐ |
-| S27.7 | Integration allowlists | ☐ |
-| S27.8 | Idempotency for orders and supplier payments | ☐ |
-| S27.9 | Retry limits + dead-letter queues | ☐ |
+| S27.6 | Research agents separated from financial execution | ☑ financial agents flagged; no LLM in money paths |
+| S27.7 | Integration allowlists | ☑ affiliate link host allowlist |
+| S27.8 | Idempotency for orders and supplier payments | ◐ idempotency keys in schema; order flow pending |
+| S27.9 | Retry limits + dead-letter queues | ☑ retry limits + escalation test |
 | S27.10 | No unrestricted financial authority for LLMs | HR.10 |
 
 ## S28 — Business compliance
@@ -513,11 +513,11 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 | ID | Requirement | Status |
 |---|---|---|
 | S29.1 | 20-step launch sequence (env check → DB → migrations → integrations → workers → orchestrator → schedules → activate agents → discovery → sync → affiliate discovery → supplier research → SEO monitoring → sitemaps → content planning → marketing → health monitoring → financial reporting → backups → verify) | ☐ |
-| S29.2 | Auto-restart after reboot/interruption (Docker restart policies + durable queues) | ☐ |
-| S29.3 | No duplicate schedules after restart (idempotent repeatable job keys) | ☐ |
-| S29.4 | Waiting-for-credentials agents marked and auto-activated when credentials appear | ☐ |
-| S29.5 | Switches: AFFILIATE_ENABLED, DROPSHIPPING_ENABLED, DIGITAL_SALES_ENABLED, PAYPAL_LIVE_ENABLED, SOCIAL_PUBLISHING_ENABLED, EMAIL_MARKETING_ENABLED, PAID_ADVERTISING_ENABLED, AUTOMATIC_SUPPLIER_ORDERING_ENABLED, AUTOMATIC_APPLICATIONS_ENABLED | ☐ |
-| S29.6 | Independent activation; affiliate + website don't depend on PayPal | ☐ |
+| S29.2 | Auto-restart after reboot/interruption (Docker restart policies + durable queues) | ◐ restart: unless-stopped + durable queues (compose not yet run on VPS) |
+| S29.3 | No duplicate schedules after restart (idempotent repeatable job keys) | ☑ restart test |
+| S29.4 | Waiting-for-credentials agents marked and auto-activated when credentials appear | ☑ unmetRequirements → waiting_dependency, rechecked each control loop |
+| S29.5 | Switches: AFFILIATE_ENABLED, DROPSHIPPING_ENABLED, DIGITAL_SALES_ENABLED, PAYPAL_LIVE_ENABLED, SOCIAL_PUBLISHING_ENABLED, EMAIL_MARKETING_ENABLED, PAID_ADVERTISING_ENABLED, AUTOMATIC_SUPPLIER_ORDERING_ENABLED, AUTOMATIC_APPLICATIONS_ENABLED | ☑ MODULE_FLAGS all default false |
+| S29.6 | Independent activation; affiliate + website don't depend on PayPal | ☑ affiliate path has no PayPal dependency |
 
 ## S30 — Development execution rules
 
@@ -548,49 +548,49 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 
 | # | Criterion | Status | Evidence |
 |---|---|---|---|
-| AC1 | Website works desktop + mobile | ☐ | |
-| AC2 | Admin dashboard shows actual DB values | ☐ | |
-| AC3 | Products importable from authorised sources | ☐ | |
-| AC4 | Duplicates identified | ☐ | |
-| AC5 | Pricing calculates correctly | ☐ | |
-| AC6 | Affiliate links preserve attribution | ☐ | |
-| AC7 | Affiliate vs direct distinguished | ☐ | |
-| AC8 | Search handles large catalogues | ☐ | |
-| AC9 | DB supports ≥50,000 products | ☐ | |
-| AC10 | Updates don't duplicate listings | ☐ | |
-| AC11 | Out-of-stock offers managed | ☐ | |
-| AC12 | Customer alerts function | ☐ | |
-| AC13 | All free tools functional | ☐ | |
-| AC14 | AI recs reference real products | ☐ | |
-| AC15 | Scheduled jobs run independently | ☐ | |
-| AC16 | All 60 agents have implemented tasks | ☐ | |
-| AC17 | Agents survive restarts | ☐ | |
-| AC18 | Failed tasks retry safely | ☐ | |
-| AC19 | Agent costs monitored | ☐ | |
-| AC20 | Owner action centre works | ☐ | |
-| AC21 | SEO metadata correct | ☐ | |
-| AC22 | Sitemaps contain eligible pages | ☐ | |
+| AC1 | Website works desktop + mobile | ◐ | screenshots desktop+mobile; full device QA pending |
+| AC2 | Admin dashboard shows actual DB values | ☑ | api test overview |
+| AC3 | Products importable from authorised sources | ⏳ | importer next; needs approved programme feeds |
+| AC4 | Duplicates identified | ☑ | A11 + dedupe tests |
+| AC5 | Pricing calculates correctly | ☑ | core pricing tests |
+| AC6 | Affiliate links preserve attribution | ☑ | /go test keeps tag=store-21 |
+| AC7 | Affiliate vs direct distinguished | ☑ | offer action redirect vs add_to_cart |
+| AC8 | Search handles large catalogues | ☑ | 50k search <500 ms |
+| AC9 | DB supports ≥50,000 products | ☑ | 50k synthetic load test |
+| AC10 | Updates don't duplicate listings | ☑ | re-import test |
+| AC11 | Out-of-stock offers managed | ☑ | A14 stale/out-of-stock |
+| AC12 | Customer alerts function | ◐ | alerts stored (api test); email sending needs SMTP |
+| AC13 | All free tools functional | ◐ | 31 of 40 tools; 9 planned shown without links |
+| AC14 | AI recs reference real products | ◐ | assistant queries catalogue only; empty until real products |
+| AC15 | Scheduled jobs run independently | ☑ | BullMQ schedulers test |
+| AC16 | All 60 agents have implemented tasks | ◐ | 21 of 60; rest shown disabled with reason |
+| AC17 | Agents survive restarts | ☑ | restart test |
+| AC18 | Failed tasks retry safely | ☑ | failure → owner action → retry test |
+| AC19 | Agent costs monitored | ☑ | agent_costs + A57 |
+| AC20 | Owner action centre works | ☑ | continuation test |
+| AC21 | SEO metadata correct | ◐ | metadata + JSON-LD on pages; Search Console pending |
+| AC22 | Sitemaps contain eligible pages | ☑ | sitemap from indexable rows |
 | AC23 | Payment sandbox tested | ⏳ | sandbox keys |
-| AC24 | No live payments without authorisation | ☐ | |
-| AC25 | Digital purchases use secure delivery | ☐ | |
-| AC26 | Marketing respects consent | ☐ | |
-| AC27 | Reports separate pending vs approved income | ☐ | |
-| AC28 | Backups verified | ☐ | |
-| AC29 | No production secrets exposed | ☐ | |
+| AC24 | No live payments without authorisation | ☑ | PAYPAL_LIVE_ENABLED=false; no payment code yet |
+| AC25 | Digital purchases use secure delivery | ⏳ | digital delivery not built; rights gate A56 done |
+| AC26 | Marketing respects consent | ◐ | consent endpoint; email marketing off |
+| AC27 | Reports separate pending vs approved income | ☑ | finance test |
+| AC28 | Backups verified | ☑ | A54 restore test |
+| AC29 | No production secrets exposed | ☑ | .env ignored; only .env.example committed |
 | AC30 | Production monitoring operational | ⏳ | needs server |
 
 ## S33 — Daily CEO report (8:00 AM IST)
 
 | ID | Block | Fields | Status |
 |---|---|---|---|
-| S33.1 | Business | yesterday revenue, approved commissions, pending commissions, expenses, operating profit, verified cash receipts, monthly target progress | ☐ |
-| S33.2 | Product | active products, discovered, published, updated, removed, price changes, new merchants, pending applications | ☐ |
-| S33.3 | Traffic | visitors, organic, social, returning, affiliate clicks, conversion, best sources, earnings/visitor | ☐ |
-| S33.4 | Marketing | new content, videos, posts, email performance, search impressions/clicks, ad spend, profitable campaigns | ☐ |
-| S33.5 | AI agents | total, active, successful, failed, pending dependencies, AI expenses, infra health | ☐ |
-| S33.6 | Owner actions | verifications, financial decisions, critical problems, recommendations | ☐ |
-| S33.7 | Next 24h | planned tasks, product opportunities, marketing priorities, revenue opportunities | ☐ |
-| S33.8 | Delivered to dashboard + approved channels at 08:00 Asia/Kolkata (02:30 UTC) | ☐ |
+| S33.1 | Business | yesterday revenue, approved commissions, pending commissions, expenses, operating profit, verified cash receipts, monthly target progress | ◐ A60 report (finance from DB) |
+| S33.2 | Product | active products, discovered, published, updated, removed, price changes, new merchants, pending applications | ◐ |
+| S33.3 | Traffic | visitors, organic, social, returning, affiliate clicks, conversion, best sources, earnings/visitor | ◐ |
+| S33.4 | Marketing | new content, videos, posts, email performance, search impressions/clicks, ad spend, profitable campaigns | ◐ marketing data empty until channels exist |
+| S33.5 | AI agents | total, active, successful, failed, pending dependencies, AI expenses, infra health | ☑ |
+| S33.6 | Owner actions | verifications, financial decisions, critical problems, recommendations | ☑ |
+| S33.7 | Next 24h | planned tasks, product opportunities, marketing priorities, revenue opportunities | ◐ |
+| S33.8 | Delivered to dashboard + approved channels at 08:00 Asia/Kolkata (02:30 UTC) | ☑ A60 cron 0 8 * * * Asia/Kolkata (test) |
 
 ## S34 — Final execution command
 

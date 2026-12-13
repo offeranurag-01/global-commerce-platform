@@ -1,0 +1,33 @@
+# Project status
+
+_Last updated: 13 Dec 2026 (end of build session 1). Update this file at the end of every session; the next session starts here._
+
+## Summary
+Phase 1 (foundation) is built and tested. Parts of phases 2, 3, 5 and 6 are in place. **Nothing is deployed yet** (needs a VPS, see OWNER_ACTIONS.md 1.1). **No real products, partners or revenue exist yet**; the catalogue is empty by design until affiliate programmes approve the site.
+
+## Done and verified (tests in TEST_RESULTS.md)
+- Requirements traceability: `docs/REQUIREMENTS_CHECKLIST.md` (all 34 sections, 60 agents, 40 tools, 45 dashboard sections, 30 acceptance criteria)
+- Monorepo: `packages/core` (domain logic), `packages/db` (schema, migrations, metrics), `apps/worker` (agents), `apps/api` (NestJS), `apps/web` (Next.js)
+- Database: 60+ tables covering every S26 entity, provenance on offers, idempotency keys, pgvector, FTS, synthetic-data flag
+- Pricing engine (S10 formula reproduces 30.77), scoring (S9), dedupe (GTIN/MPN/fuzzy), affiliate link builder with attribution protection
+- Orchestrator: 60 agents registered, 21 with real handlers, DB-stored schedules, no duplicate schedulers on restart, emergency pause, budget pause, retries, escalation to owner actions
+- Admin API + dashboard: MFA login, real-time overview from DB, agent table with run/pause/resume/logs/schedule/budget/permissions, failed tasks + retry, owner action centre with automatic continuation, daily reports, settings
+- Storefront (BuySense brand): home, categories, search, product page with offers/price history/alerts/structured data, AI assistant (deterministic mode), 19 calculators + 12 catalogue tools (31 of 40), 14 policy drafts, sitemap (eligible pages only), robots
+- Docker Compose (Postgres+pgvector, Redis AOF, migrate, api, worker, web, Caddy auto-TLS for buysense.online)
+
+## In progress / next (in order)
+1. **Product importers** (S8): CSV/XML/JSON feed adapters with provenance, dedupe on import, rate limits → Agent A06. Needed as soon as the first programme approves.
+2. **LLM provider abstraction** + cost metering → unlocks A16, A20, A25, A40 full mode (needs `LLM_API_KEY`).
+3. **PayPal sandbox** integration: server-side create/capture, webhook signature verification, refunds (needs sandbox keys).
+4. Remaining 39 agent handlers (see AGENT_REGISTRY.md), prioritised by revenue impact: A06, A19, A47, A16, A12, A25, A26, A27, A29, A36, A41.
+5. Remaining 9 tools (comparison, laptop selector, PC builder, software recommender, review summariser, coupons, compatibility, laptop upgrade, renewal reminder).
+6. Customer accounts UI (wishlists, saved comparisons, preferences), referral programme, browser extension.
+7. Remaining dashboard sections (see checklist S21): many are currently covered by Overview/Agents tabs; dedicated pages still to build.
+8. Hindi + other language UI, hreflang, localised URLs.
+9. CI on GitHub Actions (workflow file included; runs once Actions is enabled on the repo).
+
+## Blocked on owner (OWNER_ACTIONS.md)
+VPS + DNS · legal business details · affiliate applications and tax forms · PayPal · AI key · notification webhook · off-site backup storage.
+
+## How to resume
+`pnpm install && pnpm -r build`, start Postgres (with pgvector) and Redis, `pnpm db:migrate && pnpm db:seed`, then see README "Run locally". Read this file and `docs/REQUIREMENTS_CHECKLIST.md` first.

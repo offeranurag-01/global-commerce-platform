@@ -1,0 +1,19 @@
+# Test results
+
+_Run: 13 Dec 2026, build session 1, Node 22, PostgreSQL 16 + pgvector, Redis 7. All synthetic data used by tests is flagged `is_synthetic` and dropped after the run._
+
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/core` unit | **25 / 25 pass** | Pricing formula (20/(1−0.10−0.25)=30.77), margin vs markup, direct-sale decision, scoring profiles sum to 100, compliance override, commission-free ranking, 50,000 allocation + milestone rescaling, GTIN check digits, dedupe, affiliate link attribution, module flags default off, 60 agents registered |
+| `@gacp/worker` integration | **10 / 10 pass** | 60 agents synced, unimplemented shown `disabled`; no duplicate schedules after restart; A60 at 08:00 Asia/Kolkata; A52 health; A54 backup + `pg_restore` verification; A60 daily report; emergency pause; failure → owner action → successful retry; **50,000 synthetic products: search < 500 ms, re-import creates no duplicates, synthetic rows excluded from counts**; pending vs approved commission separation |
+| `@gacp/api` integration | **11 / 11 pass** | RFC 6238 TOTP vectors; admin MFA enforced; overview from DB; agent run/pause/resume/schedule/permissions; emergency pause; owner-action continuation; catalogue search; `/go` redirect preserves `tag=store-21` and logs click; price alerts |
+| `@gacp/web` unit | **5 / 5 pass** | Calculators (incl. TV size 61.48″), assistant query parser, 40 tools registered with honest status |
+| `next build` | **pass** (72 pages) | All storefront, tool, policy and admin routes compile |
+| Manual: live local stack | pass | Home, tools, assistant, sitemap return 200; run-now tasks for A52, A57, A23, A56 succeeded; A56 filed "Business legal details needed" owner action |
+| Manual: screenshots | pass | Desktop + mobile home and a tool page render on-brand (see project files) |
+
+## Not yet tested (honest list)
+- Docker image build and `docker compose up` on a real VPS (needs server).
+- TLS issuance for buysense.online (needs DNS).
+- Any external integration: affiliate networks, PayPal sandbox, LLM, SMTP, social (none built or credentialed yet).
+- Accessibility audit (axe/Lighthouse) and cross-browser device testing.
