@@ -10,5 +10,12 @@
     "db:migrate": "pnpm --filter @gacp/db migrate",
     "db:seed": "pnpm --filter @gacp/db seed"
   },
-  "engines": { "node": ">=22" }
+  "engines": {
+    "node": ">=22"
+  },
+  "pnpm": {
+    "overrides": {
+      "postcss": "^8.5.35"
+    }
+  }
 }
