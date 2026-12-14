@@ -6,7 +6,7 @@ import { CronExpressionParser } from 'cron-parser';
 import { financeSummary, catalogueCounts, trafficSummary, agentSummary, ownerActionSummary, importCommissions, sendMail, smtpConfig, verifySmtp, checkMailDns,
   cuelinksConfig, cuelinksPing, cuelinksCampaigns, cuelinksConvert, cuelinksTransactionsSince, markCuelinksIntegrated, CUELINKS_LINK_HOSTS,
   awinConfig, awinJoinedProgrammes, syncAwinProgrammes, awinFeedList, syncAwinFeeds, awinRecentTransactions,
-  admitadConfig, admitadToken, admitadWebsite, admitadConnectedProgrammes, syncAdmitadProgrammes, admitadActions } from '@gacp/db';
+  admitadConfig, admitadToken, admitadWebsite, admitadGrantedScopes, admitadConnectedProgrammes, syncAdmitadProgrammes, admitadActions } from '@gacp/db';
 import { parseCommissionReport } from '@gacp/core';
 import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
@@ -493,12 +493,13 @@ export class AdminController {
     if (!c) return { ok: false, steps: [{ step: 'credentials', ok: false, detail: 'set ADMITAD_CLIENT_ID and ADMITAD_CLIENT_SECRET in Hostinger environment variables' }] };
     const step = async (name: string, f: () => Promise<string>) => { try { steps.push({ step: name, ok: true, detail: await f() }); return true; } catch (e) { steps.push({ step: name, ok: false, detail: (e as Error).message }); return false; } };
     let token = ''; let wid = 0;
-    if (await step('sign in (client credentials)', async () => { token = await admitadToken(c); return 'token issued'; })
-      && await step('ad space', async () => { const w = await admitadWebsite(c, token); wid = w.id; return `${w.name} (id ${w.id})`; })) {
+    if (await step('sign in (client credentials)', async () => { token = await admitadToken(c); return `token issued; scopes granted: ${admitadGrantedScopes || 'not reported'}`; })
+      && await step('ad space', async () => { const w = await admitadWebsite(c, token); wid = w.id; return `${w.name} (id ${w.id})`; })
+      && await step('ad space reachable with these credentials', async () => { const l = await admitadConnectedProgrammes(c, token, wid); return `${l.length} connected programmes visible`; })) {
       await step('connected programmes saved with link templates', async () => { const s = await syncAdmitadProgrammes(this.db, await admitadConnectedProgrammes(c, token, wid)); return `${s.connected} connected, ${s.created} new, ${s.suspended} no longer connected, ${s.noLink} without a link`; });
       await step('statistics (last 90 days)', async () => `${(await admitadActions(c, token, wid, null, new Date())).length} actions`);
     }
-    const ok = steps.every((x) => x.ok); const verified = steps.length >= 3 && steps[2]!.ok;
+    const ok = steps.every((x) => x.ok); const verified = steps.some((x) => x.step.startsWith('connected programmes saved') && x.ok);
     if (verified) await satisfy(this.db, 'commission report imported or network reporting API configured');
     await this.db.query(`INSERT INTO integration_credentials (integration, secret_ref, status, verified_at, notes) VALUES ('admitad','env:ADMITAD_*',$1,CASE WHEN $2 THEN now() END,'api self-test')
       ON CONFLICT (integration) DO UPDATE SET status=EXCLUDED.status, notes=EXCLUDED.notes, verified_at=COALESCE(EXCLUDED.verified_at, integration_credentials.verified_at)`, [verified ? 'verified' : 'failed', verified]);

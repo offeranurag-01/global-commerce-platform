@@ -22,13 +22,16 @@ export function admitadConfig(env: Record<string, string | undefined>): AdmitadC
 
 const scrub = (s: string, c: AdmitadConfig) => s.replaceAll(c.secret, '***');
 
+/** Scopes the last token was actually granted (shown by the self-test). */
+export let admitadGrantedScopes = '';
 export async function admitadToken(c: AdmitadConfig): Promise<string> {
   const body = new URLSearchParams({ grant_type: 'client_credentials', client_id: c.clientId, scope: ADMITAD_SCOPES.join(' ') });
   const res = await fetch(`${c.api}/token/`, { method: 'POST', body, signal: AbortSignal.timeout(20_000),
     headers: { Authorization: `Basic ${Buffer.from(`${c.clientId}:${c.secret}`).toString('base64')}`, 'Content-Type': 'application/x-www-form-urlencoded' } });
   const text = await res.text();
   if (!res.ok) throw new Error(scrub(`token ${res.status} ${text.slice(0, 200)}`, c));
-  const t = JSON.parse(text) as { access_token?: string };
+  const t = JSON.parse(text) as { access_token?: string; scope?: string };
+  admitadGrantedScopes = t.scope ?? '';
   if (!t.access_token) throw new Error('token response without access_token');
   return t.access_token;
 }
@@ -44,8 +47,11 @@ async function get<T>(c: AdmitadConfig, token: string, path: string, q: Record<s
 
 /** The ad space to use: ADMITAD_WEBSITE_ID, or the active ad space on our domain. */
 export async function admitadWebsite(c: AdmitadConfig, token: string): Promise<{ id: number; name: string; site_url?: string }> {
-  const r = await get<{ results: { id: number; name: string; site_url?: string; status?: string }[] }>(c, token, '/websites/v2/', { limit: 100 });
-  const list = r.results ?? [];
+  // A configured ad space id is used directly: the websites list can come back empty for some accounts/scopes.
+  if (c.websiteId) return { id: c.websiteId, name: `ad space ${c.websiteId}` };
+  type W = { id: number; name: string; site_url?: string; status?: string };
+  let list = (await get<{ results: W[] }>(c, token, '/websites/v2/', { limit: 100 })).results ?? [];
+  if (!list.length) list = (await get<{ results: W[] }>(c, token, '/websites/', { limit: 100 }).catch(() => ({ results: [] as W[] }))).results ?? [];
   const hostOf = (u?: string) => { const s = (u ?? '').trim(); try { return new URL(/^https?:\/\//i.test(s) ? s : `https://${s}`).hostname.replace(/^www\./, '').toLowerCase(); } catch { return ''; } };
   const onDomain = list.filter((w) => hostOf(w.site_url) === c.siteHost || w.name?.trim().toLowerCase() === c.siteHost.split('.')[0]);
   const pick = c.websiteId ? list.find((w) => Number(w.id) === c.websiteId)
