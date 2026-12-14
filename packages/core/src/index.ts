@@ -11,3 +11,4 @@ export * from './feeds.js';
 export * from './compliance.js';
 export * from './affiliate.js';
 export * from './content.js';
+export * from './category-keywords.js';

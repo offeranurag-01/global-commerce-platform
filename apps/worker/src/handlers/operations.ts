@@ -12,6 +12,7 @@ import {
   scoreProduct, SCORING_PROFILES, DEFAULT_PUBLISH_THRESHOLD, DEFAULT_TARGET_MARGINS, decideDirectSale, sumFixed, sumVariable,
   normaliseText, type ScoringProfileName, type FixedCosts, type VariableRates,
 } from '@gacp/core';
+import { CATEGORY_KEYWORDS } from '@gacp/core';
 import type { AgentHandler } from '../context.js';
 
 // ─── A52 Website health ───
@@ -214,8 +215,12 @@ export const productValidation: AgentHandler = async (ctx) => {
             (SELECT count(*) FROM product_specs s WHERE s.product_id=p.id) specs,
             (SELECT count(*) FROM product_images i WHERE i.product_id=p.id) images,
             (SELECT bool_or(m.verified) FROM offers o JOIN merchants m ON m.id=o.merchant_id WHERE o.product_id=p.id) merchant_verified,
+            (SELECT max(CASE WHEN ap.status IN ('approved','integrated') OR s.status IN ('verified','active') THEN 1 WHEN ap.status='provisional' THEN 0.6 ELSE 0 END)
+               FROM offers o LEFT JOIN affiliate_programmes ap ON ap.id=o.programme_id LEFT JOIN suppliers s ON s.id=o.supplier_id WHERE o.product_id=p.id) partner_standing,
+            (SELECT bool_or(o.price > 0 AND o.min_price IS NOT NULL AND o.price >= o.min_price) FROM offers o WHERE o.product_id=p.id AND o.model IN ('dropship','print_on_demand','digital')) direct_margin_ok,
+            (SELECT bool_or(o.model NOT IN ('dropship','print_on_demand') OR o.shipping_price IS NOT NULL) FROM offers o WHERE o.product_id=p.id AND o.availability='in_stock') delivery_known,
             (SELECT count(*) FROM offers o WHERE o.product_id=p.id AND o.availability='in_stock') in_stock,
-            (SELECT max(o.commission_rate) FROM offers o WHERE o.product_id=p.id) commission,
+            (SELECT max(coalesce(o.commission_rate, ap.commission_rate)) FROM offers o LEFT JOIN affiliate_programmes ap ON ap.id=o.programme_id WHERE o.product_id=p.id) commission,
             (SELECT count(*) FROM search_history h WHERE h.query ILIKE '%' || split_part(p.title,' ',1) || '%' AND h.searched_at > now() - interval '30 days') demand_hits
        FROM products p LEFT JOIN categories c ON c.id=p.category_id
       WHERE p.status IN ('research','pending') AND p.merged_into IS NULL
@@ -233,9 +238,11 @@ export const productValidation: AgentHandler = async (ctx) => {
     // Inputs come only from data we hold; missing data scores 0 rather than being guessed.
     const r = scoreProduct({
       customerDemand: Math.min(1, Number(p.demand_hits) / 20),
-      expectedContribution: p.commission != null ? Math.min(1, Number(p.commission) / 0.1) : 0,
-      merchantReliability: p.merchant_verified ? 1 : 0,
-      deliveryQuality: Number(p.in_stock) > 0 ? 0.7 : 0,
+      // Direct sales: A15 priced it at or above the category's minimum margin. Affiliate: the commission rate we hold.
+      expectedContribution: p.direct_margin_ok ? 1 : p.commission != null ? Math.min(1, Number(p.commission) / 0.1) : 0,
+      // Sold through a programme that approved us, or a supplier whose API we verified.
+      merchantReliability: p.merchant_verified ? 1 : Number(p.partner_standing ?? 0),
+      deliveryQuality: Number(p.in_stock) > 0 ? (p.delivery_known ? 1 : 0.7) : 0,
       dataQuality: Math.min(1, ((p.description?.length ?? 0) >= 200 ? 0.4 : 0) + Math.min(0.3, Number(p.specs) * 0.06) + (Number(p.images) > 0 ? 0.3 : 0)),
     }, checks, SCORING_PROFILES[profile], threshold);
     const status = r.blockedBy.length ? 'needs_review' : r.publishable ? 'active' : 'research';
@@ -271,18 +278,32 @@ export const productValidation: AgentHandler = async (ctx) => {
 // ─── A10 Categorisation (rule-based keyword match on subcategory names) ───
 export const productCategorisation: AgentHandler = async (ctx) => {
   const cats = (await ctx.db.query(`SELECT id, name FROM categories WHERE parent_id IS NOT NULL AND status='active'`)).rows
-    .map((c) => ({ id: c.id as string, tokens: normaliseText(c.name).split(' ').filter((t: string) => t.length > 3).map((t: string) => t.replace(/s$/, '')) }));
-  const { rows } = await ctx.db.query(`SELECT id, title FROM products WHERE category_id IS NULL AND merged_into IS NULL LIMIT 500`);
+    .map((c) => ({ id: c.id as string, name: c.name as string,
+      tokens: normaliseText(c.name).split(' ').filter((t: string) => t.length > 3).map((t: string) => t.replace(/s$/, '')),
+      keywords: (CATEGORY_KEYWORDS[c.name as string] ?? []).map((k) => ` ${normaliseText(k)} `) }));
+  // Products still in research or needs_review are retried, so better keywords can place earlier misses.
+  const { rows } = await ctx.db.query(`SELECT id, title, source_category FROM products WHERE category_id IS NULL AND merged_into IS NULL
+      AND status IN ('research','needs_review','pending') ORDER BY updated_at LIMIT 500`);
   let assigned = 0;
   for (const p of rows) {
-    const title = normaliseText(p.title);
+    const title = ` ${normaliseText(p.title)} `;
+    const src = ` ${normaliseText(p.source_category ?? '')} `;
     let best: { id: string; hits: number } | null = null;
     for (const c of cats) {
-      const hits = c.tokens.filter((t) => title.includes(t)).length;
+      // Category words in the title or the feed's own category count double; other keywords once (title first, then feed category).
+      const hits = c.tokens.filter((t) => title.includes(t) || src.includes(t)).length * 2
+        + c.keywords.filter((k) => title.includes(k)).length + c.keywords.filter((k) => src.includes(k)).length * 0.5;
       if (hits > 0 && (!best || hits > best.hits)) best = { id: c.id, hits };
     }
-    if (best) { await ctx.db.query(`UPDATE products SET category_id=$2 WHERE id=$1`, [p.id, best.id]); assigned++; }
-    else await ctx.db.query(`UPDATE products SET status='needs_review' WHERE id=$1 AND status='research'`, [p.id]);
+    if (best) { await ctx.db.query(`UPDATE products SET category_id=$2, status=CASE WHEN status='needs_review' AND coalesce((compliance->>'legal')::boolean,false) AND coalesce((compliance->>'safety')::boolean,false) THEN 'research' ELSE status END, updated_at=now() WHERE id=$1`, [p.id, best.id]); assigned++; }
+    else await ctx.db.query(`UPDATE products SET status='needs_review', updated_at=now() WHERE id=$1 AND status='research'`, [p.id]);
+  }
+  // Newly categorised products can be priced (A15 needs the category's margins) and validated (A09) now, not hours later.
+  if (assigned > 0) {
+    const stamp = ctx.now.toISOString().slice(0, 16);
+    const unpriced = Number((await ctx.db.query(`SELECT count(*) n FROM offers WHERE model IN ('dropship','print_on_demand') AND price = 0 AND cost_breakdown IS NOT NULL`)).rows[0].n);
+    if (unpriced > 0) await ctx.enqueueTask('A15', 'run_now', {}, `a15-after-a10-${stamp}`);
+    else await ctx.enqueueTask('A09', 'run_now', {}, `a09-after-a10-${stamp}`);
   }
   return { uncategorised: rows.length, assigned };
 };
@@ -339,6 +360,7 @@ export const dynamicPricing: AgentHandler = async (ctx) => {
       await ctx.log('error', 'pricing failed', { offerId: o.id, error: (e as Error).message });
     }
   }
+  if (results.repriced > 0) await ctx.enqueueTask('A09', 'run_now', {}, `a09-after-a15-${ctx.now.toISOString().slice(0, 16)}`);
   return results;
 };
 

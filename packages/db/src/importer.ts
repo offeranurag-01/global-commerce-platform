@@ -104,10 +104,10 @@ export async function importFeedItems(db: pg.Pool, feed: FeedRow, items: FeedIte
                 if (nb) brandId = await idFor(client, `INSERT INTO brands (name, normalised_name) VALUES ($1,$2) ON CONFLICT (normalised_name) DO UPDATE SET name=brands.name RETURNING id`, [it.brand, nb]);
               }
               const slug = `${slugify(it.title).slice(0, 80) || 'product'}-${createHash('sha1').update(`${feed.merchant_name}|${it.sourceProductId}`).digest('hex').slice(0, 8)}`;
-              productId = await idFor(client, `INSERT INTO products (canonical_key, slug, title, brand_id, category_id, product_type, description, gtin, mpn, status, compliance)
-                VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'research',$10) ON CONFLICT (slug) DO UPDATE SET updated_at=now() RETURNING id`,
+              productId = await idFor(client, `INSERT INTO products (canonical_key, slug, title, brand_id, category_id, product_type, description, gtin, mpn, status, compliance, source_category)
+                VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'research',$10,$11) ON CONFLICT (slug) DO UPDATE SET updated_at=now(), source_category=coalesce(products.source_category, EXCLUDED.source_category) RETURNING id`,
                 [key, slug, it.title, brandId, matchCategory(it.category), productType(feed.model), it.description ?? null, normaliseGtin(it.gtin), it.mpn ?? null,
-                 JSON.stringify(compliance(it, feed))]);
+                 JSON.stringify(compliance(it, feed)), it.category?.slice(0, 300) ?? null]);
               createdToday++;
               stats.created++;
             } else stats.updated++;
@@ -116,6 +116,7 @@ export async function importFeedItems(db: pg.Pool, feed: FeedRow, items: FeedIte
           const tracked = feed.links_are_tracked ? it.url : null;
           const direct = DIRECT.includes(feed.model);
           const cb = direct ? costBreakdown(it, defaults) : null;
+          if (existing && it.category) await client.query(`UPDATE products SET source_category=$2 WHERE id=$1 AND source_category IS NULL`, [existing.product_id, it.category.slice(0, 300)]);
           if (existing && direct) {
             // Price is ours (A15); the feed updates cost and stock only.
             await client.query(`UPDATE offers SET cost_breakdown=$2, shipping_price=$3, availability=$4, destination_url=$5, currency_code=$6,

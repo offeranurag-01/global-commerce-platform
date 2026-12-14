@@ -93,7 +93,7 @@ export async function seed(pool: pg.Pool): Promise<Record<string, number>> {
       ['revenue_milestone_3', 10000, 'USD/month', 'objective, not guaranteed'],
       ['revenue_long_term', 100000, 'USD/month', 'ambition, not guaranteed'],
       ['operating_profit_initial', 2000, 'USD/month', 'objective, not guaranteed'],
-      ['publish_threshold', 70, 'score', 'S9.4'],
+      ['publish_threshold', 40, 'score', 'S9.4 (owner set 40 for launch, 14 Dec 2026)'],
       ['daily_research_cap', 5000, 'products/day', 'S8.6'],
       ['daily_validate_cap', 1000, 'products/day', 'S8.6'],
       ['daily_publish_cap', 1000, 'products/day', 'S8.6'],

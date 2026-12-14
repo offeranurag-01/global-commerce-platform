@@ -3,6 +3,7 @@
  * Launch sequence (S29): listen (503 + /health phase) → migrate → seed reference data (idempotent) → API → website → ready.
  */
 import http from 'node:http';
+import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import next from 'next';
@@ -16,6 +17,8 @@ const port = Number(env.PORT ?? 3000);
 process.env.BACKUP_MODE ??= 'external';
 // Server-side pages fetch the API in the same process.
 process.env.API_INTERNAL_URL ??= `http://127.0.0.1:${port}/api`;
+// Marks the site's own server-side page renders so they are not rate-limited as one visitor (see SiteThrottlerGuard).
+process.env.INTERNAL_API_TOKEN ??= randomBytes(24).toString('hex');
 
 // Listen at once: while startup runs (migrations, seed, Next.js), /health reports the phase and any error
 // and other pages get a short 503, instead of nginx timing out with a 504 and no clue why.

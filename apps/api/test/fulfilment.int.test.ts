@@ -1,0 +1,107 @@
+/**
+ * Direct sale, end to end on our side: a supplier-fed, priced offer → checkout (PayPal stand-in) → verified capture →
+ * customer confirmation email → admin records the supplier order → tracking + shipped email → delivered → refund started.
+ * PayPal itself and the supplier's own ordering are outside this test (sandbox self-test / owner places supplier orders).
+ */
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import request from 'supertest';
+import pg from 'pg';
+import http from 'node:http';
+import { randomBytes } from 'node:crypto';
+
+const mock = http.createServer((req, res) => {
+  let body = ''; req.on('data', (c) => (body += c));
+  req.on('end', () => {
+    const send = (o: unknown) => { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(o)); };
+    if (req.url === '/v1/oauth2/token') return send({ access_token: 'tok', expires_in: 3600 });
+    if (req.url === '/v2/checkout/orders') return send({ id: 'PP-' + randomBytes(4).toString('hex'), status: 'PAYER_ACTION_REQUIRED', links: [{ rel: 'payer-action', href: 'https://www.sandbox.paypal.com/checkoutnow?token=x' }] });
+    if (req.url?.endsWith('/capture')) return send({ id: 'PP-E2E', status: 'COMPLETED', purchase_units: [{ payments: { captures: [{ id: 'CAP-' + randomBytes(4).toString('hex'), status: 'COMPLETED', amount: { value: '33.98', currency_code: 'USD' } }] } }] });
+    res.statusCode = 404; res.end('{}');
+  });
+});
+
+let db: pg.Pool; let app: any; let srv: any; let offerId: string; let supplierId: string; let token = '';
+const sent: { to: string; subject: string; text: string }[] = [];
+
+beforeAll(async () => {
+  await new Promise<void>((r) => mock.listen(0, '127.0.0.1', () => r()));
+  const port = (mock.address() as { port: number }).port;
+  Object.assign(process.env, {
+    NODE_ENV: 'test', DATABASE_URL: process.env.TEST_DATABASE_URL, APP_ENCRYPTION_KEY: randomBytes(32).toString('base64'), RATE_LIMIT_PER_MINUTE: '10000',
+    PAYPAL_CLIENT_ID: 'id', PAYPAL_CLIENT_SECRET: 'secret', PAYPAL_WEBHOOK_ID: 'wh', PAYPAL_API_BASE: `http://127.0.0.1:${port}`, DROPSHIPPING_ENABLED: 'true',
+    SMTP_USER: 'info@buysense.online', SMTP_PASSWORD: 'x',
+  });
+  const { migrate, seed, setMailTransportForTests } = await import('@gacp/db');
+  setMailTransportForTests(() => ({ sendMail: async (m: any) => { sent.push(m); return { messageId: `m${sent.length}` }; } }) as any);
+  const { createApp } = await import('../dist/main.js');
+  const { hashPassword, totp } = await import('../dist/security.js');
+  db = new pg.Pool({ connectionString: process.env.TEST_DATABASE_URL });
+  await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
+  await migrate(db); await seed(db);
+  await db.query(`UPDATE countries SET direct_sales_enabled=true WHERE code='US'`);
+  await db.query(`UPDATE system_settings SET value='{"supplierOrderingVerified":true,"returnResponsibilityEstablished":true,"taxRequirementsAddressed":true,"fundingLimitsConfigured":true,"maxOrderValueUsd":200}' WHERE key='direct_sale_readiness'`);
+  supplierId = (await db.query(`SELECT id FROM suppliers WHERE name='Printify'`)).rows[0].id;
+  const cat = (await db.query(`SELECT id FROM categories WHERE name='Cookware'`)).rows[0].id;
+  const p = await db.query(`INSERT INTO products (slug, title, product_type, category_id, status, compliance) VALUES ('logo-mug','BuySense logo mug','physical',$1,'active','{}') RETURNING id`, [cat]);
+  offerId = (await db.query(`INSERT INTO offers (product_id, model, supplier_id, country_code, currency_code, price, shipping_price, min_price, status, availability, source_merchant, source_product_id, destination_url)
+    VALUES ($1,'print_on_demand',$2,'US','USD',14.99,5.79,12,'active','in_stock','Printify','printify:abc','https://printify.com/app/editor/abc') RETURNING id`, [p.rows[0].id, supplierId])).rows[0].id;
+  await db.query(`INSERT INTO users (email, password_hash, is_admin) VALUES ('owner@example.test',$1,true)`, [await hashPassword('correct horse battery staple')]);
+  app = await createApp(); await app.init(); srv = app.getHttpServer();
+  const l = await request(srv).post('/auth/login').send({ email: 'owner@example.test', password: 'correct horse battery staple' }).expect(200);
+  token = l.body.token;
+  const e = await request(srv).post('/auth/mfa/enrol').set('Authorization', `Bearer ${token}`).expect(200);
+  await request(srv).post('/auth/mfa/verify').set('Authorization', `Bearer ${token}`).send({ code: totp(e.body.secret) }).expect(200);
+});
+afterAll(async () => { await app?.close(); await db?.end(); mock.close(); });
+
+const admin = (m: 'get' | 'post', path: string) => (request(srv) as any)[m](path).set('Authorization', `Bearer ${token}`);
+
+describe('direct sale end to end', () => {
+  let orderId = ''; let soId = '';
+  it('customer pays; order is paid only from the verified capture; confirmation email goes out', async () => {
+    const c = await request(srv).post('/checkout/orders').send({ email: 'buyer@example.com', country: 'US', idempotencyKey: randomBytes(12).toString('hex'),
+      items: [{ offerId, quantity: 2 }], shippingAddress: { name: 'A Buyer', line1: '1 Main St', city: 'Austin', postalCode: '73301', country: 'US' } }).expect(201);
+    expect(c.body.total).toBe(35.77); // 2 × 14.99 + 5.79 delivery
+    orderId = c.body.orderId;
+    // PayPal stand-in captures a different amount → disputed, never paid
+    const bad = await request(srv).post(`/checkout/orders/${orderId}/capture`).expect(200);
+    expect(bad.body.status).toBe('disputed');
+    expect(sent).toHaveLength(0);
+  });
+
+  it('a matching capture marks paid and emails the customer', async () => {
+    const c = await request(srv).post('/checkout/orders').send({ email: 'buyer@example.com', country: 'US', idempotencyKey: randomBytes(12).toString('hex'),
+      items: [{ offerId, quantity: 1 }], shippingAddress: { name: 'A Buyer', line1: '1 Main St', city: 'Austin', postalCode: '73301', country: 'US' } }).expect(201);
+    orderId = c.body.orderId;
+    await db.query(`UPDATE orders SET total=33.98 WHERE id=$1`, [orderId]); // align with the stand-in's fixed capture amount
+    expect((await request(srv).post(`/checkout/orders/${orderId}/capture`).expect(200)).body.status).toBe('paid');
+    expect(sent.at(-1)).toMatchObject({ to: 'buyer@example.com' });
+    expect(sent.at(-1)!.subject).toMatch(/confirmed/);
+    expect(sent.at(-1)!.text).toContain('BuySense logo mug');
+  });
+
+  it('admin sees it with the supplier item and can reveal the address (audited)', async () => {
+    const list = await admin('get', '/admin/orders').expect(200);
+    const o = list.body.find((x: any) => x.id === orderId);
+    expect(o.lines[0]).toMatchObject({ supplier_name: 'Printify', source_product_id: 'printify:abc' });
+    const a = await admin('get', `/admin/orders/${orderId}/address`).expect(200);
+    expect(a.body.line1).toBe('1 Main St');
+    expect((await db.query(`SELECT 1 FROM audit_logs WHERE action='order_address_view'`)).rowCount).toBe(1);
+  });
+
+  it('records the supplier order, then tracking emails the customer; then delivered; refund flow', async () => {
+    await admin('post', `/admin/orders/${orderId}/tracking`).send({ supplierOrderId: '00000000-0000-0000-0000-000000000000', carrier: 'USPS', trackingNumber: '9400' }).expect(404);
+    const so = await admin('post', `/admin/orders/${orderId}/supplier-order`).send({ supplierId, reference: 'PFY-123', cost: 10.82 }).expect(201);
+    soId = so.body.supplierOrderId;
+    expect((await db.query(`SELECT status FROM orders WHERE id=$1`, [orderId])).rows[0].status).toBe('forwarded');
+    expect((await db.query(`SELECT status FROM owner_actions WHERE dedupe_key=$1`, [`order-paid:${orderId}`])).rows[0].status).toBe('done');
+    const t = await admin('post', `/admin/orders/${orderId}/tracking`).send({ supplierOrderId: soId, carrier: 'USPS', trackingNumber: '9400111899223', trackingUrl: 'https://tools.usps.com/go/TrackConfirmAction?tLabels=9400111899223' }).expect(201);
+    expect(t.body.email).toBe('sent');
+    expect(sent.at(-1)!.text).toContain('9400111899223');
+    expect((await db.query(`SELECT status, shipped_at FROM orders WHERE id=$1`, [orderId])).rows[0]).toMatchObject({ status: 'shipped' });
+    await admin('post', `/admin/orders/${orderId}/status`).send({ status: 'cancelled' }).expect(400);
+    await admin('post', `/admin/orders/${orderId}/status`).send({ status: 'delivered' }).expect(201);
+    const r = await admin('post', `/admin/orders/${orderId}/status`).send({ status: 'refund_pending', note: 'damaged' }).expect(201);
+    expect(r.body.note).toMatch(/PayPal/);
+  });
+});

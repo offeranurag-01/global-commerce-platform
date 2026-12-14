@@ -12,6 +12,8 @@ import { parseCommissionReport } from '@gacp/core';
 import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
 import { paypalConfig, sandboxSelfTest } from './paypal.js';
+import { decrypt } from './security.js';
+import { orderLines, sendOrderShipped } from '@gacp/db';
 
 type AReq = Request & { user: SessionUser };
 const AgentCode = z.string().regex(/^A\d{2}$/);
@@ -518,7 +520,9 @@ export class AdminController {
   async supplierSelfTest(@Param('code') code: string, @Req() req: AReq) {
     if (!(code in SUPPLIERS)) throw new NotFoundException('unknown supplier');
     const sc = code as SupplierCode; const s = SUPPLIERS[sc]; const env = process.env;
-    const country = (env.SUPPLIER_SHIP_TO ?? 'US').toUpperCase();
+    // One feed per delivery country (delivery cost differs); SUPPLIER_SHIP_TO may list several, e.g. "US,GB,CA,AU".
+    const countries = [...new Set((env.SUPPLIER_SHIP_TO ?? 'US').toUpperCase().split(/[\s,]+/).filter((c) => /^[A-Z]{2}$/.test(c)))].slice(0, 8);
+    const country = countries[0] ?? 'US';
     const steps: { step: string; ok: boolean; detail?: string }[] = [];
     if (!env[s.env]) return { ok: false, steps: [{ step: 'credentials', ok: false, detail: `set ${s.env} in Hostinger environment variables` }] };
     let read = false;
@@ -530,8 +534,14 @@ export class AdminController {
         detail: page.items.map((i) => `${i.title.slice(0, 40)}: cost $${i.price.toFixed(2)}, delivery ${i.shipping == null ? 'unknown (not priced)' : '$' + i.shipping.toFixed(2)}`).join('; ') || (sc === 'cj' ? 'no products yet: add products to "My Products" in CJ first' : 'no products yet: create products in your store first') });
     } catch (e) { steps.push({ step: `sign in and read your ${s.name} products`, ok: false, detail: (e as Error).message.slice(0, 300) }); }
     if (read) {
-      const f = await ensureSupplierFeed(this.db, sc, country);
-      steps.push({ step: 'supplier and product feed saved', ok: true, detail: `feed ${f.created ? 'created' : 'already registered'}; imports run ${env.DROPSHIPPING_ENABLED === 'true' ? 'on the next ticks' : 'once DROPSHIPPING_ENABLED=true'}` });
+      const made: string[] = [];
+      for (const c of countries.length ? countries : ['US']) {
+        const known = (await this.db.query(`SELECT 1 FROM countries WHERE code=$1`, [c])).rowCount;
+        if (!known) { made.push(`${c}: unknown country code`); continue; }
+        const f = await ensureSupplierFeed(this.db, sc, c);
+        made.push(`${c} ${f.created ? 'created' : 'already registered'}`);
+      }
+      steps.push({ step: 'supplier and product feeds saved', ok: true, detail: `${made.join(', ')}; imports run ${env.DROPSHIPPING_ENABLED === 'true' ? 'on the next ticks' : 'once DROPSHIPPING_ENABLED=true'}` });
     }
     const ok = steps.every((x) => x.ok);
     await this.db.query(`INSERT INTO integration_credentials (integration, secret_ref, status, verified_at, notes) VALUES ($1,$2,$3,CASE WHEN $4 THEN now() END,'api self-test')
@@ -539,6 +549,78 @@ export class AdminController {
       [`supplier_${sc}`, `env:${s.env}`, read ? 'verified' : 'failed', read]);
     await audit(this.db, req.user.id, 'supplier_selftest', 'integration', sc, { ok, steps }, req.ip);
     return { ok, steps };
+  }
+
+  // ─── Orders: manual fulfilment of direct sales (S7, S15; automatic supplier ordering stays off) ───
+  @Get('orders')
+  async orders(@Query('status') status?: string) {
+    const st = status && /^[a-z_]{3,30}$/.test(status) ? status : null;
+    const rows = (await this.db.query(`SELECT o.id, o.email, o.country_code, o.currency_code, o.subtotal::float subtotal, o.shipping::float shipping, o.total::float total,
+        o.status, o.payment_mode, o.created_at, o.paid_at, o.shipped_at, o.delivered_at, o.fulfilment_note, o.is_synthetic,
+        coalesce((SELECT json_agg(json_build_object('id', so.id, 'supplier', s.name, 'status', so.status, 'reference', so.supplier_reference, 'cost', so.cost, 'currency', so.currency_code,
+          'tracking', (SELECT json_agg(json_build_object('carrier', t.carrier, 'number', t.tracking_number, 'url', t.tracking_url)) FROM shipment_tracking t WHERE t.supplier_order_id=so.id)))
+          FROM supplier_orders so JOIN suppliers s ON s.id=so.supplier_id WHERE so.order_id=o.id), '[]') supplier_orders
+      FROM orders o WHERE ($1::text IS NULL AND o.status NOT IN ('created','payment_pending','cancelled') OR o.status=$1)
+      ORDER BY o.created_at DESC LIMIT 200`, [st])).rows;
+    for (const r of rows) r.lines = await orderLines(this.db, r.id);
+    return rows;
+  }
+
+  /** Shipping address is decrypted only for this admin view, and every view is audited. */
+  @Get('orders/:id/address')
+  async orderAddress(@Param('id') id: string, @Req() req: AReq) {
+    Uuid.parse(id);
+    const o = (await this.db.query(`SELECT shipping_address_enc FROM orders WHERE id=$1`, [id])).rows[0];
+    if (!o) throw new NotFoundException();
+    await audit(this.db, req.user.id, 'order_address_view', 'order', id, undefined, req.ip);
+    return o.shipping_address_enc ? JSON.parse(decrypt(o.shipping_address_enc)) : null;
+  }
+
+  @Post('orders/:id/supplier-order')
+  async recordSupplierOrder(@Param('id') id: string, @Body() body: unknown, @Req() req: AReq) {
+    Uuid.parse(id);
+    const p = z.object({ supplierId: Uuid, reference: z.string().min(2).max(100), cost: z.number().min(0).max(100000), currency: z.string().regex(/^[A-Z]{3}$/).default('USD') }).safeParse(body);
+    if (!p.success) throw new BadRequestException(p.error.issues.map((i) => i.message).join('; '));
+    const o = (await this.db.query(`SELECT status FROM orders WHERE id=$1`, [id])).rows[0];
+    if (!o) throw new NotFoundException();
+    if (!['paid', 'fulfilment_pending', 'forwarded'].includes(o.status)) throw new BadRequestException(`order is ${o.status}; only paid orders can be forwarded`);
+    const so = (await this.db.query(`INSERT INTO supplier_orders (order_id, supplier_id, idempotency_key, status, supplier_reference, cost, currency_code, placed_at)
+        VALUES ($1,$2,$3,'placed',$4,$5,$6,now()) ON CONFLICT (idempotency_key) DO UPDATE SET supplier_reference=EXCLUDED.supplier_reference, cost=EXCLUDED.cost RETURNING id`,
+      [id, p.data.supplierId, `${id}:${p.data.supplierId}`, p.data.reference, p.data.cost, p.data.currency])).rows[0].id;
+    await this.db.query(`UPDATE orders SET status='forwarded' WHERE id=$1 AND status IN ('paid','fulfilment_pending')`, [id]);
+    await this.db.query(`UPDATE owner_actions SET status='done', resolved_at=now() WHERE dedupe_key=$1 AND status IN ('open','in_progress')`, [`order-paid:${id}`]).catch(() => null);
+    await audit(this.db, req.user.id, 'supplier_order_recorded', 'order', id, { supplierOrderId: so, reference: p.data.reference, cost: p.data.cost }, req.ip);
+    return { ok: true, supplierOrderId: so };
+  }
+
+  @Post('orders/:id/tracking')
+  async addTracking(@Param('id') id: string, @Body() body: unknown, @Req() req: AReq) {
+    Uuid.parse(id);
+    const p = z.object({ supplierOrderId: Uuid, carrier: z.string().min(2).max(60), trackingNumber: z.string().min(4).max(60),
+      trackingUrl: z.string().url().max(500).refine((u) => u.startsWith('https://'), 'https only').optional(), notifyCustomer: z.boolean().default(true) }).safeParse(body);
+    if (!p.success) throw new BadRequestException(p.error.issues.map((i) => i.message).join('; '));
+    const so = (await this.db.query(`SELECT id FROM supplier_orders WHERE id=$1 AND order_id=$2`, [p.data.supplierOrderId, id])).rows[0];
+    if (!so) throw new NotFoundException('supplier order not found for this order');
+    await this.db.query(`INSERT INTO shipment_tracking (supplier_order_id, carrier, tracking_number, tracking_url, status) VALUES ($1,$2,$3,$4,'in_transit')`,
+      [so.id, p.data.carrier, p.data.trackingNumber, p.data.trackingUrl ?? null]);
+    await this.db.query(`UPDATE supplier_orders SET status='shipped' WHERE id=$1`, [so.id]);
+    await this.db.query(`UPDATE orders SET status='shipped', shipped_at=coalesce(shipped_at, now()) WHERE id=$1 AND status IN ('paid','fulfilment_pending','forwarded')`, [id]);
+    const mail = p.data.notifyCustomer ? await sendOrderShipped(this.db, process.env, id, p.data) : null;
+    await audit(this.db, req.user.id, 'tracking_added', 'order', id, { carrier: p.data.carrier, mail: mail?.status }, req.ip);
+    return { ok: true, email: mail?.status ?? 'not sent' };
+  }
+
+  @Post('orders/:id/status')
+  async setOrderStatus(@Param('id') id: string, @Body() body: unknown, @Req() req: AReq) {
+    Uuid.parse(id);
+    const p = z.object({ status: z.enum(['delivered', 'refund_pending', 'cancelled']), note: z.string().max(500).optional() }).safeParse(body);
+    if (!p.success) throw new BadRequestException('status must be delivered, refund_pending or cancelled');
+    const allowed: Record<string, string[]> = { delivered: ['shipped', 'forwarded'], refund_pending: ['paid', 'fulfilment_pending', 'forwarded', 'shipped', 'delivered'], cancelled: ['created', 'payment_pending'] };
+    const r = await this.db.query(`UPDATE orders SET status=$2, delivered_at=CASE WHEN $2='delivered' THEN now() ELSE delivered_at END,
+        fulfilment_note=coalesce($4, fulfilment_note) WHERE id=$1 AND status = ANY($3::text[]) RETURNING email`, [id, p.data.status, allowed[p.data.status], p.data.note ?? null]);
+    if (!r.rowCount) throw new BadRequestException(`cannot move this order to ${p.data.status} from its current status${p.data.status === 'cancelled' ? ' (a paid order is refunded, not cancelled)' : ''}`);
+    await audit(this.db, req.user.id, 'order_status', 'order', id, p.data, req.ip);
+    return { ok: true, note: p.data.status === 'refund_pending' ? 'Issue the refund in PayPal (Activity → the payment → Refund); the PayPal webhook then marks the order refunded.' : undefined };
   }
 
   // ─── Product feeds (S8, AC3) ───

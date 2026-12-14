@@ -5,10 +5,14 @@ export const BRAND = process.env.BRAND_NAME ?? 'BuySense';
 
 export async function api<T>(path: string, init?: RequestInit & { revalidate?: number }): Promise<T | null> {
   try {
-    const res = await fetch(`${API}${path}`, { ...init, next: { revalidate: init?.revalidate ?? 60 } });
+    const headers = new Headers(init?.headers);
+    if (process.env.INTERNAL_API_TOKEN) headers.set('x-internal-render', process.env.INTERNAL_API_TOKEN);
+    const res = await fetch(`${API}${path}`, { ...init, headers, next: { revalidate: init?.revalidate ?? 60 } });
+    if (!res.ok) console.error(`[web] API ${path.split('?')[0]} → HTTP ${res.status}`);
     if (!res.ok) return null;
     return (await res.json()) as T;
-  } catch {
+  } catch (e) {
+    console.error(`[web] API ${path.split('?')[0]} failed: ${(e as Error).message}`);
     return null;
   }
 }

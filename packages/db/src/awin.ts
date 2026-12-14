@@ -181,3 +181,28 @@ export async function syncAwinFeeds(db: pg.Pool, feeds: AwinFeedRow[]): Promise<
   }
   return out;
 }
+
+/**
+ * Commission rates for joined advertisers (Awin programmedetails → commissionRange). Stores the LOWEST percentage as the
+ * programme's commission_rate (conservative; used only for internal scoring, never shown as a promise). Max 15 calls a run.
+ */
+export async function syncAwinCommissionRates(db: pg.Pool, c: AwinConfig, max = 15): Promise<{ checked: number; updated: number }> {
+  const rows = (await db.query(`SELECT id, checks->>'awin_mid' mid FROM affiliate_programmes WHERE checks ? 'awin_mid' AND status IN ('approved','integrated')
+      AND (commission_rate IS NULL AND coalesce((checks->>'awin_commission_checked_at')::timestamptz, 'epoch') < now() - interval '7 days') LIMIT $1`, [max])).rows;
+  let updated = 0;
+  for (const r of rows) {
+    try {
+      const d = (await (await get(c, `${c.api}/publishers/${c.publisherId}/programmedetails?advertiserId=${encodeURIComponent(r.mid)}`, true)).json()) as
+        { commissionRange?: { min?: number; max?: number; type?: string }[] };
+      const pct = (d.commissionRange ?? []).filter((x) => x.type === 'percentage' && Number(x.min) > 0).map((x) => Number(x.min));
+      const flat = (d.commissionRange ?? []).filter((x) => x.type !== 'percentage');
+      const desc = (d.commissionRange ?? []).map((x) => x.type === 'percentage' ? `${x.min}–${x.max}%` : `${x.min}–${x.max} flat`).join(', ').slice(0, 200) || null;
+      await db.query(`UPDATE affiliate_programmes SET commission_rate=coalesce($2, commission_rate), commission_desc=coalesce($3, commission_desc),
+          checks = checks || jsonb_build_object('awin_commission_checked_at', now()::text) WHERE id=$1`, [r.id, pct.length ? Math.min(...pct) / 100 : null, desc]);
+      if (pct.length || flat.length) updated++;
+    } catch {
+      await db.query(`UPDATE affiliate_programmes SET checks = checks || jsonb_build_object('awin_commission_checked_at', now()::text) WHERE id=$1`, [r.id]);
+    }
+  }
+  return { checked: rows.length, updated };
+}

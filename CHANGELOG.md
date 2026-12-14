@@ -10,6 +10,22 @@
 - IndexNow key file and `scripts/indexnow.mjs` to submit sitemap URLs to Bing and other IndexNow engines.
 
 ## 0.5.2 — 14 Dec 2026
+## 0.6.0 — 14 Dec 2026 (launch readiness for direct sales)
+### Added
+- Admin → Orders: paid orders with supplier item links, audited shipping-address reveal, record the supplier order, add tracking (emails the customer), mark delivered, start a refund. Migration 0010.
+- Customer emails: order confirmation after a verified capture; shipped with tracking.
+- Shipping/returns policy read `SHIPPING_TIME_TEXT` and `RETURN_WINDOW_DAYS`; delivery time and policy links shown at checkout.
+- `SUPPLIER_SHIP_TO` accepts several countries (one supplier feed each).
+- Awin programme commission rates (programmedetails) stored for scoring.
+- End-to-end tests: supplier product → category → price → live (worker); checkout → paid → emails → supplier order → tracking → delivered → refund (API).
+### Changed
+- Publish threshold 40 for launch (owner decision 14 Dec; Admin → Settings → Targets now editable).
+- A09 scoring uses data we hold: approved programme / verified supplier (merchant reliability), priced margin or commission (contribution), known delivery cost (delivery).
+- A10 categorisation uses keyword lists and the feed's own category; retries products left in review.
+- A06 runs every 15 minutes (was daily) with supplier feeds first; A10 → A15 → A09 run back to back after an import.
+### Fixed
+- Storefront "Search is temporarily unavailable" / empty pages: the site's own server-side page renders shared one 120/min rate limit; they now carry a per-process token and are exempt (visitors are still limited per IP).
+
 ### Fixed (urgent, 14 Dec ~13:50 IST outage)
 - A09 activates supplier-fulfilled offers (dropship, print on demand) only when `DROPSHIPPING_ENABLED=true` AND every direct-sale readiness item in Admin → Settings is confirmed; while the gate is closed, live ones return to pending. The storefront never shows a product the checkout would refuse.
 - Admin sign-in shows why it failed (wrong password, too many attempts, site restarting).

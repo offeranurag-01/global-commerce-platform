@@ -12,6 +12,7 @@ import { z } from 'zod';
 import { CURRENCY_MINOR_UNITS, directSaleBlockers, flagsFromEnv, selectPaymentProvider } from '@gacp/core';
 import { InjectPool } from './db.js';
 import { encrypt } from './security.js';
+import { sendOrderConfirmation } from '@gacp/db';
 import { captureOrder, createOrder, formatAmount, paypalConfig, verifyWebhook, type PayPalOrder } from './paypal.js';
 
 const DIRECT_MODELS = ['dropship', 'digital', 'print_on_demand'];
@@ -160,7 +161,11 @@ export class CheckoutController {
       [`capture-response:${cap?.id ?? pp.id}`, order.id, cap ? Number(cap.amount.value) : null, cap?.amount.currency_code ?? null, verified, JSON.stringify(pp)]);
     if (pp.status === 'COMPLETED' && cap?.status === 'COMPLETED' && amountOk && verified) {
       const r = await this.db.query(`UPDATE orders SET status='paid', paid_at=now(), provider_capture_id=$2 WHERE id=$1 AND status IN ('created','payment_pending') RETURNING id`, [order.id, cap.id]);
-      if (r.rowCount) await ownerAction(this.db, { kind: 'other', title: `New paid order ${order.id.slice(0, 8)} to fulfil`, reason: `Payment captured: ${cap.amount.value} ${cap.amount.currency_code}`, dedupeKey: `order-paid:${order.id}`, recommended: 'Place the supplier order (automatic supplier ordering is off)' });
+      if (r.rowCount) {
+        await ownerAction(this.db, { kind: 'other', title: `New paid order ${order.id.slice(0, 8).toUpperCase()} to fulfil`, reason: `Payment captured: ${cap.amount.value} ${cap.amount.currency_code}`, dedupeKey: `order-paid:${order.id}`, recommended: 'Admin → Orders: place the supplier order, then record it (automatic supplier ordering is off)' });
+        // Customer confirmation; a mail failure never undoes a verified payment.
+        await sendOrderConfirmation(this.db, this.env(), order.id).catch(() => null);
+      }
       return 'paid';
     }
     if (cap && !amountOk) {

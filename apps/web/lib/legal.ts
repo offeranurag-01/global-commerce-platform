@@ -48,10 +48,13 @@ export const LEGAL: Record<string, LegalDoc> = {
   shipping: { title: 'Shipping policy', body: [
     'Applies only to products sold directly by BuySense. Partner store orders follow that store’s shipping terms.',
     'Delivery estimates, costs and the countries we ship to are shown before you pay. We do not ship to countries where direct sales are not enabled.',
-    'Tracking is emailed once the order is dispatched by our fulfilment partner.'] },
+    ...(process.env.SHIPPING_TIME_TEXT ? [`Delivery time: ${process.env.SHIPPING_TIME_TEXT}`] : []),
+    'Orders are handed to our fulfilment partner after payment is confirmed. Tracking is emailed once the order is dispatched; the first scan can take 1–3 days to appear.',
+    'Import duties or taxes charged by the destination country, if any, are shown at checkout when known; otherwise they may be collected by the carrier on delivery.',
+    'If your order has not arrived within the stated delivery time, contact us with your order number and we will trace it, then reship or refund if it is lost.'] },
   returns: { title: 'Return and refund policy', body: [
     'Applies only to products sold directly by BuySense.',
-    'You can request a return within [N] days of delivery, or longer where your local law requires. Faulty or wrong items are refunded or replaced at our cost.',
+    `You can request a return within ${process.env.RETURN_WINDOW_DAYS ?? '[N]'} days of delivery, or longer where your local law requires. Faulty or wrong items are refunded or replaced at our cost.`,
     'Refunds go back to the original payment method once the return is received or the claim is approved.',
     'Partner store purchases: please contact the seller, who handles returns, refunds and warranty.'] },
   'digital-downloads': { title: 'Digital download policy', body: [

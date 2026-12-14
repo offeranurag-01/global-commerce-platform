@@ -1,7 +1,8 @@
 import { notFound } from 'next/navigation';
 import { LEGAL } from '@/lib/legal';
 import { ContactForm } from '@/components/ContactForm';
-export function generateStaticParams() { return Object.keys(LEGAL).map((slug) => ({ slug })); }
+// Rendered per request so owner settings (RETURN_WINDOW_DAYS, SHIPPING_TIME_TEXT) apply without a rebuild.
+export const dynamic = 'force-dynamic';
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) { const { slug } = await params; const d = LEGAL[slug]; return d ? { title: d.title } : {}; }
 export default async function Doc({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;

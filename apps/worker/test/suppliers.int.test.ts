@@ -125,4 +125,24 @@ describe('Supplier APIs', () => {
     await job({ ...base, DROPSHIPPING_ENABLED: 'true' });
     expect((await db.query(`SELECT count(*)::int n FROM offers WHERE status='active'`)).rows[0].n).toBe(2);
   });
+
+  it('pipeline: imported supplier products get a category (A10), a price (A15) and go live (A09) once the gate is open', async () => {
+    await db.query(`UPDATE offers SET price=0, min_price=NULL, status='pending'`);
+    await db.query(`UPDATE products SET status='research', category_id=NULL`);
+    const job = (code: string) => processJob(db, { ...base, DROPSHIPPING_ENABLED: 'true' }, { id: `p-${Math.random()}`, data: { agentCode: code, trigger: 'manual' }, attemptsMade: 0, opts: { attempts: 1 } } as never) as Promise<any>;
+    const a10 = await job('A10');
+    expect(a10.assigned).toBe(3);
+    const cats = (await db.query(`SELECT p.title, c.name FROM products p JOIN categories c ON c.id=p.category_id ORDER BY p.title`)).rows;
+    expect(cats.find((r) => r.title.startsWith('LED desk lamp'))!.name).toBe('Lighting');
+    expect(cats.find((r) => r.title === 'Mug')!.name).toBe('Cookware');
+    const a15 = await job('A15');
+    expect(a15.repriced).toBe(2); // the CJ item with unknown delivery cost stays unpriced
+    const priced = (await db.query(`SELECT price::float price, (cost_breakdown->'fixed'->>'supplierCost')::float cost, shipping_price::float ship FROM offers WHERE price > 0`)).rows;
+    expect(priced.every((o) => o.price > o.cost + o.ship)).toBe(true);
+    const a09 = await job('A09');
+    expect(a09.threshold).toBe(40);
+    expect(a09.offersActivated.direct).toBe(2);
+    const live = (await db.query(`SELECT p.title FROM products p JOIN offers o ON o.product_id=p.id AND o.status='active' WHERE p.status='active' ORDER BY 1`)).rows.map((r) => r.title);
+    expect(live).toEqual(['LED desk lamp P1', 'Mug']);
+  });
 });

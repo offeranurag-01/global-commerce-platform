@@ -63,7 +63,7 @@ export const productDiscovery: AgentHandler = async (ctx) => {
       AND ($2 OR source = 'url')
       AND NOT (source <> 'url' AND resume_offset = 0 AND coalesce(last_run_at > now() - interval '6 hours', false))
       AND NOT (coalesce(last_status,'') LIKE 'failed: feed too large%' AND last_run_at > now() - interval '1 day')
-    ORDER BY last_run_at NULLS FIRST LIMIT $1`, [Number(ctx.env.FEEDS_PER_RUN ?? 3), dropship])).rows;
+    ORDER BY (source = 'url'), last_run_at NULLS FIRST LIMIT $1`, [Number(ctx.env.FEEDS_PER_RUN ?? 3), dropship])).rows;
   if (!feeds.length) return { feeds: 0, note: 'no feeds registered (Admin → Feeds)' };
   const deadline = Date.now() + Number(ctx.env.DISCOVERY_BUDGET_MS ?? 60_000);
   const out: Record<string, unknown>[] = [];

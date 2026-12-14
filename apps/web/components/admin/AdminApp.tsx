@@ -224,6 +224,8 @@ function CuelinksTest() {
   </div>);
 }
 
+function alertText(form: HTMLFormElement, t: string) { const el = form.querySelector('[data-msg]'); if (el) el.textContent = t; }
+
 function Settings() {
   const [d, setD] = useState<Json>(null); const [err, setErr] = useState<string | null>(null);
   const load = useCallback(() => { setErr(null); void call('/admin/settings').then((r) => r.ok ? setD(r.data) : setErr(r.status ? `HTTP ${r.status}` : 'server not reachable (it may be restarting after a deploy)')); }, []);
@@ -238,11 +240,51 @@ function Settings() {
     <SupplierTest code="printify" name="Printify" env="PRINTIFY_API_TOKEN" hint="Imports the products in your API shop (set PRINTIFY_SHOP_ID if you have several shops)." />
     <Countries />
     <DirectSaleReadiness initial={d.settings.find((x: Json) => x.key === 'direct_sale_readiness')?.value} />
-    <div className="card"><h3 className="text-base">Targets (objectives, not guarantees)</h3><ul className="mt-2 text-sm">{d.targets.map((b: Json) => <li key={b.key} className="flex justify-between py-1"><span>{b.key}</span><span className="tabular">{b.value} {b.unit}</span></li>)}</ul></div>
+    <div className="card"><h3 className="text-base">Targets (objectives, not guarantees)</h3><ul className="mt-2 text-sm">{d.targets.map((b: Json) => <li key={b.key} className="flex items-center justify-between gap-2 py-1"><span>{b.key}{b.key === 'publish_threshold' ? ' (products scoring at least this go live)' : ''}</span>
+      <form className="flex items-center gap-1" onSubmit={async (e) => { e.preventDefault(); const v = Number(new FormData(e.currentTarget).get('v')); const r = await call(`/admin/targets/${b.key}`, { method: 'PATCH', body: JSON.stringify({ value: v }) }); if (!r.ok) alertText(e.currentTarget, `Not saved (HTTP ${r.status})`); else alertText(e.currentTarget, 'Saved'); }}>
+        <input name="v" type="number" step="any" min="0" defaultValue={b.value} className="input w-28 tabular" aria-label={b.key} /><span className="text-xs">{b.unit}</span><button className="btn-secondary text-xs">Save</button><span className="text-xs" data-msg /></form></li>)}</ul></div>
   </div>);
 }
 
 /** S8 product feeds: register owner-authorised feeds; the Product Discovery agent (A06) imports them. */
+function Orders() {
+  const [rows, setRows] = useState<Json[] | null>(null); const [err, setErr] = useState('');
+  const [suppliers, setSuppliers] = useState<Json[]>([]); const [addr, setAddr] = useState<Record<string, Json>>({}); const [msg, setMsg] = useState<Record<string, string>>({});
+  const load = useCallback(() => { void call('/admin/orders').then((r) => r.ok ? setRows(r.data) : setErr(`HTTP ${r.status}`)); void call('/admin/partners/suppliers').then((r) => r.ok && setSuppliers(r.data.filter((s: Json) => s.api_available || s.status === 'verified' || s.status === 'active'))); }, []);
+  useEffect(load, [load]);
+  if (err) return <p className="text-sm">Orders could not load: {err}</p>;
+  if (!rows) return <p className="text-sm text-ink-600">Loading orders…</p>;
+  if (!rows.length) return <div className="card text-sm">No paid orders yet. Each paid order appears here and in Owner actions. Automatic supplier ordering is off: you place the order with the supplier, then record it here.</div>;
+  const post = async (id: string, path: string, body: Json) => { const r = await call(`/admin/orders/${id}/${path}`, { method: 'POST', body: JSON.stringify(body) }); setMsg((m) => ({ ...m, [id]: r.ok ? `Saved${r.data?.email ? ` (customer email: ${r.data.email})` : ''}${r.data?.note ? `. ${r.data.note}` : ''}` : `Failed: ${r.data?.message ?? `HTTP ${r.status}`}` })); if (r.ok) load(); };
+  return (<div className="space-y-4">{rows.map((o) => {
+    const ref = o.id.slice(0, 8).toUpperCase();
+    return (<div key={o.id} className="card space-y-2 text-sm">
+      <div className="flex flex-wrap justify-between gap-2"><strong>Order {ref}</strong><span>{o.status.replace(/_/g, ' ')} · {o.currency_code} {o.total.toFixed(2)} · {o.payment_mode}{o.is_synthetic ? ' · TEST' : ''}</span></div>
+      <p className="text-xs text-ink-600">{o.email} · ship to {o.country_code} · paid {o.paid_at ? new Date(o.paid_at).toLocaleString() : '—'}</p>
+      <ul className="list-disc pl-5">{o.lines.map((l: Json) => <li key={l.id}>{l.title} × {l.quantity} — sold {o.currency_code} {l.unit_price.toFixed(2)}; supplier {l.supplier_name ?? '—'} item {l.source_product_id}{l.supplier_cost != null ? `, our cost $${l.supplier_cost.toFixed(2)} + delivery $${(l.supplier_shipping ?? 0).toFixed(2)}` : ''} {l.destination_url && <a className="underline" href={l.destination_url} target="_blank" rel="noreferrer">open at supplier</a>}</li>)}</ul>
+      {addr[o.id] ? <pre className="whitespace-pre-wrap rounded bg-ink-50 p-2 text-xs">{[addr[o.id].name, addr[o.id].line1, addr[o.id].line2, `${addr[o.id].city} ${addr[o.id].region ?? ''} ${addr[o.id].postalCode}`, addr[o.id].country].filter(Boolean).join('\n')}</pre>
+        : <button className="btn-secondary" onClick={async () => { const r = await call(`/admin/orders/${o.id}/address`); if (r.ok) setAddr((a) => ({ ...a, [o.id]: r.data })); }}>Show shipping address</button>}
+      {o.supplier_orders.map((so: Json) => <p key={so.id} className="text-xs">Supplier order at {so.supplier}: {so.reference} ({so.status}{so.cost != null ? `, cost ${so.currency} ${Number(so.cost).toFixed(2)}` : ''}){(so.tracking ?? []).map((t: Json) => ` · ${t.carrier} ${t.number}`).join('')}</p>)}
+      {['paid', 'fulfilment_pending', 'forwarded'].includes(o.status) && <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); void post(o.id, 'supplier-order', { supplierId: f.get('supplier'), reference: String(f.get('reference')), cost: Number(f.get('cost')), currency: 'USD' }); }}>
+        <label className="text-xs">Supplier<select name="supplier" className="input" required>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+        <label className="text-xs">Supplier order no.<input name="reference" className="input" required minLength={2} /></label>
+        <label className="text-xs">Paid to supplier (USD)<input name="cost" type="number" step="0.01" min="0" className="input" required /></label>
+        <button className="btn-primary">Record supplier order</button></form>}
+      {o.supplier_orders.length > 0 && ['forwarded', 'shipped'].includes(o.status) && <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); const url = String(f.get('url') || ''); void post(o.id, 'tracking', { supplierOrderId: f.get('so'), carrier: String(f.get('carrier')), trackingNumber: String(f.get('number')), ...(url ? { trackingUrl: url } : {}) }); }}>
+        <select name="so" className="input">{o.supplier_orders.map((so: Json) => <option key={so.id} value={so.id}>{so.supplier} {so.reference}</option>)}</select>
+        <label className="text-xs">Carrier<input name="carrier" className="input" required placeholder="USPS, YunExpress…" /></label>
+        <label className="text-xs">Tracking no.<input name="number" className="input" required /></label>
+        <label className="text-xs">Tracking link (optional)<input name="url" type="url" className="input" placeholder="https://…" /></label>
+        <button className="btn-primary">Add tracking and email customer</button></form>}
+      <div className="flex flex-wrap gap-2">
+        {['shipped', 'forwarded'].includes(o.status) && <button className="btn-secondary" onClick={() => void post(o.id, 'status', { status: 'delivered' })}>Mark delivered</button>}
+        {['paid', 'fulfilment_pending', 'forwarded', 'shipped', 'delivered'].includes(o.status) && <button className="btn-secondary" onClick={() => void post(o.id, 'status', { status: 'refund_pending' })}>Start refund</button>}
+      </div>
+      {msg[o.id] && <p className="text-xs" role="status">{msg[o.id]}</p>}
+    </div>);
+  })}</div>);
+}
+
 function Feeds() {
   const [rows, setRows] = useState<Json[]>([]); const [msg, setMsg] = useState(''); const [progs, setProgs] = useState<Json[]>([]);
   useEffect(() => void call('/admin/partners/programmes').then((r) => r.ok && setProgs(r.data.filter((p: Json) => p.status !== 'research_candidate'))), []);
@@ -401,7 +443,7 @@ function Support() {
   </div>);
 }
 
-const TABS = ['Overview', 'Agents', 'Programmes', 'Feeds', 'Support', 'Owner actions', 'Failed tasks', 'Reports', 'Settings'] as const;
+const TABS = ['Overview', 'Orders', 'Agents', 'Programmes', 'Feeds', 'Support', 'Owner actions', 'Failed tasks', 'Reports', 'Settings'] as const;
 
 export function AdminApp() {
   const [authed, setAuthed] = useState<boolean | null>(null); const [tab, setTab] = useState<(typeof TABS)[number]>('Overview'); const [ov, setOv] = useState<Json>(null);
@@ -423,6 +465,7 @@ export function AdminApp() {
       <nav className="mt-6 flex flex-wrap gap-2" aria-label="Sections">{TABS.map((t) => <button key={t} onClick={() => setTab(t)} className={`rounded-full px-3 py-1 text-sm ${tab === t ? 'bg-ink-900 text-white' : 'bg-ink-50'}`}>{t}{t === 'Owner actions' && ov ? ` (${ov.ownerActions.outstanding})` : ''}</button>)}</nav>
       <div className="mt-6">
         {tab === 'Overview' && ov && <Overview d={ov} />}
+        {tab === 'Orders' && <Orders />}
         {tab === 'Agents' && <Agents />}
         {tab === 'Programmes' && <Programmes />}
         {tab === 'Feeds' && <Feeds />}

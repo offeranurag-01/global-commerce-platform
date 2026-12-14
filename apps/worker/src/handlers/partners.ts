@@ -1,6 +1,6 @@
 import { buildAffiliateLink, validateTrackedUrl, trackedLinkHosts } from '@gacp/core';
 import { cuelinksConfig, cuelinksConvert, cuelinksTransactionsSince, cuelinksToCommissions, ensureCuelinksProgramme, importCommissions, CUELINKS_LINK_HOSTS,
-  awinConfig, awinJoinedProgrammes, syncAwinProgrammes, awinFeedList, syncAwinFeeds, awinRecentTransactions, awinToCommissions,
+  awinConfig, awinJoinedProgrammes, syncAwinProgrammes, awinFeedList, syncAwinFeeds, syncAwinCommissionRates, awinRecentTransactions, awinToCommissions,
   admitadConfig, admitadToken, admitadWebsite, admitadConnectedProgrammes, syncAdmitadProgrammes, admitadActions, admitadToCommissions } from '@gacp/db';
 import type { AgentHandler } from '../context.js';
 
@@ -178,6 +178,7 @@ async function syncAwin(ctx: Parameters<AgentHandler>[0]): Promise<Record<string
   const out: Record<string, unknown> = {};
   try { out.programmes = await syncAwinProgrammes(ctx.db, await awinJoinedProgrammes(c)); }
   catch (e) { out.programmesError = (e as Error).message; await ctx.log('warn', 'awin programme sync failed', { reason: out.programmesError }); return out; }
+  try { out.commissionRates = await syncAwinCommissionRates(ctx.db, c); } catch (e) { out.commissionsError = (e as Error).message; }
   if (c.feedKey) {
     try { out.feeds = await syncAwinFeeds(ctx.db, await awinFeedList(c)); }
     catch (e) { out.feedsError = (e as Error).message; await ctx.log('warn', 'awin feed list sync failed', { reason: out.feedsError }); }

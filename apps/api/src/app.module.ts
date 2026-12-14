@@ -1,4 +1,5 @@
-import { Module } from '@nestjs/common';
+import { Injectable, Module, type ExecutionContext } from '@nestjs/common';
+import { timingSafeEqual } from 'node:crypto';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { createPool } from '@gacp/db';
@@ -8,13 +9,29 @@ import { AdminController } from './admin.controller.js';
 import { PublicController } from './public.controller.js';
 import { CheckoutController } from './checkout.controller.js';
 
+/**
+ * Pages are rendered on the server and call this API from the same process (127.0.0.1). Those calls carry a per-process
+ * token and are not rate-limited; otherwise every visitor's page views would share one 120/min budget and the
+ * storefront would show empty "temporarily unavailable" states. Visitors' own requests are still limited by their IP.
+ */
+@Injectable()
+export class SiteThrottlerGuard extends ThrottlerGuard {
+  protected override async shouldSkip(ctx: ExecutionContext): Promise<boolean> {
+    const req = ctx.switchToHttp().getRequest<{ ip?: string; headers: Record<string, string | undefined> }>();
+    const token = process.env.INTERNAL_API_TOKEN; const got = req.headers['x-internal-render'];
+    const loopback = req.ip === '127.0.0.1' || req.ip === '::1' || req.ip === '::ffff:127.0.0.1';
+    if (loopback && token && got && got.length === token.length && timingSafeEqual(Buffer.from(got), Buffer.from(token))) return true;
+    return super.shouldSkip(ctx);
+  }
+}
+
 @Module({
   imports: [ThrottlerModule.forRoot([{ ttl: 60_000, limit: Number(process.env.RATE_LIMIT_PER_MINUTE ?? 120) }])],
   controllers: [AuthController, AdminController, PublicController, CheckoutController],
   providers: [
     { provide: POOL, useFactory: () => createPool() },
     AdminGuard,
-    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: SiteThrottlerGuard },
   ],
 })
 export class AppModule {}
