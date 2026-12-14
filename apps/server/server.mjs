@@ -41,9 +41,12 @@ const internal = http.createServer((req, res) => {
   res.writeHead(503, { 'content-type': 'application/json' }); res.end('{"status":"starting"}');
 });
 if (!env.API_INTERNAL_URL) {
+  // Never let this block startup: a host that intercepts listen() may never call back (fallback after 3 s).
   const addr = await new Promise((resolve) => {
-    internal.once('error', (e) => { console.warn(`[server] internal listener unavailable: ${e.message}`); resolve(null); });
-    internal.listen(0, '127.0.0.1', () => resolve(internal.address()));
+    const t = setTimeout(() => { console.warn('[server] internal listener did not start in 3 s; using the public URL'); resolve(null); }, 3000);
+    internal.once('error', (e) => { clearTimeout(t); console.warn(`[server] internal listener unavailable: ${e.message}`); resolve(null); });
+    try { internal.listen(0, '127.0.0.1', () => { clearTimeout(t); resolve(internal.address()); }); }
+    catch (e) { clearTimeout(t); console.warn(`[server] internal listener threw: ${e.message}`); resolve(null); }
   });
   process.env.API_INTERNAL_URL = addr && typeof addr === 'object' && addr.port
     ? `http://127.0.0.1:${addr.port}/api`
