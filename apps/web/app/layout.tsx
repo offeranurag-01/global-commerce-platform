@@ -19,6 +19,8 @@ export const metadata: Metadata = {
   manifest: '/site.webmanifest',
   openGraph: { type: 'website', siteName: BRAND, images: ['/og-image-1200x630.png'] },
   twitter: { card: 'summary_large_image', images: ['/og-image-1200x630.png'] },
+  // Network site-ownership tags (public values). Admitad/Mitgo, added 14 Dec 2026.
+  verification: { other: { 'mitgo-verification': process.env.MITGO_VERIFICATION ?? '659a8fb5-59fb-4f9a-9280-d83c2bd0728a' } },
 };
 export const viewport: Viewport = { themeColor: '#0B2033', width: 'device-width', initialScale: 1 };
 
