@@ -26,21 +26,22 @@ export class PublicController {
     const p = z.object({
       q: z.string().max(200).default(''),
       country: Country.optional(),
+      excludeCountry: Country.optional(),
       category: z.string().max(120).optional(),
       maxPrice: z.coerce.number().positive().optional(),
       model: z.enum(['affiliate', 'direct']).optional(),
       page: z.coerce.number().int().min(1).max(500).default(1),
     }).safeParse(q);
     if (!p.success) throw new BadRequestException('invalid query');
-    const { q: text, country, category, maxPrice, model, page } = p.data;
+    const { q: text, country, excludeCountry, category, maxPrice, model, page } = p.data;
     const includeSynthetic = process.env.NODE_ENV !== 'production' && process.env.SHOW_SYNTHETIC === 'true';
     const r = await this.db.query(`
       WITH best AS (
         SELECT DISTINCT ON (o.product_id) o.product_id, o.price, o.currency_code, o.model, o.price_observed_at, o.country_code
-          FROM offers o WHERE o.status='active' AND ($2::char(2) IS NULL OR o.country_code=$2)
+          FROM offers o WHERE o.status='active' AND ($2::char(2) IS NULL OR o.country_code=$2) AND ($8::char(2) IS NULL OR o.country_code<>$8)
            AND ($5::text IS NULL OR ($5='affiliate' AND o.model IN ('affiliate','software_affiliate')) OR ($5='direct' AND o.model IN ('dropship','digital','print_on_demand')))
          ORDER BY o.product_id, o.price)
-      SELECT p.id, p.slug, p.title, c.slug category, b.price::float, b.currency_code, b.model, b.price_observed_at,
+      SELECT p.id, p.slug, p.title, c.slug category, b.price::float, b.currency_code, b.model, b.price_observed_at, b.country_code,
              (SELECT i.url FROM product_images i WHERE i.product_id=p.id ORDER BY i.sort_order LIMIT 1) image,
              ts_rank(p.search_tsv, plainto_tsquery('simple', $1)) rank, count(*) OVER() total
         FROM products p JOIN best b ON b.product_id=p.id LEFT JOIN categories c ON c.id=p.category_id
@@ -49,7 +50,7 @@ export class PublicController {
          AND ($3::text IS NULL OR c.slug=$3 OR c.slug LIKE $3 || '--%')
          AND ($4::numeric IS NULL OR b.price <= $4)
        ORDER BY CASE WHEN $1 = '' THEN p.featured_rank END NULLS LAST, rank DESC, p.published_at DESC NULLS LAST
-       LIMIT 24 OFFSET $7`, [text, country ?? null, category ?? null, maxPrice ?? null, model ?? null, includeSynthetic, (page - 1) * 24]);
+       LIMIT 24 OFFSET $7`, [text, country ?? null, category ?? null, maxPrice ?? null, model ?? null, includeSynthetic, (page - 1) * 24, excludeCountry ?? null]);
     if (text) await this.db.query(`INSERT INTO search_history (query, country_code, results) VALUES ($1,$2,$3)`, [text.slice(0, 200), country ?? null, r.rowCount]);
     return { total: Number(r.rows[0]?.total ?? 0), page, results: r.rows.map(({ total, rank, ...x }) => x) };
   }

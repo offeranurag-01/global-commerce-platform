@@ -6,6 +6,7 @@
 - Marketing with approval: A30 drafts social posts (with affiliate disclosure), A33 Facebook/Instagram and A34 Pinterest publish only approved posts within a daily cap, A36 weekly email to double-opt-in subscribers (footer sign-up, one-click unsubscribe), A39 Meta traffic ads within the owner budget `paid_ads_daily_inr` = Rs 100 (hourly spend check pauses at 95% of the cap; INR accounts only). Admin → Marketing to approve, edit, reject, stop.
 - Migration 0012_growth_marketing.
 ### Fixed
+- When a market has fewer than 8 products, home and category pages add a clearly labelled "From partner stores in other countries" section (store country shown on each card). CJ imports 25 products per run (migration 0015).
 - Product cards show the product image; feeds take the first https image column (Awin `aw_image_url` when `merchant_image_url` is http), images fill in as feeds re-import.
 - Home, categories and search show offers for the visitor's market (selector cookie, default US) instead of every market's offers (UK £ items were shown under "US · USD").
 - **Product pages and home search 404/empty on Hostinger**: page renders called 127.0.0.1:PORT, which the host's listener does not serve. The server now opens its own loopback listener for renders (fallback: the public URL); the render token alone exempts them from the rate limit.

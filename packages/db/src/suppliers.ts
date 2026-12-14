@@ -187,6 +187,6 @@ export async function ensureSupplierFeed(db: pg.Pool, code: SupplierCode, countr
   const f = await db.query(`INSERT INTO product_feeds (name, merchant_name, supplier_id, model, format, url, country_code, default_currency, links_are_tracked, usage_authorisation, image_usage_rights, source, max_rows_per_run)
       VALUES ($1,$2,$3,$4,'json',$5,$6,'USD',false,$7,$8,$9,$10) RETURNING id`,
     [name, s.name, sup, s.model, s.endpoint, country, `Our own ${s.name} account (supplier terms); products the owner chose there`,
-     code === 'cj' ? 'Supplier product images supplied for resellers by CJdropshipping' : `Mockups of our own ${s.name} products`, `api:${code}`, code === 'cj' ? 10 : 25]);
+     code === 'cj' ? 'Supplier product images supplied for resellers by CJdropshipping' : `Mockups of our own ${s.name} products`, `api:${code}`, code === 'cj' ? 25 : 25]);
   return { supplierId: sup, feedId: f.rows[0].id, created: true };
 }

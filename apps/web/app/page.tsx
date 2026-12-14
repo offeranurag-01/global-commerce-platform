@@ -15,6 +15,8 @@ export const metadata = { alternates: { canonical: '/' } };
 export default async function Home() {
   const country = await market();
   const latest = (await api<{ results: SearchResult[] }>(`/catalog/search?q=&country=${country}`, { revalidate: 120 }))?.results ?? [];
+  // Offers from partner stores in other countries, clearly labelled, so a thin local list never hides the rest of the catalogue.
+  const abroad = latest.length >= 8 ? [] : (await api<{ results: SearchResult[] }>(`/catalog/search?q=&excludeCountry=${country}`, { revalidate: 120 }))?.results ?? [];
   const tools = TOOLS.filter((t) => t.status === 'live').slice(0, 8);
   return (
     <>
@@ -47,8 +49,15 @@ export default async function Home() {
 
       <section className="mx-auto max-w-7xl px-4 py-6">
         <div className="flex items-end justify-between"><h2 className="text-2xl">Top picks <span className="text-base font-normal text-ink-500">for {country}</span></h2><Link href="/search" className="text-sm text-teal-700">See all</Link></div>
-        <div className="mt-6"><ProductGrid items={latest.slice(0, 8)} empty={<>No products with offers for {country} yet. We only list products from approved partners, with checked prices. Choose another country at the top to see offers there.</>} /></div>
+        <div className="mt-6"><ProductGrid market={country} items={latest.slice(0, 8)} empty={<>No products with offers for {country} yet. We only list products from approved partners, with checked prices. More are being added every hour.</>} /></div>
       </section>
+      {abroad.length > 0 && (
+        <section className="mx-auto max-w-7xl px-4 py-6">
+          <h2 className="text-2xl">From partner stores in other countries</h2>
+          <p className="mt-1 text-sm text-ink-600">Prices are in the store’s own currency. Check delivery to {country} on the store’s site before you buy.</p>
+          <div className="mt-6"><ProductGrid market={country} items={abroad.slice(0, 12)} empty={null} /></div>
+        </section>
+      )}
 
       <section className="mx-auto max-w-7xl px-4 py-12">
         <div className="flex items-end justify-between"><h2 className="text-2xl">Free shopping tools</h2><Link href="/tools" className="text-sm text-teal-700">All tools</Link></div>
