@@ -154,8 +154,8 @@ export async function syncAwinFeeds(db: pg.Pool, feeds: AwinFeedRow[]): Promise<
     if (existing) {
       await db.query(`UPDATE product_feeds SET url=$2, programme_id=$3, enabled=true WHERE id=$1`, [existing.id, f.url, p.id]); out.updated++;
     } else {
-      await db.query(`INSERT INTO product_feeds (name, merchant_name, programme_id, model, format, url, country_code, default_currency, links_are_tracked, usage_authorisation, image_usage_rights)
-        VALUES ($1,$2,$3,'affiliate','csv',$4,$5,$6,true,$7,$8)`,
+      await db.query(`INSERT INTO product_feeds (name, merchant_name, programme_id, model, format, url, country_code, default_currency, links_are_tracked, usage_authorisation, image_usage_rights, max_rows_per_run)
+        VALUES ($1,$2,$3,'affiliate','csv',$4,$5,$6,true,$7,$8,500)`,
         [name, f.advertiserName.slice(0, 200), p.id, f.url, country, currency,
          `Awin programme joined (advertiser ${f.advertiserId}); feed supplied to our publisher account through the Awin feed list`,
          'Advertiser-supplied images in the Awin feed, used only to promote that advertiser']);

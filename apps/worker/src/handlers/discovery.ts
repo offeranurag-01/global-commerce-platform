@@ -9,7 +9,15 @@ import { parseFeed, type FeedFormat, type FieldMapping } from '@gacp/core';
 import { importFeedItems, markUnseenOffersStale, startBatch, finishBatch, type FeedRow, type ImportStats } from '@gacp/db';
 import type { AgentHandler } from '../context.js';
 
-const MAX_BYTES = 50 * 1024 * 1024;
+/**
+ * Shared hosting runs agents inside the web process, so a feed is parsed only when it is small enough
+ * not to stall the site or exhaust memory. Larger feeds are skipped with a clear status (use a filtered feed).
+ */
+const MB = 1024 * 1024;
+const limits = (env: Record<string, string | undefined>) => ({
+  download: Number(env.FEED_MAX_DOWNLOAD_MB ?? 15) * MB,
+  text: Number(env.FEED_MAX_TEXT_MB ?? 25) * MB,
+});
 
 /** Feed URLs may hold `{env:NAME}` for a key that must stay out of the database (AWIN_FEED_KEY or FEED_*). */
 export function resolveFeedUrl(url: string, env: Record<string, string | undefined>): string {
@@ -21,22 +29,37 @@ export function resolveFeedUrl(url: string, env: Record<string, string | undefin
   });
 }
 
-async function fetchFeed(url: string, headerValue: string | undefined): Promise<string> {
+async function fetchFeed(url: string, headerValue: string | undefined, lim: { download: number; text: number }): Promise<string> {
   const res = await fetch(url, { headers: { 'User-Agent': 'BuySense-FeedImporter/1.0', ...(headerValue ? { Authorization: headerValue } : {}) }, signal: AbortSignal.timeout(60_000), redirect: 'follow' });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const len = Number(res.headers.get('content-length') ?? 0);
-  if (len > MAX_BYTES) throw new Error(`feed too large (${len} bytes); use a smaller or filtered feed`);
-  const buf = Buffer.from(await res.arrayBuffer());
-  if (buf.length > MAX_BYTES) throw new Error('feed too large');
-  if (url.endsWith('.gz') || buf[0] === 0x1f && buf[1] === 0x8b) {
-    const { gunzipSync } = await import('node:zlib');
-    return gunzipSync(buf).toString('utf8');
+  if (len > lim.download) { await res.body?.cancel(); throw new Error(`feed too large (${Math.round(len / MB)} MB download; limit ${lim.download / MB} MB). Use a filtered feed (fewer products/columns)`); }
+  // Read with a running cap so a missing content-length cannot exhaust memory.
+  const chunks: Uint8Array[] = []; let n = 0;
+  for await (const c of res.body as unknown as AsyncIterable<Uint8Array>) {
+    n += c.length;
+    if (n > lim.download) throw new Error(`feed too large (over ${lim.download / MB} MB download). Use a filtered feed`);
+    chunks.push(c);
   }
-  return buf.toString('utf8');
+  const buf = Buffer.concat(chunks);
+  let text: string;
+  if (url.endsWith('.gz') || buf[0] === 0x1f && buf[1] === 0x8b) {
+    const { gunzip } = await import('node:zlib');
+    const { promisify } = await import('node:util');
+    try { text = (await promisify(gunzip)(buf, { maxOutputLength: lim.text }) as Buffer).toString('utf8'); }
+    catch (e) { if ((e as { code?: string }).code === 'ERR_BUFFER_TOO_LARGE' || /maxOutputLength|too large/i.test((e as Error).message)) throw new Error(`feed too large (over ${lim.text / MB} MB unpacked). Use a filtered feed`); throw e; }
+  } else text = buf.toString('utf8');
+  if (text.length > lim.text) throw new Error(`feed too large (${Math.round(text.length / MB)} MB). Use a filtered feed`);
+  return text;
 }
 
 export const productDiscovery: AgentHandler = async (ctx) => {
-  const feeds = (await ctx.db.query(`SELECT * FROM product_feeds WHERE enabled ORDER BY last_run_at NULLS FIRST`)).rows;
+  if (ctx.env.FEEDS_PAUSED === 'true') return { feeds: 0, note: 'FEEDS_PAUSED=true' };
+  const lim = limits(ctx.env);
+  // Feeds skipped for size are retried only once a day, not every tick.
+  const feeds = (await ctx.db.query(`SELECT * FROM product_feeds WHERE enabled
+      AND NOT (coalesce(last_status,'') LIKE 'failed: feed too large%' AND last_run_at > now() - interval '1 day')
+    ORDER BY last_run_at NULLS FIRST LIMIT $1`, [Number(ctx.env.FEEDS_PER_RUN ?? 3)])).rows;
   if (!feeds.length) return { feeds: 0, note: 'no feeds registered (Admin → Feeds)' };
   const deadline = Date.now() + Number(ctx.env.DISCOVERY_BUDGET_MS ?? 60_000);
   const out: Record<string, unknown>[] = [];
@@ -45,7 +68,8 @@ export const productDiscovery: AgentHandler = async (ctx) => {
     const stats: ImportStats = { seen: 0, created: 0, updated: 0, rejected: 0, capped: 0, priceChanges: 0, errors: [] };
     const batchId = await startBatch(ctx.db, f as FeedRow, `feed_${f.format}` as 'feed_csv');
     try {
-      const text = await fetchFeed(resolveFeedUrl(f.url, ctx.env), f.auth_header_env ? ctx.env[f.auth_header_env] : undefined);
+      const text = await fetchFeed(resolveFeedUrl(f.url, ctx.env), f.auth_header_env ? ctx.env[f.auth_header_env] : undefined, lim);
+      await new Promise((r) => setImmediate(r));
       const parsed = parseFeed(f.format as FeedFormat, text, { mapping: f.field_mapping as FieldMapping, defaultCurrency: f.default_currency, jsonPath: f.json_path ?? undefined });
       stats.rejected = parsed.rejected.length;
       stats.errors.push(...parsed.rejected.slice(0, 50).map((r) => ({ reason: `row ${r.index}: ${r.reason}` })));

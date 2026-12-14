@@ -81,6 +81,7 @@ export async function runTick(db: pg.Pool, env: Record<string, string | undefine
         if (Date.now() - started > budget) { result.deferred.push(item.agent); if (item.taskId) await db.query(`UPDATE agent_tasks SET status='queued' WHERE id=$1`, [item.taskId]); continue; }
         const def = byCode.get(item.agent);
         const job = { id: `tick-${now.getTime()}-${item.agent}`, data: { agentCode: item.agent, trigger: item.trigger }, attemptsMade: item.attemptsMade, opts: { attempts: item.trigger === 'manual' ? 1 : def?.retry.attempts ?? 3 } };
+        await new Promise((r) => setImmediate(r)); // let web requests in between agents (agents share the web process)
         try {
           await processJob(db, env, job as never);
           result.ran.push({ agent: item.agent, trigger: item.trigger, ok: true });
