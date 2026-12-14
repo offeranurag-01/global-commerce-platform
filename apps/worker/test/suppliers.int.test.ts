@@ -1,0 +1,112 @@
+/** Supplier catalogue APIs (CJdropshipping, Printful, Printify) with a stubbed fetch. Requires TEST_DATABASE_URL. */
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+import pg from 'pg';
+import { migrate, seed, supplierItems, ensureSupplierFeed, configuredSuppliers, resetSupplierTokensForTests } from '@gacp/db';
+import { processJob } from '../src/orchestrator.js';
+
+const DB = process.env.TEST_DATABASE_URL!;
+const CJ = 'cj-key-not-real', PF = 'pf-token-not-real', PY = 'py-token-not-real';
+const base: Record<string, string> = { DATABASE_URL: DB, CJ_API_KEY: CJ, PRINTFUL_API_TOKEN: PF, PRINTIFY_API_TOKEN: PY };
+let db: pg.Pool;
+let cjLogins = 0;
+const run = (e: Record<string, string>) => processJob(db, e, { id: `t-${Date.now()}-${Math.random()}`, data: { agentCode: 'A06', trigger: 'manual' }, attemptsMade: 0, opts: { attempts: 1 } } as never) as Promise<any>;
+
+beforeAll(async () => {
+  process.env.CJ_QPS_DELAY_MS = '0';
+  db = new pg.Pool({ connectionString: DB });
+  await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
+  await migrate(db); await seed(db);
+  vi.stubGlobal('fetch', async (input: URL | string, init?: RequestInit) => {
+    const u = new URL(String(input)); const h = (init?.headers ?? {}) as Record<string, string>;
+    const json = (d: unknown, status = 200) => new Response(JSON.stringify(d), { status });
+    if (u.hostname === 'developers.cjdropshipping.com') {
+      if (u.pathname.endsWith('/authentication/getAccessToken')) { cjLogins++; return JSON.parse(String(init?.body)).apiKey === CJ ? json({ result: true, data: { accessToken: 'cj-access' } }) : json({ result: false, message: `bad key ${JSON.parse(String(init?.body)).apiKey}` }, 401); }
+      if (h['CJ-Access-Token'] !== 'cj-access') return json({ result: false, message: 'no token' }, 401);
+      if (u.pathname.endsWith('/product/myProduct/query')) return json({ result: true, data: { content: [{ productId: 'P1' }, { productId: 'P2' }] } });
+      if (u.pathname.endsWith('/product/query')) {
+        const pid = u.searchParams.get('pid');
+        return json({ result: true, data: { pid, productNameEn: `LED desk lamp ${pid}`, productSku: `SKU-${pid}`, bigImage: `https://cf.cjdropshipping.com/${pid}.jpg`, description: '<p>Warm <b>light</b></p>', categoryName: 'Home / Lighting',
+          variants: [{ vid: `${pid}-b`, variantSellPrice: '9.50', inventories: [{ countryCode: 'CN', totalInventory: 40 }] }, { vid: `${pid}-a`, variantSellPrice: 7.25, inventories: [{ countryCode: 'US', totalInventory: 3 }] }] } });
+      }
+      if (u.pathname.endsWith('/logistic/freightCalculate')) {
+        const b = JSON.parse(String(init?.body));
+        return b.products[0].vid === 'P2-a' ? json({ result: false, message: 'no route' }, 500) : json({ result: true, data: [{ logisticName: 'CJPacket', logisticPrice: 4.1 }, { logisticName: 'USPS+', logisticPrice: '3.80' }] });
+      }
+    }
+    if (u.hostname === 'api.printful.com') {
+      if (h.Authorization !== `Bearer ${PF}`) return json({ error: 'unauthorised' }, 401);
+      if (u.pathname === '/store/products') return json({ result: [{ id: 11, name: 'BuySense tee' }] });
+      if (u.pathname === '/store/products/11') return json({ result: { sync_product: { id: 11, name: 'BuySense tee', thumbnail_url: 'https://files.cdn.printful.com/t.png' },
+        sync_variants: [{ variant_id: 4012, availability_status: 'active', files: [{ preview_url: 'https://files.cdn.printful.com/p.png' }] }] } });
+      if (u.pathname === '/products/variant/4012') return json({ result: { variant: { price: '12.95' }, product: { type_name: 'T-Shirt', description: 'Soft cotton' } } });
+      if (u.pathname === '/shipping/rates') return json({ result: [{ rate: '4.75', currency: 'USD' }, { rate: '8.00', currency: 'USD' }] });
+    }
+    if (u.hostname === 'api.printify.com') {
+      if (h.Authorization !== `Bearer ${PY}`) return json({ error: 'unauthorised' }, 401);
+      if (u.pathname === '/v1/shops.json') return json([{ id: 7, title: 'BuySense', sales_channel: 'custom_integration' }, { id: 8, title: 'Etsy shop', sales_channel: 'etsy' }]);
+      if (u.pathname === '/v1/shops/7/products.json') return json({ data: [{ id: 'abc', title: 'Mug', description: 'Ceramic', blueprint_id: 68, print_provider_id: 1, images: [{ src: 'https://images.printify.com/m.png', is_default: true }],
+        variants: [{ id: 33719, cost: 650, is_enabled: true, is_available: true }, { id: 1, cost: 100, is_enabled: false, is_available: true }] }], last_page: 1 });
+      if (u.pathname === '/v1/catalog/blueprints/68/print_providers/1/shipping.json') return json({ profiles: [{ variant_ids: [33719], first_item: { cost: 699, currency: 'USD' }, countries: ['US'] }, { variant_ids: [33719], first_item: { cost: 1299, currency: 'USD' }, countries: ['REST_OF_THE_WORLD'] }] });
+    }
+    return new Response('not found', { status: 404 });
+  });
+});
+afterAll(async () => { vi.unstubAllGlobals(); await db?.end(); });
+
+describe('Supplier APIs', () => {
+  it('only suppliers with a token are configured', () => {
+    expect(configuredSuppliers({ PRINTFUL_API_TOKEN: 'x' })).toEqual(['printful']);
+    expect(configuredSuppliers(base)).toEqual(['cj', 'printful', 'printify']);
+  });
+
+  it('CJ: cheapest variant cost and cheapest delivery; unknown delivery stays unknown; one sign-in reused', async () => {
+    const p = await supplierItems('cj', base, 'US', 0, 5);
+    expect(p.total).toBe(2);
+    expect(p.items[0]).toMatchObject({ sourceProductId: 'cj:P1', price: 7.25, currency: 'USD', shipping: 3.8, availability: 'in_stock', description: 'Warm light', category: 'Home > Lighting' });
+    expect(p.items[1]!.shipping).toBeUndefined();
+    const slice = await supplierItems('cj', base, 'US', 1, 1);
+    expect(slice.items.map((i) => i.sourceProductId)).toEqual(['cj:P2']);
+    expect(cjLogins).toBe(1);
+  });
+
+  it('CJ: a refused key is reported without echoing it', async () => {
+    resetSupplierTokensForTests();
+    await expect(supplierItems('cj', { CJ_API_KEY: 'wrong-key-123' }, 'US')).rejects.toThrow(/\*\*\*/);
+    await expect(supplierItems('cj', { CJ_API_KEY: 'wrong-key-123' }, 'US')).rejects.not.toThrow(/wrong-key-123/);
+    resetSupplierTokensForTests();
+  });
+
+  it('Printful: catalogue base cost and cheapest shipping rate', async () => {
+    const p = await supplierItems('printful', base, 'US');
+    expect(p.items).toEqual([expect.objectContaining({ sourceProductId: 'printful:11', price: 12.95, shipping: 4.75, category: 'T-Shirt', imageUrl: 'https://files.cdn.printful.com/p.png' })]);
+  });
+
+  it('Printify: picks the API shop, enabled variant cost in dollars, country or rest-of-world shipping', async () => {
+    expect((await supplierItems('printify', base, 'US')).items[0]).toMatchObject({ sourceProductId: 'printify:abc', price: 6.5, shipping: 6.99 });
+    expect((await supplierItems('printify', base, 'DE')).items[0]!.shipping).toBe(12.99);
+    expect((await supplierItems('printify', { ...base, PRINTIFY_SHOP_ID: '9' }, 'US').catch((e) => e.message))).toMatch(/404/);
+  });
+
+  it('A06 imports supplier feeds only while DROPSHIPPING_ENABLED=true; offers carry cost, price waits for A15', async () => {
+    const cj = await ensureSupplierFeed(db, 'cj', 'US');
+    expect(cj.created).toBe(true);
+    expect((await ensureSupplierFeed(db, 'cj', 'US')).created).toBe(false);
+    await ensureSupplierFeed(db, 'printify', 'US');
+    const sup = (await db.query(`SELECT status, api_available, ordering_verified, ships_to FROM suppliers WHERE name='CJdropshipping'`)).rows[0];
+    expect(sup).toMatchObject({ status: 'verified', api_available: true, ordering_verified: false });
+
+    const off = await run(base);
+    expect(off.feeds).toBe(0);
+
+    const r = await run({ ...base, DROPSHIPPING_ENABLED: 'true' });
+    expect(r.results.map((x: any) => x.feed).sort()).toEqual(['CJdropshipping API → US', 'Printify API → US']);
+    const offers = (await db.query(`SELECT o.model, o.price::float price, o.shipping_price::float ship, o.cost_breakdown FROM offers o ORDER BY o.shipping_price NULLS LAST`)).rows;
+    expect(offers).toHaveLength(3);
+    expect(offers.every((o) => o.price === 0)).toBe(true);
+    expect(offers.find((o) => o.model === 'print_on_demand')!.cost_breakdown.fixed.supplierCost).toBe(6.5);
+    expect(offers.filter((o) => o.cost_breakdown == null)).toHaveLength(1); // CJ P2: delivery unknown, not priceable
+
+    // a completed pass waits 6 hours before the next one
+    expect((await run({ ...base, DROPSHIPPING_ENABLED: 'true' })).feeds).toBe(0);
+  });
+});

@@ -34,3 +34,4 @@ export * from './mail.js';
 export * from './cuelinks.js';
 export * from './awin.js';
 export * from './admitad.js';
+export * from './suppliers.js';

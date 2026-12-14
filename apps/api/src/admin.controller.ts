@@ -6,7 +6,8 @@ import { CronExpressionParser } from 'cron-parser';
 import { financeSummary, catalogueCounts, trafficSummary, agentSummary, ownerActionSummary, importCommissions, sendMail, smtpConfig, verifySmtp, checkMailDns,
   cuelinksConfig, cuelinksPing, cuelinksCampaigns, cuelinksConvert, cuelinksTransactionsSince, markCuelinksIntegrated, CUELINKS_LINK_HOSTS,
   awinConfig, awinJoinedProgrammes, syncAwinProgrammes, awinFeedList, syncAwinFeeds, awinRecentTransactions,
-  admitadConfig, admitadToken, admitadWebsite, admitadGrantedScopes, admitadConnectedProgrammes, syncAdmitadProgrammes, admitadActions } from '@gacp/db';
+  admitadConfig, admitadToken, admitadWebsite, admitadGrantedScopes, admitadConnectedProgrammes, syncAdmitadProgrammes, admitadActions,
+  SUPPLIERS, supplierItems, ensureSupplierFeed, type SupplierCode } from '@gacp/db';
 import { parseCommissionReport } from '@gacp/core';
 import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
@@ -504,6 +505,39 @@ export class AdminController {
     await this.db.query(`INSERT INTO integration_credentials (integration, secret_ref, status, verified_at, notes) VALUES ('admitad','env:ADMITAD_*',$1,CASE WHEN $2 THEN now() END,'api self-test')
       ON CONFLICT (integration) DO UPDATE SET status=EXCLUDED.status, notes=EXCLUDED.notes, verified_at=COALESCE(EXCLUDED.verified_at, integration_credentials.verified_at)`, [verified ? 'verified' : 'failed', verified]);
     await audit(this.db, req.user.id, 'admitad_selftest', 'integration', 'admitad', { ok, steps }, req.ip);
+    return { ok, steps };
+  }
+
+  /**
+   * Supplier self-test (CJdropshipping, Printful, Printify): signs in with the env token, reads the first two of the owner's
+   * products with our cost and delivery cost, then saves the supplier (verified, ordering not verified) and one API feed for
+   * SUPPLIER_SHIP_TO (default US). A06 imports that feed only while DROPSHIPPING_ENABLED=true. Places no orders.
+   */
+  @Post('suppliers/:code/selftest')
+  @HttpCode(200)
+  async supplierSelfTest(@Param('code') code: string, @Req() req: AReq) {
+    if (!(code in SUPPLIERS)) throw new NotFoundException('unknown supplier');
+    const sc = code as SupplierCode; const s = SUPPLIERS[sc]; const env = process.env;
+    const country = (env.SUPPLIER_SHIP_TO ?? 'US').toUpperCase();
+    const steps: { step: string; ok: boolean; detail?: string }[] = [];
+    if (!env[s.env]) return { ok: false, steps: [{ step: 'credentials', ok: false, detail: `set ${s.env} in Hostinger environment variables` }] };
+    let read = false;
+    try {
+      const page = await supplierItems(sc, env, country, 0, 2);
+      read = true;
+      steps.push({ step: `sign in and read your ${s.name} products`, ok: true, detail: `${page.total} products in your account` });
+      steps.push({ step: `cost and delivery to ${country} (first ${page.items.length})`, ok: page.total === 0 || page.items.length > 0,
+        detail: page.items.map((i) => `${i.title.slice(0, 40)}: cost $${i.price.toFixed(2)}, delivery ${i.shipping == null ? 'unknown (not priced)' : '$' + i.shipping.toFixed(2)}`).join('; ') || (sc === 'cj' ? 'no products yet: add products to "My Products" in CJ first' : 'no products yet: create products in your store first') });
+    } catch (e) { steps.push({ step: `sign in and read your ${s.name} products`, ok: false, detail: (e as Error).message.slice(0, 300) }); }
+    if (read) {
+      const f = await ensureSupplierFeed(this.db, sc, country);
+      steps.push({ step: 'supplier and product feed saved', ok: true, detail: `feed ${f.created ? 'created' : 'already registered'}; imports run ${env.DROPSHIPPING_ENABLED === 'true' ? 'on the next ticks' : 'once DROPSHIPPING_ENABLED=true'}` });
+    }
+    const ok = steps.every((x) => x.ok);
+    await this.db.query(`INSERT INTO integration_credentials (integration, secret_ref, status, verified_at, notes) VALUES ($1,$2,$3,CASE WHEN $4 THEN now() END,'api self-test')
+      ON CONFLICT (integration) DO UPDATE SET status=EXCLUDED.status, notes=EXCLUDED.notes, verified_at=COALESCE(EXCLUDED.verified_at, integration_credentials.verified_at)`,
+      [`supplier_${sc}`, `env:${s.env}`, read ? 'verified' : 'failed', read]);
+    await audit(this.db, req.user.id, 'supplier_selftest', 'integration', sc, { ok, steps }, req.ip);
     return { ok, steps };
   }
 

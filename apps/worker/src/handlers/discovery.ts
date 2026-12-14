@@ -6,7 +6,7 @@
  * longer lists are marked stale (AC11).
  */
 import { parseFeed, type FeedFormat, type FieldMapping } from '@gacp/core';
-import { importFeedItems, markUnseenOffersStale, startBatch, finishBatch, type FeedRow, type ImportStats } from '@gacp/db';
+import { importFeedItems, markUnseenOffersStale, startBatch, finishBatch, supplierItems, type FeedRow, type ImportStats, type SupplierCode } from '@gacp/db';
 import type { AgentHandler } from '../context.js';
 
 /**
@@ -57,9 +57,13 @@ export const productDiscovery: AgentHandler = async (ctx) => {
   if (ctx.env.FEEDS_PAUSED === 'true') return { feeds: 0, note: 'FEEDS_PAUSED=true' };
   const lim = limits(ctx.env);
   // Feeds skipped for size are retried only once a day, not every tick.
+  // Supplier API feeds (CJdropshipping, Printful, Printify) import only while DROPSHIPPING_ENABLED=true.
+  const dropship = ctx.env.DROPSHIPPING_ENABLED === 'true';
   const feeds = (await ctx.db.query(`SELECT * FROM product_feeds WHERE enabled
+      AND ($2 OR source = 'url')
+      AND NOT (source <> 'url' AND resume_offset = 0 AND coalesce(last_run_at > now() - interval '6 hours', false))
       AND NOT (coalesce(last_status,'') LIKE 'failed: feed too large%' AND last_run_at > now() - interval '1 day')
-    ORDER BY last_run_at NULLS FIRST LIMIT $1`, [Number(ctx.env.FEEDS_PER_RUN ?? 3)])).rows;
+    ORDER BY last_run_at NULLS FIRST LIMIT $1`, [Number(ctx.env.FEEDS_PER_RUN ?? 3), dropship])).rows;
   if (!feeds.length) return { feeds: 0, note: 'no feeds registered (Admin → Feeds)' };
   const deadline = Date.now() + Number(ctx.env.DISCOVERY_BUDGET_MS ?? 60_000);
   const out: Record<string, unknown>[] = [];
@@ -68,22 +72,31 @@ export const productDiscovery: AgentHandler = async (ctx) => {
     const stats: ImportStats = { seen: 0, created: 0, updated: 0, rejected: 0, capped: 0, priceChanges: 0, errors: [] };
     const batchId = await startBatch(ctx.db, f as FeedRow, `feed_${f.format}` as 'feed_csv');
     try {
-      const text = await fetchFeed(resolveFeedUrl(f.url, ctx.env), f.auth_header_env ? ctx.env[f.auth_header_env] : undefined, lim);
-      await new Promise((r) => setImmediate(r));
-      const parsed = parseFeed(f.format as FeedFormat, text, { mapping: f.field_mapping as FieldMapping, defaultCurrency: f.default_currency, jsonPath: f.json_path ?? undefined });
-      stats.rejected = parsed.rejected.length;
-      stats.errors.push(...parsed.rejected.slice(0, 50).map((r) => ({ reason: `row ${r.index}: ${r.reason}` })));
-      const startAt = f.resume_offset >= parsed.items.length ? 0 : f.resume_offset;
+      let slice: import('@gacp/core').FeedItem[]; let total: number; let startAt: number;
+      if (typeof f.source === 'string' && f.source.startsWith('api:')) {
+        // Supplier API: the client returns just this run's slice (each product needs detail + shipping calls).
+        startAt = f.resume_offset;
+        let page = await supplierItems(f.source.slice(4) as SupplierCode, ctx.env, f.country_code, startAt, f.max_rows_per_run);
+        if (startAt > 0 && startAt >= page.total) { startAt = 0; page = await supplierItems(f.source.slice(4) as SupplierCode, ctx.env, f.country_code, 0, f.max_rows_per_run); }
+        slice = page.items; total = page.total;
+      } else {
+        const text = await fetchFeed(resolveFeedUrl(f.url, ctx.env), f.auth_header_env ? ctx.env[f.auth_header_env] : undefined, lim);
+        await new Promise((r) => setImmediate(r));
+        const parsed = parseFeed(f.format as FeedFormat, text, { mapping: f.field_mapping as FieldMapping, defaultCurrency: f.default_currency, jsonPath: f.json_path ?? undefined });
+        stats.rejected = parsed.rejected.length;
+        stats.errors.push(...parsed.rejected.slice(0, 50).map((r) => ({ reason: `row ${r.index}: ${r.reason}` })));
+        startAt = f.resume_offset >= parsed.items.length ? 0 : f.resume_offset;
+        slice = parsed.items.slice(startAt, startAt + f.max_rows_per_run); total = parsed.items.length;
+      }
       const passStart: Date = startAt === 0 ? new Date() : f.pass_started_at ?? new Date();
-      const slice = parsed.items.slice(startAt, startAt + f.max_rows_per_run);
       await importFeedItems(ctx.db, f as FeedRow, slice, batchId, stats);
-      const next = startAt + slice.length;
-      const complete = next >= parsed.items.length;
+      const next = Math.min(startAt + f.max_rows_per_run, total);
+      const complete = next >= total;
       const stale = complete && stats.capped === 0 ? await markUnseenOffersStale(ctx.db, f as FeedRow, passStart) : 0;
       await ctx.db.query(`UPDATE product_feeds SET resume_offset=$2, pass_started_at=$3, last_run_at=now(), last_status=$4, last_batch_id=$5 WHERE id=$1`,
         [f.id, complete ? 0 : next, complete ? null : passStart, `ok: ${slice.length} rows${complete ? ', pass complete' : `, continues at ${next}`}`, batchId]);
       await finishBatch(ctx.db, batchId, stats, stats.errors.some((e) => e.reason.startsWith('chunk')) ? 'partial' : 'succeeded');
-      out.push({ feed: f.name, rows: slice.length, total: parsed.items.length, ...stats, errors: stats.errors.length, staleMarked: stale });
+      out.push({ feed: f.name, rows: slice.length, total, ...stats, errors: stats.errors.length, staleMarked: stale });
     } catch (e) {
       const msg = (e as Error).message.slice(0, 300);
       stats.errors.push({ reason: msg });

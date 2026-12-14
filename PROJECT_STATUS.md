@@ -7,6 +7,9 @@ Live-verified today: Awin (12 advertisers, 32 feeds) and Admitad (ad space 30354
 Awin integration built (stub-tested); waiting for owner's `AWIN_API_TOKEN` + `AWIN_FEED_KEY` and Admin → Settings → Test and sync Awin (OWNER_ACTIONS 3.2f). Mitgo verification tag added. Tick 401 was the owner's cron placeholder/hour field; owner fixing.
 Agents had gone stale because GitHub's scheduled tick barely ran (2 runs in 18 h). Manual tick at 05:17 UTC ran 31 agents, 0 failed. The server now refreshes agent states on start. Owner to add Hostinger cron (OWNER_ACTIONS 1.9). CJ Affiliate approved (property 101958677, no advertisers joined yet). Amazon IN set to provisional with tag template. `AFFILIATE_ENABLED=true` set.
 
+## ▶ Update 14 Dec 2026 (afternoon)
+Live-verified 14 Dec: Awin (12 brands, 32 feeds), Admitad (ad space 3035485, 3 programmes), Hostinger cron ticks. New: supplier product sync for CJdropshipping / Printful / Printify (read-only; migration 0009; A06 imports only with `DROPSHIPPING_ENABLED=true`); waiting on owner's keys (OWNER_ACTIONS 7.1–7.5) and the Admin → Settings supplier tests. Next build: LLM provider abstraction (A16/A20/A25), CJ Affiliate API, Admitad feeds.
+
 ## ▶ RESUME POINT — end of 13 Dec 2026 (owner offline; restart here)
 Code is all on `main` (latest: Admin id-parameter field, 99953d1 + this checkpoint). Live at buysense.online on Hostinger + Neon. 36 of 60 agents real; 38 of 40 tools.
 

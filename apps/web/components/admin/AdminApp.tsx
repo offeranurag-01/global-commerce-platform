@@ -188,6 +188,15 @@ function EmailTest() {
   </div>);
 }
 
+function SupplierTest({ code, name, env, hint }: { code: string; name: string; env: string; hint: string }) {
+  const [r, setR] = useState<Json>(null); const [busy, setBusy] = useState(false);
+  return (<div className="card space-y-2"><h3 className="text-base">{name} (supplier)</h3>
+    <p className="text-xs text-ink-600">Signs in with {env}, reads your products with our cost and delivery cost, then saves the supplier and its product feed. {hint} Products import only while DROPSHIPPING_ENABLED=true; no orders are placed.</p>
+    <button className="btn-primary" disabled={busy} onClick={async () => { setBusy(true); const x = await call(`/admin/suppliers/${code}/selftest`, { method: 'POST' }); setR(x.data ?? { ok: false, steps: [{ step: 'request', ok: false, detail: `HTTP ${x.status}` }] }); setBusy(false); }}>{busy ? 'Testing…' : `Test ${name}`}</button>
+    {r && <ul className="text-sm">{r.steps?.map((s: Json) => <li key={s.step} className="break-all">{s.ok ? '✓' : '✗'} {s.step}{s.detail ? `: ${s.detail}` : ''}</li>)}</ul>}
+  </div>);
+}
+
 function AdmitadTest() {
   const [r, setR] = useState<Json>(null); const [busy, setBusy] = useState(false);
   return (<div className="card space-y-2"><h3 className="text-base">Admitad (affiliate network)</h3>
@@ -224,6 +233,9 @@ function Settings() {
   return (<div className="grid gap-4 md:grid-cols-2">
     <div className="card"><h3 className="text-base">Budgets</h3><ul className="mt-2 text-sm">{d.budgets.map((b: Json) => <li key={b.key} className="flex justify-between py-1"><span>{b.key}</span><span className="tabular">{b.currency_code} {b.amount}</span></li>)}</ul></div>
     <EmailTest /><PayPalTest /><CuelinksTest /><AwinTest /><AdmitadTest />
+    <SupplierTest code="cj" name="CJdropshipping" env="CJ_API_KEY" hint={'Only products you added to "My Products" in CJ are imported.'} />
+    <SupplierTest code="printful" name="Printful" env="PRINTFUL_API_TOKEN" hint="Imports the products in the store the token belongs to." />
+    <SupplierTest code="printify" name="Printify" env="PRINTIFY_API_TOKEN" hint="Imports the products in your API shop (set PRINTIFY_SHOP_ID if you have several shops)." />
     <Countries />
     <DirectSaleReadiness initial={d.settings.find((x: Json) => x.key === 'direct_sale_readiness')?.value} />
     <div className="card"><h3 className="text-base">Targets (objectives, not guarantees)</h3><ul className="mt-2 text-sm">{d.targets.map((b: Json) => <li key={b.key} className="flex justify-between py-1"><span>{b.key}</span><span className="tabular">{b.value} {b.unit}</span></li>)}</ul></div>

@@ -2,6 +2,7 @@
 
 ## 0.5.2 — 14 Dec 2026
 ### Added
+- Supplier product sync for CJdropshipping (`CJ_API_KEY`), Printful (`PRINTFUL_API_TOKEN`) and Printify (`PRINTIFY_API_TOKEN`): the owner's chosen products become supplier feeds (migration 0009 `product_feeds.source`) with our cost, stock and delivery cost to `SUPPLIER_SHIP_TO`; A06 imports them in small slices only while `DROPSHIPPING_ENABLED=true`, then pauses 6 h after a full pass. Unknown delivery cost leaves the product unpriced (S7.6). Read-only: no orders. Admin → Settings → Test buttons. Stub-tested; live pending (S7, S8).
 - Admitad integration (ADMITAD_CLIENT_ID/SECRET): connected programmes of the BUYSENSE ad space sync as programmes with gotolink?ulp= templates; A47 imports actions incrementally. Admin → Settings → Test and sync Admitad. Stub-tested; live pending.
 ### Fixed (urgent, 14 Dec ~12:05 IST)
 - `AWIN_FEED_KEY` accepts the pasted feed-list URL; key-shaped values are redacted from errors.

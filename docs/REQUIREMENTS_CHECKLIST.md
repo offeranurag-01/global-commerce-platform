@@ -135,7 +135,7 @@ Update the mark **only** when the evidence column can point at a test or file.
 | ID | Requirement | Status |
 |---|---|---|
 | S7.1 | Research 21 supplier candidates (CJdropshipping … direct brands) | ☐ seeded as candidates |
-| S7.2 | Verify each supplier before activation | ☐ |
+| S7.2 | Verify each supplier before activation | ◐ CJdropshipping, Printful, Printify: API self-test marks supplier verified (ordering_verified stays false); live pending |
 | S7.3 | Supplier score from 15 factors (cost, delivery cost, reliability, quality, reviews, replacement, refund, API, inventory accuracy, packaging, coverage, tracking, eligibility, compliance, profit) — configurable weights | ☐ |
 | S7.4 | Prefer local fulfilment in customer's country | ☐ |
 | S7.5 | Auto-identify backup suppliers | ☐ |

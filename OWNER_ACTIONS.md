@@ -73,4 +73,12 @@ Most programmes require a live site with real content, a human applicant, identi
 Business accounts and approved API apps for YouTube, Instagram/Facebook (Meta), Pinterest, LinkedIn, X; an email provider (SMTP). Each social agent stays "waiting for dependency" until its token is set **and** `SOCIAL_PUBLISHING_ENABLED=true`. Paid advertising stays at **zero** until you set a budget.
 
 ## 7. Suppliers (dropshipping)
-Supplier accounts (e.g. CJdropshipping, Printful/Printify for print-on-demand) and their API keys, after you choose which to use. The supplier agent will shortlist and score candidates first.
+Accounts exist (14 Dec) for CJdropshipping, Printful and Printify under info@buysense.online. Product sync is built (read-only; it never places orders). Enter keys only in Hostinger → Environment variables, never in chat.
+
+| # | Action | Where | Env var |
+|---|---|---|---|
+| 7.1 🟠 | CJdropshipping API key; add the products you want to sell to **My Products** | CJ → My CJ → Authorization → API → Generate API key | `CJ_API_KEY` |
+| 7.2 🟠 | Printful private token for the store (scopes: products read, orders later); create your products in that store | developers.printful.com → Your tokens (or Printful → Settings → API) | `PRINTFUL_API_TOKEN` |
+| 7.3 🟠 | Printify personal access token; create a shop of type "API / custom integration" and your products in it | Printify → My account → Connections → Personal access tokens | `PRINTIFY_API_TOKEN` (+ `PRINTIFY_SHOP_ID` if several shops) |
+| 7.4 🟠 | After each key: redeploy, then Admin → Settings → **Test CJdropshipping / Printful / Printify**; send me the result lines | Admin | — |
+| 7.5 🟠 | Products import only after `DROPSHIPPING_ENABLED=true` (needs 4.3 and 4.3a first). Selling prices are set by the pricing agent from cost + delivery; products with unknown delivery cost stay unpriced | Hostinger env | `DROPSHIPPING_ENABLED`, optional `SUPPLIER_SHIP_TO` (default US) |
