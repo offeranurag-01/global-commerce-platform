@@ -1,6 +1,7 @@
 import { buildAffiliateLink, validateTrackedUrl, trackedLinkHosts } from '@gacp/core';
 import { cuelinksConfig, cuelinksConvert, cuelinksTransactionsSince, cuelinksToCommissions, ensureCuelinksProgramme, importCommissions, CUELINKS_LINK_HOSTS,
-  awinConfig, awinJoinedProgrammes, syncAwinProgrammes, awinFeedList, syncAwinFeeds, awinRecentTransactions, awinToCommissions } from '@gacp/db';
+  awinConfig, awinJoinedProgrammes, syncAwinProgrammes, awinFeedList, syncAwinFeeds, awinRecentTransactions, awinToCommissions,
+  admitadConfig, admitadToken, admitadWebsite, admitadConnectedProgrammes, syncAdmitadProgrammes, admitadActions, admitadToCommissions } from '@gacp/db';
 import type { AgentHandler } from '../context.js';
 
 /** Publisher ids live in env vars named AFF_*; any other name is refused so a template can never read other secrets. */
@@ -27,6 +28,7 @@ export const affiliateLinks: AgentHandler = async (ctx) => {
   }
 
   const awin = await syncAwin(ctx);
+  const admitad = await syncAdmitad(ctx);
 
   const rows = (await ctx.db.query(`
     SELECT o.id, o.status, o.destination_url, o.tracked_url, o.programme_id, ap.name programme, ap.status programme_status, ap.checks->>'integration' integration,
@@ -100,6 +102,7 @@ export const affiliateLinks: AgentHandler = async (ctx) => {
 
   out.passComplete = rows.length < BATCH;
   if (awin) out.awin = awin;
+  if (admitad) out.admitad = admitad;
   await ctx.setState({ cursor: out.passComplete ? null : rows.at(-1)?.id ?? null, suspendedIds: [...stillSuspended].slice(-5000) });
   return out;
 };
@@ -109,12 +112,13 @@ export const commissionTracking: AgentHandler = async (ctx) => {
   const month = ctx.now.toISOString().slice(0, 7);
   const cuelinks = await syncCuelinks(ctx);
   const awin = await syncAwinCommissions(ctx);
+  const admitad = await syncAdmitadCommissions(ctx);
   const programmes = (await ctx.db.query(`SELECT id, name, coalesce(attribution_window_days, 30) win, checks->>'last_report_import_at' last_import,
       (SELECT count(*) FROM affiliate_clicks k JOIN offers o ON o.id=k.offer_id WHERE o.programme_id=ap.id AND k.clicked_at > now() - interval '35 days')::int clicks35
      FROM affiliate_programmes ap WHERE status = ANY($1) ORDER BY name`, [LIVE_PROGRAMME])).rows;
   const totals = (await ctx.db.query(`SELECT ap.name programme, c.currency_code currency, c.status, count(*)::int n, sum(c.amount)::float amount
       FROM commissions c JOIN affiliate_programmes ap ON ap.id=c.programme_id GROUP BY 1,2,3 ORDER BY 1,2,3`)).rows;
-  const out: Record<string, unknown> = { cuelinks, awin, liveProgrammes: programmes.length, totals, stuckPending: [] as unknown[], highReversal: [] as unknown[], reportsOverdue: [] as string[] };
+  const out: Record<string, unknown> = { cuelinks, awin, admitad, liveProgrammes: programmes.length, totals, stuckPending: [] as unknown[], highReversal: [] as unknown[], reportsOverdue: [] as string[] };
 
   for (const p of programmes) {
     const stuck = (await ctx.db.query(`SELECT count(*)::int n, coalesce(sum(amount),0)::float amount FROM commissions
@@ -200,6 +204,48 @@ async function syncAwinCommissions(ctx: Parameters<AgentHandler>[0]): Promise<Re
     return totals;
   } catch (e) {
     await ctx.log('warn', 'awin transaction sync failed', { reason: (e as Error).message });
+    return { error: (e as Error).message };
+  }
+}
+
+/** A19: Admitad programmes connected to our ad space → programmes + gotolink templates. */
+async function syncAdmitad(ctx: Parameters<AgentHandler>[0]): Promise<Record<string, unknown> | null> {
+  const c = admitadConfig(ctx.env);
+  if (!c) return null;
+  try {
+    const token = await admitadToken(c);
+    const w = await admitadWebsite(c, token);
+    return { adSpace: w.id, ...(await syncAdmitadProgrammes(ctx.db, await admitadConnectedProgrammes(c, token, w.id))) };
+  } catch (e) {
+    await ctx.log('warn', 'admitad programme sync failed', { reason: (e as Error).message });
+    return { error: (e as Error).message };
+  }
+}
+
+/** A47: Admitad actions whose status changed since the last sync, per programme. */
+async function syncAdmitadCommissions(ctx: Parameters<AgentHandler>[0]): Promise<Record<string, unknown> | null> {
+  const c = admitadConfig(ctx.env);
+  if (!c) return null;
+  const state = await ctx.getState<{ admitadSince?: string }>();
+  try {
+    const token = await admitadToken(c);
+    const w = await admitadWebsite(c, token);
+    const actions = await admitadActions(c, token, w.id, state.admitadSince ? new Date(state.admitadSince) : null, ctx.now);
+    const { byCampaign, skipped } = admitadToCommissions(actions);
+    const progs = new Map<string, string>((await ctx.db.query(`SELECT id, checks->>'admitad_id' cid FROM affiliate_programmes WHERE checks->>'integration'='admitad'`)).rows.map((r) => [r.cid, r.id]));
+    const totals = { fetched: actions.length, skipped, inserted: 0, updated: 0, unchanged: 0, refused: 0, unknownProgramme: 0 };
+    for (const [cid, rows] of byCampaign) {
+      const pid = progs.get(String(cid));
+      if (!pid) { totals.unknownProgramme += rows.length; continue; }
+      const s = await importCommissions(ctx.db, pid, rows);
+      totals.inserted += s.inserted; totals.updated += s.updated; totals.unchanged += s.unchanged; totals.refused += s.refused;
+      await ctx.db.query(`UPDATE affiliate_programmes SET checks = checks || jsonb_build_object('last_report_import_at', $2::text) WHERE id=$1`, [pid, ctx.now.toISOString()]);
+    }
+    // Only move the cursor when every action could be filed; otherwise retry the same window next run.
+    if (!totals.unknownProgramme) await ctx.setState({ admitadSince: ctx.now.toISOString() });
+    return totals;
+  } catch (e) {
+    await ctx.log('warn', 'admitad statistics sync failed', { reason: (e as Error).message });
     return { error: (e as Error).message };
   }
 }

@@ -2,6 +2,9 @@
 
 ## 0.5.2 — 14 Dec 2026
 ### Added
+- Admitad integration (ADMITAD_CLIENT_ID/SECRET): connected programmes of the BUYSENSE ad space sync as programmes with gotolink?ulp= templates; A47 imports actions incrementally. Admin → Settings → Test and sync Admitad. Stub-tested; live pending.
+### Fixed (urgent, 14 Dec ~12:05 IST)
+- Site (including /admin) timed out after Awin feeds were registered: feeds were downloaded and parsed inside the web process with no unpacked-size cap. Now: 15 MB download / 25 MB unpacked caps, streaming read, async gunzip, max 3 feeds per tick, 500 rows per run for Awin feeds, oversize feeds retried daily, `FEEDS_PAUSED` switch, tick yields between agents (c645b5b).
 - Awin integration (AWIN_API_TOKEN, AFF_AWIN, AWIN_FEED_KEY): joined advertisers sync as programmes with cread.php link templates (A19, every 6 h; no-longer-joined are suspended), their product feeds are registered with the key kept in env (`{env:AWIN_FEED_KEY}` placeholder resolved only at fetch), and A47 imports transactions per advertiser. Admin → Settings → Test and sync Awin. Stub-tested; live verification pending.
 - Admitad/Mitgo site verification meta tag.
 - Migration 0008: one "all markets" link template per programme (re-saving updates instead of duplicating).

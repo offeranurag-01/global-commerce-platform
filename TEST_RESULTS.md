@@ -30,6 +30,9 @@ _Run: 13 Dec 2026, build session 1, Node 22, PostgreSQL 16 + pgvector, Redis 7. 
 
 - Awin (14 Dec, build session): 6 worker tests against a **stubbed** Awin API: env-only config, feed key never stored (placeholder, resolved at fetch; other env names refused), joined advertisers → programmes + cread.php templates without duplicates on re-sync, joined feed imported by A06 with tracked awin1.com links, transactions per advertiser (declined = reversed, unknown advertiser left for later), not-joined advertisers suspended and feeds disabled, token hidden in errors. **Live call not yet verified.**
 
+- Admitad (14 Dec): 4 worker tests against a **stubbed** API (Basic-auth client-credentials token, ad space by domain, programmes + gotolink templates, link built for an offer, actions → ledger with cursor, suspension, secret hidden). Live not verified.
+- Feed safety (14 Dec): discovery/awin/tick suites pass with the new size caps.
+
 ## Not yet tested (honest list)
 - Docker image build and `docker compose up` on a real VPS (not used yet; Hostinger web hosting chosen).
 - External integrations still unverified live: Cuelinks link conversion for an affiliated merchant and a real commission sync (API itself verified), other affiliate networks, LLM, social. PayPal sandbox and SMTP are verified (above).

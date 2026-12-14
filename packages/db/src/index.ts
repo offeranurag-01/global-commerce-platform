@@ -13,3 +13,4 @@ export * from './commissions.js';
 export * from './mail.js';
 export * from './cuelinks.js';
 export * from './awin.js';
+export * from './admitad.js';
