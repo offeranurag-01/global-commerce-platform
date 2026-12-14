@@ -165,6 +165,8 @@ export class CheckoutController {
         await ownerAction(this.db, { kind: 'other', title: `New paid order ${order.id.slice(0, 8).toUpperCase()} to fulfil`, reason: `Payment captured: ${cap.amount.value} ${cap.amount.currency_code}`, dedupeKey: `order-paid:${order.id}`, recommended: 'Admin → Orders: place the supplier order, then record it (automatic supplier ordering is off)' });
         // Customer confirmation; a mail failure never undoes a verified payment.
         await sendOrderConfirmation(this.db, this.env(), order.id).catch(() => null);
+        // Order Management (A42) is event-driven: queue it for the next agent tick.
+        await this.db.query(`INSERT INTO agent_tasks (agent_code, created_by, kind, dedupe_key) VALUES ('A42','api','run_now',$1) ON CONFLICT (dedupe_key) DO NOTHING`, [`a42-paid:${order.id}`]).catch(() => null);
       }
       return 'paid';
     }

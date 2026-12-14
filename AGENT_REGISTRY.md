@@ -2,7 +2,7 @@
 
 Generated from `packages/core/src/agents.ts` by `scripts/gen-agent-registry.mjs`. Do not edit by hand.
 
-**36 of 60 agents have implemented handlers.** The rest run as `disabled` with the reason "handler not implemented yet" — they are never faked.
+**40 of 60 agents have implemented handlers.** The rest run as `disabled` with the reason "handler not implemented yet" — they are never faked.
 
 Schedules below are defaults (UTC unless noted). The live schedule is in `agent_definitions.schedule` and can be edited from the dashboard.
 
@@ -13,7 +13,7 @@ Schedules below are defaults (UTC unless noted). The live schedule is in `agent_
 | A03 | CFO Agent | executive | `30 1 * * *` | — | no | no | ✅ implemented |
 | A04 | CTO Agent | executive | `0 */6 * * *` | — | no | no | ✅ implemented |
 | A05 | CMO Agent | executive | `0 3 * * 1` | — | yes | no | ✅ implemented |
-| A06 | Product Discovery | product_research | `0 0 * * *` | at least one authorised product feed configured | no | no | ✅ implemented |
+| A06 | Product Discovery | product_research | `*/15 * * * *` | at least one authorised product feed configured | no | no | ✅ implemented |
 | A07 | Trend Research | product_research | `0 1 * * *` | — | no | no | ✅ implemented |
 | A08 | Competitor Research | product_research | `0 4 * * 0` | permitted competitor data source | no | no | ⏳ not yet |
 | A09 | Product Validation | product_research | `*/30 * * * *` | — | no | no | ✅ implemented |
@@ -28,7 +28,7 @@ Schedules below are defaults (UTC unless noted). The live schedule is in `agent_
 | A18 | Affiliate Approval Monitor | partnership | `0 */6 * * *` | env `BUSINESS_MAILBOX_IMAP_URL` | no | no | ⏳ not yet |
 | A19 | Affiliate Link Management | partnership | `0 */6 * * *` | flag `AFFILIATE_ENABLED` | no | no | ✅ implemented |
 | A20 | Supplier Discovery | partnership | `0 7 * * *` | — | yes | no | ⏳ not yet |
-| A21 | Supplier Performance | partnership | `0 */6 * * *` | flag `DROPSHIPPING_ENABLED` | no | no | ⏳ not yet |
+| A21 | Supplier Performance | partnership | `0 */6 * * *` | flag `DROPSHIPPING_ENABLED` | no | no | ✅ implemented |
 | A22 | Commission Optimisation | partnership | `0 8 * * 1` | — | no | no | ✅ implemented |
 | A23 | Technical SEO | seo | `0 9 * * *` | — | no | no | ✅ implemented |
 | A24 | Keyword Research | seo | `0 10 * * 1` | env `GOOGLE_SEARCH_CONSOLE_CREDENTIALS` | no | no | ⏳ not yet |
@@ -49,9 +49,9 @@ Schedules below are defaults (UTC unless noted). The live schedule is in `agent_
 | A39 | Advertising Management | marketing | `0 23 * * *` | flag `PAID_ADVERTISING_ENABLED` | no | no | ⏳ not yet |
 | A40 | AI Shopping Assistant | customer_ops | `event` | — | yes | no | ⏳ not yet |
 | A41 | Customer Support | customer_ops | `event` | — | no | no | ✅ implemented |
-| A42 | Order Management | customer_ops | `event` | flag `DROPSHIPPING_ENABLED`; env `PAYPAL_CLIENT_ID` | no | yes | ⏳ not yet |
-| A43 | Shipping Management | customer_ops | `0 * * * *` | flag `DROPSHIPPING_ENABLED` | no | no | ⏳ not yet |
-| A44 | Return Management | customer_ops | `event` | — | no | yes | ⏳ not yet |
+| A42 | Order Management | customer_ops | `event` | flag `DROPSHIPPING_ENABLED`; env `PAYPAL_CLIENT_ID` | no | yes | ✅ implemented |
+| A43 | Shipping Management | customer_ops | `0 * * * *` | flag `DROPSHIPPING_ENABLED` | no | no | ✅ implemented |
+| A44 | Return Management | customer_ops | `event` | — | no | yes | ✅ implemented |
 | A45 | Customer Retention | customer_ops | `*/15 * * * *` | — | no | no | ✅ implemented |
 | A46 | Customer Feedback | customer_ops | `0 2 * * *` | — | no | no | ✅ implemented |
 | A47 | Commission Tracking | finance | `0 3 * * *` | flag `AFFILIATE_ENABLED`; commission report imported or network reporting API configured | no | yes | ✅ implemented |

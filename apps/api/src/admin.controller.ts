@@ -619,6 +619,7 @@ export class AdminController {
     const r = await this.db.query(`UPDATE orders SET status=$2, delivered_at=CASE WHEN $2='delivered' THEN now() ELSE delivered_at END,
         fulfilment_note=coalesce($4, fulfilment_note) WHERE id=$1 AND status = ANY($3::text[]) RETURNING email`, [id, p.data.status, allowed[p.data.status], p.data.note ?? null]);
     if (!r.rowCount) throw new BadRequestException(`cannot move this order to ${p.data.status} from its current status${p.data.status === 'cancelled' ? ' (a paid order is refunded, not cancelled)' : ''}`);
+    if (p.data.status === 'refund_pending') await this.db.query(`INSERT INTO agent_tasks (agent_code, created_by, kind, dedupe_key) VALUES ('A44','api','run_now',$1) ON CONFLICT (dedupe_key) DO NOTHING`, [`a44-refund:${id}`]);
     await audit(this.db, req.user.id, 'order_status', 'order', id, p.data, req.ip);
     return { ok: true, note: p.data.status === 'refund_pending' ? 'Issue the refund in PayPal (Activity → the payment → Refund); the PayPal webhook then marks the order refunded.' : undefined };
   }
