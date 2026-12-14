@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import { api, money, ago, SITE_URL, type SearchResult } from '@/lib/api';
 import { ProductGrid } from '@/components/ProductGrid';
 import { PriceAlertForm } from '@/components/PriceAlertForm';
+import { breadcrumbLd, ldJson } from '@/lib/seo';
 
 interface Offer { id: string; model: string; price: number; currency_code: string; availability: string; delivery_info: string | null; price_observed_at: string; merchant: string | null; merchant_rating: number | null; action: { type: 'redirect'; url: string } | { type: 'add_to_cart'; offerId: string } }
 interface ProductResp { product: { id: string; slug: string; title: string; description: string | null; brand: string | null; category_name: string | null; benefits: string[] | null; limitations: string[] | null; indexable: boolean; status: string }; specs: { key: string; value: string; unit: string | null }[]; images: { url: string; alt_text: string | null }[]; offers: Offer[]; related?: SearchResult[]; seo?: { title: string | null; description: string | null } | null }
@@ -12,7 +13,10 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { slug } = await params;
   const d = await load(slug);
   if (!d) return {};
-  return { title: d.seo?.title ? { absolute: d.seo.title } : d.product.title, description: d.seo?.description ?? d.product.description?.slice(0, 155), alternates: { canonical: `/p/${d.product.slug}` }, robots: { index: d.product.indexable, follow: true } };
+  const description = d.seo?.description ?? d.product.description?.slice(0, 155);
+  const image = d.images[0]?.url;
+  return { title: d.seo?.title ? { absolute: d.seo.title } : d.product.title, description, alternates: { canonical: `/p/${d.product.slug}` }, robots: { index: d.product.indexable, follow: true },
+    openGraph: { type: 'website', title: d.product.title, description, url: `/p/${d.product.slug}`, ...(image ? { images: [{ url: image, alt: d.images[0]?.alt_text ?? d.product.title }] } : {}) } };
 }
 
 export default async function ProductPage({ params }: { params: Promise<{ slug: string }> }) {
@@ -25,7 +29,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
   const jsonLd = {
     '@context': 'https://schema.org', '@type': 'Product', name: p.title, description: p.description ?? undefined, brand: p.brand ? { '@type': 'Brand', name: p.brand } : undefined,
     image: images.map((i) => i.url), url: `${SITE_URL}/p/${p.slug}`,
-    offers: offers.map((o) => ({ '@type': 'Offer', price: o.price.toFixed(2), priceCurrency: o.currency_code, availability: o.availability === 'in_stock' ? 'https://schema.org/InStock' : o.availability === 'preorder' ? 'https://schema.org/PreOrder' : 'https://schema.org/OutOfStock', seller: o.merchant ? { '@type': 'Organization', name: o.merchant } : undefined })),
+    offers: offers.map((o) => ({ '@type': 'Offer', url: `${SITE_URL}/p/${p.slug}`, price: o.price.toFixed(2), priceCurrency: o.currency_code, availability: o.availability === 'in_stock' ? 'https://schema.org/InStock' : o.availability === 'preorder' ? 'https://schema.org/PreOrder' : 'https://schema.org/OutOfStock', seller: o.merchant ? { '@type': 'Organization', name: o.merchant } : undefined })),
   };
   return (
     <div className="mx-auto max-w-7xl px-4 py-10">
@@ -65,7 +69,8 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
         </aside>
       </div>
       {!!d.related?.length && (<section className="mt-12"><h2 className="text-xl">Related products</h2><div className="mt-4"><ProductGrid items={d.related} empty={null} /></div></section>)}
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(offers.length ? jsonLd : { ...jsonLd, offers: undefined }) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(breadcrumbLd([{ name: 'Home', path: '/' }, { name: p.title, path: `/p/${p.slug}` }])) }} />
     </div>
   );
 }

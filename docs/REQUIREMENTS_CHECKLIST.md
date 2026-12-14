@@ -280,14 +280,14 @@ Each tool must be functional, create genuine value, and recommend real catalogue
 | ID | Requirement | Status |
 |---|---|---|
 | S16.1 | 19 responsibilities (technical, on-page, keywords, product, category, international, strategy, internal linking, opportunity, competitor, Search Console, indexing, broken links, freshness, duplicate content, structured data, sitemaps, images, CWV, crawl efficiency) | ☐ agents 23–29 |
-| S16.2 | Unique URLs, canonicals, Product + Offer structured data, breadcrumbs, Organisation, Article, accurate availability | ☐ |
+| S16.2 | Unique URLs, canonicals, Product + Offer structured data, breadcrumbs, Organisation, Article, accurate availability | ◐ canonicals on all public pages; Product+Offer, BreadcrumbList, Organization, WebSite, Article+FAQPage (guides), WebApplication (tools); test `apps/web/test/seo.test.ts` (14 Dec) |
 | S16.3 | Automated sitemaps + sitemap index, robots.txt, pagination, controlled filter indexing | ☐ |
 | S16.4 | Regional SEO, localisation, dynamic metadata, optimised images, SSR | ☐ |
 | S16.5 | Do not index thin/duplicate/unavailable/low-value pages (`indexable` computed flag) | ☐ |
-| S16.6 | Original content types: comparisons, alternatives, cost calcs, buying guides, compatibility, analyses, data insights, FAQs, differences | ☐ |
+| S16.6 | Original content types: comparisons, alternatives, cost calcs, buying guides, compatibility, analyses, data insights, FAQs, differences | ◐ 6 evidence-based buying guides at /guides with FAQs, linked to the live calculators (14 Dec) |
 | S16.7 | Never claim hands-on testing; no spam, doorways, fake reviews, artificial backlinks, copied descriptions | ☐ content verification agent 26 |
 | S16.8 | Monthly objectives: 30 comparisons, 20 guides, 20 alternatives, 10 analyses, 10 educational, 3+ tools; adjust by quality | ☐ configurable |
-| S16.9 | Search Console monitoring | ⏳ needs owner-verified domain |
+| S16.9 | Search Console monitoring | ⏳ needs owner-verified domain; `GOOGLE_SITE_VERIFICATION` / `BING_SITE_VERIFICATION` env tags and IndexNow key + `scripts/indexnow.mjs` ready (14 Dec) |
 
 ## S17 — Marketing department
 

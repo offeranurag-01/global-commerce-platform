@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — launch SEO and AI visibility (14 Dec 2026)
+### Added
+- Buying guides (S16.6): `/guides` with six evidence-based guides (AC size, TV size, laptops, appliance running cost, hosting renewals, real deals). Figures match our calculators (tested); no products, prices or reviews are invented. Linked from the header, footer, home, categories and tools.
+- `/llms.txt` (AI visibility): plain map of guides, tools, categories and policies.
+- Structured data (S16.2): WebSite, BreadcrumbList on categories/tools/guides/products, Article + FAQPage on guides, WebApplication on tools; Offer `url`; Product JSON-LD omits `offers` when there are none. JSON-LD is escaped for safe embedding.
+- Canonicals and real meta descriptions on home, categories, tools and assistant; product pages get Open Graph with the product image.
+- Search engine verification via env: `GOOGLE_SITE_VERIFICATION`, `BING_SITE_VERIFICATION` (S16.9).
+- IndexNow key file and `scripts/indexnow.mjs` to submit sitemap URLs to Bing and other IndexNow engines.
+
 ## 0.5.2 — 14 Dec 2026
 ### Fixed (urgent, 14 Dec ~13:50 IST outage)
 - A09 activates supplier-fulfilled offers (dropship, print on demand) only when `DROPSHIPPING_ENABLED=true` AND every direct-sale readiness item in Admin → Settings is confirmed; while the gate is closed, live ones return to pending. The storefront never shows a product the checkout would refuse.

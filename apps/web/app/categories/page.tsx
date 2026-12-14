@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { CATEGORIES } from '@gacp/core';
-export const metadata = { title: 'All categories' };
+export const metadata = { title: 'All categories', description: 'Browse every BuySense category, from electronics and home to software, AI tools, travel and gifts.', alternates: { canonical: '/categories' } };
 export default function Categories() {
   return (
     <div className="mx-auto max-w-7xl px-4 py-10">

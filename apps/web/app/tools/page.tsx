@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { TOOLS, toolHref } from '@/lib/tools';
-export const metadata = { title: 'Free shopping tools', description: 'Free calculators and comparison tools to help you buy smarter.' };
+export const metadata = { title: 'Free shopping tools', description: 'Free calculators and comparison tools to help you buy smarter: AC size, TV size, running costs, hosting, PC builds and more.', alternates: { canonical: '/tools' } };
 
 export default function Tools() {
   const live = TOOLS.filter((t) => toolHref(t));
