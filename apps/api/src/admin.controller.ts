@@ -327,6 +327,28 @@ export class AdminController {
     return (await this.db.query(`SELECT * FROM suppliers ORDER BY status, name`)).rows;
   }
 
+  /** Ops: what the database is doing right now (stuck locks, long queries). Admin only; read-only. */
+  @Get('diagnostics/db')
+  async dbDiagnostics() {
+    const pool = this.db as pg.Pool & { totalCount?: number; idleCount?: number; waitingCount?: number };
+    const activity = (await this.db.query(`SELECT pid, state, wait_event_type, wait_event, pg_blocking_pids(pid) blocked_by,
+        round(extract(epoch FROM now() - coalesce(xact_start, query_start)))::int seconds, left(regexp_replace(query, '\s+', ' ', 'g'), 200) query
+      FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid() ORDER BY seconds DESC NULLS LAST LIMIT 30`)).rows;
+    const locks = (await this.db.query(`SELECT l.pid, l.mode, l.granted, c.relname, l.locktype, l.objid FROM pg_locks l LEFT JOIN pg_class c ON c.oid=l.relation
+      WHERE l.database = (SELECT oid FROM pg_database WHERE datname=current_database()) OR l.locktype='advisory' ORDER BY l.granted, l.pid LIMIT 60`)).rows;
+    return { pool: { total: pool.totalCount, idle: pool.idleCount, waiting: pool.waitingCount }, activity, locks };
+  }
+
+  /** Ops: cancel one running query (pg_cancel_backend; never terminates sessions). */
+  @Post('diagnostics/db/cancel/:pid')
+  @HttpCode(200)
+  async cancelQuery(@Param('pid') pid: string, @Req() req: AReq) {
+    const n = Number(pid); if (!Number.isInteger(n) || n <= 0) throw new BadRequestException();
+    const r = (await this.db.query(`SELECT pg_cancel_backend($1) ok`, [n])).rows[0];
+    await audit(this.db, req.user.id, 'db_cancel_query', 'pid', String(n), r, req.ip);
+    return r;
+  }
+
   @Get('settings')
   async settings() {
     const s = (await this.db.query(`SELECT key, value, updated_at FROM system_settings ORDER BY key`)).rows;
