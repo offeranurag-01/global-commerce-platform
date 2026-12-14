@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — seasonal campaign (14 Dec 2026)
+### Added
+- `/christmas` gift guide (US market) with 8 collections by budget and interest, and `/new-year` with 4 collections (fitness, organising, planners, party). Products come only from the live catalogue (US offers, category/price filters, cheapest first); no free-text queries from server renders, so `search_history` stays a clean demand signal (S9).
+- Honest delivery notes: partner-store items show the store's own date; items sold by us can take two weeks or more to the US; instant digital gifts for late shoppers. No invented cut-off dates.
+- Date-gated site banner and home block (Christmas until 26 Dec, then New Year until 20 Jan); FAQPage, ItemList and BreadcrumbList JSON-LD; sitemap and llms.txt entries; tests.
+
 ## Unreleased — launch SEO and AI visibility (14 Dec 2026)
 ### Added
 - Buying guides (S16.6): `/guides` with six evidence-based guides (AC size, TV size, laptops, appliance running cost, hosting renewals, real deals). Figures match our calculators (tested); no products, prices or reviews are invented. Linked from the header, footer, home, categories and tools.

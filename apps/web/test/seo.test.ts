@@ -32,3 +32,20 @@ describe('buying guides (S16 launch SEO)', () => {
     for (const c of CATEGORIES) expect(categoryDescription(c.name, c.children).length, c.slug).toBeLessThanOrEqual(160);
   });
 });
+
+import { GIFT_COLLECTIONS, NEW_YEAR_COLLECTIONS, christmasActive } from '../lib/christmas';
+describe('Christmas collections', () => {
+  it('have unique slugs, valid categories and short descriptions', () => {
+    expect(new Set(GIFT_COLLECTIONS.map((g) => g.slug)).size).toBe(GIFT_COLLECTIONS.length);
+    const slugs = new Set(CATEGORIES.flatMap((c) => [c.slug, ...c.children.map((ch) => `${c.slug}--${ch.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`)]));
+    for (const g of [...GIFT_COLLECTIONS, ...NEW_YEAR_COLLECTIONS]) {
+      expect(g.description.length, g.slug).toBeLessThanOrEqual(160);
+      expect(g.sources.length).toBeGreaterThan(0);
+      for (const s of g.sources) if (s.category) expect(slugs.has(s.category), `${g.slug}: ${s.category}`).toBe(true);
+    }
+  });
+  it('campaign banner switches off after Christmas', () => {
+    expect(christmasActive(new Date('2026-12-20T00:00:00Z'))).toBe(true);
+    expect(christmasActive(new Date('2026-12-27T00:00:00Z'))).toBe(false);
+  });
+});

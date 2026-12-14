@@ -4,6 +4,7 @@ import { CATEGORIES } from '@gacp/core';
 import { TOOLS, toolHref } from '@/lib/tools';
 import { LEGAL } from '@/lib/legal';
 import { GUIDES } from '@/lib/guides';
+import { GIFT_COLLECTIONS, NEW_YEAR_COLLECTIONS } from '@/lib/christmas';
 
 export const revalidate = 3600;
 
@@ -14,6 +15,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   return [
     u('/'), u('/categories'), u('/tools'), u('/assistant'), u('/guides'),
     ...GUIDES.map((g) => u(`/guides/${g.slug}`, g.reviewed)),
+    u('/christmas'), ...GIFT_COLLECTIONS.map((g) => u(`/christmas/${g.slug}`)),
+    u('/new-year'), ...NEW_YEAR_COLLECTIONS.map((g) => u(`/new-year/${g.slug}`)),
     ...CATEGORIES.map((c) => u(`/categories/${c.slug}`)),
     ...TOOLS.map(toolHref).filter((h): h is string => !!h && h.startsWith('/tools/')).map((h) => u(h)),
     ...Object.keys(LEGAL).map((k) => u(`/legal/${k}`)),
