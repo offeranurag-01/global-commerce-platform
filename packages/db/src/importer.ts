@@ -85,10 +85,12 @@ export async function importFeedItems(db: pg.Pool, feed: FeedRow, items: FeedIte
   try {
     const merchantId = await idFor(client, `SELECT id FROM merchants WHERE lower(name)=lower($1) LIMIT 1`, [feed.merchant_name])
       ?? await idFor(client, `INSERT INTO merchants (name, country_codes) VALUES ($1, ARRAY[$2]::char(2)[]) RETURNING id`, [feed.merchant_name, feed.country_code]);
-    for (let i = 0; i < items.length; i += 200) {
+    for (let i = 0; i < items.length; i += 50) {
+      // Small transactions and a yield between them keep the shared web process responsive.
+      if (i > 0) await new Promise((r) => setImmediate(r));
       await client.query('BEGIN');
       try {
-        for (const it of items.slice(i, i + 200)) {
+        for (const it of items.slice(i, i + 50)) {
           stats.seen++;
           const existing = (await client.query(`SELECT id, product_id, price::float price FROM offers WHERE source_merchant=$1 AND source_product_id=$2 AND country_code=$3`,
             [feed.merchant_name, it.sourceProductId, feed.country_code])).rows[0];
@@ -160,7 +162,9 @@ export async function importFeedItems(db: pg.Pool, feed: FeedRow, items: FeedIte
 
 /** After a complete pass: offers this feed did not mention since the pass began are no longer offered. */
 export async function markUnseenOffersStale(db: pg.Pool, feed: FeedRow, passStartedAt: Date): Promise<number> {
+  // Only offers this feed imported: several feeds can share a merchant name (e.g. one Awin advertiser with two feeds).
   const r = await db.query(`UPDATE offers SET status='stale', availability='unknown' WHERE source_merchant=$1 AND country_code=$2 AND status <> 'stale'
-    AND (last_verified_at IS NULL OR last_verified_at < $3) AND NOT is_synthetic`, [feed.merchant_name, feed.country_code, passStartedAt]);
+    AND (last_verified_at IS NULL OR last_verified_at < $3) AND NOT is_synthetic
+    AND import_batch_id IN (SELECT id FROM import_batches WHERE feed_id=$4)`, [feed.merchant_name, feed.country_code, passStartedAt, feed.id]);
   return r.rowCount ?? 0;
 }

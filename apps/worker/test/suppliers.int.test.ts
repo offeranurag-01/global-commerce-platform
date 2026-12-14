@@ -145,4 +145,13 @@ describe('Supplier APIs', () => {
     const live = (await db.query(`SELECT p.title FROM products p JOIN offers o ON o.product_id=p.id AND o.status='active' WHERE p.status='active' ORDER BY 1`)).rows.map((r) => r.title);
     expect(live).toEqual(['LED desk lamp P1', 'Mug']);
   });
+
+  it('a feed marks stale only offers it imported itself, not another feed of the same merchant', async () => {
+    const { markUnseenOffersStale } = await import('@gacp/db');
+    const f = (await db.query(`SELECT * FROM product_feeds WHERE name='Printify API → US'`)).rows[0];
+    const twin = (await db.query(`INSERT INTO product_feeds (name, merchant_name, supplier_id, model, format, url, country_code, default_currency, usage_authorisation, source)
+      VALUES ('Printify twin','Printify',$1,'print_on_demand','json','https://api.printify.com/v1/shops','US','USD','test twin feed','api:printify') RETURNING *`, [f.supplier_id])).rows[0];
+    expect(await markUnseenOffersStale(db, twin, new Date(Date.now() + 60_000))).toBe(0);
+    expect(await markUnseenOffersStale(db, f, new Date(Date.now() + 60_000))).toBe(1);
+  });
 });

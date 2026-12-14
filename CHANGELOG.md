@@ -16,6 +16,12 @@
 - IndexNow key file and `scripts/indexnow.mjs` to submit sitemap URLs to Bing and other IndexNow engines.
 
 ## 0.5.2 — 14 Dec 2026
+## 0.6.1 — 14 Dec 2026
+### Fixed
+- Supplier API feeds were skipped: A06 compared `DROPSHIPPING_ENABLED` to the exact string "true"; it now uses the shared flag parser (true/1/yes/on, any case).
+- A feed's end-of-pass stale marking hit offers imported by another feed of the same merchant (186 offers on 14 Dec); now scoped to the feed's own import batches. Migration 0011 returns recently staled offers to pending.
+- Lighter imports for the shared web process: 50-row transactions with a yield between them, Awin feeds 150 rows per run (was 500), 2 feeds per tick.
+
 ## 0.6.0 — 14 Dec 2026 (launch readiness for direct sales)
 ### Added
 - Admin → Orders: paid orders with supplier item links, audited shipping-address reveal, record the supplier order, add tracking (emails the customer), mark delivered, start a refund. Migration 0010.

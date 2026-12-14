@@ -58,12 +58,12 @@ export const productDiscovery: AgentHandler = async (ctx) => {
   const lim = limits(ctx.env);
   // Feeds skipped for size are retried only once a day, not every tick.
   // Supplier API feeds (CJdropshipping, Printful, Printify) import only while DROPSHIPPING_ENABLED=true.
-  const dropship = ctx.env.DROPSHIPPING_ENABLED === 'true';
+  const dropship = !!ctx.flags.DROPSHIPPING_ENABLED; // same parsing as every other flag (true/1/yes/on)
   const feeds = (await ctx.db.query(`SELECT * FROM product_feeds WHERE enabled
       AND ($2 OR source = 'url')
       AND NOT (source <> 'url' AND resume_offset = 0 AND coalesce(last_run_at > now() - interval '6 hours', false))
       AND NOT (coalesce(last_status,'') LIKE 'failed: feed too large%' AND last_run_at > now() - interval '1 day')
-    ORDER BY (source = 'url'), last_run_at NULLS FIRST LIMIT $1`, [Number(ctx.env.FEEDS_PER_RUN ?? 3), dropship])).rows;
+    ORDER BY (source = 'url'), last_run_at NULLS FIRST LIMIT $1`, [Number(ctx.env.FEEDS_PER_RUN ?? 2), dropship])).rows;
   if (!feeds.length) return { feeds: 0, note: 'no feeds registered (Admin → Feeds)' };
   const deadline = Date.now() + Number(ctx.env.DISCOVERY_BUDGET_MS ?? 60_000);
   const out: Record<string, unknown>[] = [];
