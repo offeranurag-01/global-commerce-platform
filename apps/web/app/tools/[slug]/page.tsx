@@ -4,13 +4,15 @@ import { CALCULATORS } from '@/lib/calc';
 import { Calculator } from '@/components/Calculator';
 import { RenewalReminder } from '@/components/RenewalReminder';
 import { ProductGrid } from '@/components/ProductGrid';
+import Link from 'next/link';
 import { api, type SearchResult } from '@/lib/api';
+import { breadcrumbLd, guidesForTool, ldJson } from '@/lib/seo';
 
 export function generateStaticParams() { return TOOLS.filter((t) => toolHref(t) && !t.href).map((t) => ({ slug: t.slug })); }
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const t = TOOLS.find((x) => x.slug === slug);
-  return t ? { title: t.name, description: t.blurb } : {};
+  return t ? { title: `${t.name} (free)`, description: `${t.blurb} A free ${t.name.toLowerCase()} from BuySense, no sign-up needed.`.slice(0, 160), alternates: { canonical: toolHref(t) ?? `/tools/${t.slug}` } } : {};
 }
 
 export default async function Tool({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ q?: string; max?: string }> }) {
@@ -47,6 +49,15 @@ export default async function Tool({ params, searchParams }: { params: Promise<{
           </div>
         )}
       </div>
+      {guidesForTool(slug).length > 0 && (
+        <section className="mt-12 border-t border-ink-100 pt-6"><h2 className="text-lg">Related buying guides</h2>
+          <ul className="mt-2 space-y-1 text-sm">{guidesForTool(slug).map((g) => <li key={g.slug}><Link href={`/guides/${g.slug}`} className="text-teal-700 underline">{g.title}</Link></li>)}</ul>
+        </section>
+      )}
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson([
+        breadcrumbLd([{ name: 'Home', path: '/' }, { name: 'Free tools', path: '/tools' }, { name: t.name, path: `/tools/${t.slug}` }]),
+        { '@context': 'https://schema.org', '@type': 'WebApplication', name: t.name, description: t.blurb, applicationCategory: 'UtilitiesApplication', operatingSystem: 'Any', isAccessibleForFree: true, offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' } },
+      ]) }} />
     </div>
   );
 }

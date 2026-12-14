@@ -5,8 +5,10 @@ import { SearchBox } from '@/components/SearchBox';
 import { ProductGrid } from '@/components/ProductGrid';
 import { TOOLS, toolHref } from '@/lib/tools';
 import { CATEGORIES } from '@gacp/core';
+import { GUIDES } from '@/lib/guides';
 
 export const revalidate = 300;
+export const metadata = { alternates: { canonical: '/' } };
 
 export default async function Home() {
   const latest = (await api<{ results: SearchResult[] }>('/catalog/search?q='))?.results ?? [];
@@ -40,6 +42,13 @@ export default async function Home() {
         <div className="flex items-end justify-between"><h2 className="text-2xl">Free shopping tools</h2><Link href="/tools" className="text-sm text-teal-700">All tools</Link></div>
         <ul className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {tools.map((t) => <li key={t.n}><Link href={toolHref(t)!} className="card block h-full hover:border-teal-500"><h3 className="text-base">{t.name}</h3><p className="mt-1 text-sm text-ink-600">{t.blurb}</p></Link></li>)}
+        </ul>
+      </section>
+
+      <section className="mx-auto max-w-7xl px-4 py-6">
+        <div className="flex items-end justify-between"><h2 className="text-2xl">Buying guides</h2><Link href="/guides" className="text-sm text-teal-700">All guides</Link></div>
+        <ul className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {GUIDES.map((g) => <li key={g.slug}><Link href={`/guides/${g.slug}`} className="card block h-full hover:border-teal-500"><h3 className="text-base">{g.title}</h3><p className="mt-1 text-sm text-ink-600">{g.description}</p></Link></li>)}
         </ul>
       </section>
 

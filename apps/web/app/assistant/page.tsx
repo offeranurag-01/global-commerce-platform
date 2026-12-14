@@ -4,7 +4,7 @@ import { parseQuery } from '@/lib/assistant';
 import { ProductGrid } from '@/components/ProductGrid';
 import { TOOLS, toolHref } from '@/lib/tools';
 
-export const metadata = { title: 'AI shopping assistant', robots: { index: true, follow: true } };
+export const metadata = { title: 'AI shopping assistant', description: 'Describe what you need in plain words and get matching products from the BuySense catalogue, with budget and use taken into account.', alternates: { canonical: '/assistant' }, robots: { index: true, follow: true } };
 const EXAMPLES = ['I need a laptop under $800 for video editing', 'Find a birthday gift for my father under ₹2,000', 'Find a CRM for a company with 25 employees', 'Find a PDF template for managing my business'];
 
 export default async function Assistant({ searchParams }: { searchParams: Promise<{ q?: string }> }) {

@@ -1,0 +1,211 @@
+/**
+ * Buying guides (S16 content, launch SEO). Evergreen, evidence-based advice that
+ * links to the free tools and categories. Rules:
+ *  - No invented products, prices, test results, ratings or reviews.
+ *  - Figures are formulas or published rules of thumb, with the source named.
+ *  - Every guide says when it was last reviewed and who wrote it (the team, no personas).
+ */
+export interface GuideSection { h: string; p: string[]; list?: string[] }
+export interface Guide {
+  slug: string;
+  title: string;
+  /** Meta description, ≤ 160 chars. */
+  description: string;
+  /** The search question the guide answers, shown as the lead. */
+  answer: string;
+  category: string; // category slug from @gacp/core CATEGORIES
+  tools: string[]; // tool slugs from lib/tools
+  reviewed: string; // ISO date
+  sections: GuideSection[];
+  faq: { q: string; a: string }[];
+}
+
+const REVIEWED = '2026-12-14';
+
+export const GUIDES: Guide[] = [
+  {
+    slug: 'what-size-air-conditioner-do-i-need',
+    title: 'What size air conditioner do I need? Room size to BTU and tons',
+    description: 'Work out AC capacity from your room size: BTU per square foot, tons, and the adjustments for sun, people and kitchens. Free calculator included.',
+    answer: 'Start with about 20 BTU per hour for every square foot of floor (ENERGY STAR’s rule of thumb), then adjust for sun, people and heat sources. One ton of cooling is 12,000 BTU per hour, so a 150 sq ft room needs roughly 3,000 BTU before adjustments, and about 0.25 to 0.5 tons once sun and occupants are added.',
+    category: 'home-kitchen',
+    tools: ['ac-capacity', 'appliance-running-cost', 'tco'],
+    reviewed: REVIEWED,
+    sections: [
+      { h: 'The basic rule', p: [
+        'Measure the floor: length × width. Multiply by 20 to get a starting figure in BTU per hour. Divide by 12,000 to convert to tons, the unit most sellers in India and the Middle East use.',
+        'ENERGY STAR publishes a room-size chart built on the same idea. A few of its steps: 100–150 sq ft needs about 5,000 BTU/h, 250–300 sq ft about 7,000, 450–550 sq ft about 12,000 (1 ton), and 700–1,000 sq ft about 18,000 (1.5 tons). The chart rounds up because small window units start at 5,000 BTU/h.',
+      ] },
+      { h: 'Adjust for your room', p: ['The same guidance suggests these changes to the starting figure:'], list: [
+        'Very sunny room: add 10%.',
+        'Heavily shaded room: subtract 10%.',
+        'More than two people use the room regularly: add 600 BTU/h for each extra person.',
+        'The unit cools a kitchen: add 4,000 BTU/h.',
+      ] },
+      { h: 'Hot climates and top floors', p: [
+        'Rules of thumb assume moderate outdoor temperatures and reasonable insulation. In places where summer days pass 40 °C, on top floors under a concrete roof, or in rooms with large west-facing windows, installers commonly choose one size up. If you are between two sizes in those conditions, ask an installer to check the room before you buy.',
+        'An oversized unit is not better: it cools the air quickly but switches off before it removes humidity, so the room feels clammy. An undersized one runs flat out and never reaches the set temperature.',
+      ] },
+      { h: 'Running cost matters as much as price', p: [
+        'Check the efficiency label for your country: the BEE star label in India, the EU energy label in Europe, and the EnergyGuide or SEER2 rating in the US. Inverter models vary compressor speed instead of switching on and off, which usually lowers running cost when the unit runs for many hours a day.',
+        'Use the appliance running cost calculator with the wattage on the label and the rate on your electricity bill, then the total ownership cost calculator to compare a cheaper unit against a more efficient one over five or more years.',
+      ] },
+    ],
+    faq: [
+      { q: 'How many BTU is 1 ton of AC?', a: '12,000 BTU per hour. A 1.5 ton unit is 18,000 BTU/h and a 2 ton unit is 24,000 BTU/h.' },
+      { q: 'Is a 1.5 ton AC enough for a 150 sq ft room?', a: 'By the 20 BTU per sq ft rule a 150 sq ft room needs around 3,000 to 5,000 BTU/h, well under 1.5 tons. In very hot climates or on a top floor, 1 ton is a common choice; 1.5 tons is usually more than the room needs.' },
+      { q: 'Does ceiling height change the size?', a: 'Yes. The rule assumes a ceiling of about 8 ft (2.4 m). For higher ceilings, increase the estimate in proportion to the extra height.' },
+    ],
+  },
+  {
+    slug: 'what-size-tv-for-viewing-distance',
+    title: 'What size TV should I buy for my viewing distance?',
+    description: 'Pick a TV size from how far you sit: the 30° and 40° viewing-angle rules, a quick multiplier, and when 4K lets you sit closer.',
+    answer: 'Multiply your viewing distance by about 0.6 for a comfortable picture (the 30° SMPTE guideline) or by about 0.84 for a cinema-like one (the 40° THX guideline). At 2.5 m (98 in) that is roughly a 60-inch TV for everyday viewing, or about 82 inches for films.',
+    category: 'electronics',
+    tools: ['tv-size', 'appliance-running-cost'],
+    reviewed: REVIEWED,
+    sections: [
+      { h: 'Two standards, one idea', p: [
+        'Both rules are about how much of your field of view the screen fills. SMPTE recommends at least 30 degrees for comfortable viewing; THX recommends about 40 degrees for a cinema feel. For a 16:9 screen, the diagonal is roughly 0.61 × distance at 30° and 0.84 × distance at 40°.',
+      ], list: [
+        'Sitting 2 m (79 in) away: about 48" comfortable, 66" cinematic.',
+        'Sitting 2.5 m (98 in) away: about 60" comfortable, 82" cinematic.',
+        'Sitting 3 m (118 in) away: about 72" comfortable, 99" cinematic.',
+      ] },
+      { h: 'Resolution decides how close you can sit', p: [
+        'On a 1080p screen, sitting too close makes individual pixels visible. 4K has four times as many pixels, so you can sit at the cinematic distance without seeing them. For most living rooms today, a 4K set sized between the two figures above is a sensible choice.',
+      ] },
+      { h: 'Check the space, not just the distance', p: [
+        'Measure the wall or stand width: a 65" TV is about 1.45 m wide without its stand. Check the stand’s footprint if you are not wall-mounting, and the VESA mount pattern if you are. Bigger panels also use more power; the running cost calculator turns the label’s wattage into a yearly cost.',
+      ] },
+    ],
+    faq: [
+      { q: 'What size TV for a 10 ft viewing distance?', a: '10 ft is 120 in, so about 74" for comfortable viewing and about 100" for a cinema-like picture.' },
+      { q: 'Is a bigger TV always better?', a: 'Not if you sit close to a lower-resolution screen or the panel overpowers the room. Stay between the 30° and 40° figures for your distance.' },
+    ],
+  },
+  {
+    slug: 'how-to-choose-a-laptop',
+    title: 'How to choose a laptop: the specs that matter for your use',
+    description: 'Processor, RAM, storage, graphics and weight explained by use: study, office, coding, video editing and gaming. Free laptop selector included.',
+    answer: 'Decide what you will do most, then buy the RAM and storage for that use: 8 GB and 256 GB for study and browsing, 16 GB and 512 GB for office work and coding, 32 GB and 1 TB plus a dedicated graphics card for video editing, and 16 GB, 1 TB and a dedicated card with 8 GB of video memory for gaming. Then pick the lightest model that fits how often you carry it.',
+    category: 'electronics',
+    tools: ['laptop-selector', 'laptop-upgrade', 'compatibility'],
+    reviewed: REVIEWED,
+    sections: [
+      { h: 'A starting spec for each use', p: ['These are the starting points our laptop selector uses:'], list: [
+        'Study and browsing: any recent 4-core processor, 8 GB RAM, 256 GB SSD, integrated graphics.',
+        'Office and business: recent 6-core, 16 GB RAM, 512 GB SSD, integrated graphics.',
+        'Software development: recent 8-core, 16 GB RAM (32 GB if you run containers or virtual machines), 512 GB SSD.',
+        'Video and photo editing: recent 8-core or better, 32 GB RAM, 1 TB SSD, dedicated graphics with 8 GB of video memory.',
+        'Gaming: recent 6–8 core, 16 GB RAM, 1 TB SSD, dedicated graphics with 8 GB of video memory or more.',
+      ] },
+      { h: 'Things spec sheets hide', p: [
+        'Check whether the RAM is soldered. If it is, buy the amount you will need in three to four years, because you cannot add more later. The compatibility checker tells you whether a memory upgrade will fit a laptop that has slots.',
+        'Look for an SSD, never a hard disk, as the main drive. Check the screen’s brightness (300 nits or more is comfortable indoors) and its colour coverage if you edit photos.',
+        'Compare the charger: many current laptops charge over USB-C Power Delivery, which lets you share one charger across devices.',
+      ] },
+      { h: 'Weight and battery', p: [
+        'If you carry the laptop every day, aim for under 1.5 kg and a 13–14" screen. Battery claims are measured under light use; independent reviews of the exact model are the best guide to real-world battery life.',
+      ] },
+      { h: 'Upgrade or replace?', p: [
+        'If your current laptop is slow but less than four years old, more RAM or an SSD often fixes it for far less than a new machine. The laptop upgrade tool gives a quick recommendation from its age, memory, storage and battery health.',
+      ] },
+    ],
+    faq: [
+      { q: 'Is 8 GB RAM enough in 2026?', a: 'For browsing, documents and video calls, yes. For many browser tabs alongside office apps, coding or editing, 16 GB is the comfortable minimum.' },
+      { q: 'Do I need a dedicated graphics card?', a: 'Only for gaming, 3D work, or heavy video and photo editing. Integrated graphics handle office work, study and streaming.' },
+    ],
+  },
+  {
+    slug: 'how-much-electricity-does-an-appliance-use',
+    title: 'How much does an appliance cost to run? A simple electricity formula',
+    description: 'Convert watts and hours into kWh and cost per month or year, with worked examples and what energy labels tell you. Free running cost calculator.',
+    answer: 'Multiply the appliance’s power in watts by the hours it runs each day, divide by 1,000 to get kWh, then multiply by the price per kWh on your electricity bill. A 1,500 W heater used 4 hours a day uses 6 kWh a day, about 180 kWh a month.',
+    category: 'home-kitchen',
+    tools: ['appliance-running-cost', 'tco', 'ac-capacity'],
+    reviewed: REVIEWED,
+    sections: [
+      { h: 'The formula', p: [
+        'Daily energy (kWh) = watts × hours per day ÷ 1,000. Monthly cost = daily kWh × 30 × your price per kWh. Use the rate printed on your bill, including taxes and fixed charges if you want the full picture.',
+      ], list: [
+        '1,500 W heater, 4 h a day: 6 kWh a day, about 180 kWh a month.',
+        '100 W television, 5 h a day: 0.5 kWh a day, about 15 kWh a month.',
+        '10 W LED bulb, 6 h a day: 0.06 kWh a day, under 2 kWh a month.',
+      ] },
+      { h: 'Why the label wattage can overstate', p: [
+        'Fridges, air conditioners and other appliances with compressors or thermostats switch on and off, so they draw their rated power only part of the time. For these, the yearly kWh figure on the energy label is a better guide than watts × hours.',
+      ] },
+      { h: 'Read the energy label', p: [
+        'India’s BEE star label, the EU energy label and the US EnergyGuide label all state expected yearly consumption in kWh (the EnergyGuide also estimates a yearly cost). Compare that figure between models, then use the total ownership cost calculator to see whether paying more for an efficient model pays back over its life.',
+      ] },
+      { h: 'Standby power', p: [
+        'Devices left on standby still draw a few watts. One device at 2 W around the clock uses about 17.5 kWh a year; several together add up. A plug-in energy meter shows real usage if you want to measure instead of estimate.',
+      ] },
+    ],
+    faq: [
+      { q: 'How many units is 1 kWh?', a: 'One unit on an electricity bill is one kilowatt-hour (kWh).' },
+      { q: 'How do I find an appliance’s wattage?', a: 'Look at the rating plate on the back or base, the manual, or the energy label. If only amps are shown, multiply amps by your mains voltage for an approximate wattage.' },
+    ],
+  },
+  {
+    slug: 'web-hosting-renewal-price-true-cost',
+    title: 'The true cost of web hosting: intro prices, renewals and add-ons',
+    description: 'Why cheap hosting gets expensive at renewal, which add-ons you need, and how to compare plans over three years. Free hosting cost calculator.',
+    answer: 'Compare hosting on its total cost over the years you will use it, not the headline monthly price. Introductory prices usually require paying for a long term upfront and rise on renewal, and the domain, email and backups are often charged separately.',
+    category: 'software-saas',
+    tools: ['hosting-cost', 'website-dev-cost', 'software-stack-cost'],
+    reviewed: REVIEWED,
+    sections: [
+      { h: 'Where the cost hides', p: ['Check these lines in the provider’s terms before you buy:'], list: [
+        'Renewal price: often two to four times the introductory price. It is usually in the small print next to the offer.',
+        'Term: the lowest monthly figure usually needs a 24 to 48 month prepayment.',
+        'Domain: frequently free for the first year only, then charged at the renewal rate.',
+        'Email: some plans include mailboxes, some charge per mailbox, and some include a trial that ends.',
+        'Backups and security: daily backups and malware scanning are sometimes extras.',
+        'Taxes: prices may exclude VAT or GST, which is added at checkout.',
+      ] },
+      { h: 'Compare over three years', p: [
+        'Enter the intro price, the intro term, the renewal price, the domain renewal and any add-ons into the hosting cost calculator. It shows the total and the effective monthly cost, which is the number to compare between providers.',
+      ] },
+      { h: 'Pick the right type of hosting', p: [
+        'Shared hosting suits small sites and blogs. Managed WordPress hosting adds updates and caching for WordPress sites. A VPS gives you dedicated resources but you manage the server. If you also need a developer, the website development cost calculator helps you budget the build.',
+      ] },
+    ],
+    faq: [
+      { q: 'Is free SSL enough?', a: 'For most sites, yes. Free certificates (for example from Let’s Encrypt) give the same encryption as paid domain-validated certificates.' },
+      { q: 'Can I switch host at renewal?', a: 'Usually, yes. Many hosts offer free migration; check that you can export your files, databases and email before your term ends.' },
+    ],
+  },
+  {
+    slug: 'how-to-tell-if-an-online-deal-is-real',
+    title: 'How to tell if an online deal is really a good price',
+    description: 'Check price history, the total landed cost, the seller and the return policy before you buy. A short checklist for spotting fake discounts.',
+    answer: 'A discount is only real if the price is lower than what the item has actually sold for recently, across sellers, once delivery, taxes and duties are added. Check the price history, compare the same model across sellers, and confirm the seller and return policy before you buy.',
+    category: 'electronics',
+    tools: ['lowest-price', 'price-history', 'price-drop-alert', 'currency'],
+    reviewed: REVIEWED,
+    sections: [
+      { h: 'A five-point checklist', p: [], list: [
+        'Price history: a “50% off” label means little if the item normally sells at the discounted price. Look at the last few months of prices.',
+        'Same model, other sellers: model numbers differ between regions and years; compare the exact model.',
+        'Landed cost: add delivery, taxes and, for cross-border orders, import duties. The currency calculator helps convert prices with the rate you choose.',
+        'Seller: check who actually sells and ships the item, their rating, and whether they are an authorised reseller for warranty purposes.',
+        'Returns and warranty: a cheaper price with no returns or no local warranty can cost more if something goes wrong.',
+      ] },
+      { h: 'Let the price come to you', p: [
+        'If you are not in a hurry, set a price-drop alert at the price you are happy to pay. You get an email when an offer we track falls below it, and you can unsubscribe at any time.',
+      ] },
+      { h: 'How BuySense shows prices', p: [
+        'Every offer on BuySense shows when its price was last checked, and prices can change after that time. Some links are affiliate links: we may earn a commission at no extra cost to you, and commission never changes how we rank products.',
+      ] },
+    ],
+    faq: [
+      { q: 'What is the list price or MRP?', a: 'It is the maximum or suggested retail price. Many items sell below it all the time, so a discount from MRP is not the same as a good deal.' },
+      { q: 'Are coupon sites reliable?', a: 'Only codes from the retailer or an approved affiliate network are reliably valid. Many listed codes are expired or never worked.' },
+    ],
+  },
+];
+
+export const guideBySlug = (slug: string) => GUIDES.find((g) => g.slug === slug);

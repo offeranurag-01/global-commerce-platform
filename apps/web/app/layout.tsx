@@ -17,10 +17,17 @@ export const metadata: Metadata = {
   description: 'Compare products, prices and software across trusted sellers worldwide. Free shopping tools, honest recommendations, clear affiliate disclosure.',
   icons: { icon: [{ url: '/favicon.ico', sizes: '48x48' }, { url: '/favicon.svg', type: 'image/svg+xml' }], apple: '/apple-touch-icon.png' },
   manifest: '/site.webmanifest',
-  openGraph: { type: 'website', siteName: BRAND, images: ['/og-image-1200x630.png'] },
+  openGraph: { type: 'website', siteName: BRAND, locale: 'en', images: [{ url: '/og-image-1200x630.png', width: 1200, height: 630, alt: `${BRAND}: compare smarter, buy with confidence` }] },
   twitter: { card: 'summary_large_image', images: ['/og-image-1200x630.png'] },
   // Network site-ownership tags (public values). Admitad/Mitgo, added 14 Dec 2026.
-  verification: { other: { 'mitgo-verification': process.env.MITGO_VERIFICATION ?? '659a8fb5-59fb-4f9a-9280-d83c2bd0728a' } },
+  // Search engine verification tags come from env so the owner can add them without a code change.
+  verification: {
+    google: process.env.GOOGLE_SITE_VERIFICATION || undefined,
+    other: {
+      'mitgo-verification': process.env.MITGO_VERIFICATION ?? '659a8fb5-59fb-4f9a-9280-d83c2bd0728a',
+      ...(process.env.BING_SITE_VERIFICATION ? { 'msvalidate.01': process.env.BING_SITE_VERIFICATION } : {}),
+    },
+  },
 };
 export const viewport: Viewport = { themeColor: '#0B2033', width: 'device-width', initialScale: 1 };
 
@@ -28,6 +35,7 @@ const orgJsonLd = { '@context': 'https://schema.org', '@type': 'Organization', n
   email: BUSINESS.email, telephone: BUSINESS.phone, taxID: BUSINESS.gstin,
   address: { '@type': 'PostalAddress', streetAddress: BUSINESS.address.street, addressLocality: BUSINESS.address.city, addressRegion: BUSINESS.address.region, postalCode: BUSINESS.address.postalCode, addressCountry: BUSINESS.address.country },
   contactPoint: { '@type': 'ContactPoint', contactType: 'customer support', email: BUSINESS.email, telephone: BUSINESS.phone } };
+const siteJsonLd = { '@context': 'https://schema.org', '@type': 'WebSite', name: BRAND, url: SITE_URL, publisher: { '@type': 'Organization', name: BRAND } };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -44,6 +52,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <nav className="flex items-center gap-3 whitespace-nowrap text-sm font-medium md:gap-4" aria-label="Main">
               <Link href="/categories" className="hover:text-teal-700">Categories</Link>
               <Link href="/tools" className="hover:text-teal-700">Free tools</Link>
+              <Link href="/guides" className="hover:text-teal-700">Guides</Link>
               <Link href="/assistant" className="hover:text-teal-700">AI assistant</Link>
               <MarketSelector />
             </nav>
@@ -60,13 +69,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <img src="/brand/buysense-logo-dark.svg" alt={BRAND} width={140} height={32} className="h-8 w-auto" />
               <p className="mt-3 text-ink-300">Compare smarter. Buy with confidence.</p>
             </div>
-            <div><h2 className="mb-2 text-white text-sm">Shop</h2><ul className="space-y-1"><li><Link href="/categories">Categories</Link></li><li><Link href="/tools">Free tools</Link></li><li><Link href="/assistant">AI assistant</Link></li></ul></div>
+            <div><h2 className="mb-2 text-white text-sm">Shop</h2><ul className="space-y-1"><li><Link href="/categories">Categories</Link></li><li><Link href="/tools">Free tools</Link></li><li><Link href="/guides">Buying guides</Link></li><li><Link href="/assistant">AI assistant</Link></li></ul></div>
             <div><h2 className="mb-2 text-white text-sm">Company</h2><ul className="space-y-1"><li><Link href="/legal/about">About us</Link></li><li><Link href="/legal/contact">Contact</Link></li><li><Link href="/legal/editorial-methodology">How we rank</Link></li><li><Link href="/legal/responsible-ai">Responsible AI</Link></li></ul></div>
             <div><h2 className="mb-2 text-white text-sm">Policies</h2><ul className="space-y-1"><li><Link href="/legal/privacy">Privacy</Link></li><li><Link href="/legal/terms">Terms</Link></li><li><Link href="/legal/affiliate-disclosure">Affiliate disclosure</Link></li><li><Link href="/legal">All policies</Link></li></ul></div>
           </div>
           <p className="border-t border-ink-800 px-4 py-4 text-center text-xs text-ink-300">{BRAND} is operated by {BUSINESS.legalName}, {BUSINESS_ADDRESS}. GSTIN {BUSINESS.gstin}. <a href={`mailto:${BUSINESS.email}`} className="underline">{BUSINESS.email}</a> · <a href={`tel:${BUSINESS.phone.replace(/-/g, '')}`} className="underline">{BUSINESS.phone}</a></p>
         </footer>
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(orgJsonLd) }} />
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(siteJsonLd) }} />
       </body>
     </html>
   );
