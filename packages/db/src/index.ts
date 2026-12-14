@@ -7,7 +7,21 @@ export function createPool(url = process.env.DATABASE_URL): pg.Pool {
   if (!url) throw new Error('DATABASE_URL is not set');
   const e = process.env;
   // Waiting forever looks like a hung site; these turn a stuck lock or an exhausted pool into a logged error.
-  const pool = new pg.Pool({ connectionString: url, max: Number(e.DB_POOL_MAX ?? 10), connectionTimeoutMillis: Number(e.DB_CONNECT_TIMEOUT_MS ?? 15_000) });
+  const pool = new pg.Pool({ connectionString: url, max: Number(e.DB_POOL_MAX ?? 10), connectionTimeoutMillis: Number(e.DB_CONNECT_TIMEOUT_MS ?? 15_000), keepAlive: true });
+  // Slow-query log (Runtime logs): shows whether time goes to waiting for a pool client or to the query itself.
+  const slowMs = Number(e.DB_SLOW_MS ?? 2000);
+  const rawQuery = pool.query.bind(pool) as (...a: unknown[]) => Promise<unknown>;
+  (pool as unknown as { query: unknown }).query = async (...args: unknown[]) => {
+    const t0 = Date.now(); const waiting = pool.waitingCount;
+    try { return await rawQuery(...args); }
+    finally {
+      const ms = Date.now() - t0;
+      if (ms > slowMs) {
+        const text = typeof args[0] === 'string' ? args[0] : (args[0] as { text?: string })?.text ?? '';
+        console.warn(`[db] slow ${ms} ms (pool total ${pool.totalCount}, idle ${pool.idleCount}, waiting before ${waiting}): ${text.replace(/\s+/g, ' ').slice(0, 160)}`);
+      }
+    }
+  };
   const st = Number(e.DB_STATEMENT_TIMEOUT_MS ?? 120_000), lt = Number(e.DB_LOCK_TIMEOUT_MS ?? 30_000);
   pool.on('connect', (c) => { c.query(`SET statement_timeout = ${st}; SET lock_timeout = ${lt}; SET idle_in_transaction_session_timeout = 120000`).catch(() => {}); });
   pool.on('error', (err) => console.error('[db] idle client error', err.message));

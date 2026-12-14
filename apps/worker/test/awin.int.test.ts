@@ -112,3 +112,14 @@ describe('Awin', () => {
     expect(JSON.stringify(r2.awin)).not.toContain('xx-not-real');
   });
 });
+
+describe('Awin feed key input', () => {
+  it('accepts a pasted feed-list or download URL and extracts the key', async () => {
+    const { awinFeedKeyFrom } = await import('@gacp/db');
+    const k = '0123456789abcdef0123456789abcdef';
+    expect(awinFeedKeyFrom(k)).toBe(k);
+    expect(awinFeedKeyFrom(`https://ui.awin.com/productdata-darwin-download/publisher/3186699/${k}/1/feedList`)).toBe(k);
+    expect(awinFeedKeyFrom(`https://productdata.awin.com/datafeed/download/apikey/${k}/fid/1/format/csv/`)).toBe(k);
+    expect(awinFeedKeyFrom('https://example.com/nothing')).toBeNull();
+  });
+});

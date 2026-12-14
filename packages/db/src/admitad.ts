@@ -46,9 +46,14 @@ async function get<T>(c: AdmitadConfig, token: string, path: string, q: Record<s
 export async function admitadWebsite(c: AdmitadConfig, token: string): Promise<{ id: number; name: string; site_url?: string }> {
   const r = await get<{ results: { id: number; name: string; site_url?: string; status?: string }[] }>(c, token, '/websites/v2/', { limit: 100 });
   const list = r.results ?? [];
-  const pick = c.websiteId ? list.find((w) => w.id === c.websiteId)
-    : list.find((w) => { try { return new URL(w.site_url ?? '').hostname.replace(/^www\./, '') === c.siteHost && (w.status ?? 'active') === 'active'; } catch { return false; } });
-  if (!pick) throw new Error(c.websiteId ? `ad space ${c.websiteId} not found in this account` : `no active ad space for ${c.siteHost}; set ADMITAD_WEBSITE_ID`);
+  const hostOf = (u?: string) => { const s = (u ?? '').trim(); try { return new URL(/^https?:\/\//i.test(s) ? s : `https://${s}`).hostname.replace(/^www\./, '').toLowerCase(); } catch { return ''; } };
+  const onDomain = list.filter((w) => hostOf(w.site_url) === c.siteHost || w.name?.trim().toLowerCase() === c.siteHost.split('.')[0]);
+  const pick = c.websiteId ? list.find((w) => Number(w.id) === c.websiteId)
+    : onDomain.find((w) => /^(active|activated)$/i.test(w.status ?? 'active')) ?? (onDomain.length === 1 ? onDomain[0] : undefined) ?? (list.length === 1 ? list[0] : undefined);
+  if (!pick) {
+    const seen = list.map((w) => `${w.id} "${w.name}" ${w.site_url ?? '?'} [${w.status ?? '?'}]`).join('; ') || 'none returned';
+    throw new Error(c.websiteId ? `ad space ${c.websiteId} not in this account (ad spaces: ${seen})` : `no ad space for ${c.siteHost} (ad spaces: ${seen}); set ADMITAD_WEBSITE_ID`);
+  }
   return pick;
 }
 

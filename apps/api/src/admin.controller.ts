@@ -351,10 +351,12 @@ export class AdminController {
 
   @Get('settings')
   async settings() {
-    const s = (await this.db.query(`SELECT key, value, updated_at FROM system_settings ORDER BY key`)).rows;
-    const budgets = (await this.db.query(`SELECT key, amount::float, currency_code FROM budgets ORDER BY key`)).rows;
-    const targets = (await this.db.query(`SELECT key, value::float, unit, note FROM business_targets ORDER BY key`)).rows;
-    const integrations = (await this.db.query(`SELECT integration, secret_ref, status, verified_at FROM integration_credentials ORDER BY integration`)).rows;
+    const [s, budgets, targets, integrations] = (await Promise.all([
+      this.db.query(`SELECT key, value, updated_at FROM system_settings ORDER BY key`),
+      this.db.query(`SELECT key, amount::float, currency_code FROM budgets ORDER BY key`),
+      this.db.query(`SELECT key, value::float, unit, note FROM business_targets ORDER BY key`),
+      this.db.query(`SELECT integration, secret_ref, status, verified_at FROM integration_credentials ORDER BY integration`),
+    ])).map((r) => r.rows);
     return { settings: s, budgets, targets, integrations };
   }
 

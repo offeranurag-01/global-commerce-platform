@@ -17,13 +17,22 @@ export interface AwinConfig { token: string; publisherId: string; feedKey: strin
 export function awinConfig(env: Record<string, string | undefined>): AwinConfig | null {
   const pid = env.AFF_AWIN?.trim();
   if (!env.AWIN_API_TOKEN || !pid || !/^\d{1,12}$/.test(pid)) return null;
-  return { token: env.AWIN_API_TOKEN, publisherId: pid, feedKey: env.AWIN_FEED_KEY || null, api: env.AWIN_API_BASE ?? AWIN_API, feedList: env.AWIN_FEEDLIST_BASE ?? AWIN_FEEDLIST };
+  return { token: env.AWIN_API_TOKEN, publisherId: pid, feedKey: awinFeedKeyFrom(env.AWIN_FEED_KEY), api: env.AWIN_API_BASE ?? AWIN_API, feedList: env.AWIN_FEEDLIST_BASE ?? AWIN_FEEDLIST };
+}
+
+/** Accepts the bare key or a pasted feed-list / feed download URL, and returns just the key. */
+export function awinFeedKeyFrom(v: string | undefined): string | null {
+  const s = v?.trim();
+  if (!s) return null;
+  if (!s.includes('/')) return s;
+  const m = s.match(/\/apikey\/([A-Za-z0-9]+)/) ?? s.match(/\/publisher\/\d+\/([A-Za-z0-9]+)\//);
+  return m ? m[1]! : null;
 }
 
 function scrub(s: string, c: AwinConfig) {
   let out = s.replaceAll(c.token, '***');
   if (c.feedKey) out = out.replaceAll(c.feedKey, '***');
-  return out;
+  return out.replace(/\b[a-f0-9]{32}\b/gi, '***'); // any key-shaped value echoed back
 }
 
 async function get(c: AwinConfig, url: string, auth: boolean): Promise<Response> {
