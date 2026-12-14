@@ -51,8 +51,15 @@ async function cjGet<T>(key: string, path: string, q: Record<string, string | nu
 }
 
 async function cjItems(key: string, country: string, start: number, n: number): Promise<SupplierPage> {
-  const mine = await cjGet<{ content?: { productId: string; nameEn?: string; sku?: string }[] }>(key, '/product/myProduct/query', { pageNum: 1, pageSize: MAX_PRODUCTS });
-  const all = (mine.content ?? []).slice(0, MAX_PRODUCTS);
+  // My Products, paged (50 a page, up to MAX_PRODUCTS). Stops if a page repeats, in case paging params are ignored.
+  const all: { productId: string }[] = []; const ids = new Set<string>();
+  for (let page = 1; page <= Math.ceil(MAX_PRODUCTS / 50); page++) {
+    const r = await cjGet<{ content?: { productId: string }[]; totalPages?: number }>(key, '/product/myProduct/query', { pageNum: page, pageSize: 50 });
+    const fresh = (r.content ?? []).filter((p) => !ids.has(p.productId));
+    for (const p of fresh) { ids.add(p.productId); all.push(p); }
+    if (!fresh.length || all.length >= MAX_PRODUCTS || page >= Number(r.totalPages ?? 1)) break;
+  }
+  all.splice(MAX_PRODUCTS);
   const out: FeedItem[] = [];
   for (const p of all.slice(start, start + n)) {
     const d = await cjGet<{ pid: string; productNameEn: string; productSku: string; bigImage?: string; description?: string; categoryName?: string;
