@@ -17,7 +17,7 @@ What tick mode keeps from the VPS design: the same agent code, same schedules fr
 ## Limits until there is a VPS (honest list)
 - **Agents run every 15 minutes, not continuously.** "Every 5 minutes" agents (health) effectively run every 15. Each tick has ~90 s of work time; anything left runs next tick. Heavy jobs (large feed imports, 50k-product refreshes) will need the VPS.
 - **Neon free plan:** 1 GB storage (roughly 50k–150k products without AI embeddings), 100 compute-hours/month, 5 GB data transfer/month, database sleeps after 5 min idle (first request after sleep is slower). Exceeding transfer suspends the database until next month. Fine for launch and the first approvals; upgrade or move to the VPS when traffic grows.
-- **GitHub scheduled workflows** can start a few minutes late, and on public repos GitHub disables them after 60 days without repository activity. Hostinger's own cron (below) avoids both.
+- **GitHub scheduled workflows** can start late or be skipped (observed 13–14 Dec: 2 runs in 18 hours instead of ~70), so use Hostinger's cron as the main trigger, and on public repos GitHub disables them after 60 days without repository activity. Hostinger's own cron (below) avoids both.
 - **No Redis**: no shared cache or rate-limit store across processes (single process, so this is fine at this size).
 - Hostinger stops any single request after 120 s.
 

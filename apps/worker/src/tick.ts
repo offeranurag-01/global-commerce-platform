@@ -100,3 +100,8 @@ export async function runTick(db: pg.Pool, env: Record<string, string | undefine
   }
   return result;
 }
+
+/** Recomputes agent readiness from the current env (called at server start so a redeploy shows new handlers and flags at once). */
+export async function refreshStatesFromEnv(db: pg.Pool, env: Record<string, string | undefined>): Promise<void> {
+  await refreshAgentStates(db, env, flagsFromEnv(env));
+}

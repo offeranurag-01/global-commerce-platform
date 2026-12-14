@@ -2,6 +2,9 @@
 
 _Last updated: 13 Dec 2026 (end of build session 1). Update this file at the end of every session; the next session starts here._
 
+## 14 Dec update
+Agents had gone stale because GitHub's scheduled tick barely ran (2 runs in 18 h). Manual tick at 05:17 UTC ran 31 agents, 0 failed. The server now refreshes agent states on start. Owner to add Hostinger cron (OWNER_ACTIONS 1.9). CJ Affiliate approved (property 101958677, no advertisers joined yet). Amazon IN set to provisional with tag template. `AFFILIATE_ENABLED=true` set.
+
 ## ▶ RESUME POINT — end of 13 Dec 2026 (owner offline; restart here)
 Code is all on `main` (latest: Admin id-parameter field, 99953d1 + this checkpoint). Live at buysense.online on Hostinger + Neon. 36 of 60 agents real; 38 of 40 tools.
 

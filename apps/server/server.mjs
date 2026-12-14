@@ -8,6 +8,7 @@ import next from 'next';
 import { createPool, migrate, seed } from '@gacp/db';
 import { buildServer } from './app.mjs';
 import { bootstrapAdmin } from './bootstrap-admin.mjs';
+import { refreshStatesFromEnv } from '@gacp/worker';
 
 const env = process.env;
 const port = Number(env.PORT ?? 3000);
@@ -21,6 +22,9 @@ if (env.MIGRATE_ON_START !== 'false') {
   await seed(db);
 }
 console.log(`[server] admin bootstrap: ${await bootstrapAdmin(db, env)}`);
+// Agent readiness reflects this deploy's handlers and env vars immediately, not only after the next tick.
+try { await refreshStatesFromEnv(db, env); console.log('[server] agent states refreshed'); }
+catch (e) { console.error('[server] agent state refresh failed', e instanceof Error ? e.message : e); }
 const webDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../web');
 const web = next({ dev: false, dir: webDir });
 await web.prepare();

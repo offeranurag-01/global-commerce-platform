@@ -7,7 +7,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: pgvector/pgvector:pg16
+        image: pgvector/pgvector:pg18   # same major as Neon and the runner's pg_dump/pg_restore
         env: { POSTGRES_PASSWORD: postgres, POSTGRES_DB: buysense_test }
         ports: ['5432:5432']
         options: --health-cmd pg_isready --health-interval 5s --health-retries 10
@@ -22,7 +22,7 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: pnpm }
-      - run: sudo apt-get update && sudo apt-get install -y postgresql-client-16 || sudo apt-get install -y postgresql-client
+      - run: sudo apt-get update && sudo apt-get install -y postgresql-client-18 || sudo apt-get install -y postgresql-client
       - run: pnpm install --frozen-lockfile
       - run: pnpm -r build
       - run: pnpm --filter @gacp/core test

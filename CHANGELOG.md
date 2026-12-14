@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.2 — 14 Dec 2026
+### Fixed
+- Agent readiness is recomputed when the server starts, so after a redeploy Admin → Agents shows new handlers and env flags (e.g. `AFFILIATE_ENABLED`) at once instead of waiting for the next tick.
+- CI uses Postgres 18 to match Neon and the runner's `pg_dump`/`pg_restore` (CI had been failing on the backup restore tests since 13 Dec; code was fine).
+### Ops
+- GitHub's scheduled tick ran only twice in 18 hours; a manual tick on 14 Dec 05:17 UTC ran 31 agents, 0 failed. Hostinger cron is now the recommended trigger (OWNER_ACTIONS 1.9).
+
 ## 0.5.1 — 13 Dec 2026
 ### Added
 - Cuelinks API v3 (reads `CUELINKS_API_KEY`, `CUELINKS_CHANNEL_ID`): Admin → Settings → Test Cuelinks runs real calls (ping, campaign search, link conversion, transactions) and marks the programme integrated only on success. A19 converts product links through the API and skips merchants that do not pay on the channel; A47 syncs transactions incrementally into the commission ledger (a paid commission never moves back). Tested against a stubbed API; live verification pending.
