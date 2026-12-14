@@ -1,6 +1,9 @@
 # Changelog
 
 ## 0.5.2 — 14 Dec 2026
+### Fixed (urgent, 14 Dec ~13:50 IST outage)
+- The server now listens before startup work: while migrations, seed and Next.js load, `/api/health` reports the phase and any error (secrets scrubbed) and pages return a short 503 instead of an nginx 504. A failed startup retries every 30 s instead of exiting.
+- Migrations wait at most 5 s for a table lock (retried 12 times, logging the open transactions that block them) and try the advisory lock instead of waiting forever, so a DDL statement can no longer queue every app query behind it.
 ### Added
 - Supplier product sync for CJdropshipping (`CJ_API_KEY`), Printful (`PRINTFUL_API_TOKEN`) and Printify (`PRINTIFY_API_TOKEN`): the owner's chosen products become supplier feeds (migration 0009 `product_feeds.source`) with our cost, stock and delivery cost to `SUPPLIER_SHIP_TO`; A06 imports them in small slices only while `DROPSHIPPING_ENABLED=true`, then pauses 6 h after a full pass. Unknown delivery cost leaves the product unpriced (S7.6). Read-only: no orders. Admin → Settings → Test buttons. Stub-tested; live pending (S7, S8).
 - Admitad integration (ADMITAD_CLIENT_ID/SECRET): connected programmes of the BUYSENSE ad space sync as programmes with gotolink?ulp= templates; A47 imports actions incrementally. Admin → Settings → Test and sync Admitad. Stub-tested; live pending.
