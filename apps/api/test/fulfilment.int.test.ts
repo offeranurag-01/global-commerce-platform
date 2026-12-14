@@ -104,4 +104,13 @@ describe('direct sale end to end', () => {
     const r = await admin('post', `/admin/orders/${orderId}/status`).send({ status: 'refund_pending', note: 'damaged' }).expect(201);
     expect(r.body.note).toMatch(/PayPal/);
   });
+
+  it('launch status lists every switch without exposing values', async () => {
+    const r = await admin('get', '/admin/launch-status').expect(200);
+    const items = r.body.checks.map((c: any) => `${c.ok ? 'Y' : 'N'} ${c.item}`);
+    expect(items).toContain('Y DROPSHIPPING_ENABLED (supplier products import and can be sold)');
+    expect(items).toContain('N AFFILIATE_ENABLED (affiliate products can go live)');
+    expect(items.some((i: string) => i.startsWith('Y PayPal checkout: sandbox'))).toBe(true);
+    expect(JSON.stringify(r.body)).not.toContain('secret');
+  });
 });

@@ -226,6 +226,16 @@ function CuelinksTest() {
 
 function alertText(form: HTMLFormElement, t: string) { const el = form.querySelector('[data-msg]'); if (el) el.textContent = t; }
 
+function LaunchStatus() {
+  const [d, setD] = useState<Json>(null);
+  useEffect(() => { void call('/admin/launch-status').then((r) => r.ok && setD(r.data)); }, []);
+  if (!d) return null;
+  return (<div className="card space-y-2 md:col-span-2"><h3 className="text-base">Launch status (this deploy)</h3>
+    <ul className="grid gap-1 text-sm md:grid-cols-2">{d.checks.map((c: Json) => <li key={c.item}>{c.ok ? '✓' : '✗'} {c.item}{c.note ? <span className="text-xs text-ink-600"> ({c.note})</span> : null}</li>)}</ul>
+    <p className="text-xs text-ink-600">Live offers: {d.offers.live_affiliate_offers} affiliate, {d.offers.live_direct_offers} direct ({d.offers.unpriced_direct_offers} supplier offers waiting for a price). Feeds: {d.feeds.total - d.feeds.never_run} of {d.feeds.total} have run.</p>
+  </div>);
+}
+
 function Settings() {
   const [d, setD] = useState<Json>(null); const [err, setErr] = useState<string | null>(null);
   const load = useCallback(() => { setErr(null); void call('/admin/settings').then((r) => r.ok ? setD(r.data) : setErr(r.status ? `HTTP ${r.status}` : 'server not reachable (it may be restarting after a deploy)')); }, []);
@@ -234,6 +244,7 @@ function Settings() {
   if (!d) return <p className="text-sm text-ink-600">Loading settings…</p>;
   return (<div className="grid gap-4 md:grid-cols-2">
     <div className="card"><h3 className="text-base">Budgets</h3><ul className="mt-2 text-sm">{d.budgets.map((b: Json) => <li key={b.key} className="flex justify-between py-1"><span>{b.key}</span><span className="tabular">{b.currency_code} {b.amount}</span></li>)}</ul></div>
+    <LaunchStatus />
     <EmailTest /><PayPalTest /><CuelinksTest /><AwinTest /><AdmitadTest />
     <SupplierTest code="cj" name="CJdropshipping" env="CJ_API_KEY" hint={'Only products you added to "My Products" in CJ are imported.'} />
     <SupplierTest code="printful" name="Printful" env="PRINTFUL_API_TOKEN" hint="Imports the products in the store the token belongs to." />

@@ -8,7 +8,7 @@ import { financeSummary, catalogueCounts, trafficSummary, agentSummary, ownerAct
   awinConfig, awinJoinedProgrammes, syncAwinProgrammes, awinFeedList, syncAwinFeeds, awinRecentTransactions,
   admitadConfig, admitadToken, admitadWebsite, admitadGrantedScopes, admitadConnectedProgrammes, syncAdmitadProgrammes, admitadActions,
   SUPPLIERS, supplierItems, ensureSupplierFeed, type SupplierCode } from '@gacp/db';
-import { parseCommissionReport } from '@gacp/core';
+import { parseCommissionReport, flagsFromEnv, MODULE_FLAGS } from '@gacp/core';
 import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
 import { paypalConfig, sandboxSelfTest } from './paypal.js';
@@ -18,6 +18,7 @@ import { orderLines, sendOrderShipped } from '@gacp/db';
 type AReq = Request & { user: SessionUser };
 const AgentCode = z.string().regex(/^A\d{2}$/);
 const Uuid = z.string().uuid();
+const flags_paused = (env: Record<string, string | undefined>) => ['1', 'true', 'yes', 'on'].includes(String(env.FEEDS_PAUSED ?? '').trim().toLowerCase());
 const LIVE_PROGRAMME = ['approved', 'integrated', 'provisional'];
 const ProgrammeFields = z.object({
   name: z.string().min(2).max(120), kind: z.enum(['network', 'software', 'digital', 'travel', 'direct']),
@@ -352,6 +353,39 @@ export class AdminController {
     return r;
   }
 
+  /** Launch status: every switch and dependency the storefront and checkout need, read from this deploy's env (names and on/off only, never values). */
+  @Get('launch-status')
+  async launchStatus() {
+    const env = process.env; const flags = flagsFromEnv(env);
+    const has = (k: string) => !!env[k];
+    const [ready, countries, counts, feeds] = await Promise.all([
+      this.db.query(`SELECT value FROM system_settings WHERE key='direct_sale_readiness'`),
+      this.db.query(`SELECT code FROM countries WHERE direct_sales_enabled ORDER BY code`),
+      this.db.query(`SELECT count(*) FILTER (WHERE o.status='active' AND o.model IN ('affiliate','software_affiliate'))::int live_affiliate_offers,
+          count(*) FILTER (WHERE o.status='active' AND o.model IN ('dropship','print_on_demand','digital'))::int live_direct_offers,
+          count(*) FILTER (WHERE o.model IN ('dropship','print_on_demand') AND o.price = 0)::int unpriced_direct_offers FROM offers o WHERE NOT o.is_synthetic`),
+      this.db.query(`SELECT count(*) FILTER (WHERE last_run_at IS NULL)::int never_run, count(*)::int total FROM product_feeds WHERE enabled`),
+    ]);
+    const r = ready.rows[0]?.value ?? {};
+    const paypalMode = !has('PAYPAL_CLIENT_ID') || !has('PAYPAL_CLIENT_SECRET') ? 'not configured' : env.PAYPAL_ENV === 'live' && flags.PAYPAL_LIVE_ENABLED ? 'live' : 'sandbox';
+    const checks = [
+      { item: 'AFFILIATE_ENABLED (affiliate products can go live)', ok: flags.AFFILIATE_ENABLED },
+      { item: 'DROPSHIPPING_ENABLED (supplier products import and can be sold)', ok: flags.DROPSHIPPING_ENABLED },
+      { item: `PayPal checkout: ${paypalMode}`, ok: paypalMode !== 'not configured', note: paypalMode === 'sandbox' ? 'test payments only; live needs PAYPAL_ENV=live and PAYPAL_LIVE_ENABLED=true' : undefined },
+      { item: 'PAYPAL_WEBHOOK_ID (refunds, disputes)', ok: has('PAYPAL_WEBHOOK_ID') },
+      { item: 'Direct-sale readiness: supplier ordering tested', ok: !!r.supplierOrderingVerified },
+      { item: 'Direct-sale readiness: return responsibility', ok: !!r.returnResponsibilityEstablished },
+      { item: 'Direct-sale readiness: tax addressed', ok: !!r.taxRequirementsAddressed },
+      { item: `Direct-sale readiness: funding limits (max order ${Number(r.maxOrderValueUsd ?? 0)} USD)`, ok: !!r.fundingLimitsConfigured && Number(r.maxOrderValueUsd) > 0 },
+      { item: `Countries open for direct sales: ${countries.rows.map((c) => c.code).join(', ') || 'none'}`, ok: countries.rowCount! > 0 },
+      { item: 'Email (SMTP_USER, SMTP_PASSWORD)', ok: has('SMTP_USER') && has('SMTP_PASSWORD') },
+      { item: 'SHIPPING_TIME_TEXT (shown at checkout)', ok: has('SHIPPING_TIME_TEXT') },
+      { item: 'RETURN_WINDOW_DAYS (returns policy)', ok: has('RETURN_WINDOW_DAYS') },
+      { item: 'Imports running (FEEDS_PAUSED not set)', ok: !flags_paused(env) },
+    ];
+    return { checks, offers: counts.rows[0], feeds: feeds.rows[0], flags: Object.fromEntries(MODULE_FLAGS.map((f) => [f, flags[f]])) };
+  }
+
   @Get('settings')
   async settings() {
     const [s, budgets, targets, integrations] = (await Promise.all([
@@ -541,7 +575,7 @@ export class AdminController {
         const f = await ensureSupplierFeed(this.db, sc, c);
         made.push(`${c} ${f.created ? 'created' : 'already registered'}`);
       }
-      steps.push({ step: 'supplier and product feeds saved', ok: true, detail: `${made.join(', ')}; imports run ${env.DROPSHIPPING_ENABLED === 'true' ? 'on the next ticks' : 'once DROPSHIPPING_ENABLED=true'}` });
+      steps.push({ step: 'supplier and product feeds saved', ok: true, detail: `${made.join(', ')}; imports run ${flagsFromEnv(env).DROPSHIPPING_ENABLED ? 'on the next ticks' : 'only after DROPSHIPPING_ENABLED=true is set (it is NOT set now)'}` });
     }
     const ok = steps.every((x) => x.ok);
     await this.db.query(`INSERT INTO integration_credentials (integration, secret_ref, status, verified_at, notes) VALUES ($1,$2,$3,CASE WHEN $4 THEN now() END,'api self-test')
