@@ -7,6 +7,7 @@ import './globals.css';
 import { SITE_URL, BRAND } from '@/lib/api';
 import { SearchBox } from '@/components/SearchBox';
 import { MarketSelector } from '@/components/MarketSelector';
+import { christmasActive, CHRISTMAS_YEAR, newYearActive, NEW_YEAR } from '@/lib/christmas';
 
 const sora = Sora({ subsets: ['latin'], weight: ['600'], variable: '--font-sora', display: 'swap' });
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' });
@@ -57,6 +58,15 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <MarketSelector />
             </nav>
           </div>
+          {christmasActive() ? (
+            <p className="bg-teal-700 py-1.5 text-center text-sm text-white">
+              <Link href="/christmas" className="underline-offset-2 hover:underline">Christmas gift guide {CHRISTMAS_YEAR}: ideas by budget, plus digital gifts that arrive instantly →</Link>
+            </p>
+          ) : newYearActive() && (
+            <p className="bg-teal-700 py-1.5 text-center text-sm text-white">
+              <Link href="/new-year" className="underline-offset-2 hover:underline">New Year {NEW_YEAR}: fitness, organising and planning picks →</Link>
+            </p>
+          )}
           <p className="bg-ink-50 py-1.5 text-center text-xs text-ink-500">
             We may earn a commission when you buy through links on {BRAND}. It never changes our rankings. <Link href="/legal/affiliate-disclosure" className="underline">How we make money</Link>
           </p>

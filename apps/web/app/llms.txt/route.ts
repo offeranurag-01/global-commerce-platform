@@ -1,6 +1,7 @@
 import { CATEGORIES } from '@gacp/core';
 import { SITE_URL, BRAND } from '@/lib/api';
 import { GUIDES } from '@/lib/guides';
+import { GIFT_COLLECTIONS, CHRISTMAS_YEAR, NEW_YEAR_COLLECTIONS, NEW_YEAR } from '@/lib/christmas';
 import { TOOLS, toolHref } from '@/lib/tools';
 import { LEGAL } from '@/lib/legal';
 
@@ -18,6 +19,13 @@ export function GET() {
     '',
     '## Buying guides',
     ...GUIDES.map((g) => `- [${g.title}](${SITE_URL}/guides/${g.slug}): ${g.description}`),
+    '',
+    `## Christmas gift guide ${CHRISTMAS_YEAR} (US)`,
+    `- [Christmas gift guide ${CHRISTMAS_YEAR}](${SITE_URL}/christmas): gift ideas by budget and interest from approved US sellers`,
+    ...GIFT_COLLECTIONS.map((g) => `- [${g.title}](${SITE_URL}/christmas/${g.slug}): ${g.description}`),
+    '',
+    `## New Year ${NEW_YEAR}`,
+    ...NEW_YEAR_COLLECTIONS.map((g) => `- [${g.title}](${SITE_URL}/new-year/${g.slug}): ${g.description}`),
     '',
     '## Free tools',
     ...tools.map((t) => `- [${t.name}](${SITE_URL}${toolHref(t)}): ${t.blurb}`),

@@ -6,6 +6,7 @@ import { ProductGrid } from '@/components/ProductGrid';
 import { TOOLS, toolHref } from '@/lib/tools';
 import { CATEGORIES } from '@gacp/core';
 import { GUIDES } from '@/lib/guides';
+import { GIFT_COLLECTIONS, christmasActive, CHRISTMAS_YEAR } from '@/lib/christmas';
 
 export const revalidate = 300;
 export const metadata = { alternates: { canonical: '/' } };
@@ -23,6 +24,15 @@ export default async function Home() {
           <p className="mt-3 text-sm text-ink-300">Or <Link href="/assistant" className="text-teal-400 underline">ask the {BRAND} assistant</Link> in plain words.</p>
         </div>
       </section>
+
+      {christmasActive() && (
+        <section className="mx-auto max-w-7xl px-4 pt-12">
+          <div className="flex items-end justify-between"><h2 className="text-2xl">Christmas gift guide {CHRISTMAS_YEAR}</h2><Link href="/christmas" className="text-sm text-teal-700">All gift ideas</Link></div>
+          <ul className="mt-6 flex flex-wrap gap-2 text-sm">
+            {GIFT_COLLECTIONS.map((g) => <li key={g.slug}><Link href={`/christmas/${g.slug}`} className="card block px-4 py-2 hover:border-teal-500">{g.title}</Link></li>)}
+          </ul>
+        </section>
+      )}
 
       <section className="mx-auto max-w-7xl px-4 py-12">
         <h2 className="text-2xl">Shop by category</h2>
