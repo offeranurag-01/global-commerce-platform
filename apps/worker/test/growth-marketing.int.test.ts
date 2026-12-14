@@ -116,3 +116,32 @@ describe('marketing agents', () => {
     expect(r.drafted).toBeUndefined();
   });
 });
+
+describe('A09 re-screen and A15 margin floor (14 Dec fixes)', () => {
+  it('clears products flagged by the old keyword list, keeps owner-reviewed ones as they are', async () => {
+    const a = (await db.query(`INSERT INTO products (slug, title, description, product_type, status, compliance) VALUES ('top','Navy Animal Printed Ruched Top','Ivory trim','physical','needs_review',
+      '{"legal":false,"safety":false,"licence":true,"distributionRights":true,"flags":["wildlife"],"screen":"keyword screen v1 (not a legal review)"}') RETURNING id`)).rows[0].id;
+    const r = await run('A09');
+    expect(r.clearedByRescreen).toBe(1);
+    const p = (await db.query(`SELECT status, compliance FROM products WHERE id=$1`, [a])).rows[0];
+    expect(p.status).not.toBe('needs_review');
+    expect(p.compliance).toMatchObject({ legal: true, safety: true, flags: [] });
+  });
+
+  it('A15 fills a missing margin floor on an already-priced supplier offer and sends it back to A09', async () => {
+    const p = (await db.query(`INSERT INTO products (slug, title, product_type, status, compliance) VALUES ('pod-mug','Logo mug','physical','research','{}') RETURNING id`)).rows[0].id;
+    const cb = { fixed: { supplierCost: 8, shipping: 5, packaging: 0, paymentFixedFee: 0.3, dutiesAndTaxes: 0 },
+      rates: { paymentProcessingRate: 0.044, fxRate: 0.03, returnProvisionRate: 0.03, replacementProvisionRate: 0.01, riskReserveRate: 0.01 }, targetMargin: null, minimumMargin: null };
+    await db.query(`INSERT INTO offers (product_id, model, country_code, currency_code, price, status, availability, source_merchant, source_product_id, cost_breakdown, shipping_price)
+      VALUES ($1,'print_on_demand','US','USD',0,'pending','in_stock','Printful','pf:1',$2,5)`, [p, JSON.stringify(cb)]);
+    const r1 = await run('A15');
+    expect(r1.awaitingCategory).toBe(0); // POD uses the personalised margin band without a category
+    const o = (await db.query(`SELECT price::float, min_price::float FROM offers WHERE source_product_id='pf:1'`)).rows[0];
+    expect(o.price).toBeGreaterThan(13);
+    await db.query(`UPDATE offers SET min_price=NULL WHERE source_product_id='pf:1'`);
+    await db.query(`UPDATE products SET status='research' WHERE id=$1`, [p]);
+    await run('A15');
+    expect((await db.query(`SELECT min_price::float FROM offers WHERE source_product_id='pf:1'`)).rows[0].min_price).toBe(o.price);
+    expect((await db.query(`SELECT status FROM products WHERE id=$1`, [p])).rows[0].status).toBe('pending');
+  });
+});

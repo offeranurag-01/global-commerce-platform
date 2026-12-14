@@ -7,7 +7,7 @@
  */
 import type pg from 'pg';
 import { createHash } from 'node:crypto';
-import { canonicalKey, normaliseGtin, normaliseText, screenProduct, type FeedItem } from '@gacp/core';
+import { canonicalKey, normaliseGtin, normaliseText, screenProduct, SCREEN_VERSION, type FeedItem } from '@gacp/core';
 import { slugify } from './seed.js';
 
 export interface FeedRow {
@@ -46,7 +46,7 @@ function compliance(it: FeedItem, feed: FeedRow) {
   return {
     legal: !sc.flagged, safety: !sc.flagged, licence: true,
     ...(feed.model === 'digital' ? {} : { distributionRights: true }),
-    screen: 'keyword screen v1 (not a legal review)', flags: sc.categories, source: `feed:${feed.name}`, authorisation: feed.usage_authorisation,
+    screen: SCREEN_VERSION, flags: sc.categories, source: `feed:${feed.name}`, authorisation: feed.usage_authorisation,
   };
 }
 

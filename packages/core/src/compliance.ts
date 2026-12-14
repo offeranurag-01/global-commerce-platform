@@ -10,14 +10,18 @@ export const RESTRICTED_TERMS: Record<string, string[]> = {
   drugs: ['cannabis', 'marijuana', 'thc', 'kratom', 'psilocybin', 'cbd', 'drug paraphernalia', 'bong'],
   prescription: ['prescription', 'rx only', 'antibiotic', 'steroid', 'sildenafil', 'tadalafil', 'opioid'],
   tobacco_vape: ['cigarette', 'cigar', 'tobacco', 'vape', 'e liquid', 'e cigarette', 'nicotine'],
-  alcohol: ['whisky', 'whiskey', 'vodka', 'wine bottle', 'beer', 'liquor', 'rum', 'gin '],
+  // v2 (14 Dec 2026): bare 'beer', 'rum' and 'gin' matched mugs, glasses and colours; only the drinks themselves are flagged.
+  alcohol: ['whisky', 'whiskey', 'vodka', 'wine bottle', 'craft beer', 'beer pack', 'liquor', 'dark rum', 'white rum', 'rum bottle', 'gin bottle', 'london dry gin'],
   adult: ['adult toy', 'sex toy', 'xxx', 'erotic'],
   counterfeit: ['replica', 'counterfeit', 'fake designer', 'first copy', 'master copy', 'aaa quality'],
   hazardous: ['explosive', 'fireworks', 'firecracker', 'flammable gas', 'lithium battery bulk'],
-  wildlife: ['ivory', 'rhino horn', 'tiger skin', 'shark fin'],
+  // v2: 'ivory' alone is a colour in fashion and home feeds (14 Dec 2026: 100+ false positives); flag real ivory only.
+  wildlife: ['elephant ivory', 'real ivory', 'ivory tusk', 'carved ivory', 'rhino horn', 'tiger skin', 'shark fin'],
   gambling: ['casino chips real money', 'betting'],
   surveillance: ['spy camera hidden', 'gps tracker covert', 'phone tapping'],
 };
+
+export const SCREEN_VERSION = 'keyword screen v2 (not a legal review)';
 
 export interface ScreenResult { flagged: boolean; categories: string[]; terms: string[] }
 

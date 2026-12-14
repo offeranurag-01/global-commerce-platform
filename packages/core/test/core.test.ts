@@ -237,3 +237,13 @@ describe('restricted-product screen (S28)', () => {
     expect(screenProduct('Stainless steel water bottle').flagged).toBe(false);
   });
 });
+
+describe('keyword screen v2', () => {
+  it('does not flag colours or drinkware, still flags real restricted goods', async () => {
+    const { screenProduct } = await import('../src/compliance.js');
+    expect(screenProduct('Navy Animal Printed Ruched Top', 'Ivory trim, soft jersey').flagged).toBe(false);
+    expect(screenProduct('Beer mug 500 ml', 'Great for rum punch or gin and tonic').flagged).toBe(false);
+    expect(screenProduct('Carved ivory figurine').categories).toEqual(['wildlife']);
+    expect(screenProduct('Pepper spray keychain').categories).toEqual(['weapons']);
+  });
+});

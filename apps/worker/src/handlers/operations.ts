@@ -12,7 +12,7 @@ import {
   scoreProduct, SCORING_PROFILES, DEFAULT_PUBLISH_THRESHOLD, DEFAULT_TARGET_MARGINS, decideDirectSale, sumFixed, sumVariable,
   normaliseText, type ScoringProfileName, type FixedCosts, type VariableRates,
 } from '@gacp/core';
-import { CATEGORY_KEYWORDS } from '@gacp/core';
+import { CATEGORY_KEYWORDS, screenProduct, SCREEN_VERSION } from '@gacp/core';
 import type { AgentHandler } from '../context.js';
 
 // ─── A52 Website health ───
@@ -210,6 +210,16 @@ export const productValidation: AgentHandler = async (ctx) => {
   const cap = capRow.rows[0]?.v ?? 1000;
   const doneToday = Number((await ctx.db.query(`SELECT count(*) n FROM agent_logs WHERE agent_code='A09' AND message='validated' AND logged_at >= date_trunc('day', now())`)).rows[0].n);
   const limit = Math.max(0, Math.min(200, cap - doneToday));
+  // Re-screen products flagged by an older keyword list (never ones the owner reviewed): cleared ones go back to scoring.
+  let rescreened = 0, cleared = 0;
+  const old = (await ctx.db.query(`SELECT id, title, description, source_category, compliance FROM products
+      WHERE status='needs_review' AND compliance ? 'screen' AND compliance->>'screen' <> $1 AND NOT compliance ? 'reviewedBy' LIMIT 1000`, [SCREEN_VERSION])).rows;
+  for (const p of old) {
+    const sc = screenProduct(p.title, p.description, p.source_category);
+    await ctx.db.query(`UPDATE products SET compliance = compliance || $2::jsonb, status = CASE WHEN $3 THEN status ELSE 'pending' END, updated_at=now() WHERE id=$1`,
+      [p.id, JSON.stringify({ legal: !sc.flagged, safety: !sc.flagged, flags: sc.categories, screen: SCREEN_VERSION }), sc.flagged]);
+    rescreened++; if (!sc.flagged) cleared++;
+  }
   const { rows } = await ctx.db.query(
     `SELECT p.id, p.product_type, p.description, p.compliance, c.scoring_profile,
             (SELECT count(*) FROM product_specs s WHERE s.product_id=p.id) specs,
@@ -276,7 +286,7 @@ export const productValidation: AgentHandler = async (ctx) => {
   const direct = await ctx.db.query(`UPDATE offers o SET status='active' FROM products p WHERE p.id=o.product_id AND p.status='active' AND o.status='pending'
       AND o.model = ANY($1::text[]) AND o.cost_breakdown IS NOT NULL AND o.price > 0 AND o.min_price IS NOT NULL AND o.price >= o.min_price RETURNING o.id`, [directModels]);
   const waitingAffiliate = ctx.flags.AFFILIATE_ENABLED ? 0 : Number((await ctx.db.query(`SELECT count(*) n FROM offers WHERE status='pending' AND model IN ('affiliate','software_affiliate','lead_gen')`)).rows[0].n);
-  return { evaluated: rows.length, published, needsReview: review, keptInResearch: research, threshold,
+  return { evaluated: rows.length, published, needsReview: review, keptInResearch: research, threshold, rescreened, clearedByRescreen: cleared,
     offersActivated: { affiliate: aff.rowCount, direct: direct.rowCount }, supplierOffersGate: supplierGateOpen ? 'open' : 'closed (DROPSHIPPING_ENABLED + Admin → Settings readiness)', supplierOffersWithdrawn: withheld.rowCount, affiliateOffersWaitingForAFFILIATE_ENABLED: waitingAffiliate };
 };
 
@@ -332,7 +342,7 @@ export const duplicateDetection: AgentHandler = async (ctx) => {
 // ─── A15 Dynamic pricing ───
 export const dynamicPricing: AgentHandler = async (ctx) => {
   const { rows } = await ctx.db.query(
-    `SELECT o.id, o.product_id, o.price::float price, o.cost_breakdown, c.margin_key,
+    `SELECT o.id, o.product_id, o.model, o.price::float price, o.cost_breakdown, c.margin_key,
             (SELECT min(x.price)::float FROM offers x WHERE x.product_id=o.product_id AND x.id<>o.id AND x.status='active' AND x.country_code=o.country_code) competitor,
             EXISTS (SELECT 1 FROM offers x WHERE x.product_id=o.product_id AND x.model IN ('affiliate','software_affiliate') AND x.status='active') has_affiliate
        FROM offers o JOIN products p ON p.id=o.product_id LEFT JOIN categories c ON c.id=p.category_id
@@ -344,7 +354,9 @@ export const dynamicPricing: AgentHandler = async (ctx) => {
       const cb = o.cost_breakdown as { fixed: FixedCosts; rates: VariableRates; targetMargin: number | null; minimumMargin: number | null };
       if (cb.targetMargin == null || cb.minimumMargin == null) {
         // Feed-imported costs: margins come from the product's category (S10.3)
-        const m = o.margin_key ? DEFAULT_TARGET_MARGINS[o.margin_key as string] : undefined;
+        // Print-on-demand items are personalised goods by nature, so their margin band is known even before A10 finds a category.
+        const key = o.margin_key ?? (o.model === 'print_on_demand' ? 'personalised' : null);
+        const m = key ? DEFAULT_TARGET_MARGINS[key as string] : undefined;
         if (!m) { results.awaitingCategory++; continue; }
         cb.targetMargin = (m.min + m.max) / 2; cb.minimumMargin = m.min;
       }
@@ -356,7 +368,12 @@ export const dynamicPricing: AgentHandler = async (ctx) => {
           // Back to A09 straight away (pending is scored first), rather than waiting for its turn in the rotation.
           await ctx.db.query(`UPDATE products SET status='pending' WHERE id=(SELECT product_id FROM offers WHERE id=$1) AND status='research'`, [o.id]);
           results.repriced++;
-        } else results.unchanged++;
+        } else {
+          // Same price, but an offer priced before min_price existed still needs it, or A09 sees no margin (14 Dec: 9 supplier offers stuck).
+          const fixed = await ctx.db.query(`UPDATE offers SET min_price=$2 WHERE id=$1 AND (min_price IS NULL OR min_price > price) RETURNING id`, [o.id, d.price]);
+          if (fixed.rowCount) { await ctx.db.query(`UPDATE products SET status='pending' WHERE id=$1 AND status='research'`, [o.product_id]); results.repriced++; }
+          else results.unchanged++;
+        }
       } else {
         await ctx.db.query(`UPDATE offers SET status='suspended', min_price=$2 WHERE id=$1`, [o.id, d.minPrice]);
         await ctx.log('warn', `direct offer suspended: ${d.action}`, { offerId: o.id, reason: d.reason, fixed: sumFixed(cb.fixed), variable: sumVariable(cb.rates) });

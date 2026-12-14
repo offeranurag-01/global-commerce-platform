@@ -492,6 +492,12 @@ function ProductReview() {
   const act = async (id: string, decision: string) => { const r = await call(`/admin/products/${id}/review`, { method: 'POST', body: JSON.stringify({ decision }) }); setMsg((m) => ({ ...m, [id]: r.ok ? 'Saved' : `Failed (${r.status})` })); if (r.ok) load(); };
   return (<div className="card"><h3 className="text-base">Products: why they are not live (publish score needed: {d.threshold})</h3>
     <p className="mt-1 text-xs text-ink-600">{d.byStatus.map((s: Json) => `${s.status} ${s.n}${s.avg_score != null ? ` (avg ${s.avg_score}, best ${s.max_score})` : ''}`).join(' · ')}</p>
+    {d.supplierOffers?.length > 0 && <details className="mt-3 text-xs"><summary className="cursor-pointer text-sm font-semibold">Supplier products ({d.supplierOffers.length}): what each one is missing</summary>
+      <table className="mt-1 w-full"><thead><tr className="text-left"><th>Product</th><th>Status</th><th>Score</th><th>Price / floor</th><th>Delivery</th><th>Category</th></tr></thead><tbody>
+      {d.supplierOffers.map((o: Json, i: number) => <tr key={i} className="border-t border-ink-100"><td>{o.title} <span className="text-ink-500">({o.model}, {o.country_code})</span></td><td>{o.product_status} / offer {o.offer_status}, {o.availability}</td>
+        <td>{o.score ?? '—'}{o.score_breakdown ? <div className="text-ink-500">{Object.entries(o.score_breakdown).filter(([k, v]) => k !== 'blockedBy' && Number(v) > 0).map(([k, v]) => `${k} ${Number(v).toFixed(1)}`).join(', ')}</div> : null}</td>
+        <td>{o.price ?? 0} / {o.min_price ?? 'none'}{!o.has_costs ? ' · no cost data' : ''}</td><td>{o.shipping_price ?? 'unknown'}</td><td>{o.category ?? 'none'}</td></tr>)}
+      </tbody></table></details>}
     <h4 className="mt-3 text-sm font-semibold">Needs your review ({d.needsReview.length})</h4>
     {!d.needsReview.length ? <p className="text-sm text-ink-600">Nothing waiting.</p> : <ul className="mt-1 space-y-2 text-sm">{d.needsReview.map((p: Json) => <li key={p.id} className="border-t border-ink-100 pt-1">
       <strong>{p.title}</strong> <span className="text-xs text-ink-500">· {p.models} · {p.category ?? `no category (feed says "${p.source_category ?? '—'}")`}{p.flags?.length ? ` · keyword flags: ${p.flags.join(', ')}` : ''}{p.blocked_by?.length ? ` · blocked by: ${p.blocked_by.join(', ')}` : ''}</span>

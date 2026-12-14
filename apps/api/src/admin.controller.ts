@@ -376,7 +376,12 @@ export class AdminController {
         FROM products WHERE NOT is_synthetic GROUP BY status ORDER BY status`),
     ]);
     const threshold = (await this.db.query(`SELECT value::float v FROM business_targets WHERE key='publish_threshold'`)).rows[0]?.v ?? null;
-    return { threshold, byStatus: spread.rows, needsReview: rows.rows };
+    // Every supplier offer with the inputs that decide whether it can go live (price, margin floor, delivery, category, score).
+    const supplierOffers = (await this.db.query(`SELECT p.title, p.status product_status, p.opportunity_score::float score, p.score_breakdown, c.name category,
+        o.model, o.status offer_status, o.availability, o.price::float, o.min_price::float, o.shipping_price::float, o.cost_breakdown IS NOT NULL has_costs, o.country_code
+      FROM offers o JOIN products p ON p.id=o.product_id LEFT JOIN categories c ON c.id=p.category_id
+      WHERE o.model IN ('dropship','print_on_demand') AND NOT o.is_synthetic ORDER BY p.title LIMIT 200`)).rows;
+    return { threshold, byStatus: spread.rows, needsReview: rows.rows, supplierOffers };
   }
 
   /** Owner decision on a flagged product: approve = owner confirms it may be listed (A09 rescores it); reject = excluded. */

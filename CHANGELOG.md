@@ -6,6 +6,9 @@
 - Marketing with approval: A30 drafts social posts (with affiliate disclosure), A33 Facebook/Instagram and A34 Pinterest publish only approved posts within a daily cap, A36 weekly email to double-opt-in subscribers (footer sign-up, one-click unsubscribe), A39 Meta traffic ads within the owner budget `paid_ads_daily_inr` = Rs 100 (hourly spend check pauses at 95% of the cap; INR accounts only). Admin → Marketing to approve, edit, reject, stop.
 - Migration 0012_growth_marketing.
 ### Fixed
+- Keyword screen v2: 'ivory' (a colour), 'beer', 'rum', 'gin' no longer flag fashion and drinkware; A09 re-screens products flagged by v1 (owner-reviewed ones untouched).
+- A15: offers priced before the margin floor existed get `min_price` and go back to A09; print-on-demand items use the personalised margin band without waiting for a category.
+- Admin → Growth: supplier products table showing what each one is missing.
 - A09 scores never-scored and newly priced products first (A15 sends repriced supplier products back as `pending`); daily validation cap 1000 → 5000 (migration 0013).
 - Admin → Growth: "why products are not live" panel (score spread per status) and owner review of flagged/uncategorised products (OK to list / Remove).
 - Startup: the seed only writes changed agent rows, uses short lock waits, and no longer keeps the site down on an existing database (503 at 11:15Z on 14 Dec).
