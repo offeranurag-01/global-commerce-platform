@@ -365,6 +365,33 @@ export class AdminController {
     return { targets: targets.rows, history: history.rows, agent: state.rows[0] ?? null, featured: featured.rows };
   }
 
+  /** Products the agents could not publish on their own: keyword-screen flags (A09) or no category match (A10), plus score spread. */
+  @Get('products/review')
+  async productReview() {
+    const [rows, spread] = await Promise.all([
+      this.db.query(`SELECT p.id, p.slug, p.title, p.source_category, c.name category, p.opportunity_score::float score, p.compliance->'flags' flags,
+          p.score_breakdown->'blockedBy' blocked_by, (SELECT string_agg(DISTINCT o.model, ',') FROM offers o WHERE o.product_id=p.id) models
+        FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE p.status='needs_review' AND NOT p.is_synthetic ORDER BY p.updated_at DESC LIMIT 100`),
+      this.db.query(`SELECT status, count(*)::int n, round(avg(opportunity_score)::numeric,1)::float avg_score, max(opportunity_score)::float max_score
+        FROM products WHERE NOT is_synthetic GROUP BY status ORDER BY status`),
+    ]);
+    const threshold = (await this.db.query(`SELECT value::float v FROM business_targets WHERE key='publish_threshold'`)).rows[0]?.v ?? null;
+    return { threshold, byStatus: spread.rows, needsReview: rows.rows };
+  }
+
+  /** Owner decision on a flagged product: approve = owner confirms it may be listed (A09 rescores it); reject = excluded. */
+  @Post('products/:id/review') @HttpCode(200)
+  async reviewProduct(@Param('id') id: string, @Body() body: unknown, @Req() req: AReq) {
+    const p = z.object({ decision: z.enum(['approve', 'reject']) }).safeParse(body);
+    if (!/^[0-9a-f-]{36}$/.test(id) || !p.success) throw new BadRequestException();
+    const r = p.data.decision === 'approve'
+      ? await this.db.query(`UPDATE products SET status='pending', updated_at=now(), compliance = compliance || jsonb_build_object('legal', true, 'safety', true, 'reviewedBy', 'owner', 'reviewedAt', now()) WHERE id=$1 AND status='needs_review'`, [id])
+      : await this.db.query(`UPDATE products SET status='removed', updated_at=now() WHERE id=$1 AND status='needs_review'`, [id]);
+    if (!r.rowCount) throw new NotFoundException();
+    await audit(this.db, req.user.id, `product_review_${p.data.decision}`, 'product', id, undefined, req.ip);
+    return { ok: true };
+  }
+
   /** Marketing approvals: every post, email campaign and ad the agents drafted. Nothing goes out without the owner's approval here. */
   @Get('marketing')
   async marketing() {

@@ -149,3 +149,18 @@ describe('newsletter, marketing approvals and growth (A36, A30-A39, A61)', () =>
     expect(r.results[0].slug).toBe('logo-mug');
   });
 });
+
+describe('product review (A09 flags, A10 no category)', () => {
+  it('owner can approve a flagged product back to scoring, or remove it', async () => {
+    const a = (await db.query(`INSERT INTO products (slug, title, product_type, status, compliance) VALUES ('knife-set','Knife set','physical','needs_review','{"legal":false,"safety":false,"flags":["weapons"]}') RETURNING id`)).rows[0].id;
+    const b = (await db.query(`INSERT INTO products (slug, title, product_type, status, compliance) VALUES ('odd-thing','Odd thing','physical','needs_review','{}') RETURNING id`)).rows[0].id;
+    const r = (await admin('get', '/admin/products/review').expect(200)).body;
+    expect(r.needsReview.map((x: any) => x.slug).sort()).toEqual(['knife-set', 'odd-thing']);
+    await admin('post', `/admin/products/${a}/review`).send({ decision: 'approve' }).expect(200);
+    const p = (await db.query(`SELECT status, compliance FROM products WHERE id=$1`, [a])).rows[0];
+    expect(p.status).toBe('pending'); expect(p.compliance).toMatchObject({ legal: true, safety: true, reviewedBy: 'owner' });
+    await admin('post', `/admin/products/${b}/review`).send({ decision: 'reject' }).expect(200);
+    expect((await db.query(`SELECT status FROM products WHERE id=$1`, [b])).rows[0].status).toBe('removed');
+    await admin('post', `/admin/products/${b}/review`).send({ decision: 'approve' }).expect(404);
+  });
+});

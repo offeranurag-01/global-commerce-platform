@@ -225,7 +225,8 @@ export const productValidation: AgentHandler = async (ctx) => {
             (SELECT count(*) FROM search_history h WHERE h.query ILIKE '%' || split_part(p.title,' ',1) || '%' AND h.searched_at > now() - interval '30 days') demand_hits
        FROM products p LEFT JOIN categories c ON c.id=p.category_id
       WHERE p.status IN ('research','pending') AND p.merged_into IS NULL
-      ORDER BY p.updated_at LIMIT $1`, [limit]);
+      -- Never-scored and newly priced (pending) products first, then the longest-unchecked, so every product gets its turn.
+      ORDER BY (p.opportunity_score IS NULL OR p.status='pending') DESC, p.updated_at LIMIT $1`, [limit]);
   let published = 0, review = 0, research = 0;
   for (const p of rows) {
     const comp = p.compliance ?? {};
@@ -352,6 +353,8 @@ export const dynamicPricing: AgentHandler = async (ctx) => {
         if (Math.abs(d.price - o.price) >= 0.01) {
           await ctx.db.query(`UPDATE offers SET price=$2, min_price=$3, price_observed_at=now() WHERE id=$1`, [o.id, d.price, d.price]);
           await ctx.db.query(`INSERT INTO price_history (offer_id, price, currency_code, source) SELECT id, price, currency_code, 'dynamic-pricing' FROM offers WHERE id=$1`, [o.id]);
+          // Back to A09 straight away (pending is scored first), rather than waiting for its turn in the rotation.
+          await ctx.db.query(`UPDATE products SET status='pending' WHERE id=(SELECT product_id FROM offers WHERE id=$1) AND status='research'`, [o.id]);
           results.repriced++;
         } else results.unchanged++;
       } else {

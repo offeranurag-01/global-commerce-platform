@@ -6,6 +6,8 @@
 - Marketing with approval: A30 drafts social posts (with affiliate disclosure), A33 Facebook/Instagram and A34 Pinterest publish only approved posts within a daily cap, A36 weekly email to double-opt-in subscribers (footer sign-up, one-click unsubscribe), A39 Meta traffic ads within the owner budget `paid_ads_daily_inr` = Rs 100 (hourly spend check pauses at 95% of the cap; INR accounts only). Admin → Marketing to approve, edit, reject, stop.
 - Migration 0012_growth_marketing.
 ### Fixed
+- A09 scores never-scored and newly priced products first (A15 sends repriced supplier products back as `pending`); daily validation cap 1000 → 5000 (migration 0013).
+- Admin → Growth: "why products are not live" panel (score spread per status) and owner review of flagged/uncategorised products (OK to list / Remove).
 - Startup: the seed only writes changed agent rows, uses short lock waits, and no longer keeps the site down on an existing database (503 at 11:15Z on 14 Dec).
 
 ## Unreleased — seasonal campaign (14 Dec 2026)
