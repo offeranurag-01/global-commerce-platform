@@ -140,10 +140,13 @@ export async function syncAwinFeeds(db: pg.Pool, feeds: AwinFeedRow[]): Promise<
   const progs = new Map<string, { id: string; country: string | null; currency: string | null; live: boolean }>((await db.query(
     `SELECT id, checks->>'awin_mid' mid, countries[1] country, payout_currency currency, status IN ('approved','integrated','provisional') live FROM affiliate_programmes WHERE checks->>'integration'='awin'`)).rows.map((r) => [r.mid, r]));
   const fallbackCountry = (await db.query(`SELECT code FROM countries WHERE code='GB'`)).rows[0]?.code ?? (await db.query(`SELECT code FROM countries ORDER BY code LIMIT 1`)).rows[0].code;
+  // One query for existing Awin feeds; rows for advertisers we are not joined to cost no queries.
+  const have = new Map<string, string>((await db.query(`SELECT name, id FROM product_feeds WHERE name LIKE 'Awin feed %'`)).rows.map((r) => [r.name, r.id]));
   for (const f of feeds) {
     const p = progs.get(String(f.advertiserId));
     const name = `Awin feed ${f.feedId}`;
-    const existing = (await db.query(`SELECT id FROM product_feeds WHERE name=$1`, [name])).rows[0];
+    const existing = have.has(name) ? { id: have.get(name)! } : undefined;
+    if (!p && !existing) continue;
     const usable = !!p && p.live && (f.membership === 'active' || f.membership === 'joined');
     if (!usable) {
       if (existing) { const r = await db.query(`UPDATE product_feeds SET enabled=false WHERE id=$1 AND enabled`, [existing.id]); out.disabled += r.rowCount ?? 0; }
