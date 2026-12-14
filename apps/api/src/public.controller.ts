@@ -41,6 +41,7 @@ export class PublicController {
            AND ($5::text IS NULL OR ($5='affiliate' AND o.model IN ('affiliate','software_affiliate')) OR ($5='direct' AND o.model IN ('dropship','digital','print_on_demand')))
          ORDER BY o.product_id, o.price)
       SELECT p.id, p.slug, p.title, c.slug category, b.price::float, b.currency_code, b.model, b.price_observed_at,
+             (SELECT i.url FROM product_images i WHERE i.product_id=p.id ORDER BY i.sort_order LIMIT 1) image,
              ts_rank(p.search_tsv, plainto_tsquery('simple', $1)) rank, count(*) OVER() total
         FROM products p JOIN best b ON b.product_id=p.id LEFT JOIN categories c ON c.id=p.category_id
        WHERE p.status='active' AND p.merged_into IS NULL AND ($6 OR NOT p.is_synthetic)

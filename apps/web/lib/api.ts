@@ -28,7 +28,7 @@ export async function api<T>(path: string, init?: RequestInit & { revalidate?: n
   }
 }
 
-export interface SearchResult { id: string; slug: string; title: string; category: string | null; price: number; currency_code: string; model: string; price_observed_at: string }
+export interface SearchResult { id: string; slug: string; title: string; category: string | null; price: number; currency_code: string; model: string; price_observed_at: string; image?: string | null }
 export interface Markets { countries: { code: string; name: string; currency_code: string; languages: string[] }[]; categories: { slug: string; name: string }[] }
 
 export function money(amount: number, currency: string) {
@@ -39,4 +39,11 @@ export function ago(iso: string) {
   if (s < 3600) return `${Math.round(s / 60)} min ago`;
   if (s < 86400) return `${Math.round(s / 3600)} h ago`;
   return `${Math.round(s / 86400)} days ago`;
+}
+
+/** The visitor's chosen market (cookie from the selector). Default US, which is what the selector shows before a choice. */
+export async function market(): Promise<string> {
+  const { cookies } = await import('next/headers');
+  const c = (await cookies()).get('market')?.value;
+  return c && /^[A-Z]{2}$/.test(c) ? c : (process.env.DEFAULT_MARKET ?? 'US');
 }

@@ -40,7 +40,7 @@ export const DEFAULT_MAPPING: Required<Record<keyof FeedItem, string[]>> = {
   price: ['sale_price', 'g:sale_price', 'search_price', 'price', 'g:price', 'store_price'],
   currency: ['currency', 'g:currency', 'price_currency'],
   url: ['aw_deep_link', 'link', 'g:link', 'url', 'deeplink', 'buy_url', 'product_url'],
-  imageUrl: ['image_link', 'g:image_link', 'merchant_image_url', 'image_url', 'imageurl'],
+  imageUrl: ['image_link', 'g:image_link', 'merchant_image_url', 'aw_image_url', 'large_image', 'image_url', 'imageurl', 'merchant_thumb_url', 'aw_thumb_url', 'picture'],
   availability: ['availability', 'g:availability', 'in_stock', 'stock_status'],
   category: ['product_type', 'g:product_type', 'google_product_category', 'g:google_product_category', 'category', 'merchant_category', 'category_name'],
   shipping: ['delivery_cost', 'shipping_cost', 'shipping', 'g:shipping'],
@@ -164,7 +164,8 @@ export function normaliseFeed(records: Record<string, unknown>[], opts: { mappin
       : seen.has(id) ? 'duplicate id in feed' : null;
     if (reason) { rejected.push({ index, reason }); return; }
     seen.add(id!);
-    const img = pick(rec, map.imageUrl);
+    // First https image among the candidate columns (Awin's merchant_image_url is often http; aw_image_url is https).
+    const img = map.imageUrl.map((k) => rec[k]).find((v): v is string => typeof v === 'string' && /^https:\/\//i.test(v.trim()))?.trim();
     const ship = parsePrice(pick(rec, map.shipping));
     items.push({
       sourceProductId: id!, title: title!.slice(0, 300), url: url!, price: price!.value, currency,

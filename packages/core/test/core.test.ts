@@ -247,3 +247,11 @@ describe('keyword screen v2', () => {
     expect(screenProduct('Pepper spray keychain').categories).toEqual(['weapons']);
   });
 });
+
+describe('feed images', () => {
+  it('takes the first https image column (Awin merchant_image_url is often http)', async () => {
+    const { normaliseFeed } = await import('../src/feeds.js');
+    const r = normaliseFeed([{ aw_product_id: '1', product_name: 'Dress', search_price: '20', aw_deep_link: 'https://www.awin1.com/x', merchant_image_url: 'http://shop.test/a.jpg', aw_image_url: 'https://images2.productserve.com/a.jpg' }], { defaultCurrency: 'GBP' });
+    expect(r.items[0]?.imageUrl).toBe('https://images2.productserve.com/a.jpg');
+  });
+});

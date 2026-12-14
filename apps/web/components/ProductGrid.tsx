@@ -7,6 +7,10 @@ export function ProductGrid({ items, empty }: { items: SearchResult[]; empty: Re
     <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
       {items.map((p) => (
         <li key={p.id} className="card flex flex-col">
+          <Link href={`/p/${p.slug}`} className="mb-3 block aspect-square overflow-hidden rounded-lg bg-ink-50" tabIndex={-1} aria-hidden="true">
+            {p.image ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={p.image} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-full w-full object-contain" />
+              : <span className="flex h-full items-center justify-center text-xs text-ink-400">No image from the seller</span>}
+          </Link>
           <Link href={`/p/${p.slug}`} className="font-medium hover:text-teal-700">{p.title}</Link>
           <p className="mt-auto pt-3 text-lg font-semibold tabular">{money(p.price, p.currency_code)}</p>
           <p className="text-xs text-ink-500">

@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { Suspense } from 'react';
-import { api, type Markets, type SearchResult, BRAND } from '@/lib/api';
+import { api, market, type Markets, type SearchResult, BRAND } from '@/lib/api';
 import { SearchBox } from '@/components/SearchBox';
 import { ProductGrid } from '@/components/ProductGrid';
 import { TOOLS, toolHref } from '@/lib/tools';
@@ -8,11 +8,13 @@ import { CATEGORIES } from '@gacp/core';
 import { GUIDES } from '@/lib/guides';
 import { GIFT_COLLECTIONS, christmasActive, CHRISTMAS_YEAR } from '@/lib/christmas';
 
-export const revalidate = 300;
+// Per visitor market (cookie), so rendered per request; the API answers from Postgres in a few ms.
+export const dynamic = 'force-dynamic';
 export const metadata = { alternates: { canonical: '/' } };
 
 export default async function Home() {
-  const latest = (await api<{ results: SearchResult[] }>('/catalog/search?q='))?.results ?? [];
+  const country = await market();
+  const latest = (await api<{ results: SearchResult[] }>(`/catalog/search?q=&country=${country}`, { revalidate: 120 }))?.results ?? [];
   const tools = TOOLS.filter((t) => t.status === 'live').slice(0, 8);
   return (
     <>
@@ -44,8 +46,8 @@ export default async function Home() {
       </section>
 
       <section className="mx-auto max-w-7xl px-4 py-6">
-        <div className="flex items-end justify-between"><h2 className="text-2xl">New arrivals</h2><Link href="/search" className="text-sm text-teal-700">See all</Link></div>
-        <div className="mt-6"><ProductGrid items={latest.slice(0, 8)} empty={<>We only list products from approved partners, with checked prices. The first products appear here as partner programmes approve us.</>} /></div>
+        <div className="flex items-end justify-between"><h2 className="text-2xl">Top picks <span className="text-base font-normal text-ink-500">for {country}</span></h2><Link href="/search" className="text-sm text-teal-700">See all</Link></div>
+        <div className="mt-6"><ProductGrid items={latest.slice(0, 8)} empty={<>No products with offers for {country} yet. We only list products from approved partners, with checked prices. Choose another country at the top to see offers there.</>} /></div>
       </section>
 
       <section className="mx-auto max-w-7xl px-4 py-12">
