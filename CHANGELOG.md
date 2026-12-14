@@ -5,6 +5,8 @@
 - A61 Growth Agent (61 agents now): weekly targets from real data (last week +15%, or a first milestone), progress in Admin → Growth; real price-drop deals from price_history; homepage picks (`featured_rank`, max 4 per category, never commission); weak listings; queues A27/A23/A10/A15; daily suggestions owner action.
 - Marketing with approval: A30 drafts social posts (with affiliate disclosure), A33 Facebook/Instagram and A34 Pinterest publish only approved posts within a daily cap, A36 weekly email to double-opt-in subscribers (footer sign-up, one-click unsubscribe), A39 Meta traffic ads within the owner budget `paid_ads_daily_inr` = Rs 100 (hourly spend check pauses at 95% of the cap; INR accounts only). Admin → Marketing to approve, edit, reject, stop.
 - Migration 0012_growth_marketing.
+### Changed
+- Social posts publish automatically (owner decision 14 Dec, setting `social_auto_publish`, switch in Admin → Marketing; migration 0017). Kept: keyword re-screen, affiliate disclosure, caps Facebook 2 / Instagram 2 / Pinterest 5 per day. Ads and email still need approval. A30 runs every 4 hours (one batch a day).
 ### Fixed
 - Product pages reach the sitemap: A23 runs hourly and right after A09 publishes (migration 0016); indexable = live, image, priced offer, real content; sitemap refreshes every 15 min.
 - When a market has fewer than 8 products, home and category pages add a clearly labelled "From partner stores in other countries" section (store country shown on each card). CJ imports 25 products per run (migration 0015).

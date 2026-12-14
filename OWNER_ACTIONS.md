@@ -73,7 +73,7 @@ Most programmes require a live site with real content, a human applicant, identi
 Business accounts and approved API apps for YouTube, Instagram/Facebook (Meta), Pinterest, LinkedIn, X; an email provider (SMTP). Each social agent stays "waiting for dependency" until its token is set **and** `SOCIAL_PUBLISHING_ENABLED=true`. Paid advertising stays at **zero** until you set a budget.
 
 ### 6a. Marketing agents — what to add in Hostinger (owner decision 14 Dec: all marketing agents on, ads Rs 100/day)
-Everything is drafted by an agent and waits in **Admin → Marketing** for your approval. Nothing is posted, emailed or spent until you approve it.
+Social posts publish automatically (your decision, 14 Dec; switch in **Admin → Marketing**) once the platform tokens below are set. Ads and email campaigns still wait for your approval there.
 | Agent | Works now? | What you add (Hostinger → Environment variables, then Redeploy) |
 |---|---|---|
 | A61 Growth | yes | nothing |

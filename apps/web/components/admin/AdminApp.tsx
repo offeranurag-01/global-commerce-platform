@@ -518,6 +518,8 @@ function Marketing() {
   const drafts = d.posts.filter((p: Json) => ['draft', 'failed', 'approved'].includes(p.status));
   const done = d.posts.filter((p: Json) => !['draft', 'failed', 'approved'].includes(p.status));
   return (<div className="space-y-4">
+    <div className="card flex flex-wrap items-center justify-between gap-2 text-sm"><label className="flex items-center gap-2"><input type="checkbox" checked={!!d.socialAutoPublish} onChange={async (e) => { await call('/admin/settings/social_auto_publish', { method: 'PATCH', body: JSON.stringify({ enabled: e.target.checked }) }); load(); }} />
+      Publish social posts automatically (no approval per post)</label><span className="text-xs text-ink-500">Max per day: Facebook 2, Instagram 2, Pinterest 5. Ads and emails always need your approval.</span></div>
     <div className="card"><h3 className="text-base">Channels</h3><ul className="mt-2 space-y-1 text-sm">{d.setup.map((c: Json) => <li key={c.channel}>{c.ready ? '✓' : '○'} {c.channel}{!c.ready && <span className="text-xs text-ink-500"> needs {c.needs}</span>}</li>)}</ul>
       <p className="mt-2 text-xs text-ink-500">Email subscribers: {d.subscribers?.subscribed ?? 0} confirmed, {d.subscribers?.unsubscribed ?? 0} unsubscribed. Paid ads cap: Rs {d.adsDailyCapInr}/day (Settings → Budgets → paid_ads_daily_inr).</p></div>
     <div className="card space-y-3"><h3 className="text-base">Social posts waiting ({drafts.length})</h3>

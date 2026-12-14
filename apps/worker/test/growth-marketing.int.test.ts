@@ -59,6 +59,7 @@ describe('A61 Growth Agent', () => {
 
 describe('marketing agents', () => {
   it('A30 drafts posts with disclosure; A33 publishes only approved posts', async () => {
+    await db.query(`UPDATE system_settings SET value='false' WHERE key='social_auto_publish'`);
     const r = await run('A30');
     expect(r.drafted).toBeGreaterThanOrEqual(3);
     const post = (await db.query(`SELECT id, content, disclosure_included FROM social_posts WHERE platform='facebook' ORDER BY created_at LIMIT 1`)).rows[0];
@@ -71,6 +72,21 @@ describe('marketing agents', () => {
     expect((await run('A33', env)).published).toBe(1);
     expect(calls.some((c) => c.url.endsWith('/v26.0/42/feed'))).toBe(true);
     expect((await db.query(`SELECT status, platform_post_id FROM social_posts WHERE id=$1`, [post.id])).rows[0].status).toBe('published');
+  });
+
+  it('with auto-publish on (owner decision), A30 posts are approved at once and A33 publishes within the daily cap', async () => {
+    await db.query(`DELETE FROM social_posts`);
+    await db.query(`UPDATE system_settings SET value='true' WHERE key='social_auto_publish'`);
+    const r = await run('A30');
+    expect(r).toMatchObject({ autoPublish: true });
+    expect(r.autoApproved).toBe(r.drafted);
+    expect((await db.query(`SELECT count(*)::int n FROM agent_tasks WHERE dedupe_key LIKE 'a33-auto-%'`)).rows[0].n).toBe(1);
+    const env = { ...base, SOCIAL_PUBLISHING_ENABLED: 'true', META_PAGE_ID: '42', META_PAGE_ACCESS_TOKEN: 'page-token-secret' };
+    const pub = await run('A33', env);
+    const fb = Number((await db.query(`SELECT count(*) n FROM social_posts WHERE platform='facebook' AND status='published' AND published_at > now() - interval '1 day'`)).rows[0].n);
+    expect(fb).toBeLessThanOrEqual(2);
+    expect(pub.published).toBeGreaterThan(0);
+    await db.query(`DELETE FROM social_posts`);
   });
 
   it('A36 mails only confirmed subscribers, after approval, with unsubscribe', async () => {

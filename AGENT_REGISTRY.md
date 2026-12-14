@@ -37,7 +37,7 @@ Schedules below are defaults (UTC unless noted). The live schedule is in `agent_
 | A27 | Internal Linking | seo | `0 12 * * *` | — | no | no | ✅ implemented |
 | A28 | Search Performance | seo | `0 13 * * *` | env `GOOGLE_SEARCH_CONSOLE_CREDENTIALS` | no | no | ⏳ not yet |
 | A29 | International SEO | seo | `0 14 * * *` | — | no | no | ✅ implemented |
-| A30 | Social Media Manager | marketing | `0 3 * * *` | — | no | no | ✅ implemented |
+| A30 | Social Media Manager | marketing | `5 */4 * * *` | — | no | no | ✅ implemented |
 | A31 | Short Video Production | marketing | `0 15 * * *` | flag `SOCIAL_PUBLISHING_ENABLED`; env `VIDEO_PROVIDER_KEY` | yes | no | ⏳ not yet |
 | A32 | YouTube Management | marketing | `0 16 * * *` | flag `SOCIAL_PUBLISHING_ENABLED`; env `YOUTUBE_OAUTH_REFRESH_TOKEN` | no | no | ⏳ not yet |
 | A33 | Instagram and Facebook | marketing | `25 * * * *` | flag `SOCIAL_PUBLISHING_ENABLED`; env `META_PAGE_ID`; env `META_PAGE_ACCESS_TOKEN` | no | no | ✅ implemented |

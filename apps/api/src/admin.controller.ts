@@ -433,7 +433,19 @@ export class AdminController {
       { channel: 'Email to subscribers (A36)', ready: flags.EMAIL_MARKETING_ENABLED && has('SMTP_PASSWORD'), needs: 'EMAIL_MARKETING_ENABLED=true (SMTP is already set)' },
       { channel: `Meta ads, cap Rs ${cap.rows[0]?.amount ?? 0}/day (A39)`, ready: flags.PAID_ADVERTISING_ENABLED && has('META_ADS_ACCESS_TOKEN') && has('META_AD_ACCOUNT_ID') && has('META_PAGE_ID'), needs: 'PAID_ADVERTISING_ENABLED=true, META_AD_ACCOUNT_ID, META_ADS_ACCESS_TOKEN, META_PAGE_ID' },
     ];
-    return { setup, posts: posts.rows, campaigns: campaigns.rows, spend: spend.rows, subscribers: subs.rows[0], adsDailyCapInr: cap.rows[0]?.amount ?? 0 };
+    const auto = (await this.db.query(`SELECT value FROM system_settings WHERE key='social_auto_publish'`)).rows[0]?.value === true;
+    return { setup, socialAutoPublish: auto, posts: posts.rows, campaigns: campaigns.rows, spend: spend.rows, subscribers: subs.rows[0], adsDailyCapInr: cap.rows[0]?.amount ?? 0 };
+  }
+
+  /** Owner switch: social posts publish without per-post approval (ads and email always need approval). */
+  @Patch('settings/social_auto_publish')
+  async socialAuto(@Body() body: unknown, @Req() req: AReq) {
+    const p = z.object({ enabled: z.boolean() }).safeParse(body);
+    if (!p.success) throw new BadRequestException();
+    await this.db.query(`INSERT INTO system_settings (key, value, updated_at, updated_by) VALUES ('social_auto_publish',$1,now(),$2)
+      ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now(), updated_by=$2`, [JSON.stringify(p.data.enabled), req.user.id]);
+    await audit(this.db, req.user.id, 'social_auto_publish', 'setting', 'social_auto_publish', p.data, req.ip);
+    return { ok: true };
   }
 
   @Post('marketing/posts/:id/:action') @HttpCode(200)

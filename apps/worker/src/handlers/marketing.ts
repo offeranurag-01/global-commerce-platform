@@ -11,7 +11,7 @@ import { randomUUID } from 'node:crypto';
 import {
   socialConfig, adsConfigured, publishFacebook, publishInstagram, publishPinterest, adAccountInfo, adSpendToday, setAdStatus, createTrafficAd, sendMail,
 } from '@gacp/db';
-import { allowedAdSpend } from '@gacp/core';
+import { allowedAdSpend, screenProduct } from '@gacp/core';
 import type { AgentContext, AgentHandler } from '../context.js';
 
 const site = (ctx: AgentContext) => (ctx.env.SITE_URL ?? 'https://buysense.online').replace(/\/$/, '');
@@ -24,7 +24,8 @@ const DISCLOSURE = 'Affiliate link: BuySense may earn a commission at no extra c
 async function promotable(ctx: AgentContext, limit: number, country?: string) {
   return (await ctx.db.query(`SELECT p.id, p.slug, p.title, p.deal_pct::float deal,
         (SELECT url FROM product_images i WHERE i.product_id=p.id ORDER BY sort_order LIMIT 1) image,
-        o.price::float price, o.currency_code cur, o.model, o.country_code, coalesce(m.name, o.source_merchant) merchant
+        o.price::float price, o.currency_code cur, o.model, o.country_code, coalesce(m.name, o.source_merchant) merchant,
+        (coalesce(p.compliance->>'legal','true') = 'true' AND coalesce(p.compliance->>'safety','true') = 'true') legal_ok
       FROM products p
       JOIN LATERAL (SELECT * FROM offers o WHERE o.product_id=p.id AND o.status='active' AND o.availability='in_stock' AND o.price > 0
                      AND ($2::char(2) IS NULL OR o.country_code=$2) ORDER BY o.price LIMIT 1) o ON true
@@ -47,33 +48,38 @@ export const socialManager: AgentHandler = async (ctx) => {
   const expired = await ctx.db.query(`UPDATE social_posts SET status='cancelled', error='expired: not approved within 3 days' WHERE status='draft' AND created_at < now() - interval '3 days'`);
   const perDay = Math.max(0, Math.min(5, Number(ctx.env.SOCIAL_DAILY_PRODUCTS ?? 2)));
   const already = Number((await ctx.db.query(`SELECT count(DISTINCT product_id) n FROM social_posts WHERE created_by='A30' AND created_at > now() - interval '20 hours'`)).rows[0].n);
-  const products = already ? [] : await promotable(ctx, perDay);
-  let drafted = 0;
+  // Owner decision 14 Dec 2026: auto-publish social posts (setting social_auto_publish, Admin → Marketing). Ads and email still need approval.
+  const auto = (await ctx.db.query(`SELECT value FROM system_settings WHERE key='social_auto_publish'`)).rows[0]?.value === true;
+  // Safety for automatic posts: only products that passed the keyword screen (or the owner's review), re-screened now, with disclosure.
+  const products = already ? [] : (await promotable(ctx, perDay * 3)).filter((p) => p.legal_ok && !screenProduct(p.title).flagged).slice(0, perDay);
+  let drafted = 0, autoApproved = 0;
   for (const p of products) {
     for (const platform of ['facebook', 'instagram', 'pinterest'] as const) {
       if (platform !== 'facebook' && !p.image) continue;
       const c = copy(ctx, p, platform);
-      await ctx.db.query(`INSERT INTO social_posts (platform, product_id, content, disclosure_included, created_by) VALUES ($1,$2,$3,$4,'A30')`,
-        [platform, p.id, JSON.stringify({ text: c.text, link: c.link, title: p.title, imageUrl: p.image ?? null }), affiliate(p.model)]);
-      drafted++;
+      await ctx.db.query(`INSERT INTO social_posts (platform, product_id, content, disclosure_included, created_by, status, approved_at) VALUES ($1,$2,$3,$4,'A30',$5,$6)`,
+        [platform, p.id, JSON.stringify({ text: c.text, link: c.link, title: p.title, imageUrl: p.image ?? null }), affiliate(p.model), auto ? 'approved' : 'draft', auto ? ctx.now : null]);
+      drafted++; if (auto) autoApproved++;
     }
   }
+  if (autoApproved) { await ctx.enqueueTask('A33', 'run_now', {}, `a33-auto-${day(ctx.now)}`); await ctx.enqueueTask('A34', 'run_now', {}, `a34-auto-${day(ctx.now)}`); }
   const waiting = Number((await ctx.db.query(`SELECT count(*) n FROM social_posts WHERE status='draft'`)).rows[0].n);
-  if (drafted) await ctx.ownerAction({ kind: 'authorisation', service: 'marketing', urgency: 'normal', title: `${waiting} social posts are waiting for your approval`,
+  if (drafted && !auto) await ctx.ownerAction({ kind: 'authorisation', service: 'marketing', urgency: 'normal', title: `${waiting} social posts are waiting for your approval`,
     reason: `New drafts for ${products.map((p) => p.title).join(', ')}. Nothing is posted until you approve it.`,
     recommendedResponse: 'Admin → Marketing: approve, edit or reject each post. Without platform tokens you can copy the text and post it yourself, then press "I posted it".',
     dedupeKey: `a30-drafts:${day(ctx.now)}` });
-  return { drafted, products: products.length, waiting, expired: expired.rowCount ?? 0, platformsConnected: socialConfig(ctx.env) };
+  return { drafted, autoApproved, autoPublish: auto, products: products.length, waiting, expired: expired.rowCount ?? 0, platformsConnected: socialConfig(ctx.env) };
 };
 
 async function publishApproved(ctx: AgentContext, platforms: string[]) {
   const cfg = socialConfig(ctx.env) as Record<string, boolean>;
-  const cap = Number(ctx.env.SOCIAL_DAILY_POST_CAP ?? 3);
+  // S17.4 daily caps (max): Facebook 2, Instagram 2, Pinterest 5; SOCIAL_DAILY_POST_CAP overrides all.
+  const CAPS: Record<string, number> = { facebook: 2, instagram: 2, pinterest: 5 };
   const out: Record<string, number> = { published: 0, failed: 0, skipped: 0 };
   for (const platform of platforms) {
     if (!cfg[platform]) continue;
     const today = Number((await ctx.db.query(`SELECT count(*) n FROM social_posts WHERE platform=$1 AND status='published' AND published_at > now() - interval '24 hours'`, [platform])).rows[0].n);
-    const rows = (await ctx.db.query(`SELECT id, content FROM social_posts WHERE platform=$1 AND status='approved' AND (scheduled_for IS NULL OR scheduled_for <= now()) ORDER BY approved_at LIMIT $2`, [platform, Math.max(0, cap - today)])).rows;
+    const rows = (await ctx.db.query(`SELECT id, content FROM social_posts WHERE platform=$1 AND status='approved' AND (scheduled_for IS NULL OR scheduled_for <= now()) ORDER BY approved_at LIMIT $2`, [platform, Math.max(0, Number(ctx.env.SOCIAL_DAILY_POST_CAP ?? CAPS[platform] ?? 2) - today)])).rows;
     for (const r of rows) {
       const c = r.content as { text: string; link: string; title: string; imageUrl?: string };
       try {
