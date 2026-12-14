@@ -2,6 +2,8 @@
 
 ## 0.5.2 — 14 Dec 2026
 ### Fixed (urgent, 14 Dec ~13:50 IST outage)
+- A09 activates supplier-fulfilled offers (dropship, print on demand) only when `DROPSHIPPING_ENABLED=true` AND every direct-sale readiness item in Admin → Settings is confirmed; while the gate is closed, live ones return to pending. The storefront never shows a product the checkout would refuse.
+- Admin sign-in shows why it failed (wrong password, too many attempts, site restarting).
 - The server now listens before startup work: while migrations, seed and Next.js load, `/api/health` reports the phase and any error (secrets scrubbed) and pages return a short 503 instead of an nginx 504. A failed startup retries every 30 s instead of exiting.
 - Migrations wait at most 5 s for a table lock (retried 12 times, logging the open transactions that block them) and try the advisory lock instead of waiting forever, so a DDL statement can no longer queue every app query behind it.
 ### Added

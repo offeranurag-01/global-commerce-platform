@@ -109,4 +109,20 @@ describe('Supplier APIs', () => {
     // a completed pass waits 6 hours before the next one
     expect((await run({ ...base, DROPSHIPPING_ENABLED: 'true' })).feeds).toBe(0);
   });
+
+  it('A09 keeps supplier offers off the storefront until the direct-sale gate is open', async () => {
+    await db.query(`UPDATE products SET status='active'`);
+    await db.query(`UPDATE offers SET price=20, min_price=15 WHERE cost_breakdown IS NOT NULL`);
+    const job = (e: Record<string, string>) => processJob(db, e, { id: `v-${Math.random()}`, data: { agentCode: 'A09', trigger: 'manual' }, attemptsMade: 0, opts: { attempts: 1 } } as never) as Promise<any>;
+    const closed = await job({ ...base, DROPSHIPPING_ENABLED: 'true' });
+    expect(closed.offersActivated?.direct ?? 0).toBe(0);
+    expect((await db.query(`SELECT count(*)::int n FROM offers WHERE status='active'`)).rows[0].n).toBe(0);
+    // an offer that was live is withdrawn while the gate is closed
+    await db.query(`UPDATE offers SET status='active' WHERE cost_breakdown IS NOT NULL`);
+    await job({ ...base, DROPSHIPPING_ENABLED: 'true' });
+    expect((await db.query(`SELECT count(*)::int n FROM offers WHERE status='active'`)).rows[0].n).toBe(0);
+    await db.query(`UPDATE system_settings SET value='{"supplierOrderingVerified":true,"returnResponsibilityEstablished":true,"taxRequirementsAddressed":true,"fundingLimitsConfigured":true,"maxOrderValueUsd":200}' WHERE key='direct_sale_readiness'`);
+    await job({ ...base, DROPSHIPPING_ENABLED: 'true' });
+    expect((await db.query(`SELECT count(*)::int n FROM offers WHERE status='active'`)).rows[0].n).toBe(2);
+  });
 });

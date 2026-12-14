@@ -252,11 +252,20 @@ export const productValidation: AgentHandler = async (ctx) => {
     ? await ctx.db.query(`UPDATE offers o SET status='active' FROM products p WHERE p.id=o.product_id AND p.status='active' AND o.status='pending'
         AND o.model IN ('affiliate','software_affiliate','lead_gen') AND o.tracked_url LIKE 'https://%' AND o.price >= 0 RETURNING o.id`)
     : { rowCount: 0 };
+  // Supplier-fulfilled offers go live only when direct selling is fully switched on (S7.6): the flag AND every readiness
+  // item the owner confirms in Admin → Settings. Otherwise they stay (or go back to) pending, so the storefront never
+  // shows a product the checkout would refuse.
+  const rd = (await ctx.db.query(`SELECT value FROM system_settings WHERE key='direct_sale_readiness'`)).rows[0]?.value ?? {};
+  const supplierGateOpen = !!ctx.flags.DROPSHIPPING_ENABLED && !!rd.supplierOrderingVerified && !!rd.returnResponsibilityEstablished
+    && !!rd.taxRequirementsAddressed && !!rd.fundingLimitsConfigured && Number(rd.maxOrderValueUsd) > 0;
+  const withheld = supplierGateOpen ? { rowCount: 0 }
+    : await ctx.db.query(`UPDATE offers SET status='pending' WHERE status='active' AND model IN ('dropship','print_on_demand') RETURNING id`);
+  const directModels = supplierGateOpen ? ['dropship', 'print_on_demand', 'digital'] : ['digital'];
   const direct = await ctx.db.query(`UPDATE offers o SET status='active' FROM products p WHERE p.id=o.product_id AND p.status='active' AND o.status='pending'
-      AND o.model IN ('dropship','print_on_demand','digital') AND o.cost_breakdown IS NOT NULL AND o.price > 0 AND o.min_price IS NOT NULL AND o.price >= o.min_price RETURNING o.id`);
+      AND o.model = ANY($1::text[]) AND o.cost_breakdown IS NOT NULL AND o.price > 0 AND o.min_price IS NOT NULL AND o.price >= o.min_price RETURNING o.id`, [directModels]);
   const waitingAffiliate = ctx.flags.AFFILIATE_ENABLED ? 0 : Number((await ctx.db.query(`SELECT count(*) n FROM offers WHERE status='pending' AND model IN ('affiliate','software_affiliate','lead_gen')`)).rows[0].n);
   return { evaluated: rows.length, published, needsReview: review, keptInResearch: research, threshold,
-    offersActivated: { affiliate: aff.rowCount, direct: direct.rowCount }, affiliateOffersWaitingForAFFILIATE_ENABLED: waitingAffiliate };
+    offersActivated: { affiliate: aff.rowCount, direct: direct.rowCount }, supplierOffersGate: supplierGateOpen ? 'open' : 'closed (DROPSHIPPING_ENABLED + Admin → Settings readiness)', supplierOffersWithdrawn: withheld.rowCount, affiliateOffersWaitingForAFFILIATE_ENABLED: waitingAffiliate };
 };
 
 // ─── A10 Categorisation (rule-based keyword match on subcategory names) ───

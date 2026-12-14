@@ -26,7 +26,7 @@ function Login({ onDone }: { onDone: () => void }) {
       {step === 'pw' && (
         <form className="mt-6 space-y-3" onSubmit={async (e) => { e.preventDefault(); const f = new FormData(e.currentTarget);
           const r = await call('/auth/login', { method: 'POST', body: JSON.stringify({ email: f.get('email'), password: f.get('password') }) });
-          if (!r.ok) return setErr('Sign-in failed.');
+          if (!r.ok) return setErr(r.status === 401 ? 'Sign-in failed: email or password not recognised.' : r.status === 429 ? 'Too many attempts. Wait a minute and try again.' : r.status === 503 || !r.status ? 'The site is restarting after a deploy. Try again in a minute.' : `Sign-in failed (HTTP ${r.status}). Try again.`);
           setErr('');
           if (r.data.mfaEnrolmentRequired) { const e2 = await call('/auth/mfa/enrol', { method: 'POST' }); setOtpauth(e2.data?.otpauth ?? ''); setStep('enrol'); } else setStep('code'); }}>
           <label className="label" htmlFor="em">Email</label><input id="em" name="email" type="email" autoComplete="username" className="input" required />

@@ -42,3 +42,5 @@ _Run: 13 Dec 2026, build session 1, Node 22, PostgreSQL 16 + pgvector, Redis 7. 
 - Docker image build and `docker compose up` on a real VPS (not used yet; Hostinger web hosting chosen).
 - External integrations still unverified live: Cuelinks link conversion for an affiliated merchant and a real commission sync (API itself verified), other affiliate networks, LLM, social. PayPal sandbox and SMTP are verified (above).
 - Accessibility audit (axe/Lighthouse) and cross-browser device testing.
+- Outage 14 Dec ~13:48–14:35 IST (504 on all pages after deploying be77d31 with migration 0009). Fixed by 7fe02ae (listen before startup, short migration lock waits); /api/health {"ok":true} at 14:35 IST.
+- **Supplier APIs live (14 Dec ~14:36 IST, deploy 7fe02ae): CJdropshipping, Printful, Printify all ✓.** Each: ✓ sign-in and product read (0 products in the account yet); ✓ cost/delivery step (nothing to price yet); ✓ supplier saved and API feed created. Cost, delivery and import paths are verified only against stubs until the owner adds products (CJ "My Products", Printful store, Printify API shop).
