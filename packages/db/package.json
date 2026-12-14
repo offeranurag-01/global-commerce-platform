@@ -19,7 +19,7 @@
   },
   "dependencies": {
     "@gacp/core": "workspace:*",
-    "nodemailer": "^10.6.6",
+    "nodemailer": "^10.6.7",
     "pg": "^8.16.0"
   },
   "devDependencies": {
