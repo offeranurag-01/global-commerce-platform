@@ -40,6 +40,14 @@ export async function runTick(db: pg.Pool, env: Record<string, string | undefine
     if (!lock.rows[0].ok) return { ...result, skipped: 'another tick is running' };
     try {
       const flags = flagsFromEnv(env);
+      // Runs cut off by a restart or redeploy (agents run inside the web process) would otherwise stay "running" forever and
+      // block that agent's schedule. Ticks hold an advisory lock, so nothing legitimately runs longer than the tick budget.
+      const stale = await db.query(`UPDATE agent_runs SET status='failed', finished_at=now(), error='interrupted: the server restarted or the run exceeded 15 minutes'
+          WHERE status='running' AND started_at < now() - interval '15 minutes' RETURNING agent_code`);
+      if (stale.rowCount) {
+        await db.query(`UPDATE agent_definitions SET state='failed' WHERE state='running' AND code = ANY($1::text[])`, [stale.rows.map((r) => r.agent_code)]);
+        await db.query(`UPDATE agent_tasks SET status='queued', updated_at=now() WHERE status='running' AND updated_at < now() - interval '15 minutes' AND attempts < 3`);
+      }
       await refreshAgentStates(db, env, flags);
       const settings = Object.fromEntries((await db.query(`SELECT key, value FROM system_settings WHERE key='emergency_pause'`)).rows.map((r) => [r.key, r.value]));
       const emergency = settings.emergency_pause === true;

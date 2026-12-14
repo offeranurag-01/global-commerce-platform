@@ -18,6 +18,8 @@
 ## 0.5.2 — 14 Dec 2026
 ## 0.6.1 — 14 Dec 2026
 ### Added
+- A09: affiliate-only products score low return risk to us (the merchant handles returns); direct sales stay 0 until return history exists.
+- Ticks fail runs left "running" by a restart (over 15 min) and re-queue their tasks, so the agent's schedule is not blocked.
 - Admin → Settings → Launch status: every switch the storefront and checkout need (flags, PayPal mode, readiness, countries, email, policy settings), live offer counts and feeds run. Names and on/off only, never values. Supplier tests now say plainly when DROPSHIPPING_ENABLED is not set.
 ### Fixed
 - Supplier API feeds were skipped: A06 compared `DROPSHIPPING_ENABLED` to the exact string "true"; it now uses the shared flag parser (true/1/yes/on, any case).

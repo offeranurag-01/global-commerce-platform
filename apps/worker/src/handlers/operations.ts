@@ -217,6 +217,7 @@ export const productValidation: AgentHandler = async (ctx) => {
             (SELECT bool_or(m.verified) FROM offers o JOIN merchants m ON m.id=o.merchant_id WHERE o.product_id=p.id) merchant_verified,
             (SELECT max(CASE WHEN ap.status IN ('approved','integrated') OR s.status IN ('verified','active') THEN 1 WHEN ap.status='provisional' THEN 0.6 ELSE 0 END)
                FROM offers o LEFT JOIN affiliate_programmes ap ON ap.id=o.programme_id LEFT JOIN suppliers s ON s.id=o.supplier_id WHERE o.product_id=p.id) partner_standing,
+            (SELECT bool_and(o.model IN ('affiliate','software_affiliate','lead_gen')) FROM offers o WHERE o.product_id=p.id) affiliate_only,
             (SELECT bool_or(o.price > 0 AND o.min_price IS NOT NULL AND o.price >= o.min_price) FROM offers o WHERE o.product_id=p.id AND o.model IN ('dropship','print_on_demand','digital')) direct_margin_ok,
             (SELECT bool_or(o.model NOT IN ('dropship','print_on_demand') OR o.shipping_price IS NOT NULL) FROM offers o WHERE o.product_id=p.id AND o.availability='in_stock') delivery_known,
             (SELECT count(*) FROM offers o WHERE o.product_id=p.id AND o.availability='in_stock') in_stock,
@@ -243,6 +244,9 @@ export const productValidation: AgentHandler = async (ctx) => {
       // Sold through a programme that approved us, or a supplier whose API we verified.
       merchantReliability: p.merchant_verified ? 1 : Number(p.partner_standing ?? 0),
       deliveryQuality: Number(p.in_stock) > 0 ? (p.delivery_known ? 1 : 0.7) : 0,
+      // Return risk to US: an affiliate sale's returns are handled and paid by the merchant, so our risk is low (1 = low risk).
+      // Direct sales carry real return risk with no history yet, so they score 0 here until return data exists.
+      returnRisk: p.affiliate_only ? 1 : 0,
       dataQuality: Math.min(1, ((p.description?.length ?? 0) >= 200 ? 0.4 : 0) + Math.min(0.3, Number(p.specs) * 0.06) + (Number(p.images) > 0 ? 0.3 : 0)),
     }, checks, SCORING_PROFILES[profile], threshold);
     const status = r.blockedBy.length ? 'needs_review' : r.publishable ? 'active' : 'research';
