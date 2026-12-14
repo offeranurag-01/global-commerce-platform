@@ -3,6 +3,7 @@
 _Last updated: 13 Dec 2026 (end of build session 1). Update this file at the end of every session; the next session starts here._
 
 ## 14 Dec update
+Awin integration built (stub-tested); waiting for owner's `AWIN_API_TOKEN` + `AWIN_FEED_KEY` and Admin → Settings → Test and sync Awin (OWNER_ACTIONS 3.2f). Mitgo verification tag added. Tick 401 was the owner's cron placeholder/hour field; owner fixing.
 Agents had gone stale because GitHub's scheduled tick barely ran (2 runs in 18 h). Manual tick at 05:17 UTC ran 31 agents, 0 failed. The server now refreshes agent states on start. Owner to add Hostinger cron (OWNER_ACTIONS 1.9). CJ Affiliate approved (property 101958677, no advertisers joined yet). Amazon IN set to provisional with tag template. `AFFILIATE_ENABLED=true` set.
 
 ## ▶ RESUME POINT — end of 13 Dec 2026 (owner offline; restart here)

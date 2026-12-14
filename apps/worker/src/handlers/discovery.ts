@@ -11,6 +11,16 @@ import type { AgentHandler } from '../context.js';
 
 const MAX_BYTES = 50 * 1024 * 1024;
 
+/** Feed URLs may hold `{env:NAME}` for a key that must stay out of the database (AWIN_FEED_KEY or FEED_*). */
+export function resolveFeedUrl(url: string, env: Record<string, string | undefined>): string {
+  return url.replace(/\{env:([A-Z0-9_]+)\}/g, (_m, name: string) => {
+    if (!/^(AWIN_FEED_KEY|FEED_[A-Z0-9_]{1,60})$/.test(name)) throw new Error(`feed URL refers to env ${name}; only AWIN_FEED_KEY or FEED_* are allowed`);
+    const v = env[name];
+    if (!v) throw new Error(`env ${name} not set`);
+    return encodeURIComponent(v);
+  });
+}
+
 async function fetchFeed(url: string, headerValue: string | undefined): Promise<string> {
   const res = await fetch(url, { headers: { 'User-Agent': 'BuySense-FeedImporter/1.0', ...(headerValue ? { Authorization: headerValue } : {}) }, signal: AbortSignal.timeout(60_000), redirect: 'follow' });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -35,7 +45,7 @@ export const productDiscovery: AgentHandler = async (ctx) => {
     const stats: ImportStats = { seen: 0, created: 0, updated: 0, rejected: 0, capped: 0, priceChanges: 0, errors: [] };
     const batchId = await startBatch(ctx.db, f as FeedRow, `feed_${f.format}` as 'feed_csv');
     try {
-      const text = await fetchFeed(f.url, f.auth_header_env ? ctx.env[f.auth_header_env] : undefined);
+      const text = await fetchFeed(resolveFeedUrl(f.url, ctx.env), f.auth_header_env ? ctx.env[f.auth_header_env] : undefined);
       const parsed = parseFeed(f.format as FeedFormat, text, { mapping: f.field_mapping as FieldMapping, defaultCurrency: f.default_currency, jsonPath: f.json_path ?? undefined });
       stats.rejected = parsed.rejected.length;
       stats.errors.push(...parsed.rejected.slice(0, 50).map((r) => ({ reason: `row ${r.index}: ${r.reason}` })));

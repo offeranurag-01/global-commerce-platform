@@ -4,7 +4,8 @@ import type pg from 'pg';
 import { z } from 'zod';
 import { CronExpressionParser } from 'cron-parser';
 import { financeSummary, catalogueCounts, trafficSummary, agentSummary, ownerActionSummary, importCommissions, sendMail, smtpConfig, verifySmtp, checkMailDns,
-  cuelinksConfig, cuelinksPing, cuelinksCampaigns, cuelinksConvert, cuelinksTransactionsSince, markCuelinksIntegrated, CUELINKS_LINK_HOSTS } from '@gacp/db';
+  cuelinksConfig, cuelinksPing, cuelinksCampaigns, cuelinksConvert, cuelinksTransactionsSince, markCuelinksIntegrated, CUELINKS_LINK_HOSTS,
+  awinConfig, awinJoinedProgrammes, syncAwinProgrammes, awinFeedList, syncAwinFeeds, awinRecentTransactions } from '@gacp/db';
 import { parseCommissionReport } from '@gacp/core';
 import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
@@ -427,6 +428,34 @@ export class AdminController {
     await this.db.query(`INSERT INTO integration_credentials (integration, secret_ref, status, verified_at, notes) VALUES ('cuelinks','env:CUELINKS_*',$1,CASE WHEN $2 THEN now() END,'api v3 self-test')
       ON CONFLICT (integration) DO UPDATE SET status=EXCLUDED.status, notes=EXCLUDED.notes, verified_at=COALESCE(EXCLUDED.verified_at, integration_credentials.verified_at)`, [verified ? 'verified' : 'failed', verified]);
     await audit(this.db, req.user.id, 'cuelinks_selftest', 'integration', 'cuelinks', { ok, steps }, req.ip);
+    return { ok, steps };
+  }
+
+  /** Awin self-test: real API calls with AWIN_API_TOKEN / AFF_AWIN (/ AWIN_FEED_KEY). On success, joined advertisers are synced as programmes with link templates. */
+  @Post('affiliate/awin/selftest')
+  @HttpCode(200)
+  async awinSelfTest(@Req() req: AReq) {
+    const env = process.env; const c = awinConfig(env);
+    const steps: { step: string; ok: boolean; detail?: string }[] = [];
+    if (!c) return { ok: false, steps: [{ step: 'credentials', ok: false, detail: 'set AWIN_API_TOKEN and AFF_AWIN (your numeric publisher id) in Hostinger environment variables' }] };
+    let joined: Awaited<ReturnType<typeof awinJoinedProgrammes>> | null = null;
+    try { joined = await awinJoinedProgrammes(c); steps.push({ step: 'joined programmes (API token)', ok: true, detail: `${joined.length} joined` }); }
+    catch (e) { steps.push({ step: 'joined programmes (API token)', ok: false, detail: (e as Error).message }); }
+    if (joined) {
+      const s = await syncAwinProgrammes(this.db, joined);
+      steps.push({ step: 'programmes and link templates saved', ok: true, detail: `${s.joined} joined, ${s.created} new, ${s.suspended} no longer joined (suspended)` });
+      try { const t = await awinRecentTransactions(c, new Date(), 7); steps.push({ step: 'transactions (last 7 days)', ok: true, detail: `${t.length} found` }); }
+      catch (e) { steps.push({ step: 'transactions (last 7 days)', ok: false, detail: (e as Error).message }); }
+      if (c.feedKey) {
+        try { const f = await awinFeedList(c); const r = await syncAwinFeeds(this.db, f); steps.push({ step: 'product feed list (AWIN_FEED_KEY)', ok: true, detail: `${f.length} feeds listed; ${r.registered} registered, ${r.updated} updated, ${r.disabled} disabled` }); }
+        catch (e) { steps.push({ step: 'product feed list (AWIN_FEED_KEY)', ok: false, detail: (e as Error).message }); }
+      } else steps.push({ step: 'product feed list', ok: false, detail: 'AWIN_FEED_KEY not set (Awin → Toolbox → Create-a-Feed shows the key)' });
+    }
+    const ok = steps.every((x) => x.ok); const verified = !!joined;
+    if (verified) await satisfy(this.db, 'commission report imported or network reporting API configured');
+    await this.db.query(`INSERT INTO integration_credentials (integration, secret_ref, status, verified_at, notes) VALUES ('awin','env:AWIN_API_TOKEN,AFF_AWIN,AWIN_FEED_KEY',$1,CASE WHEN $2 THEN now() END,'api self-test')
+      ON CONFLICT (integration) DO UPDATE SET status=EXCLUDED.status, notes=EXCLUDED.notes, verified_at=COALESCE(EXCLUDED.verified_at, integration_credentials.verified_at)`, [verified ? 'verified' : 'failed', verified]);
+    await audit(this.db, req.user.id, 'awin_selftest', 'integration', 'awin', { ok, steps }, req.ip);
     return { ok, steps };
   }
 

@@ -188,6 +188,15 @@ function EmailTest() {
   </div>);
 }
 
+function AwinTest() {
+  const [r, setR] = useState<Json>(null); const [busy, setBusy] = useState(false);
+  return (<div className="card space-y-2"><h3 className="text-base">Awin (affiliate network)</h3>
+    <p className="text-xs text-ink-600">Reads your joined advertisers and saves each as a programme with its tracking-link template, checks transactions, and registers joined advertisers' product feeds. Also runs every 6 hours.</p>
+    <button className="btn-primary" disabled={busy} onClick={async () => { setBusy(true); const x = await call('/admin/affiliate/awin/selftest', { method: 'POST' }); setR(x.data ?? { ok: false, steps: [{ step: 'request', ok: false, detail: `HTTP ${x.status}` }] }); setBusy(false); }}>{busy ? 'Testing…' : 'Test and sync Awin'}</button>
+    {r && <ul className="text-sm">{r.steps?.map((s: Json) => <li key={s.step} className="break-all">{s.ok ? '✓' : '✗'} {s.step}{s.detail ? `: ${s.detail}` : ''}</li>)}</ul>}
+  </div>);
+}
+
 function CuelinksTest() {
   const [r, setR] = useState<Json>(null); const [busy, setBusy] = useState(false);
   return (<div className="card space-y-2"><h3 className="text-base">Cuelinks (affiliate network)</h3>
@@ -205,7 +214,7 @@ function Settings() {
   if (!d) return <p className="text-sm text-ink-600">Loading settings…</p>;
   return (<div className="grid gap-4 md:grid-cols-2">
     <div className="card"><h3 className="text-base">Budgets</h3><ul className="mt-2 text-sm">{d.budgets.map((b: Json) => <li key={b.key} className="flex justify-between py-1"><span>{b.key}</span><span className="tabular">{b.currency_code} {b.amount}</span></li>)}</ul></div>
-    <EmailTest /><PayPalTest /><CuelinksTest />
+    <EmailTest /><PayPalTest /><CuelinksTest /><AwinTest />
     <Countries />
     <DirectSaleReadiness initial={d.settings.find((x: Json) => x.key === 'direct_sale_readiness')?.value} />
     <div className="card"><h3 className="text-base">Targets (objectives, not guarantees)</h3><ul className="mt-2 text-sm">{d.targets.map((b: Json) => <li key={b.key} className="flex justify-between py-1"><span>{b.key}</span><span className="tabular">{b.value} {b.unit}</span></li>)}</ul></div>

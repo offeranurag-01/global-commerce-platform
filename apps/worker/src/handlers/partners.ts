@@ -1,5 +1,6 @@
 import { buildAffiliateLink, validateTrackedUrl, trackedLinkHosts } from '@gacp/core';
-import { cuelinksConfig, cuelinksConvert, cuelinksTransactionsSince, cuelinksToCommissions, ensureCuelinksProgramme, importCommissions, CUELINKS_LINK_HOSTS } from '@gacp/db';
+import { cuelinksConfig, cuelinksConvert, cuelinksTransactionsSince, cuelinksToCommissions, ensureCuelinksProgramme, importCommissions, CUELINKS_LINK_HOSTS,
+  awinConfig, awinJoinedProgrammes, syncAwinProgrammes, awinFeedList, syncAwinFeeds, awinRecentTransactions, awinToCommissions } from '@gacp/db';
 import type { AgentHandler } from '../context.js';
 
 /** Publisher ids live in env vars named AFF_*; any other name is refused so a template can never read other secrets. */
@@ -13,7 +14,7 @@ export const CUELINKS_CONVERT_CAP = 200;
 // ─── A19 Affiliate Link Management (S6.8) ───
 export const affiliateLinks: AgentHandler = async (ctx) => {
   const state = await ctx.getState<{ cursor?: string; suspendedIds?: string[] }>();
-  const out = { checked: 0, built: 0, cuelinksConverted: 0, cuelinksNotAffiliated: 0, cuelinksErrors: 0, disabled: 0, suspended: 0, restored: 0, buildFailures: 0, templateRequests: 0, passComplete: false };
+  const out: Record<string, any> & { checked: number; built: number; cuelinksConverted: number; cuelinksNotAffiliated: number; cuelinksErrors: number; disabled: number; suspended: number; restored: number; buildFailures: number; templateRequests: number; passComplete: boolean } = { checked: 0, built: 0, cuelinksConverted: 0, cuelinksNotAffiliated: 0, cuelinksErrors: 0, disabled: 0, suspended: 0, restored: 0, buildFailures: 0, templateRequests: 0, passComplete: false };
 
   // Offers this agent suspended earlier come back for re-validation once their programme is live again.
   const prev = state.suspendedIds ?? [];
@@ -24,6 +25,8 @@ export const affiliateLinks: AgentHandler = async (ctx) => {
     out.restored = back.rowCount ?? 0;
     for (const r of back.rows) stillSuspended.delete(r.id);
   }
+
+  const awin = await syncAwin(ctx);
 
   const rows = (await ctx.db.query(`
     SELECT o.id, o.status, o.destination_url, o.tracked_url, o.programme_id, ap.name programme, ap.status programme_status, ap.checks->>'integration' integration,
@@ -96,6 +99,7 @@ export const affiliateLinks: AgentHandler = async (ctx) => {
   }
 
   out.passComplete = rows.length < BATCH;
+  if (awin) out.awin = awin;
   await ctx.setState({ cursor: out.passComplete ? null : rows.at(-1)?.id ?? null, suspendedIds: [...stillSuspended].slice(-5000) });
   return out;
 };
@@ -104,12 +108,13 @@ export const affiliateLinks: AgentHandler = async (ctx) => {
 export const commissionTracking: AgentHandler = async (ctx) => {
   const month = ctx.now.toISOString().slice(0, 7);
   const cuelinks = await syncCuelinks(ctx);
+  const awin = await syncAwinCommissions(ctx);
   const programmes = (await ctx.db.query(`SELECT id, name, coalesce(attribution_window_days, 30) win, checks->>'last_report_import_at' last_import,
       (SELECT count(*) FROM affiliate_clicks k JOIN offers o ON o.id=k.offer_id WHERE o.programme_id=ap.id AND k.clicked_at > now() - interval '35 days')::int clicks35
      FROM affiliate_programmes ap WHERE status = ANY($1) ORDER BY name`, [LIVE_PROGRAMME])).rows;
   const totals = (await ctx.db.query(`SELECT ap.name programme, c.currency_code currency, c.status, count(*)::int n, sum(c.amount)::float amount
       FROM commissions c JOIN affiliate_programmes ap ON ap.id=c.programme_id GROUP BY 1,2,3 ORDER BY 1,2,3`)).rows;
-  const out: Record<string, unknown> = { cuelinks, liveProgrammes: programmes.length, totals, stuckPending: [] as unknown[], highReversal: [] as unknown[], reportsOverdue: [] as string[] };
+  const out: Record<string, unknown> = { cuelinks, awin, liveProgrammes: programmes.length, totals, stuckPending: [] as unknown[], highReversal: [] as unknown[], reportsOverdue: [] as string[] };
 
   for (const p of programmes) {
     const stuck = (await ctx.db.query(`SELECT count(*)::int n, coalesce(sum(amount),0)::float amount FROM commissions
@@ -159,5 +164,42 @@ async function syncCuelinks(ctx: Parameters<AgentHandler>[0]): Promise<Record<st
   } catch (e) {
     await ctx.log('warn', 'cuelinks transaction sync failed', { reason: (e as Error).message });
     return { since, error: (e as Error).message };
+  }
+}
+
+/** A19: joined Awin advertisers → programmes + cread.php templates; their feeds → product_feeds (needs AWIN_API_TOKEN, AFF_AWIN). */
+async function syncAwin(ctx: Parameters<AgentHandler>[0]): Promise<Record<string, unknown> | null> {
+  const c = awinConfig(ctx.env);
+  if (!c) return null;
+  const out: Record<string, unknown> = {};
+  try { out.programmes = await syncAwinProgrammes(ctx.db, await awinJoinedProgrammes(c)); }
+  catch (e) { out.programmesError = (e as Error).message; await ctx.log('warn', 'awin programme sync failed', { reason: out.programmesError }); return out; }
+  if (c.feedKey) {
+    try { out.feeds = await syncAwinFeeds(ctx.db, await awinFeedList(c)); }
+    catch (e) { out.feedsError = (e as Error).message; await ctx.log('warn', 'awin feed list sync failed', { reason: out.feedsError }); }
+  }
+  return out;
+}
+
+/** A47: Awin transactions (last 31 days by transaction or validation date) into each advertiser's ledger. */
+async function syncAwinCommissions(ctx: Parameters<AgentHandler>[0]): Promise<Record<string, unknown> | null> {
+  const c = awinConfig(ctx.env);
+  if (!c) return null;
+  try {
+    const txns = await awinRecentTransactions(c, ctx.now);
+    const { byAdvertiser, skipped } = awinToCommissions(txns);
+    const progs = new Map<string, { id: string; status: string }>((await ctx.db.query(`SELECT id, status, checks->>'awin_mid' mid FROM affiliate_programmes WHERE checks->>'integration'='awin'`)).rows.map((r) => [r.mid, r]));
+    const totals = { fetched: txns.length, skipped, inserted: 0, updated: 0, unchanged: 0, refused: 0, unknownAdvertiser: 0 };
+    for (const [mid, rows] of byAdvertiser) {
+      const p = progs.get(String(mid));
+      if (!p) { totals.unknownAdvertiser += rows.length; continue; } // recorded once the advertiser syncs as a programme
+      const s = await importCommissions(ctx.db, p.id, rows);
+      totals.inserted += s.inserted; totals.updated += s.updated; totals.unchanged += s.unchanged; totals.refused += s.refused;
+      await ctx.db.query(`UPDATE affiliate_programmes SET checks = checks || jsonb_build_object('last_report_import_at', $2::text) WHERE id=$1`, [p.id, ctx.now.toISOString()]);
+    }
+    return totals;
+  } catch (e) {
+    await ctx.log('warn', 'awin transaction sync failed', { reason: (e as Error).message });
+    return { error: (e as Error).message };
   }
 }

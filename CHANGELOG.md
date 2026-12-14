@@ -1,6 +1,10 @@
 # Changelog
 
 ## 0.5.2 — 14 Dec 2026
+### Added
+- Awin integration (AWIN_API_TOKEN, AFF_AWIN, AWIN_FEED_KEY): joined advertisers sync as programmes with cread.php link templates (A19, every 6 h; no-longer-joined are suspended), their product feeds are registered with the key kept in env (`{env:AWIN_FEED_KEY}` placeholder resolved only at fetch), and A47 imports transactions per advertiser. Admin → Settings → Test and sync Awin. Stub-tested; live verification pending.
+- Admitad/Mitgo site verification meta tag.
+- Migration 0008: one "all markets" link template per programme (re-saving updates instead of duplicating).
 ### Fixed
 - Agent readiness is recomputed when the server starts, so after a redeploy Admin → Agents shows new handlers and env flags (e.g. `AFFILIATE_ENABLED`) at once instead of waiting for the next tick.
 - CI uses Postgres 18 to match Neon and the runner's `pg_dump`/`pg_restore` (CI had been failing on the backup restore tests since 13 Dec; code was fine).
