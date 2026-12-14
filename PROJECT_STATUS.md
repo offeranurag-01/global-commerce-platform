@@ -2,6 +2,9 @@
 
 _Last updated: 13 Dec 2026 (end of build session 1). Update this file at the end of every session; the next session starts here._
 
+## ▶ 14 Dec 2026 ~5 PM IST — Growth + marketing (0.7.0)
+61 agents (A61 Growth added on the owner's request). Working without new keys: A61, A30 (drafts). After keys/flags (OWNER_ACTIONS 6a): A33, A34, A36, A39. Paid ads budget Rs 100/day (owner, 14 Dec). Every post/email/ad needs owner approval in Admin → Marketing.
+
 ## 14 Dec update
 Live-verified today: Awin (12 advertisers, 32 feeds) and Admitad (ad space 3035485, 3 programmes). Hostinger cron ticks working. Site hang at ~12:00 IST fixed by feed caps + DB timeouts (c645b5b, 983fb6b); diagnostics at /api/admin/diagnostics/db.
 Awin integration built (stub-tested); waiting for owner's `AWIN_API_TOKEN` + `AWIN_FEED_KEY` and Admin → Settings → Test and sync Awin (OWNER_ACTIONS 3.2f). Mitgo verification tag added. Tick 401 was the owner's cron placeholder/hour field; owner fixing.

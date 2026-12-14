@@ -47,7 +47,7 @@ export class PublicController {
          AND ($1 = '' OR p.search_tsv @@ plainto_tsquery('simple', $1) OR p.title ILIKE '%' || $1 || '%')
          AND ($3::text IS NULL OR c.slug=$3 OR c.slug LIKE $3 || '--%')
          AND ($4::numeric IS NULL OR b.price <= $4)
-       ORDER BY rank DESC, p.published_at DESC NULLS LAST
+       ORDER BY CASE WHEN $1 = '' THEN p.featured_rank END NULLS LAST, rank DESC, p.published_at DESC NULLS LAST
        LIMIT 24 OFFSET $7`, [text, country ?? null, category ?? null, maxPrice ?? null, model ?? null, includeSynthetic, (page - 1) * 24]);
     if (text) await this.db.query(`INSERT INTO search_history (query, country_code, results) VALUES ($1,$2,$3)`, [text.slice(0, 200), country ?? null, r.rowCount]);
     return { total: Number(r.rows[0]?.total ?? 0), page, results: r.rows.map(({ total, rank, ...x }) => x) };
@@ -170,6 +170,44 @@ export class PublicController {
       && ((await this.db.query(`UPDATE price_alerts SET active=false WHERE stop_token=$1 RETURNING id`, [token])).rowCount ?? 0) > 0;
     res.setHeader('Cache-Control', 'no-store'); res.setHeader('X-Robots-Tag', 'noindex');
     res.status(ok ? 200 : 404).type('html').send(page(ok ? 'Alert stopped' : 'Link not valid', ok ? 'You will not get any more emails for this alert.' : 'This link is not valid.'));
+  }
+
+  /** Newsletter sign-up (A36): double opt-in. The address is only mailed after it clicks the confirmation link. */
+  @Post('newsletter') @HttpCode(200)
+  async newsletter(@Body() body: unknown, @Req() req: Request) {
+    const p = z.object({ email: z.string().email().max(254) }).safeParse(body);
+    if (!p.success) throw new BadRequestException('Please enter a valid email address.');
+    if (!smtpConfig(process.env)) throw new ServiceUnavailableException('Email sign-up is not available yet.');
+    const recent = Number((await this.db.query(`SELECT count(*) n FROM newsletter_signups WHERE email=$1 AND created_at > now() - interval '1 hour'`, [p.data.email])).rows[0].n);
+    if (recent >= 2) return { status: 'confirmation_sent' };
+    const token = randomBytes(24).toString('base64url');
+    await this.db.query(`INSERT INTO newsletter_signups (token, email, ip) VALUES ($1,$2,$3)`, [token, p.data.email, req.ip ?? null]);
+    const brand = process.env.BRAND_NAME ?? 'BuySense'; const site = (process.env.SITE_URL ?? 'https://buysense.online').replace(/\/$/, '');
+    const sent = await sendMail(this.db, process.env, { kind: 'newsletter_confirm', to: p.data.email, subject: `Confirm your ${brand} weekly picks`,
+      text: `Someone (hopefully you) asked to get ${brand}'s weekly picks at this address.\n\nConfirm: ${site}/api/newsletter/confirm?token=${token}\n\nIf this was not you, ignore this email and nothing will be sent. Every email has a one-click unsubscribe link.\n\n${brand}` });
+    return { status: sent.status === 'sent' ? 'confirmation_sent' : 'confirmation_not_sent' };
+  }
+
+  @Get('newsletter/confirm')
+  async newsletterConfirm(@Query('token') token: string, @Res() res: Response) {
+    const row = typeof token === 'string' && /^[A-Za-z0-9_-]{20,64}$/.test(token)
+      ? (await this.db.query(`UPDATE newsletter_signups SET confirmed_at=coalesce(confirmed_at, now()) WHERE token=$1 AND created_at > now() - interval '7 days' RETURNING email, ip`, [token])).rows[0] : null;
+    if (row) await this.db.query(`INSERT INTO marketing_consent (email, channel, status, source, ip, stop_token) VALUES ($1,'email','opted_in','newsletter_double_opt_in',$2,$3)
+        ON CONFLICT (email, channel) DO UPDATE SET status='opted_in', source=EXCLUDED.source, changed_at=now(), stop_token=coalesce(marketing_consent.stop_token, EXCLUDED.stop_token)`,
+      [row.email, row.ip, randomBytes(16).toString('hex')]);
+    res.setHeader('Cache-Control', 'no-store'); res.setHeader('X-Robots-Tag', 'noindex');
+    res.status(row ? 200 : 404).type('html').send(page(row ? 'You are subscribed' : 'Link not valid', row ? 'You will get our weekly picks. Every email has a one-click unsubscribe link.' : 'This confirmation link is not valid or has expired.'));
+  }
+
+  @Get('newsletter/stop')
+  async newsletterStopGet(@Query('token') token: string, @Res() res: Response) { return this.newsletterStop(token, res); }
+  @Post('newsletter/stop')
+  async newsletterStopPost(@Query('token') token: string, @Res() res: Response) { return this.newsletterStop(token, res); }
+  private async newsletterStop(token: string, res: Response) {
+    const ok = typeof token === 'string' && /^[A-Za-z0-9_-]{20,64}$/.test(token)
+      && ((await this.db.query(`UPDATE marketing_consent SET status='opted_out', changed_at=now() WHERE stop_token=$1 AND channel='email' RETURNING id`, [token])).rowCount ?? 0) > 0;
+    res.setHeader('Cache-Control', 'no-store'); res.setHeader('X-Robots-Tag', 'noindex');
+    res.status(ok ? 200 : 404).type('html').send(page(ok ? 'Unsubscribed' : 'Link not valid', ok ? 'You will not get any more marketing emails from us.' : 'This link is not valid.'));
   }
 
   /** Marketing consent (S17.7). Opt-out always wins and is immediate. */

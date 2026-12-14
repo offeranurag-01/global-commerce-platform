@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { BUSINESS, BUSINESS_ADDRESS } from '@/lib/business';
 import { Sora, Inter } from 'next/font/google';
+import { NewsletterForm } from '@/components/NewsletterForm';
 import Link from 'next/link';
 import { Suspense } from 'react';
 import './globals.css';
@@ -78,6 +79,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src="/brand/buysense-logo-dark.svg" alt={BRAND} width={140} height={32} className="h-8 w-auto" />
               <p className="mt-3 text-ink-300">Compare smarter. Buy with confidence.</p>
+              <NewsletterForm />
             </div>
             <div><h2 className="mb-2 text-white text-sm">Shop</h2><ul className="space-y-1"><li><Link href="/categories">Categories</Link></li><li><Link href="/tools">Free tools</Link></li><li><Link href="/guides">Buying guides</Link></li><li><Link href="/assistant">AI assistant</Link></li></ul></div>
             <div><h2 className="mb-2 text-white text-sm">Company</h2><ul className="space-y-1"><li><Link href="/legal/about">About us</Link></li><li><Link href="/legal/contact">Contact</Link></li><li><Link href="/legal/editorial-methodology">How we rank</Link></li><li><Link href="/legal/responsible-ai">Responsible AI</Link></li></ul></div>

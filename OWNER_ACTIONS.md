@@ -72,6 +72,19 @@ Most programmes require a live site with real content, a human applicant, identi
 ## 6. Marketing accounts (all optional, all off by default)
 Business accounts and approved API apps for YouTube, Instagram/Facebook (Meta), Pinterest, LinkedIn, X; an email provider (SMTP). Each social agent stays "waiting for dependency" until its token is set **and** `SOCIAL_PUBLISHING_ENABLED=true`. Paid advertising stays at **zero** until you set a budget.
 
+### 6a. Marketing agents — what to add in Hostinger (owner decision 14 Dec: all marketing agents on, ads Rs 100/day)
+Everything is drafted by an agent and waits in **Admin → Marketing** for your approval. Nothing is posted, emailed or spent until you approve it.
+| Agent | Works now? | What you add (Hostinger → Environment variables, then Redeploy) |
+|---|---|---|
+| A61 Growth | yes | nothing |
+| A30 Social drafts | yes | nothing (you can copy each approved post and press "I posted it") |
+| A36 Email to subscribers | after 1 env var | `EMAIL_MARKETING_ENABLED=true` (SMTP already set). Sign-up form is in the site footer, double opt-in. |
+| A33 Facebook + Instagram | needs Meta | Facebook Page for BuySense; Meta app (developers.facebook.com) with Page token: `META_PAGE_ID`, `META_PAGE_ACCESS_TOKEN`; for Instagram a Business account linked to the Page: `META_IG_USER_ID`; plus `SOCIAL_PUBLISHING_ENABLED=true` |
+| A34 Pinterest | needs Pinterest | Pinterest business account + app with pins:write: `PINTEREST_ACCESS_TOKEN`, `PINTEREST_BOARD_ID`; plus `SOCIAL_PUBLISHING_ENABLED=true` |
+| A39 Meta ads | needs Meta Ads | Ad account in **INR** with a payment method (Business Manager); system-user token with ads_management + ads_read: `META_AD_ACCOUNT_ID`, `META_ADS_ACCESS_TOKEN`, `META_PAGE_ID`; plus `PAID_ADVERTISING_ENABLED=true`. Also set an account spending limit in Ads Manager as a second guard. Cap = budget `paid_ads_daily_inr` (Rs 100). |
+| Google Ads | not built | Google Ads API needs a developer token approval (takes weeks); Rs 100/day is best spent on one platform first. |
+| A31 video, A32 YouTube, A35 LinkedIn | not yet | later (YouTube OAuth, LinkedIn org app approval, video provider key) |
+
 ## 7. Suppliers (dropshipping)
 Accounts exist (14 Dec) for CJdropshipping, Printful and Printify under info@buysense.online. Product sync is built (read-only; it never places orders). Enter keys only in Hostinger → Environment variables, never in chat.
 

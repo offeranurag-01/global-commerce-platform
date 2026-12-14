@@ -57,14 +57,14 @@ describe('admin auth with mandatory MFA', () => {
   });
   it('overview returns real DB values (AC2)', async () => {
     const r = await request(http).get('/admin/overview').set('Authorization', `Bearer ${token}`).expect(200);
-    expect(r.body.agents.totalAgents).toBe(60);
+    expect(r.body.agents.totalAgents).toBe(61);
     expect(r.body.catalogue.unique_products).toBe(0);
     expect(r.body.finance.today.commissionsApproved).toEqual({});
   });
-  it('lists 60 agents; run-now, pause, resume, schedule edit work and are audited', async () => {
+  it('lists 61 agents; run-now, pause, resume, schedule edit work and are audited', async () => {
     const auth = { Authorization: `Bearer ${token}` };
     const list = await request(http).get('/admin/agents').set(auth).expect(200);
-    expect(list.body).toHaveLength(60);
+    expect(list.body).toHaveLength(61);
     await request(http).post('/admin/agents/A52/run').set(auth).expect(202);
     expect((await db.query(`SELECT 1 FROM agent_tasks WHERE agent_code='A52' AND kind='run_now'`)).rowCount).toBe(1);
     await request(http).post('/admin/agents/A58/pause').set(auth).expect(200);

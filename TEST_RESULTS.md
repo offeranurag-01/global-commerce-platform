@@ -38,6 +38,12 @@ _Run: 13 Dec 2026, build session 1, Node 22, PostgreSQL 16 + pgvector, Redis 7. 
 - **Admitad live (14 Dec ~12:58 IST, deploy d45fbbf): all checks passed.** ✓ token; scopes granted advcampaigns_for_website, websites, statistics, deeplink_generator; ✓ ad space 3035485; ✓ 3 connected programmes visible; ✓ 3 programmes + gotolink templates saved (0 without a link); ✓ statistics readable (0 actions in 90 days). Note: this account's /websites/v2/ list returns empty with a valid token, so `ADMITAD_WEBSITE_ID` is required.
 - Agent tick via Hostinger cron confirmed working 14 Dec (A52 12:52, A06 12:53 IST).
 
+## 14 Dec 2026 — Growth and marketing agents (local, Postgres 18)
+- core 43, worker 83, api 34, server 6, web 17: all pass.
+- `apps/worker/test/growth-marketing.int.test.ts`: A61 targets/deal %/featured order/weak listings; A30 drafts with disclosure; A33 publishes only approved posts; A36 sends only to opted-in, only after approval; A39 drafts, creates nothing at Meta before approval, budget 10000 paise, pauses at the cap, does nothing at budget 0.
+- `apps/api/test/fulfilment.int.test.ts`: newsletter double opt-in and unsubscribe, approve/reject endpoints, featured-first listing.
+- Meta Graph, Instagram and Pinterest calls are tested against a local stand-in only. **Live posting and live ads are NOT yet tested**: they need the owner's tokens.
+
 ## Not yet tested (honest list)
 - Docker image build and `docker compose up` on a real VPS (not used yet; Hostinger web hosting chosen).
 - External integrations still unverified live: Cuelinks link conversion for an affiliated merchant and a real commission sync (API itself verified), other affiliate networks, LLM, social. PayPal sandbox and SMTP are verified (above).

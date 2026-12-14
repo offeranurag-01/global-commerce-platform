@@ -35,10 +35,10 @@ beforeAll(async () => {
 afterAll(async () => { await db?.end(); });
 
 describe('agents and scheduling', () => {
-  it('registers 60 agents; unimplemented ones are honestly disabled, not faked', async () => {
+  it('registers 61 agents; unimplemented ones are honestly disabled, not faked', async () => {
     await refreshAgentStates(db, env, flagsFromEnv(env));
     const r = await db.query(`SELECT code, state, unmet_requirements FROM agent_definitions ORDER BY code`);
-    expect(r.rowCount).toBe(60);
+    expect(r.rowCount).toBe(61);
     for (const row of r.rows) {
       if (!HANDLERS[row.code]) {
         expect(row.state).toBe('disabled');
@@ -79,7 +79,7 @@ describe('agent runs do real work against the database', () => {
     const r: any = await runAgent('A60');
     const rep = await db.query(`SELECT report FROM financial_reports WHERE period='daily' AND period_start=$1`, [r.reportDate]);
     expect(rep.rowCount).toBe(1);
-    expect(rep.rows[0].report.aiAgents.totalAgents).toBe(60);
+    expect(rep.rows[0].report.aiAgents.totalAgents).toBe(61);
     expect(rep.rows[0].report.ownerActions.outstanding).toBeGreaterThan(0);
   });
 
@@ -91,8 +91,9 @@ describe('agent runs do real work against the database', () => {
   });
 
   it('agents with unmet dependencies are skipped, not faked (A39 ads, budget 0)', async () => {
-    // A39 has no handler → processJob returns skipped
-    expect(await runAgent('A39')).toEqual({ skipped: 'no handler' });
+    // A39 has a handler but PAID_ADVERTISING_ENABLED and the Meta ad keys are not set → skipped with the reason, nothing spent
+    const r: any = await runAgent('A39');
+    expect(r.skipped).toMatch(/PAID_ADVERTISING_ENABLED/);
   });
 
   it('failure is recorded, escalated, and retry succeeds (AC18)', async () => {

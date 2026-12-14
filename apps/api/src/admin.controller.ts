@@ -13,7 +13,7 @@ import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
 import { paypalConfig, sandboxSelfTest } from './paypal.js';
 import { decrypt } from './security.js';
-import { orderLines, sendOrderShipped } from '@gacp/db';
+import { orderLines, sendOrderShipped, setAdStatus } from '@gacp/db';
 
 type AReq = Request & { user: SessionUser };
 const AgentCode = z.string().regex(/^A\d{2}$/);
@@ -351,6 +351,83 @@ export class AdminController {
     const r = (await this.db.query(`SELECT pg_cancel_backend($1) ok`, [n])).rows[0];
     await audit(this.db, req.user.id, 'db_cancel_query', 'pid', String(n), r, req.ip);
     return r;
+  }
+
+  /** A61 Growth: this week's targets (from real data) and the agent's latest picks and suggestions. */
+  @Get('growth')
+  async growth() {
+    const [targets, history, state, featured] = await Promise.all([
+      this.db.query(`SELECT period_start, metric, baseline::float, target::float, actual::float, basis, updated_at FROM growth_targets WHERE period_start = (SELECT max(period_start) FROM growth_targets) ORDER BY metric`),
+      this.db.query(`SELECT period_start, metric, target::float, actual::float FROM growth_targets WHERE period_start > now() - interval '8 weeks' ORDER BY period_start, metric`),
+      this.db.query(`SELECT persistent_state s, last_run_at, state FROM agent_definitions WHERE code='A61'`),
+      this.db.query(`SELECT slug, title, featured_rank, deal_pct::float FROM products WHERE featured_rank IS NOT NULL ORDER BY featured_rank LIMIT 24`),
+    ]);
+    return { targets: targets.rows, history: history.rows, agent: state.rows[0] ?? null, featured: featured.rows };
+  }
+
+  /** Marketing approvals: every post, email campaign and ad the agents drafted. Nothing goes out without the owner's approval here. */
+  @Get('marketing')
+  async marketing() {
+    const env = process.env; const flags = flagsFromEnv(env);
+    const [posts, campaigns, spend, subs, cap] = await Promise.all([
+      this.db.query(`SELECT id, platform, status, content, disclosure_included, created_at, approved_at, published_at, platform_post_id, error FROM social_posts
+        WHERE status IN ('draft','approved','failed') OR created_at > now() - interval '7 days' ORDER BY created_at DESC LIMIT 100`),
+      this.db.query(`SELECT id, name, kind, status, payload, daily_budget::float, currency_code, sent_count, platform_ids, error, created_at, approved_at FROM campaigns
+        WHERE kind IN ('email','meta_ads') ORDER BY created_at DESC LIMIT 50`),
+      this.db.query(`SELECT day, platform, spend::float, currency_code, checked_at FROM ad_spend_daily ORDER BY day DESC LIMIT 14`),
+      this.db.query(`SELECT count(*) FILTER (WHERE status='opted_in')::int subscribed, count(*) FILTER (WHERE status='opted_out')::int unsubscribed FROM marketing_consent WHERE channel='email'`),
+      this.db.query(`SELECT amount::float FROM budgets WHERE key='paid_ads_daily_inr'`),
+    ]);
+    const has = (k: string) => !!env[k];
+    const setup = [
+      { channel: 'Facebook Page posts (A33)', ready: flags.SOCIAL_PUBLISHING_ENABLED && has('META_PAGE_ID') && has('META_PAGE_ACCESS_TOKEN'), needs: 'SOCIAL_PUBLISHING_ENABLED=true, META_PAGE_ID, META_PAGE_ACCESS_TOKEN' },
+      { channel: 'Instagram posts (A33)', ready: flags.SOCIAL_PUBLISHING_ENABLED && has('META_IG_USER_ID') && has('META_PAGE_ACCESS_TOKEN'), needs: 'META_IG_USER_ID (Instagram business account linked to the Page)' },
+      { channel: 'Pinterest Pins (A34)', ready: flags.SOCIAL_PUBLISHING_ENABLED && has('PINTEREST_ACCESS_TOKEN') && has('PINTEREST_BOARD_ID'), needs: 'SOCIAL_PUBLISHING_ENABLED=true, PINTEREST_ACCESS_TOKEN, PINTEREST_BOARD_ID' },
+      { channel: 'Email to subscribers (A36)', ready: flags.EMAIL_MARKETING_ENABLED && has('SMTP_PASSWORD'), needs: 'EMAIL_MARKETING_ENABLED=true (SMTP is already set)' },
+      { channel: `Meta ads, cap Rs ${cap.rows[0]?.amount ?? 0}/day (A39)`, ready: flags.PAID_ADVERTISING_ENABLED && has('META_ADS_ACCESS_TOKEN') && has('META_AD_ACCOUNT_ID') && has('META_PAGE_ID'), needs: 'PAID_ADVERTISING_ENABLED=true, META_AD_ACCOUNT_ID, META_ADS_ACCESS_TOKEN, META_PAGE_ID' },
+    ];
+    return { setup, posts: posts.rows, campaigns: campaigns.rows, spend: spend.rows, subscribers: subs.rows[0], adsDailyCapInr: cap.rows[0]?.amount ?? 0 };
+  }
+
+  @Post('marketing/posts/:id/:action') @HttpCode(200)
+  async postAction(@Param('id') id: string, @Param('action') action: string, @Body() body: unknown, @Req() req: AReq) {
+    if (!/^[0-9a-f-]{36}$/.test(id) || !['approve', 'reject', 'posted'].includes(action)) throw new BadRequestException();
+    const p = z.object({ text: z.string().min(5).max(2000).optional() }).safeParse(body ?? {});
+    if (!p.success) throw new BadRequestException();
+    const post = (await this.db.query(`SELECT platform, status, content FROM social_posts WHERE id=$1`, [id])).rows[0];
+    if (!post) throw new NotFoundException();
+    if (!['draft', 'failed', 'approved'].includes(post.status)) throw new BadRequestException(`post is ${post.status}`);
+    if (action === 'reject') await this.db.query(`UPDATE social_posts SET status='rejected' WHERE id=$1`, [id]);
+    else if (action === 'posted') await this.db.query(`UPDATE social_posts SET status='published', published_at=now(), platform_post_id='posted by owner', approved_by=$2, approved_at=now() WHERE id=$1`, [id, req.user.id]);
+    else {
+      const content = p.data.text ? { ...post.content, text: p.data.text } : post.content;
+      await this.db.query(`UPDATE social_posts SET status='approved', content=$3, approved_by=$2, approved_at=now(), error=NULL WHERE id=$1`, [id, req.user.id, JSON.stringify(content)]);
+      const agent = post.platform === 'pinterest' ? 'A34' : 'A33';
+      await this.db.query(`INSERT INTO agent_tasks (agent_code, created_by, kind, dedupe_key) VALUES ($1,$2,'run_now',$3) ON CONFLICT (dedupe_key) DO NOTHING`, [agent, req.user.id, `publish:${id}`]);
+    }
+    await audit(this.db, req.user.id, `social_post_${action}`, 'social_post', id, p.data, req.ip);
+    return { ok: true };
+  }
+
+  @Post('marketing/campaigns/:id/:action') @HttpCode(200)
+  async campaignAction(@Param('id') id: string, @Param('action') action: string, @Req() req: AReq) {
+    if (!/^[0-9a-f-]{36}$/.test(id) || !['approve', 'reject', 'stop'].includes(action)) throw new BadRequestException();
+    const c = (await this.db.query(`SELECT kind, status, platform_ids FROM campaigns WHERE id=$1 AND kind IN ('email','meta_ads')`, [id])).rows[0];
+    if (!c) throw new NotFoundException();
+    if (action === 'approve') {
+      if (c.status !== 'draft' && c.status !== 'failed') throw new BadRequestException(`campaign is ${c.status}`);
+      await this.db.query(`UPDATE campaigns SET status='approved', approved_by=$2, approved_at=now(), error=NULL, updated_at=now() WHERE id=$1`, [id, req.user.id]);
+      await this.db.query(`INSERT INTO agent_tasks (agent_code, created_by, kind, dedupe_key) VALUES ($1,$2,'run_now',$3) ON CONFLICT (dedupe_key) DO NOTHING`, [c.kind === 'email' ? 'A36' : 'A39', req.user.id, `campaign:${id}:${Date.now()}`]);
+    } else if (action === 'reject') {
+      if (!['draft', 'approved', 'failed'].includes(c.status)) throw new BadRequestException(`campaign is ${c.status}`);
+      await this.db.query(`UPDATE campaigns SET status='rejected', updated_at=now() WHERE id=$1`, [id]);
+    } else {
+      // Stop: pause a running Meta campaign now (deterministic, no agent involved) or stop an email mid-send.
+      if (c.kind === 'meta_ads' && c.platform_ids?.campaign && ['active', 'paused'].includes(c.status)) await setAdStatus(process.env, c.platform_ids.campaign, 'PAUSED');
+      await this.db.query(`UPDATE campaigns SET status='ended', ends_at=now(), updated_at=now() WHERE id=$1`, [id]);
+    }
+    await audit(this.db, req.user.id, `campaign_${action}`, 'campaign', id, undefined, req.ip);
+    return { ok: true };
   }
 
   /** Launch status: every switch and dependency the storefront and checkout need, read from this deploy's env (names and on/off only, never values). */

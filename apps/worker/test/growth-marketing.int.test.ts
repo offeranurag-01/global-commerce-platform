@@ -1,0 +1,118 @@
+/** A61 Growth + marketing agents (A30, A33, A34, A36, A39) on real rows, platforms replaced by a local stand-in. Requires TEST_DATABASE_URL. */
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import pg from 'pg';
+import { migrate, seed, setMarketingFetchForTests, setMailTransportForTests } from '@gacp/db';
+import { processJob } from '../src/orchestrator.js';
+
+const DB = process.env.TEST_DATABASE_URL!;
+let db: pg.Pool;
+const base = { DATABASE_URL: DB, SITE_URL: 'https://buysense.test' };
+const run = (code: string, env: Record<string, string> = base) => processJob(db, env, { id: `g-${Math.random()}`, data: { agentCode: code, trigger: 'manual' }, attemptsMade: 0, opts: { attempts: 1 } } as never) as Promise<any>;
+const calls: { url: string; body: string }[] = [];
+let spendToday = '0';
+let n = 0;
+const fakeFetch = (async (url: string, init?: RequestInit) => {
+  const body = init?.body ? String(init.body) : ''; calls.push({ url: String(url), body });
+  const json = (d: unknown) => new Response(JSON.stringify(d), { status: 200, headers: { 'content-type': 'application/json' } });
+  if (String(url).includes('/insights')) return json({ data: [{ spend: spendToday }] });
+  if (/act_123\?/.test(String(url))) return json({ name: 'BuySense', currency: 'INR', account_status: 1, timezone_name: 'Asia/Kolkata' });
+  return json({ id: `id${++n}` });
+}) as typeof fetch;
+
+beforeAll(async () => {
+  db = new pg.Pool({ connectionString: DB });
+  await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
+  await migrate(db); await seed(db);
+  setMarketingFetchForTests(fakeFetch);
+  setMailTransportForTests(() => ({ sendMail: async () => ({ messageId: `m${Math.random()}` }), verify: async () => true }));
+  const cat = (await db.query(`SELECT id FROM categories WHERE parent_id IS NULL LIMIT 1`)).rows[0].id;
+  for (const [i, slug] of ['kettle', 'lamp', 'mug'].entries()) {
+    const p = (await db.query(`INSERT INTO products (slug, title, product_type, status, compliance, category_id, description, published_at) VALUES ($1,$2,'physical','active','{}',$3,$4, now()) RETURNING id`,
+      [slug, `Test ${slug}`, cat, 'x'.repeat(i === 2 ? 10 : 300)])).rows[0].id;
+    if (i < 2) await db.query(`INSERT INTO product_images (product_id, url, usage_rights) VALUES ($1,$2,'merchant feed')`, [p, `https://img.test/${slug}.jpg`]);
+    const o = (await db.query(`INSERT INTO offers (product_id, model, country_code, currency_code, price, status, availability, source_merchant, source_product_id, tracked_url)
+      VALUES ($1,'affiliate','IN','INR',$2,'active','in_stock','Shop','s${i}','https://t.test/${slug}') RETURNING id`, [p, 1000 + i])).rows[0].id;
+    // Real price history: kettle was 1400 last week, so it is a 28.6% deal.
+    if (i === 0) await db.query(`INSERT INTO price_history (offer_id, price, currency_code, observed_at, source) VALUES ($1,1400,'INR', now() - interval '5 days','feed')`, [o]);
+  }
+});
+afterAll(async () => { setMarketingFetchForTests(null); await db?.end(); });
+
+describe('A61 Growth Agent', () => {
+  it('sets targets from real data, features deals first, flags weak listings and gives suggestions', async () => {
+    await db.query(`INSERT INTO analytics_events (event, session_id, path) VALUES ('page_view','s1','/p/kettle'),('page_view','s2','/')`);
+    const r = await run('A61');
+    expect(r.targets.sessions).toMatchObject({ actual: 2, target: 100, basis: expect.stringMatching(/first milestone/) });
+    expect(r.targets.live_products.actual).toBe(3);
+    expect(r.featured).toBe(3);
+    const top = (await db.query(`SELECT slug, deal_pct::float FROM products WHERE featured_rank=1`)).rows[0];
+    expect(top).toEqual({ slug: 'kettle', deal_pct: 28.57 });
+    expect(r.weakListings).toBe(1); // mug: short description, no image
+    expect(r.queued).toContain('A27 internal links');
+    expect(r.suggestions.join(' ')).toMatch(/needs your OK to post/);
+    expect((await db.query(`SELECT count(*)::int n FROM owner_actions WHERE dedupe_key LIKE 'a61-daily:%'`)).rows[0].n).toBe(1);
+    // Second run the same week keeps the target and refreshes the actual.
+    await db.query(`INSERT INTO analytics_events (event, session_id, path) VALUES ('page_view','s3','/')`);
+    expect((await run('A61')).targets.sessions).toMatchObject({ actual: 3, target: 100 });
+  });
+});
+
+describe('marketing agents', () => {
+  it('A30 drafts posts with disclosure; A33 publishes only approved posts', async () => {
+    const r = await run('A30');
+    expect(r.drafted).toBeGreaterThanOrEqual(3);
+    const post = (await db.query(`SELECT id, content, disclosure_included FROM social_posts WHERE platform='facebook' ORDER BY created_at LIMIT 1`)).rows[0];
+    expect(post.disclosure_included).toBe(true);
+    expect(post.content.text).toMatch(/#ad/);
+    expect(post.content.link).toMatch(/^https:\/\/buysense\.test\/p\/.+utm_source=facebook/);
+    const env = { ...base, SOCIAL_PUBLISHING_ENABLED: 'true', META_PAGE_ID: '42', META_PAGE_ACCESS_TOKEN: 'page-token-secret' };
+    expect((await run('A33', env)).published).toBe(0); // nothing approved yet
+    await db.query(`UPDATE social_posts SET status='approved', approved_at=now() WHERE id=$1`, [post.id]);
+    expect((await run('A33', env)).published).toBe(1);
+    expect(calls.some((c) => c.url.endsWith('/v26.0/42/feed'))).toBe(true);
+    expect((await db.query(`SELECT status, platform_post_id FROM social_posts WHERE id=$1`, [post.id])).rows[0].status).toBe('published');
+  });
+
+  it('A36 mails only confirmed subscribers, after approval, with unsubscribe', async () => {
+    const env = { ...base, EMAIL_MARKETING_ENABLED: 'true', SMTP_USER: 'info@buysense.test', SMTP_PASSWORD: 'x' };
+    expect((await run('A36', env)).drafted).toBe(false); // no subscribers yet
+    await db.query(`INSERT INTO marketing_consent (email, channel, status, source) VALUES ('a@example.com','email','opted_in','newsletter_double_opt_in'),('b@example.com','email','opted_out','newsletter_double_opt_in')`);
+    await db.query(`DELETE FROM social_posts`); // let the same products be picked again
+    expect((await run('A36', env)).drafted).toBe(true);
+    expect((await run('A36', env)).sent).toBe(0); // not approved
+    await db.query(`UPDATE campaigns SET status='approved', approved_at=now() WHERE kind='email'`);
+    expect((await run('A36', env)).sent).toBe(1);
+    const log = (await db.query(`SELECT to_email FROM email_log WHERE kind='marketing'`)).rows;
+    expect(log).toEqual([{ to_email: 'a@example.com' }]);
+    expect((await db.query(`SELECT status, sent_count FROM campaigns WHERE kind='email'`)).rows[0]).toEqual({ status: 'sent', sent_count: 1 });
+    expect((await db.query(`SELECT stop_token FROM marketing_consent WHERE email='a@example.com'`)).rows[0].stop_token).toMatch(/^[0-9a-f]{32}$/);
+  });
+
+  it('A39 drafts within the Rs 100 cap, launches only after approval and pauses at the cap', async () => {
+    const env = { ...base, PAID_ADVERTISING_ENABLED: 'true', META_ADS_ACCESS_TOKEN: 'ads-token-secret', META_AD_ACCOUNT_ID: '123', META_PAGE_ID: '42' };
+    expect((await db.query(`SELECT amount::float a FROM budgets WHERE key='paid_ads_daily_inr'`)).rows[0].a).toBe(100);
+    await db.query(`DELETE FROM campaigns`);
+    const r1 = await run('A39', env);
+    expect(r1).toMatchObject({ cap: 100, drafted: 1, launched: 0 });
+    expect(calls.filter((c) => c.url.includes('/campaigns')).length).toBe(0); // nothing created at Meta before approval
+    await db.query(`UPDATE campaigns SET status='approved' WHERE kind='meta_ads'`);
+    const r2 = await run('A39', env);
+    expect(r2.launched).toBe(1);
+    const create = calls.find((c) => c.url.endsWith('act_123/campaigns'))!;
+    expect(new URLSearchParams(create.body).get('daily_budget')).toBe('10000'); // Rs 100 in paise
+    expect(calls.every((c) => !c.url.includes('ads-token-secret') || c.url.includes('access_token='))).toBe(true);
+    spendToday = '96.5';
+    const r3 = await run('A39', env);
+    expect(r3.paused).toBe(1);
+    expect((await db.query(`SELECT status FROM campaigns WHERE kind='meta_ads'`)).rows[0].status).toBe('paused');
+    expect((await db.query(`SELECT spend::float FROM ad_spend_daily`)).rows[0].spend).toBe(96.5);
+  });
+
+  it('A39 does nothing when the budget is 0', async () => {
+    await db.query(`UPDATE budgets SET amount=0 WHERE key='paid_ads_daily_inr'`);
+    spendToday = '0';
+    const r = await run('A39', { ...base, PAID_ADVERTISING_ENABLED: 'true', META_ADS_ACCESS_TOKEN: 't', META_AD_ACCOUNT_ID: '123', META_PAGE_ID: '42' });
+    expect(r).toMatchObject({ cap: 0, paused: 0 });
+    expect(r.drafted).toBeUndefined();
+  });
+});

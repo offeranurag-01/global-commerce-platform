@@ -293,14 +293,14 @@ Each tool must be functional, create genuine value, and recommend real catalogue
 
 | ID | Requirement | Status |
 |---|---|---|
-| S17.1 | Agents for Facebook, Instagram, YouTube, Pinterest, LinkedIn, X, short-video, email, web push, community, creators, referrals, content, search | ☐ |
+| S17.1 | Agents for Facebook, Instagram, YouTube, Pinterest, LinkedIn, X, short-video, email, web push, community, creators, referrals, content, search | ◐ A30 drafts, A33 FB/IG, A34 Pinterest, A36 email, A39 Meta ads built and tested with stand-ins (0.7.0); live needs owner tokens (OWNER_ACTIONS 6a). YouTube, LinkedIn, X, video not yet |
 | S17.2 | Authorised business accounts + official APIs only | ⏳ per-platform accounts |
 | S17.3 | 13 content types (demos, comparisons, educational videos, tips, alternatives, AI comparisons, digital demos, daily deals, weekly recs, benefit stories, infographics, guides) | ☐ |
-| S17.4 | Daily caps: Shorts 2, Reels 2, FB 2, Pins 5, LinkedIn 1, X 2 (max, adjustable) | ☐ |
-| S17.5 | Original content, authorised assets, clear affiliate disclosure | ☐ |
-| S17.6 | No fake accounts, bought followers, artificial engagement, mass messaging, prohibited automation | ☐ |
-| S17.7 | Consent where required; auto-honour unsubscribes | ☐ |
-| S17.8 | Paid ads budget = 0 until owner configures | HR.6 |
+| S17.4 | Daily caps: Shorts 2, Reels 2, FB 2, Pins 5, LinkedIn 1, X 2 (max, adjustable) | ◐ one cap per platform, SOCIAL_DAILY_POST_CAP (default 3) |
+| S17.5 | Original content, authorised assets, clear affiliate disclosure | ✓ posts built from catalogue data; affiliate posts carry the disclosure (tested) |
+| S17.6 | No fake accounts, bought followers, artificial engagement, mass messaging, prohibited automation | ✓ official APIs only, owner approval per post |
+| S17.7 | Consent where required; auto-honour unsubscribes | ✓ double opt-in newsletter, one-click unsubscribe, List-Unsubscribe header (tested) |
+| S17.8 | Paid ads budget = 0 until owner configures | ✓ owner set Rs 100/day (14 Dec); A39 enforces it hourly, needs PAID_ADVERTISING_ENABLED and approval per ad (tested) |
 
 ## S18 — Customer retention engine
 
@@ -312,7 +312,7 @@ Each tool must be functional, create genuine value, and recommend real catalogue
 | S18.4 | Browser extension architecture: user-initiated compare, alternatives, alerts, history, eligible coupons, wishlist sync | ☐ |
 | S18.5 | Extension never replaces attribution or injects hidden tracking | ☐ |
 
-## S19 — The 60 AI agents
+## S19 — The 60 AI agents (+ A61 Growth, added by the owner 14 Dec 2026)
 
 Each agent must have: unique ID, purpose, task queue, permissions, approved tools, schedule, error handling, metrics, cost limit, activity logs, retry policy, health status, escalation, pause/resume, persistent state. (Implemented as rows in `agent_definitions` + a typed handler; see `AGENT_REGISTRY.md`.)
 

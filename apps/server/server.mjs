@@ -39,7 +39,18 @@ const db = createPool();
 async function boot() {
   if (env.MIGRATE_ON_START !== 'false') {
     phase = 'migrations'; console.log('[server] migrating'); await migrate(db);
-    phase = 'seed'; await seed(db);
+    phase = 'seed';
+    // Seed = idempotent reference data. On an existing database a failed seed (e.g. a row held by a previous instance's agent run)
+    // must not keep the site down: retry briefly, then start with the data already there and try again on the next deploy.
+    for (let i = 1; ; i++) {
+      try { await seed(db); break; }
+      catch (e) {
+        const existing = Number((await db.query('SELECT count(*) n FROM agent_definitions').catch(() => ({ rows: [{ n: 0 }] }))).rows[0].n);
+        if (i < 3) { console.warn(`[server] seed attempt ${i} failed (${scrub(e instanceof Error ? e.message : e)}); retrying in 5 s`); await new Promise((r) => setTimeout(r, 5000)); continue; }
+        if (existing > 0) { console.warn('[server] seed skipped after 3 attempts; reference data already present'); break; }
+        throw e;
+      }
+    }
   }
   phase = 'admin bootstrap';
   console.log(`[server] admin bootstrap: ${await bootstrapAdmin(db, env)}`);

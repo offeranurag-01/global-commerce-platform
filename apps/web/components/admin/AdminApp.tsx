@@ -454,7 +454,80 @@ function Support() {
   </div>);
 }
 
-const TABS = ['Overview', 'Orders', 'Agents', 'Programmes', 'Feeds', 'Support', 'Owner actions', 'Failed tasks', 'Reports', 'Settings'] as const;
+const METRIC_LABEL: Record<string, string> = { sessions: 'Visitors (sessions)', product_views: 'Product page views', outbound_clicks: 'Clicks to shops', paid_orders: 'Paid orders', live_products: 'Live products' };
+/** A61 Growth Agent: weekly targets set from real data (never typed in), progress, homepage picks and today's suggestions. */
+function Growth() {
+  const [d, setD] = useState<Json>(null); const [msg, setMsg] = useState('');
+  const load = useCallback(() => void call('/admin/growth').then((r) => r.ok && setD(r.data)), []);
+  useEffect(load, [load]);
+  if (!d) return <p className="text-sm text-ink-600">Loading growth…</p>;
+  const s = d.agent?.s ?? {};
+  return (<div className="space-y-4">
+    <div className="card"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-base">This week’s targets {d.targets[0] ? `(week of ${String(d.targets[0].period_start).slice(0, 10)})` : ''}</h3>
+      <button className="btn-ghost text-xs" onClick={async () => { const r = await call('/admin/agents/A61/run', { method: 'POST' }); setMsg(r.ok ? 'Growth Agent queued; refresh in a minute.' : `Not queued (${r.status})`); }}>Run Growth Agent now</button></div>
+      {msg && <p className="text-xs">{msg}</p>}
+      {!d.targets.length ? <p className="mt-2 text-sm text-ink-600">No targets yet. The Growth Agent sets them on its first run (every 6 hours) from last week’s real numbers.</p> :
+      <table className="mt-2 w-full text-sm"><thead><tr className="text-left"><th>Metric</th><th>Last week</th><th>Target</th><th>So far</th><th>How the target was set</th></tr></thead><tbody>
+        {d.targets.map((t: Json) => { const pct = t.target ? Math.min(100, Math.round((100 * t.actual) / t.target)) : 0; return <tr key={t.metric} className="border-t border-ink-100">
+          <td>{METRIC_LABEL[t.metric] ?? t.metric}</td><td className="tabular">{t.baseline}</td><td className="tabular">{t.target}</td>
+          <td><div className="tabular">{t.actual} ({pct}%)</div><div className="h-1.5 w-28 rounded bg-ink-100"><div className="h-1.5 rounded bg-teal-500" style={{ width: `${pct}%` }} /></div></td><td className="text-xs text-ink-600">{t.basis}</td></tr>; })}
+      </tbody></table>}
+    </div>
+    <div className="card"><h3 className="text-base">Today’s suggestions for you</h3>
+      {s.suggestions?.length ? <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm">{s.suggestions.map((x: string, i: number) => <li key={i}>{x}</li>)}</ol> : <p className="text-sm text-ink-600">None yet.</p>}
+      <p className="mt-2 text-xs text-ink-500">Last run {d.agent?.last_run_at ? new Date(d.agent.last_run_at).toLocaleString() : 'never'}{s.queued?.length ? ` · queued: ${s.queued.join(', ')}` : ''}{s.weakListings != null ? ` · weak listings: ${s.weakListings}` : ''}</p></div>
+    <div className="card"><h3 className="text-base">Featured on the homepage ({d.featured.length})</h3>
+      <p className="text-xs text-ink-500">Chosen on real price drops, availability, listing quality and shopper interest. Commission is never used.</p>
+      <ol className="mt-2 list-decimal pl-5 text-sm">{d.featured.map((f: Json) => <li key={f.slug}><a className="underline" href={`/p/${f.slug}`} target="_blank" rel="noreferrer">{f.title}</a>{f.deal_pct ? ` · ${f.deal_pct}% below 30-day high` : ''}</li>)}</ol></div>
+  </div>);
+}
+
+/** Marketing approvals (A30, A33, A34, A36, A39). Nothing is posted, emailed or spent until approved here. */
+function Marketing() {
+  const [d, setD] = useState<Json>(null); const [msg, setMsg] = useState<Record<string, string>>({}); const [edit, setEdit] = useState<Record<string, string>>({});
+  const load = useCallback(() => void call('/admin/marketing').then((r) => r.ok && setD(r.data)), []);
+  useEffect(load, [load]);
+  if (!d) return <p className="text-sm text-ink-600">Loading marketing…</p>;
+  const act = async (kind: 'posts' | 'campaigns', id: string, action: string, body?: Json) => {
+    const r = await call(`/admin/marketing/${kind}/${id}/${action}`, { method: 'POST', body: JSON.stringify(body ?? {}) });
+    setMsg((m) => ({ ...m, [id]: r.ok ? 'Done' : `Failed: ${r.data?.message ?? r.status}` })); if (r.ok) load();
+  };
+  const drafts = d.posts.filter((p: Json) => ['draft', 'failed', 'approved'].includes(p.status));
+  const done = d.posts.filter((p: Json) => !['draft', 'failed', 'approved'].includes(p.status));
+  return (<div className="space-y-4">
+    <div className="card"><h3 className="text-base">Channels</h3><ul className="mt-2 space-y-1 text-sm">{d.setup.map((c: Json) => <li key={c.channel}>{c.ready ? '✓' : '○'} {c.channel}{!c.ready && <span className="text-xs text-ink-500"> needs {c.needs}</span>}</li>)}</ul>
+      <p className="mt-2 text-xs text-ink-500">Email subscribers: {d.subscribers?.subscribed ?? 0} confirmed, {d.subscribers?.unsubscribed ?? 0} unsubscribed. Paid ads cap: Rs {d.adsDailyCapInr}/day (Settings → Budgets → paid_ads_daily_inr).</p></div>
+    <div className="card space-y-3"><h3 className="text-base">Social posts waiting ({drafts.length})</h3>
+      {!drafts.length && <p className="text-sm text-ink-600">No drafts. The Social Media Manager drafts posts every morning from the featured products.</p>}
+      {drafts.map((p: Json) => <div key={p.id} className="border-t border-ink-100 pt-2 text-sm">
+        <p className="text-xs text-ink-500">{p.platform} · {p.status}{p.error ? ` · ${p.error}` : ''}</p>
+        {p.content.imageUrl && /* eslint-disable-next-line @next/next/no-img-element */ <img src={p.content.imageUrl} alt="" className="my-1 h-20 w-20 rounded object-cover" />}
+        <textarea className="input h-28 w-full text-sm" value={edit[p.id] ?? p.content.text} onChange={(e) => setEdit((x) => ({ ...x, [p.id]: e.target.value }))} aria-label="Post text" />
+        <div className="mt-1 flex flex-wrap gap-2">
+          {p.status !== 'approved' && <button className="btn-primary text-xs" onClick={() => void act('posts', p.id, 'approve', edit[p.id] ? { text: edit[p.id] } : {})}>Approve and post</button>}
+          <button className="btn-secondary text-xs" onClick={() => void navigator.clipboard?.writeText(edit[p.id] ?? p.content.text)}>Copy text</button>
+          <button className="btn-secondary text-xs" onClick={() => void act('posts', p.id, 'posted')}>I posted it myself</button>
+          <button className="btn-ghost text-xs" onClick={() => void act('posts', p.id, 'reject')}>Reject</button>
+          {msg[p.id] && <span className="text-xs" role="status">{msg[p.id]}</span>}</div></div>)}
+    </div>
+    <div className="card space-y-3"><h3 className="text-base">Email campaigns and ads</h3>
+      {!d.campaigns.length && <p className="text-sm text-ink-600">None yet. The weekly email is drafted once someone has confirmed a subscription; an ad is drafted once the Meta ad keys are set.</p>}
+      {d.campaigns.map((c: Json) => <div key={c.id} className="border-t border-ink-100 pt-2 text-sm">
+        <p><strong>{c.name}</strong> <span className="text-xs text-ink-500">· {c.kind === 'email' ? 'email' : `Meta ad, up to ${c.currency_code ?? 'INR'} ${c.daily_budget ?? '—'}/day`} · {c.status}{c.sent_count ? ` · sent to ${c.sent_count}` : ''}{c.error ? ` · ${c.error}` : ''}</span></p>
+        {c.kind === 'email' ? <><p className="text-xs">Subject: {c.payload.subject}</p><pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap rounded bg-ink-50 p-2 text-xs">{c.payload.text}</pre></>
+          : <p className="mt-1 text-xs">{c.payload.message} → <a className="underline" href={c.payload.link} target="_blank" rel="noreferrer">{c.payload.link}</a> · shown in {(c.payload.countries ?? []).join(', ')}</p>}
+        <div className="mt-1 flex flex-wrap gap-2">
+          {['draft', 'failed'].includes(c.status) && <button className="btn-primary text-xs" onClick={() => void act('campaigns', c.id, 'approve')}>{c.kind === 'email' ? 'Approve and send' : 'Approve ad'}</button>}
+          {['draft', 'approved', 'failed'].includes(c.status) && <button className="btn-ghost text-xs" onClick={() => void act('campaigns', c.id, 'reject')}>Reject</button>}
+          {['active', 'paused', 'sending'].includes(c.status) && <button className="btn-secondary text-xs" onClick={() => void act('campaigns', c.id, 'stop')}>Stop now</button>}
+          {msg[c.id] && <span className="text-xs" role="status">{msg[c.id]}</span>}</div></div>)}
+      {d.spend.length > 0 && <p className="text-xs text-ink-600">Ad spend (Meta’s figures): {d.spend.map((x: Json) => `${String(x.day).slice(0, 10)} ${x.currency_code} ${x.spend.toFixed(2)}`).join(' · ')}</p>}
+    </div>
+    {done.length > 0 && <div className="card"><h3 className="text-base">Recent posts</h3><ul className="mt-2 text-xs">{done.map((p: Json) => <li key={p.id}>{p.platform} · {p.status} · {p.content.title}{p.published_at ? ` · ${new Date(p.published_at).toLocaleString()}` : ''}</li>)}</ul></div>}
+  </div>);
+}
+
+const TABS = ['Overview', 'Orders', 'Growth', 'Marketing', 'Agents', 'Programmes', 'Feeds', 'Support', 'Owner actions', 'Failed tasks', 'Reports', 'Settings'] as const;
 
 export function AdminApp() {
   const [authed, setAuthed] = useState<boolean | null>(null); const [tab, setTab] = useState<(typeof TABS)[number]>('Overview'); const [ov, setOv] = useState<Json>(null);
@@ -477,6 +550,8 @@ export function AdminApp() {
       <div className="mt-6">
         {tab === 'Overview' && ov && <Overview d={ov} />}
         {tab === 'Orders' && <Orders />}
+        {tab === 'Growth' && <Growth />}
+        {tab === 'Marketing' && <Marketing />}
         {tab === 'Agents' && <Agents />}
         {tab === 'Programmes' && <Programmes />}
         {tab === 'Feeds' && <Feeds />}

@@ -17,7 +17,7 @@ export function smtpConfig(env: Record<string, string | undefined>): SmtpConfig 
   };
 }
 
-export type MailKind = 'selftest' | 'alert_confirm' | 'price_alert' | 'support_reply' | 'owner_report' | 'order_confirmation' | 'order_shipped' | 'order_update';
+export type MailKind = 'selftest' | 'alert_confirm' | 'price_alert' | 'support_reply' | 'owner_report' | 'order_confirmation' | 'order_shipped' | 'order_update' | 'newsletter_confirm' | 'marketing';
 export interface MailInput { kind: MailKind; to: string; subject: string; text: string; replyTo?: string; relatedId?: string; listUnsubscribe?: string }
 export type MailResult = { status: 'sent'; messageId: string } | { status: 'failed' | 'skipped'; error: string };
 

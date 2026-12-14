@@ -18,7 +18,13 @@ export function slugify(s: string): string {
  * budget and permissions made in the dashboard are preserved (S20.8).
  */
 export async function syncAgents(db: pg.Pool | pg.PoolClient): Promise<number> {
+  // Only write rows that changed: a running agent may hold its row, and an unchanged upsert would wait on that lock (14 Dec outage).
+  const cur = new Map((await db.query(`SELECT code, slug, name, department, purpose, tools, requires, uses_llm, financial FROM agent_definitions`)).rows.map((r) => [r.code, r]));
+  const same = (a: (typeof AGENTS)[number], r: Record<string, any> | undefined) => !!r && r.slug === a.slug && r.name === a.name && r.department === a.department
+    && r.purpose === a.purpose && JSON.stringify(r.tools) === JSON.stringify(a.tools) && JSON.stringify(r.requires) === JSON.stringify(a.requires)
+    && r.uses_llm === a.usesLlm && r.financial === a.financial;
   for (const a of AGENTS) {
+    if (same(a, cur.get(a.code))) continue;
     await db.query(
       `INSERT INTO agent_definitions (code, slug, name, department, purpose, schedule, timezone, permissions, tools,
          requires, uses_llm, financial, daily_cost_limit_usd, retry_attempts, retry_backoff_ms)
@@ -38,6 +44,8 @@ export async function seed(pool: pg.Pool): Promise<Record<string, number>> {
   const counts: Record<string, number> = {};
   try {
     await c.query('BEGIN');
+    // Short waits: reference data already exists on a running site, so the server starts without it rather than wait on a busy row.
+    await c.query(`SET LOCAL lock_timeout = '${Number(process.env.SEED_LOCK_TIMEOUT_MS ?? 5000)}ms'; SET LOCAL statement_timeout = '60s'`);
     for (const [code, mu] of Object.entries(CURRENCY_MINOR_UNITS))
       await c.query('INSERT INTO currencies (code, minor_units) VALUES ($1,$2) ON CONFLICT (code) DO NOTHING', [code, mu]);
     const langs = new Set(COUNTRIES.flatMap((x) => x.languages));
@@ -52,9 +60,10 @@ export async function seed(pool: pg.Pool): Promise<Record<string, number>> {
       const { rows } = await c.query(
         `INSERT INTO categories (slug, name, scoring_profile, margin_key, target_count, sort_order)
          VALUES ($1,$2,$3,$4,$5,$6)
-         ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name RETURNING id`,
+         ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name WHERE categories.name IS DISTINCT FROM EXCLUDED.name RETURNING id`,
         [cat.slug, cat.name, cat.scoringProfile, cat.marginKey ?? null, SPEC_CATEGORY_ALLOCATION[cat.slug] ?? null, i],
       );
+      if (!rows.length) rows.push(...(await c.query(`SELECT id FROM categories WHERE slug=$1`, [cat.slug])).rows);
       cats++;
       for (const [j, child] of cat.children.entries()) {
         await c.query(

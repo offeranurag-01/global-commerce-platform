@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.0 — 14 Dec 2026 — Growth Agent and marketing agents (owner request)
+### Added
+- A61 Growth Agent (61 agents now): weekly targets from real data (last week +15%, or a first milestone), progress in Admin → Growth; real price-drop deals from price_history; homepage picks (`featured_rank`, max 4 per category, never commission); weak listings; queues A27/A23/A10/A15; daily suggestions owner action.
+- Marketing with approval: A30 drafts social posts (with affiliate disclosure), A33 Facebook/Instagram and A34 Pinterest publish only approved posts within a daily cap, A36 weekly email to double-opt-in subscribers (footer sign-up, one-click unsubscribe), A39 Meta traffic ads within the owner budget `paid_ads_daily_inr` = Rs 100 (hourly spend check pauses at 95% of the cap; INR accounts only). Admin → Marketing to approve, edit, reject, stop.
+- Migration 0012_growth_marketing.
+### Fixed
+- Startup: the seed only writes changed agent rows, uses short lock waits, and no longer keeps the site down on an existing database (503 at 11:15Z on 14 Dec).
+
 ## Unreleased — seasonal campaign (14 Dec 2026)
 ### Added
 - `/christmas` gift guide (US market) with 8 collections by budget and interest, and `/new-year` with 4 collections (fitness, organising, planners, party). Products come only from the live catalogue (US offers, category/price filters, cheapest first); no free-text queries from server renders, so `search_history` stays a clean demand signal (S9).

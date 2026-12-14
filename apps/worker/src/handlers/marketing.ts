@@ -1,0 +1,205 @@
+/**
+ * Marketing agents (owner decision 14 Dec 2026: "active all marketing agents", paid budget Rs 100/day).
+ * Rules kept in code:
+ * - Agents only DRAFT. A post, email campaign or ad goes out only after the owner approves it in Admin -> Marketing.
+ * - Email goes only to addresses that confirmed a double opt-in and have not opted out; every email has one-click unsubscribe.
+ * - Paid ads: hard daily cap from budgets.paid_ads_daily_inr, checked hourly against Meta's reported spend; at the cap
+ *   every campaign we created is paused. No language model touches budgets or spending.
+ * - Posts disclose affiliate links. Content is built from our own catalogue data only (no invented claims or reviews).
+ */
+import { randomUUID } from 'node:crypto';
+import {
+  socialConfig, adsConfigured, publishFacebook, publishInstagram, publishPinterest, adAccountInfo, adSpendToday, setAdStatus, createTrafficAd, sendMail,
+} from '@gacp/db';
+import { allowedAdSpend } from '@gacp/core';
+import type { AgentContext, AgentHandler } from '../context.js';
+
+const site = (ctx: AgentContext) => (ctx.env.SITE_URL ?? 'https://buysense.online').replace(/\/$/, '');
+const day = (d: Date) => d.toISOString().slice(0, 10);
+const utm = (url: string, source: string, medium: string, campaign: string) => `${url}?utm_source=${source}&utm_medium=${medium}&utm_campaign=${campaign}`;
+const money = (n: number, cur: string) => `${cur} ${n.toFixed(2)}`;
+const DISCLOSURE = 'Affiliate link: BuySense may earn a commission at no extra cost to you. #ad';
+
+/** Products worth promoting: featured first (A61), in stock, with an image; nothing promoted in the last 30 days. */
+async function promotable(ctx: AgentContext, limit: number, country?: string) {
+  return (await ctx.db.query(`SELECT p.id, p.slug, p.title, p.deal_pct::float deal,
+        (SELECT url FROM product_images i WHERE i.product_id=p.id ORDER BY sort_order LIMIT 1) image,
+        o.price::float price, o.currency_code cur, o.model, o.country_code, coalesce(m.name, o.source_merchant) merchant
+      FROM products p
+      JOIN LATERAL (SELECT * FROM offers o WHERE o.product_id=p.id AND o.status='active' AND o.availability='in_stock' AND o.price > 0
+                     AND ($2::char(2) IS NULL OR o.country_code=$2) ORDER BY o.price LIMIT 1) o ON true
+      LEFT JOIN merchants m ON m.id=o.merchant_id
+      WHERE p.status='active' AND NOT p.is_synthetic AND p.merged_into IS NULL
+        AND NOT EXISTS (SELECT 1 FROM social_posts s WHERE s.product_id=p.id AND s.created_at > now() - interval '30 days')
+        AND NOT EXISTS (SELECT 1 FROM campaigns c WHERE c.payload->>'productId' = p.id::text AND c.created_at > now() - interval '30 days')
+      ORDER BY p.featured_rank NULLS LAST, p.deal_pct DESC NULLS LAST, p.published_at DESC NULLS LAST LIMIT $1`, [limit, country ?? null])).rows;
+}
+const affiliate = (model: string) => model === 'affiliate' || model === 'software_affiliate';
+function copy(ctx: AgentContext, p: Record<string, any>, platform: string) {
+  const link = utm(`${site(ctx)}/p/${p.slug}`, platform, 'social', 'a30');
+  const deal = p.deal && p.deal >= 5 ? ` Now ${Math.round(p.deal)}% below its highest price in the last 30 days.` : '';
+  const text = `${p.title}\n${money(p.price, p.cur)} at ${p.merchant ?? 'the seller'}.${deal} Compare offers and price history on BuySense.`;
+  return { link, text: affiliate(p.model) ? `${text}\n${DISCLOSURE}` : text };
+}
+
+/** A30 Social Media Manager: daily drafts for approval (works without any platform token: the owner can post them by hand). */
+export const socialManager: AgentHandler = async (ctx) => {
+  const expired = await ctx.db.query(`UPDATE social_posts SET status='cancelled', error='expired: not approved within 3 days' WHERE status='draft' AND created_at < now() - interval '3 days'`);
+  const perDay = Math.max(0, Math.min(5, Number(ctx.env.SOCIAL_DAILY_PRODUCTS ?? 2)));
+  const already = Number((await ctx.db.query(`SELECT count(DISTINCT product_id) n FROM social_posts WHERE created_by='A30' AND created_at > now() - interval '20 hours'`)).rows[0].n);
+  const products = already ? [] : await promotable(ctx, perDay);
+  let drafted = 0;
+  for (const p of products) {
+    for (const platform of ['facebook', 'instagram', 'pinterest'] as const) {
+      if (platform !== 'facebook' && !p.image) continue;
+      const c = copy(ctx, p, platform);
+      await ctx.db.query(`INSERT INTO social_posts (platform, product_id, content, disclosure_included, created_by) VALUES ($1,$2,$3,$4,'A30')`,
+        [platform, p.id, JSON.stringify({ text: c.text, link: c.link, title: p.title, imageUrl: p.image ?? null }), affiliate(p.model)]);
+      drafted++;
+    }
+  }
+  const waiting = Number((await ctx.db.query(`SELECT count(*) n FROM social_posts WHERE status='draft'`)).rows[0].n);
+  if (drafted) await ctx.ownerAction({ kind: 'authorisation', service: 'marketing', urgency: 'normal', title: `${waiting} social posts are waiting for your approval`,
+    reason: `New drafts for ${products.map((p) => p.title).join(', ')}. Nothing is posted until you approve it.`,
+    recommendedResponse: 'Admin → Marketing: approve, edit or reject each post. Without platform tokens you can copy the text and post it yourself, then press "I posted it".',
+    dedupeKey: `a30-drafts:${day(ctx.now)}` });
+  return { drafted, products: products.length, waiting, expired: expired.rowCount ?? 0, platformsConnected: socialConfig(ctx.env) };
+};
+
+async function publishApproved(ctx: AgentContext, platforms: string[]) {
+  const cfg = socialConfig(ctx.env) as Record<string, boolean>;
+  const cap = Number(ctx.env.SOCIAL_DAILY_POST_CAP ?? 3);
+  const out: Record<string, number> = { published: 0, failed: 0, skipped: 0 };
+  for (const platform of platforms) {
+    if (!cfg[platform]) continue;
+    const today = Number((await ctx.db.query(`SELECT count(*) n FROM social_posts WHERE platform=$1 AND status='published' AND published_at > now() - interval '24 hours'`, [platform])).rows[0].n);
+    const rows = (await ctx.db.query(`SELECT id, content FROM social_posts WHERE platform=$1 AND status='approved' AND (scheduled_for IS NULL OR scheduled_for <= now()) ORDER BY approved_at LIMIT $2`, [platform, Math.max(0, cap - today)])).rows;
+    for (const r of rows) {
+      const c = r.content as { text: string; link: string; title: string; imageUrl?: string };
+      try {
+        const id = platform === 'facebook' ? await publishFacebook(ctx.env, { message: c.text, link: c.link })
+          : platform === 'instagram' ? await publishInstagram(ctx.env, { caption: `${c.text.replace(c.link, '')}\nLink: ${site(ctx)}`, imageUrl: c.imageUrl! })
+          : await publishPinterest(ctx.env, { title: c.title, description: c.text, link: c.link, imageUrl: c.imageUrl! });
+        await ctx.db.query(`UPDATE social_posts SET status='published', published_at=now(), platform_post_id=$2, error=NULL WHERE id=$1`, [r.id, id]);
+        out.published!++;
+      } catch (e) {
+        await ctx.db.query(`UPDATE social_posts SET status='failed', error=$2 WHERE id=$1`, [r.id, String((e as Error).message).slice(0, 400)]);
+        out.failed!++;
+      }
+    }
+  }
+  return out;
+}
+/** A33 Instagram and Facebook: publishes owner-approved posts within the daily cap. */
+export const metaPublisher: AgentHandler = async (ctx) => publishApproved(ctx, ['facebook', 'instagram']);
+/** A34 Pinterest: publishes owner-approved Pins within the daily cap. */
+export const pinterestPublisher: AgentHandler = async (ctx) => publishApproved(ctx, ['pinterest']);
+
+/** A36 Email Marketing: weekly deals email drafted for approval; approved campaigns go to confirmed subscribers in batches. */
+export const emailMarketing: AgentHandler = async (ctx) => {
+  const subscribers = Number((await ctx.db.query(`SELECT count(*) n FROM marketing_consent WHERE channel='email' AND status='opted_in'`)).rows[0].n);
+  let drafted = false;
+  const recent = Number((await ctx.db.query(`SELECT count(*) n FROM campaigns WHERE kind='email' AND created_at > now() - interval '6 days' AND status <> 'rejected'`)).rows[0].n);
+  if (!recent && subscribers > 0) {
+    const items = await promotable(ctx, 6);
+    if (items.length) {
+      const lines = items.map((p) => `• ${p.title}: ${money(p.price, p.cur)} at ${p.merchant ?? 'the seller'}${p.deal >= 5 ? ` (${Math.round(p.deal)}% below its 30-day high)` : ''}\n  ${utm(`${site(ctx)}/p/${p.slug}`, 'newsletter', 'email', 'weekly')}`);
+      const anyAff = items.some((p) => affiliate(p.model));
+      const text = `This week's picks from BuySense, chosen on price, availability and listing quality.\n\n${lines.join('\n\n')}\n\nPrices change often; the product page shows the latest price and its history.${anyAff ? `\n\n${DISCLOSURE}` : ''}`;
+      await ctx.db.query(`INSERT INTO campaigns (name, channel, kind, status, payload, created_by) VALUES ($1,'email','email','draft',$2,'A36')`,
+        [`Weekly picks ${day(ctx.now)}`, JSON.stringify({ subject: `This week's picks: ${items[0]!.title.slice(0, 60)} and more`, text })]);
+      drafted = true;
+      await ctx.ownerAction({ kind: 'authorisation', service: 'marketing', title: `Weekly email to ${subscribers} subscribers is ready for approval`, reason: 'Nothing is sent until you approve it.',
+        recommendedResponse: 'Admin → Marketing → Email: read it, then approve or reject.', dedupeKey: `a36-draft:${day(ctx.now)}` });
+    }
+  }
+  // Send approved campaigns in batches (one-click unsubscribe in every email).
+  let sent = 0, failed = 0;
+  const camp = (await ctx.db.query(`SELECT id, payload FROM campaigns WHERE kind='email' AND status IN ('approved','sending') ORDER BY approved_at LIMIT 1`)).rows[0];
+  if (camp) {
+    await ctx.db.query(`UPDATE campaigns SET status='sending', updated_at=now() WHERE id=$1`, [camp.id]);
+    const batch = Number(ctx.env.MARKETING_EMAIL_BATCH ?? 40);
+    const to = (await ctx.db.query(`SELECT mc.email, mc.stop_token FROM marketing_consent mc WHERE mc.channel='email' AND mc.status='opted_in'
+        AND NOT EXISTS (SELECT 1 FROM campaign_recipients r WHERE r.campaign_id=$1 AND r.email=mc.email) ORDER BY mc.changed_at LIMIT $2`, [camp.id, batch])).rows;
+    for (const r of to) {
+      let token = r.stop_token as string | null;
+      if (!token) { token = randomUUID().replace(/-/g, ''); await ctx.db.query(`UPDATE marketing_consent SET stop_token=$2 WHERE email=$1 AND channel='email'`, [r.email, token]); }
+      const stop = `${site(ctx)}/api/newsletter/stop?token=${token}`;
+      const res = await sendMail(ctx.db, ctx.env, { kind: 'marketing', to: r.email, subject: camp.payload.subject, relatedId: camp.id, listUnsubscribe: stop,
+        text: `${camp.payload.text}\n\n—\nYou get this because you subscribed at ${site(ctx)}. Unsubscribe with one click: ${stop}` });
+      if (res.status === 'skipped') break; // SMTP missing or daily limit: try again next run
+      await ctx.db.query(`INSERT INTO campaign_recipients (campaign_id, email, status) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`, [camp.id, r.email, res.status]);
+      if (res.status === 'sent') sent++; else failed++;
+    }
+    const left = Number((await ctx.db.query(`SELECT count(*) n FROM marketing_consent mc WHERE mc.channel='email' AND mc.status='opted_in'
+        AND NOT EXISTS (SELECT 1 FROM campaign_recipients r WHERE r.campaign_id=$1 AND r.email=mc.email)`, [camp.id])).rows[0].n);
+    await ctx.db.query(`UPDATE campaigns SET sent_count=sent_count+$2, status=CASE WHEN $3::int = 0 THEN 'sent' ELSE 'sending' END, updated_at=now() WHERE id=$1`, [camp.id, sent, left]);
+  }
+  return { subscribers, drafted, sent, failed };
+};
+
+/** A39 Advertising: Meta traffic ads inside the owner's daily cap. Drafts need approval; the cap is enforced every hour. */
+export const advertising: AgentHandler = async (ctx) => {
+  const capRow = (await ctx.db.query(`SELECT amount::float a, currency_code c FROM budgets WHERE key='paid_ads_daily_inr'`)).rows[0];
+  const cap = Number(capRow?.a ?? 0);
+  const ours = (await ctx.db.query(`SELECT id, status, platform_ids, payload, daily_budget::float budget FROM campaigns WHERE kind='meta_ads' AND status IN ('active','paused','approved','draft')`)).rows;
+  const pauseAll = async (reason: string) => {
+    let n = 0;
+    for (const c of ours.filter((x) => x.status === 'active')) {
+      await setAdStatus(ctx.env, c.platform_ids.campaign, 'PAUSED');
+      await ctx.db.query(`UPDATE campaigns SET status='paused', payload = payload || $2::jsonb, error=$3, updated_at=now() WHERE id=$1`, [c.id, JSON.stringify({ pausedByCap: day(ctx.now) }), reason]);
+      n++;
+    }
+    return n;
+  };
+  if (!adsConfigured(ctx.env)) return { cap, note: 'Meta ads keys not set (META_ADS_ACCESS_TOKEN, META_AD_ACCOUNT_ID, META_PAGE_ID)' };
+  const acct = await adAccountInfo(ctx.env);
+  if (acct.currency !== 'INR') {
+    await ctx.ownerAction({ kind: 'financial_limit', service: 'meta_ads', urgency: 'urgent', title: 'Meta ad account is not in INR', reason: `The account currency is ${acct.currency || 'unknown'}; the Rs ${cap}/day cap can only be enforced on an INR account, so no ads will run.`,
+      recommendedResponse: 'Use an ad account whose currency is INR (set when the account is created) and put its ID in META_AD_ACCOUNT_ID.', dedupeKey: `a39-currency:${acct.currency}` });
+    return { cap, paused: await pauseAll('ad account currency is not INR'), note: 'account currency not INR' };
+  }
+  const spend = await adSpendToday(ctx.env);
+  await ctx.db.query(`INSERT INTO ad_spend_daily (day, platform, spend, currency_code) VALUES ($1,'meta',$2,'INR') ON CONFLICT (day, platform) DO UPDATE SET spend=EXCLUDED.spend, checked_at=now()`, [day(ctx.now), spend]);
+  if (cap <= 0) return { cap, spend, paused: await pauseAll('paid ads budget is 0') };
+  // Pause at 95% so spend between hourly checks stays under the cap.
+  if (spend >= cap * 0.95) return { cap, spend, paused: await pauseAll(`daily cap reached (Rs ${spend.toFixed(2)} of Rs ${cap})`) };
+
+  let resumed = 0, launched = 0, drafted = 0;
+  for (const c of ours.filter((x) => x.status === 'paused' && x.payload.pausedByCap && x.payload.pausedByCap !== day(ctx.now))) {
+    await setAdStatus(ctx.env, c.platform_ids.campaign, 'ACTIVE');
+    await ctx.db.query(`UPDATE campaigns SET status='active', error=NULL, payload = payload - 'pausedByCap', updated_at=now() WHERE id=$1`, [c.id]);
+    c.status = 'active'; resumed++;
+  }
+  const committed = () => ours.filter((x) => x.status === 'active').reduce((s, x) => s + (x.budget ?? 0), 0);
+  for (const c of ours.filter((x) => x.status === 'approved')) {
+    const budget = Math.min(Number(c.payload.dailyBudgetInr ?? cap), allowedAdSpend(ctx.flags, cap, committed()));
+    if (budget < 1) { await ctx.db.query(`UPDATE campaigns SET error=$2, updated_at=now() WHERE id=$1`, [c.id, `waiting: the Rs ${cap}/day cap is already used by running ads`]); continue; }
+    try {
+      const ids = await createTrafficAd(ctx.env, { name: `BuySense ${c.payload.title}`.slice(0, 200), dailyBudgetMinor: Math.round(budget * 100), countries: c.payload.countries,
+        link: c.payload.link, message: c.payload.message, headline: c.payload.headline, imageUrl: c.payload.imageUrl ?? undefined });
+      for (const id of [ids.ad, ids.adset, ids.campaign]) await setAdStatus(ctx.env, id, 'ACTIVE');
+      await ctx.db.query(`UPDATE campaigns SET status='active', platform_ids=$2, daily_budget=$3, currency_code='INR', budget=$3, starts_at=now(), error=NULL, updated_at=now() WHERE id=$1`, [c.id, JSON.stringify(ids), budget]);
+      c.status = 'active'; c.budget = budget; launched++;
+    } catch (e) {
+      await ctx.db.query(`UPDATE campaigns SET status='failed', error=$2, updated_at=now() WHERE id=$1`, [c.id, String((e as Error).message).slice(0, 400)]);
+    }
+  }
+  // Keep one proposal waiting when nothing is running: the best featured product in a market Meta can reach.
+  if (!ours.some((x) => ['draft', 'approved', 'active'].includes(x.status))) {
+    const market = (ctx.env.ADS_COUNTRY ?? 'IN').toUpperCase();
+    const p = (await promotable(ctx, 1, market))[0];
+    if (p) {
+      const link = utm(`${site(ctx)}/p/${p.slug}`, 'meta', 'paid', 'a39');
+      const deal = p.deal >= 5 ? ` ${Math.round(p.deal)}% below its 30-day high.` : '';
+      const payload = { productId: p.id, title: p.title, link, countries: [market], imageUrl: p.image, dailyBudgetInr: cap, headline: p.title.slice(0, 40),
+        message: `${p.title}: ${money(p.price, p.cur)} at ${p.merchant ?? 'the seller'}.${deal} Compare prices on BuySense.${affiliate(p.model) ? ` ${DISCLOSURE}` : ''}` };
+      await ctx.db.query(`INSERT INTO campaigns (name, channel, kind, status, payload, daily_budget, currency_code, created_by) VALUES ($1,'meta','meta_ads','draft',$2,$3,'INR','A39')`,
+        [`Meta ad: ${p.title}`.slice(0, 200), JSON.stringify(payload), cap]);
+      drafted++;
+      await ctx.ownerAction({ kind: 'financial_limit', service: 'meta_ads', title: `Ad ready for approval (up to Rs ${cap}/day)`, reason: `Traffic ad for "${p.title}" shown in ${market}. Nothing is spent until you approve it.`,
+        recommendedResponse: 'Admin → Marketing → Ads: approve or reject. The agent pauses every ad when today\'s spend reaches the cap.', dedupeKey: `a39-draft:${p.id}` });
+    }
+  }
+  return { cap, spend, resumed, launched, drafted, running: ours.filter((x) => x.status === 'active').length, account: acct.name };
+};

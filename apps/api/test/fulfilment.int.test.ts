@@ -114,3 +114,38 @@ describe('direct sale end to end', () => {
     expect(JSON.stringify(r.body)).not.toContain('secret');
   });
 });
+
+describe('newsletter, marketing approvals and growth (A36, A30-A39, A61)', () => {
+  it('newsletter is double opt-in with one-click unsubscribe', async () => {
+    expect((await request(srv).post('/newsletter').send({ email: 'reader@example.com' }).expect(200)).body.status).toBe('confirmation_sent');
+    expect((await db.query(`SELECT count(*)::int n FROM marketing_consent`)).rows[0].n).toBe(0); // nothing until confirmed
+    const mail = sent.find((m) => m.to === 'reader@example.com')!;
+    const tok = /newsletter\/confirm\?token=([A-Za-z0-9_-]+)/.exec(mail.text)![1];
+    await request(srv).get(`/newsletter/confirm?token=${tok}`).expect(200);
+    const c = (await db.query(`SELECT status, stop_token FROM marketing_consent WHERE email='reader@example.com'`)).rows[0];
+    expect(c.status).toBe('opted_in');
+    await request(srv).post(`/newsletter/stop?token=${c.stop_token}`).expect(200);
+    expect((await db.query(`SELECT status FROM marketing_consent WHERE email='reader@example.com'`)).rows[0].status).toBe('opted_out');
+    await request(srv).get('/newsletter/confirm?token=nope-nope-nope-nope-nope').expect(404);
+  });
+
+  it('owner approves or rejects drafts; approval queues the publishing agent; setup lists missing keys', async () => {
+    const id = (await db.query(`INSERT INTO social_posts (platform, content, disclosure_included, created_by) VALUES ('pinterest','{"text":"Hello","link":"https://x","title":"T","imageUrl":"https://i"}',true,'A30') RETURNING id`)).rows[0].id;
+    await admin('post', `/admin/marketing/posts/${id}/approve`).send({ text: 'Edited text' }).expect(200);
+    expect((await db.query(`SELECT status, content->>'text' t FROM social_posts WHERE id=$1`, [id])).rows[0]).toEqual({ status: 'approved', t: 'Edited text' });
+    expect((await db.query(`SELECT agent_code FROM agent_tasks WHERE dedupe_key=$1`, [`publish:${id}`])).rows[0].agent_code).toBe('A34');
+    const camp = (await db.query(`INSERT INTO campaigns (name, channel, kind, status, payload) VALUES ('Weekly','email','email','draft','{"subject":"s","text":"t"}') RETURNING id`)).rows[0].id;
+    await admin('post', `/admin/marketing/campaigns/${camp}/reject`).send({}).expect(200);
+    await admin('post', `/admin/marketing/campaigns/${camp}/approve`).send({}).expect(400); // rejected stays rejected
+    const m = (await admin('get', '/admin/marketing').expect(200)).body;
+    expect(m.adsDailyCapInr).toBe(100);
+    expect(m.setup.find((s: any) => s.channel.startsWith('Meta ads')).ready).toBe(false);
+    expect((await admin('get', '/admin/growth').expect(200)).body).toHaveProperty('targets');
+  });
+
+  it('homepage listing (empty search) puts the Growth Agent picks first', async () => {
+    await db.query(`UPDATE products SET featured_rank=1 WHERE slug='logo-mug'`);
+    const r = (await request(srv).get('/catalog/search').expect(200)).body;
+    expect(r.results[0].slug).toBe('logo-mug');
+  });
+});
