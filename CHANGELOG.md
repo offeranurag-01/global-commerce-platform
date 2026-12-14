@@ -6,6 +6,8 @@
 - Marketing with approval: A30 drafts social posts (with affiliate disclosure), A33 Facebook/Instagram and A34 Pinterest publish only approved posts within a daily cap, A36 weekly email to double-opt-in subscribers (footer sign-up, one-click unsubscribe), A39 Meta traffic ads within the owner budget `paid_ads_daily_inr` = Rs 100 (hourly spend check pauses at 95% of the cap; INR accounts only). Admin → Marketing to approve, edit, reject, stop.
 - Migration 0012_growth_marketing.
 ### Fixed
+- Product pages: a failed server-render API call is retried uncached; recent failures and a live probe at `/api/admin/diagnostics/ssr?slug=…`.
+- CJ stock read from `/product/stock/queryByVid` when the product call omits inventories (CJ items were 'unknown', so scored without delivery); migration 0014 re-reads CJ now.
 - Keyword screen v2: 'ivory' (a colour), 'beer', 'rum', 'gin' no longer flag fashion and drinkware; A09 re-screens products flagged by v1 (owner-reviewed ones untouched).
 - A15: offers priced before the margin floor existed get `min_price` and go back to A09; print-on-demand items use the personalised margin band without waiting for a category.
 - Admin → Growth: supplier products table showing what each one is missing.

@@ -67,7 +67,15 @@ async function cjItems(key: string, country: string, start: number, n: number): 
     const vs = (d.variants ?? []).map((v) => ({ ...v, cost: Number(v.variantSellPrice) })).filter((v) => Number.isFinite(v.cost)).sort((a, b) => a.cost - b.cost);
     const v = vs[0];
     if (!v) continue;
-    const stock = (v.inventories ?? []).reduce((n, i) => n + (Number(i.totalInventory) || 0), 0);
+    let stock = (v.inventories ?? []).reduce((n, i) => n + (Number(i.totalInventory) || 0), 0);
+    if (stock <= 0) {
+      // /product/query often omits inventories; ask CJ's stock endpoint for this variant (14 Dec: CJ items showed "unknown").
+      try {
+        const inv = await cjGet<Record<string, unknown>[] | null>(key, '/product/stock/queryByVid', { vid: v.vid });
+        const num = (r: Record<string, unknown>) => Number(r.totalInventoryNum ?? r.totalInventory ?? r.storageNum ?? (Number(r.cjInventoryNum ?? 0) + Number(r.factoryInventoryNum ?? 0))) || 0;
+        stock = (inv ?? []).reduce((n, r) => n + num(r), 0);
+      } catch { /* stock stays unknown: the offer is not sold until stock is confirmed */ }
+    }
     let shipping: number | undefined;
     try {
       await sleep(Number(process.env.CJ_QPS_DELAY_MS ?? 1100));

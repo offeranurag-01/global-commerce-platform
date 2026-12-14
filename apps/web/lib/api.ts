@@ -3,16 +3,26 @@ const API = process.env.API_INTERNAL_URL ?? 'http://localhost:4000';
 export const SITE_URL = process.env.SITE_URL ?? 'https://buysense.online';
 export const BRAND = process.env.BRAND_NAME ?? 'BuySense';
 
+/** Last server-render API failures, readable by Admin → diagnostics (same process). No secrets: path, status, error text only. */
+type SsrFailure = { at: string; path: string; status?: number; error?: string; base: string };
+const failures = ((globalThis as { __ssrApiFailures?: SsrFailure[] }).__ssrApiFailures ??= []);
+const note = (f: Omit<SsrFailure, 'at' | 'base'>) => { failures.unshift({ at: new Date().toISOString(), base: API.replace(/\/\/[^@/]*@/, '//'), ...f }); failures.length = Math.min(failures.length, 50); };
+
 export async function api<T>(path: string, init?: RequestInit & { revalidate?: number }): Promise<T | null> {
-  try {
+  const once = async (fresh: boolean) => {
     const headers = new Headers(init?.headers);
     if (process.env.INTERNAL_API_TOKEN) headers.set('x-internal-render', process.env.INTERNAL_API_TOKEN);
-    const res = await fetch(`${API}${path}`, { ...init, headers, next: { revalidate: init?.revalidate ?? 60 } });
-    if (!res.ok) console.error(`[web] API ${path.split('?')[0]} → HTTP ${res.status}`);
-    if (!res.ok) return null;
+    return fetch(`${API}${path}`, fresh ? { ...init, headers, cache: 'no-store' } : { ...init, headers, next: { revalidate: init?.revalidate ?? 60 } });
+  };
+  try {
+    let res = await once(false);
+    // A cached failure (e.g. a 404 from before the product went live) must not outlive the fix: ask again, uncached.
+    if (!res.ok) res = await once(true);
+    if (!res.ok) { console.error(`[web] API ${path.split('?')[0]} → HTTP ${res.status}`); note({ path: path.split('?')[0]!, status: res.status }); return null; }
     return (await res.json()) as T;
   } catch (e) {
     console.error(`[web] API ${path.split('?')[0]} failed: ${(e as Error).message}`);
+    note({ path: path.split('?')[0]!, error: String((e as Error).message).slice(0, 300) });
     return null;
   }
 }

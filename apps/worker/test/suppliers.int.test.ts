@@ -26,8 +26,9 @@ beforeAll(async () => {
       if (u.pathname.endsWith('/product/query')) {
         const pid = u.searchParams.get('pid');
         return json({ result: true, data: { pid, productNameEn: `LED desk lamp ${pid}`, productSku: `SKU-${pid}`, bigImage: `https://cf.cjdropshipping.com/${pid}.jpg`, description: '<p>Warm <b>light</b></p>', categoryName: 'Home / Lighting',
-          variants: [{ vid: `${pid}-b`, variantSellPrice: '9.50', inventories: [{ countryCode: 'CN', totalInventory: 40 }] }, { vid: `${pid}-a`, variantSellPrice: 7.25, inventories: [{ countryCode: 'US', totalInventory: 3 }] }] } });
+          variants: [{ vid: `${pid}-b`, variantSellPrice: '9.50', inventories: [{ countryCode: 'CN', totalInventory: 40 }] }, { vid: `${pid}-a`, variantSellPrice: 7.25, ...(pid === 'P1' ? { inventories: [{ countryCode: 'US', totalInventory: 3 }] } : {}) }] } });
       }
+      if (u.pathname.endsWith('/product/stock/queryByVid')) return json({ result: true, data: [{ countryCode: 'US', totalInventoryNum: 12 }] });
       if (u.pathname.endsWith('/logistic/freightCalculate')) {
         const b = JSON.parse(String(init?.body));
         return b.products[0].vid === 'P2-a' ? json({ result: false, message: 'no route' }, 500) : json({ result: true, data: [{ logisticName: 'CJPacket', logisticPrice: 4.1 }, { logisticName: 'USPS+', logisticPrice: '3.80' }] });
@@ -63,6 +64,7 @@ describe('Supplier APIs', () => {
     const p = await supplierItems('cj', base, 'US', 0, 5);
     expect(p.total).toBe(2);
     expect(p.items[0]).toMatchObject({ sourceProductId: 'cj:P1', price: 7.25, currency: 'USD', shipping: 3.8, availability: 'in_stock', description: 'Warm light', category: 'Home > Lighting' });
+    expect(p.items[1]).toMatchObject({ sourceProductId: 'cj:P2', availability: 'in_stock' }); // stock from /product/stock/queryByVid
     expect(p.items[1]!.shipping).toBeUndefined();
     const slice = await supplierItems('cj', base, 'US', 1, 1);
     expect(slice.items.map((i) => i.sourceProductId)).toEqual(['cj:P2']);

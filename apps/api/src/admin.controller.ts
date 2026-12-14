@@ -343,6 +343,21 @@ export class AdminController {
     return { pool: { total: pool.totalCount, idle: pool.idleCount, waiting: pool.waitingCount }, activity, locks };
   }
 
+  /** Ops: how the website's server renders reach the API (base URL host, recent failures) and a live probe of one product page call. */
+  @Get('diagnostics/ssr')
+  async ssr(@Query('slug') slug?: string) {
+    const base = process.env.API_INTERNAL_URL ?? 'http://localhost:4000';
+    const failures = (globalThis as { __ssrApiFailures?: unknown[] }).__ssrApiFailures ?? [];
+    let probe: unknown = null;
+    if (slug && /^[a-z0-9-]{1,200}$/.test(slug)) {
+      try {
+        const r = await fetch(`${base}/catalog/products/${slug}`, { headers: process.env.INTERNAL_API_TOKEN ? { 'x-internal-render': process.env.INTERNAL_API_TOKEN } : {}, cache: 'no-store', signal: AbortSignal.timeout(10_000) });
+        probe = { status: r.status, body: (await r.text()).slice(0, 200) };
+      } catch (e) { probe = { error: String((e as Error).message).slice(0, 300) }; }
+    }
+    return { base: base.replace(/\/\/[^@/]*@/, '//'), internalTokenSet: !!process.env.INTERNAL_API_TOKEN, probe, recentFailures: failures.slice(0, 20) };
+  }
+
   /** Ops: cancel one running query (pg_cancel_backend; never terminates sessions). */
   @Post('diagnostics/db/cancel/:pid')
   @HttpCode(200)
