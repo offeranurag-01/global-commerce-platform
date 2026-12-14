@@ -6,6 +6,7 @@
 - Marketing with approval: A30 drafts social posts (with affiliate disclosure), A33 Facebook/Instagram and A34 Pinterest publish only approved posts within a daily cap, A36 weekly email to double-opt-in subscribers (footer sign-up, one-click unsubscribe), A39 Meta traffic ads within the owner budget `paid_ads_daily_inr` = Rs 100 (hourly spend check pauses at 95% of the cap; INR accounts only). Admin → Marketing to approve, edit, reject, stop.
 - Migration 0012_growth_marketing.
 ### Fixed
+- **Product pages and home search 404/empty on Hostinger**: page renders called 127.0.0.1:PORT, which the host's listener does not serve. The server now opens its own loopback listener for renders (fallback: the public URL); the render token alone exempts them from the rate limit.
 - Product pages: a failed server-render API call is retried uncached; recent failures and a live probe at `/api/admin/diagnostics/ssr?slug=…`.
 - CJ stock read from `/product/stock/queryByVid` when the product call omits inventories (CJ items were 'unknown', so scored without delivery); migration 0014 re-reads CJ now.
 - Keyword screen v2: 'ivory' (a colour), 'beer', 'rum', 'gin' no longer flag fashion and drinkware; A09 re-screens products flagged by v1 (owner-reviewed ones untouched).

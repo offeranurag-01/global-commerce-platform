@@ -19,8 +19,9 @@ export class SiteThrottlerGuard extends ThrottlerGuard {
   protected override async shouldSkip(ctx: ExecutionContext): Promise<boolean> {
     const req = ctx.switchToHttp().getRequest<{ ip?: string; headers: Record<string, string | undefined> }>();
     const token = process.env.INTERNAL_API_TOKEN; const got = req.headers['x-internal-render'];
-    const loopback = req.ip === '127.0.0.1' || req.ip === '::1' || req.ip === '::ffff:127.0.0.1';
-    if (loopback && token && got && got.length === token.length && timingSafeEqual(Buffer.from(got), Buffer.from(token))) return true;
+    // The token is random per process and only ever sent server-to-server, so it is enough on its own: on hosts where the
+    // site must call itself through its public URL (no loopback listener), the caller's IP is the proxy's, not 127.0.0.1.
+    if (token && got && got.length === token.length && timingSafeEqual(Buffer.from(got), Buffer.from(token))) return true;
     return super.shouldSkip(ctx);
   }
 }

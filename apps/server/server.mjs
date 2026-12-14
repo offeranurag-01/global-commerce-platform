@@ -15,8 +15,6 @@ import { refreshStatesFromEnv } from '@gacp/worker';
 const env = process.env;
 const port = Number(env.PORT ?? 3000);
 process.env.BACKUP_MODE ??= 'external';
-// Server-side pages fetch the API in the same process.
-process.env.API_INTERNAL_URL ??= `http://127.0.0.1:${port}/api`;
 // Marks the site's own server-side page renders so they are not rate-limited as one visitor (see SiteThrottlerGuard).
 process.env.INTERNAL_API_TOKEN ??= randomBytes(24).toString('hex');
 
@@ -34,6 +32,24 @@ const server = http.createServer((req, res) => {
   res.end('<!doctype html><title>BuySense</title><h1>BuySense is starting up</h1><p>Please try again in a minute.</p>');
 });
 server.listen(port, '0.0.0.0', () => console.log(`[server] listening on ${port} (starting up)`));
+
+// Server-side page renders call the API. On Hostinger the public listener is taken over by the host (Passenger-style),
+// so 127.0.0.1:PORT is not reachable (14 Dec 2026: every product page 404'd with "fetch failed"). A second listener on a
+// loopback port of our own serves the same app to those renders; if even that is unavailable, renders use the public URL.
+const internal = http.createServer((req, res) => {
+  if (handler) return handler(req, res);
+  res.writeHead(503, { 'content-type': 'application/json' }); res.end('{"status":"starting"}');
+});
+if (!env.API_INTERNAL_URL) {
+  const addr = await new Promise((resolve) => {
+    internal.once('error', (e) => { console.warn(`[server] internal listener unavailable: ${e.message}`); resolve(null); });
+    internal.listen(0, '127.0.0.1', () => resolve(internal.address()));
+  });
+  process.env.API_INTERNAL_URL = addr && typeof addr === 'object' && addr.port
+    ? `http://127.0.0.1:${addr.port}/api`
+    : `${(env.SITE_URL ?? 'https://buysense.online').replace(/\/$/, '')}/api`;
+}
+console.log(`[server] page renders call the API at ${process.env.API_INTERNAL_URL}`);
 
 const db = createPool();
 async function boot() {
@@ -74,6 +90,6 @@ for (let attempt = 1; !handler; attempt++) {
     await new Promise((r) => setTimeout(r, 30_000));
   }
 }
-const shutdown = () => server.close(async () => { await db.end(); process.exit(0); });
+const shutdown = () => { internal.close(); server.close(async () => { await db.end(); process.exit(0); }); };
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);

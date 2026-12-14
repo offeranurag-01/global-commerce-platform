@@ -1,18 +1,19 @@
 /** Server-side API client. Pages render from real API data; failures render honest empty states. */
-const API = process.env.API_INTERNAL_URL ?? 'http://localhost:4000';
+// Read per call: the server sets API_INTERNAL_URL once its internal listener is up.
+const apiBase = () => process.env.API_INTERNAL_URL ?? 'http://localhost:4000';
 export const SITE_URL = process.env.SITE_URL ?? 'https://buysense.online';
 export const BRAND = process.env.BRAND_NAME ?? 'BuySense';
 
 /** Last server-render API failures, readable by Admin → diagnostics (same process). No secrets: path, status, error text only. */
 type SsrFailure = { at: string; path: string; status?: number; error?: string; base: string };
 const failures = ((globalThis as { __ssrApiFailures?: SsrFailure[] }).__ssrApiFailures ??= []);
-const note = (f: Omit<SsrFailure, 'at' | 'base'>) => { failures.unshift({ at: new Date().toISOString(), base: API.replace(/\/\/[^@/]*@/, '//'), ...f }); failures.length = Math.min(failures.length, 50); };
+const note = (f: Omit<SsrFailure, 'at' | 'base'>) => { failures.unshift({ at: new Date().toISOString(), base: apiBase().replace(/\/\/[^@/]*@/, '//'), ...f }); failures.length = Math.min(failures.length, 50); };
 
 export async function api<T>(path: string, init?: RequestInit & { revalidate?: number }): Promise<T | null> {
   const once = async (fresh: boolean) => {
     const headers = new Headers(init?.headers);
     if (process.env.INTERNAL_API_TOKEN) headers.set('x-internal-render', process.env.INTERNAL_API_TOKEN);
-    return fetch(`${API}${path}`, fresh ? { ...init, headers, cache: 'no-store' } : { ...init, headers, next: { revalidate: init?.revalidate ?? 60 } });
+    return fetch(`${apiBase()}${path}`, fresh ? { ...init, headers, cache: 'no-store' } : { ...init, headers, next: { revalidate: init?.revalidate ?? 60 } });
   };
   try {
     let res = await once(false);
