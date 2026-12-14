@@ -34,7 +34,9 @@ _Run: 13 Dec 2026, build session 1, Node 22, PostgreSQL 16 + pgvector, Redis 7. 
 - Feed safety (14 Dec): discovery/awin/tick suites pass with the new size caps.
 
 - **Awin live (14 Dec ~12:27–12:31 IST, buysense.online, owner ran Admin → Settings → Test and sync Awin): all checks passed.** ✓ API token: 12 joined advertisers; ✓ 12 programmes + cread.php templates saved (0 new on re-run, so no duplicates); ✓ transactions readable (0 in 7 days); ✓ feed list: 903 listed, 32 feeds of joined advertisers registered. First attempt failed because the env held the whole feed-list URL; the code now accepts a pasted URL and the key is never echoed.
-- Admitad live (14 Dec 12:31 IST): ✓ client-credentials token issued; ✗ ad space auto-detect missed BUYSENSE (id 3035485). Detection widened and the error now lists the account's ad spaces; owner setting `ADMITAD_WEBSITE_ID=3035485`.
+- Admitad live (14 Dec 12:31 IST): ✓ client-credentials token issued; ✗ ad space auto-detect missed BUYSENSE (id 3035485). Detection widened and the error now lists the account's ad spaces; owner set `ADMITAD_WEBSITE_ID=3035485`.
+- **Admitad live (14 Dec ~12:58 IST, deploy d45fbbf): all checks passed.** ✓ token; scopes granted advcampaigns_for_website, websites, statistics, deeplink_generator; ✓ ad space 3035485; ✓ 3 connected programmes visible; ✓ 3 programmes + gotolink templates saved (0 without a link); ✓ statistics readable (0 actions in 90 days). Note: this account's /websites/v2/ list returns empty with a valid token, so `ADMITAD_WEBSITE_ID` is required.
+- Agent tick via Hostinger cron confirmed working 14 Dec (A52 12:52, A06 12:53 IST).
 
 ## Not yet tested (honest list)
 - Docker image build and `docker compose up` on a real VPS (not used yet; Hostinger web hosting chosen).
