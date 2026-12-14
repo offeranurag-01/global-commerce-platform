@@ -145,3 +145,11 @@ describe('A09 re-screen and A15 margin floor (14 Dec fixes)', () => {
     expect((await db.query(`SELECT status FROM products WHERE id=$1`, [p])).rows[0].status).toBe('pending');
   });
 });
+
+describe('A23 indexability', () => {
+  it('indexes live products with an image, a priced offer and real content; not ones without an image', async () => {
+    await run('A23');
+    const rows = Object.fromEntries((await db.query(`SELECT slug, indexable FROM products WHERE slug IN ('kettle','mug')`)).rows.map((r) => [r.slug, r.indexable]));
+    expect(rows).toEqual({ kettle: true, mug: false }); // mug: no image, short description
+  });
+});

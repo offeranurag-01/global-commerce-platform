@@ -6,11 +6,11 @@ import { LEGAL } from '@/lib/legal';
 import { GUIDES } from '@/lib/guides';
 import { GIFT_COLLECTIONS, NEW_YEAR_COLLECTIONS } from '@/lib/christmas';
 
-export const revalidate = 3600;
+export const revalidate = 900;
 
 /** Only eligible pages: static pages, categories, available tools, and products the SEO agent marked indexable (S16.5, AC22). */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const products = (await api<{ slug: string; updated_at: string }[]>('/catalog/sitemap', { revalidate: 3600 })) ?? [];
+  const products = (await api<{ slug: string; updated_at: string }[]>('/catalog/sitemap', { revalidate: 900 })) ?? [];
   const u = (p: string, lastModified?: string) => ({ url: `${SITE_URL}${p}`, lastModified: lastModified ? new Date(lastModified) : undefined });
   return [
     u('/'), u('/categories'), u('/tools'), u('/assistant'), u('/guides'),
