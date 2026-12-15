@@ -8,6 +8,7 @@
  */
 import { llmComplete, llmConfigured, parseJsonFromText } from '@gacp/db';
 import type { AgentContext, AgentHandler } from '../context.js';
+import { readSignals } from './signals.js';
 
 const day = (d: Date) => d.toISOString().slice(0, 10);
 const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80);
@@ -32,7 +33,7 @@ export const contentWriting: AgentHandler = async (ctx) => {
   const cat = (await ctx.db.query(`SELECT c.id, c.name, c.slug, count(DISTINCT p.id)::int n FROM categories c JOIN products p ON p.category_id=c.id AND p.status='active' AND NOT p.is_synthetic
       JOIN offers o ON o.product_id=p.id AND o.status='active' AND o.country_code=$1
      WHERE NOT EXISTS (SELECT 1 FROM articles a WHERE a.generated_by='A25' AND a.verification->>'categoryId' = c.id::text AND a.updated_at > now() - interval '30 days')
-     GROUP BY c.id HAVING count(DISTINCT p.id) >= 3 ORDER BY n DESC LIMIT 1`, [market])).rows[0];
+     GROUP BY c.id HAVING count(DISTINCT p.id) >= 3 ORDER BY (c.id = ANY($2::uuid[])) DESC, n DESC LIMIT 1`, [market, (await readSignals(ctx.db)).hotCategoryIds])).rows[0];
   if (!cat) return { published, written: 0, note: `no category with 3+ live ${market} products left without a recent guide` };
   const products = (await ctx.db.query(`SELECT p.id, p.slug, p.title, left(coalesce(p.description,''), 600) description, coalesce(b.name,'') brand,
         coalesce((SELECT string_agg(s.key || ': ' || s.value || coalesce(' ' || s.unit,''), '; ') FROM (SELECT * FROM product_specs s WHERE s.product_id=p.id LIMIT 8) s), '') specs,

@@ -1,5 +1,5 @@
 /** A61 Growth + marketing agents (A30, A33, A34, A36, A39) on real rows, platforms replaced by a local stand-in. Requires TEST_DATABASE_URL. */
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import pg from 'pg';
 import { migrate, seed, setMarketingFetchForTests, setMailTransportForTests } from '@gacp/db';
 import { processJob } from '../src/orchestrator.js';
@@ -183,5 +183,26 @@ describe('A23 indexability', () => {
     await run('A23');
     const rows = Object.fromEntries((await db.query(`SELECT slug, indexable FROM products WHERE slug IN ('kettle','mug')`)).rows.map((r) => [r.slug, r.indexable]));
     expect(rows).toEqual({ kettle: true, mug: false }); // mug: no image, short description
+  });
+});
+
+describe('A30 page posts', () => {
+  it('shares the newest guide page from the sitemap once, with its own title and image', async () => {
+    await db.query(`DELETE FROM social_posts`);
+    vi.stubGlobal('fetch', async (u: string) => {
+      if (String(u).endsWith('/sitemap.xml')) return new Response('<urlset><url><loc>https://buysense.test/guides/best-gifts-for-dad</loc></url><url><loc>https://buysense.test/p/kettle</loc></url></urlset>');
+      if (String(u).endsWith('/guides/best-gifts-for-dad')) return new Response('<html><head><title>Best gifts for Dad under $50 | BuySense</title><meta property="og:image" content="https://buysense.test/og/dad.png"></head></html>');
+      return new Response('', { status: 404 });
+    });
+    try {
+      const r = await run('A30');
+      expect(r.pagePosts).toBe(3);
+      const p = (await db.query(`SELECT content FROM social_posts WHERE content ? 'page' AND platform='facebook'`)).rows[0].content;
+      expect(p).toMatchObject({ page: '/guides/best-gifts-for-dad', title: 'Best gifts for Dad under $50', imageUrl: 'https://buysense.test/og/dad.png' });
+      expect(p.link).toMatch(/utm_campaign=a30-page/);
+      expect(p.text).toMatch(/#ad/);
+      await db.query(`UPDATE social_posts SET created_at = now() - interval '1 day'`);
+      expect((await run('A30')).pagePosts ?? 0).toBe(0); // already shared this month
+    } finally { vi.unstubAllGlobals(); }
   });
 });

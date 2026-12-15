@@ -7,6 +7,9 @@
 - In-process self-tick: the web process runs due agents every SELF_TICK_MINUTES (default 5) besides the cron call, so agents keep working when the external cron stops (ticks stopped 07:30–11:00 UTC on 15 Dec). SELF_TICK=false turns it off.
 - A39 daily ad report: clicks, link clicks, impressions and CPC from Meta insights stored next to spend (ad_spend_daily) and shown in Admin → Marketing.
 - Social caps raised within platform norms: Facebook 3, Instagram 3, Pinterest 10 a day; A30 picks 3 products a day by default.
+- Team signals (owner: "see what is working in market daily ... pass information to each other"): A07 runs every 6 hours (migration 0023) and writes one shared record of what works for US shoppers from real data (clicks to shops, product views, site search, feed price drops, new feed products, Search Console). It hands the record to A06 (import), A61 (homepage featuring boost), A30 (posts lean to those categories) and A25 (next guide topic), and lists searches with no results for the owner (CJ imports only My Favorites).
+- A30 posts the newest guide, Christmas/New Year collection or article page once a day (from the sitemap and articles table, title and og:image from the page itself). Approved posts the cap could not fit within 36 hours expire so fresher ones go out.
+
 ### Fixed
 - Facebook Page posts failed with Meta (#200) because the system-user token was used directly. Posts now use the Page token from GET /{page}?fields=access_token (cached 1 h); recent posts that failed for this reason are retried once. If Meta returns no Page token, an urgent owner action explains which permissions to add.
 - A39 Christmas ad: drafted even when no US partner gift with an image exists yet, using the brand image and the /christmas/gifts-under-50 page.

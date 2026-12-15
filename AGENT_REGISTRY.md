@@ -14,7 +14,7 @@ Schedules below are defaults (UTC unless noted). The live schedule is in `agent_
 | A04 | CTO Agent | executive | `0 */6 * * *` | — | no | no | ✅ implemented |
 | A05 | CMO Agent | executive | `0 3 * * 1` | — | yes | no | ✅ implemented |
 | A06 | Product Discovery | product_research | `*/15 * * * *` | at least one authorised product feed configured | no | no | ✅ implemented |
-| A07 | Trend Research | product_research | `0 1 * * *` | — | no | no | ✅ implemented |
+| A07 | Trend Research | product_research | `0 */6 * * *` | — | no | no | ✅ implemented |
 | A08 | Competitor Research | product_research | `40 */2 * * *` | — | no | no | ✅ implemented |
 | A09 | Product Validation | product_research | `*/30 * * * *` | — | no | no | ✅ implemented |
 | A10 | Product Categorisation | product_research | `*/30 * * * *` | — | no | no | ✅ implemented |

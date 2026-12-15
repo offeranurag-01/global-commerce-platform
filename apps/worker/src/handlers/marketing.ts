@@ -13,6 +13,7 @@ import {
 } from '@gacp/db';
 import { allowedAdSpend, screenProduct } from '@gacp/core';
 import type { AgentContext, AgentHandler } from '../context.js';
+import { readSignals } from './signals.js';
 
 const site = (ctx: AgentContext) => (ctx.env.SITE_URL ?? 'https://buysense.online').replace(/\/$/, '');
 const day = (d: Date) => d.toISOString().slice(0, 10);
@@ -33,7 +34,7 @@ async function promotable(ctx: AgentContext, limit: number, country?: string) {
       WHERE p.status='active' AND NOT p.is_synthetic AND p.merged_into IS NULL
         AND NOT EXISTS (SELECT 1 FROM social_posts s WHERE s.product_id=p.id AND s.created_at > now() - interval '30 days')
         AND NOT EXISTS (SELECT 1 FROM campaigns c WHERE c.payload->>'productId' = p.id::text AND c.created_at > now() - interval '30 days')
-      ORDER BY p.featured_rank NULLS LAST, p.deal_pct DESC NULLS LAST, p.published_at DESC NULLS LAST LIMIT $1`, [limit, country ?? null])).rows;
+      ORDER BY (p.category_id = ANY($3::uuid[])) DESC, p.featured_rank NULLS LAST, p.deal_pct DESC NULLS LAST, p.published_at DESC NULLS LAST LIMIT $1`, [limit, country ?? null, (await readSignals(ctx.db)).hotCategoryIds])).rows;
 }
 /**
  * Christmas push (15 Dec 2026, goal: first US sale). Until CHRISTMAS_PROMO_UNTIL (default 23 Dec, 'off' disables),
@@ -66,8 +67,45 @@ async function christmasPicks(ctx: AgentContext, limit: number, maxPrice = 50, s
       WHERE p.status='active' AND NOT p.is_synthetic AND p.merged_into IS NULL
         AND EXISTS (SELECT 1 FROM product_images i WHERE i.product_id=p.id)
         AND (NOT $3 OR NOT EXISTS (SELECT 1 FROM social_posts s WHERE s.product_id=p.id AND s.created_at > now() - interval '30 days'))
-      ORDER BY o.network_rank, p.featured_rank NULLS LAST, p.deal_pct DESC NULLS LAST, o.price LIMIT $1`, [limit, maxPrice, skipRecentlyPosted])).rows
+      ORDER BY o.network_rank, (p.category_id = ANY($4::uuid[])) DESC, p.featured_rank NULLS LAST, p.deal_pct DESC NULLS LAST, o.price LIMIT $1`, [limit, maxPrice, skipRecentlyPosted, (await readSignals(ctx.db)).hotCategoryIds])).rows
     .filter((p) => p.legal_ok && !screenProduct(p.title).flagged);
+}
+/**
+ * One post a day for the newest content page not yet shared: buying guides, Christmas/New Year collections and A25 articles
+ * (traffic thread, 15 Dec: "posts should also link to new guide pages"). Pages come from our own sitemap and articles table;
+ * the title and image come from the page's own <title> and og:image, falling back to the brand image.
+ */
+async function pagePost(ctx: AgentContext, auto: boolean): Promise<number> {
+  const done = Number((await ctx.db.query(`SELECT count(*) n FROM social_posts WHERE created_by='A30' AND content ? 'page' AND created_at > now() - interval '20 hours'`)).rows[0].n);
+  if (done) return 0;
+  const base = site(ctx);
+  const paths: string[] = (await ctx.db.query(`SELECT '/articles/' || slug p FROM articles WHERE status='published' AND published_at > now() - interval '30 days' ORDER BY published_at DESC LIMIT 10`)).rows.map((r) => r.p);
+  try {
+    const xml = await (await fetch(`${base}/sitemap.xml`, { signal: AbortSignal.timeout(10_000) })).text();
+    for (const m of xml.matchAll(/<loc>([^<]+)<\/loc>/g)) {
+      const u = m[1]!.replace(base, '');
+      if (/^\/(guides|christmas|new-year)\/[a-z0-9-]+$/.test(u) && !paths.includes(u)) paths.push(u);
+    }
+  } catch { /* the sitemap is best-effort; articles still work */ }
+  const posted = new Set((await ctx.db.query(`SELECT content->>'page' p FROM social_posts WHERE content ? 'page' AND created_at > now() - interval '30 days'`)).rows.map((r) => r.p));
+  const path = paths.find((x) => !posted.has(x));
+  if (!path) return 0;
+  let title = path.split('/').pop()!.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase());
+  let image = `${base}/og-image-1200x630.png`;
+  try {
+    const html = (await (await fetch(`${base}${path}`, { signal: AbortSignal.timeout(10_000) })).text()).slice(0, 200_000);
+    const t = html.match(/<title[^>]*>([^<]{5,140})<\/title>/i)?.[1]; if (t) title = t.replace(/\s*[|·–-]\s*BuySense\s*$/i, '').replace(/&amp;/g, '&').replace(/&#x27;|&#39;/g, "'").trim();
+    const og = html.match(/<meta[^>]+property="og:image"[^>]+content="([^"]+)"/i)?.[1]; if (og && /^https:\/\//.test(og)) image = og.replace(/&amp;/g, '&');
+  } catch { /* keep the fallbacks */ }
+  let n = 0;
+  for (const platform of ['facebook', 'instagram', 'pinterest'] as const) {
+    const link = utm(`${base}${path}`, platform, 'social', 'a30-page');
+    const text = `${title}\nOur latest guide on BuySense: real prices from stores we compare every day.\n${link}\n${DISCLOSURE}`;
+    await ctx.db.query(`INSERT INTO social_posts (platform, product_id, content, disclosure_included, created_by, status, approved_at) VALUES ($1,NULL,$2,true,'A30',$3,$4)`,
+      [platform, JSON.stringify({ text, link, title, imageUrl: image, page: path }), auto ? 'approved' : 'draft', auto ? ctx.now : null]);
+    n++;
+  }
+  return n;
 }
 const affiliate = (model: string) => model === 'affiliate' || model === 'software_affiliate';
 function copy(ctx: AgentContext, p: Record<string, any>, platform: string) {
@@ -112,6 +150,8 @@ export const socialManager: AgentHandler = async (ctx) => {
       drafted++; if (auto) autoApproved++;
     }
   }
+  const pagePosts = already ? 0 : await pagePost(ctx, auto);
+  drafted += pagePosts; if (auto) autoApproved += pagePosts;
   const videos = await ingestVideos(ctx, auto);
   drafted += videos; if (auto) autoApproved += videos;
   if (autoApproved) { await ctx.enqueueTask('A33', 'run_now', {}, `a33-auto-${day(ctx.now)}`); await ctx.enqueueTask('A34', 'run_now', {}, `a34-auto-${day(ctx.now)}`); }
@@ -120,7 +160,7 @@ export const socialManager: AgentHandler = async (ctx) => {
     reason: `New drafts for ${products.map((p) => p.title).join(', ')}. Nothing is posted until you approve it.`,
     recommendedResponse: 'Admin → Marketing: approve, edit or reject each post. Without platform tokens you can copy the text and post it yourself, then press "I posted it".',
     dedupeKey: `a30-drafts:${day(ctx.now)}` });
-  return { drafted, autoApproved, videoPosts: videos, collectionPosts, christmas: !!gifts.length, autoPublish: auto, products: products.length, waiting, expired: expired.rowCount ?? 0, platformsConnected: socialConfig(ctx.env) };
+  return { drafted, autoApproved, videoPosts: videos, collectionPosts, pagePosts, christmas: !!gifts.length, autoPublish: auto, products: products.length, waiting, expired: expired.rowCount ?? 0, platformsConnected: socialConfig(ctx.env) };
 };
 
 /**
@@ -167,6 +207,8 @@ async function publishApproved(ctx: AgentContext, platforms: string[]) {
   const out: Record<string, number> = { published: 0, failed: 0, skipped: 0 };
   for (const platform of platforms) {
     if (!cfg[platform]) continue;
+    // Posts the daily cap could not fit within 36 hours make way for fresher ones (Pinterest's cap of 10 takes every daily post).
+    await ctx.db.query(`UPDATE social_posts SET status='cancelled', error='expired: the daily cap was full for 36 hours' WHERE platform=$1 AND status='approved' AND approved_at < now() - interval '36 hours'`, [platform]);
     // Facebook posts that failed only because a system-user token was used instead of a Page token (fixed 15 Dec): retry once.
     if (platform === 'facebook') await ctx.db.query(`UPDATE social_posts SET status='approved', error=NULL, content = content || '{"retriedPageToken":true}'::jsonb
         WHERE platform='facebook' AND status='failed' AND created_at > now() - interval '3 days' AND error LIKE 'Meta 403: (#200)%' AND NOT (content ? 'retriedPageToken')`);

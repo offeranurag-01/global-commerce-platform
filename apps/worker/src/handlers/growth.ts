@@ -6,6 +6,7 @@
  * - Featuring never uses commission (S9.6): value (price drop), availability, listing quality and shopper interest only.
  */
 import type { AgentHandler } from '../context.js';
+import { readSignals } from './signals.js';
 
 const GROWTH = 0.15; // weekly growth target over last week's actual
 const MILESTONES: Record<string, number> = { sessions: 100, product_views: 50, outbound_clicks: 10, paid_orders: 1, live_products: 50 };
@@ -61,7 +62,9 @@ export const growth: AgentHandler = async (ctx) => {
         extract(epoch FROM now() - coalesce(p.published_at, p.created_at)) / 86400 AS age_days
       FROM products p WHERE p.status='active' AND p.merged_into IS NULL AND NOT p.is_synthetic
         AND EXISTS (SELECT 1 FROM offers o WHERE o.product_id=p.id AND o.status='active' AND o.availability='in_stock')`)).rows;
-  const scored = cands.map((c) => ({ ...c, s: 0.4 * Math.min(1, c.deal / 30) + 0.25 * (c.views >= 20 ? Math.min(1, c.clicks / c.views / 0.1) : 0)
+  // Team signals from A07: categories that are working for shoppers this week get a boost (never commission).
+  const hot = new Set((await readSignals(db)).hotCategoryIds);
+  const scored = cands.map((c) => ({ ...c, s: (hot.has(c.category_id) ? 0.2 : 0) + 0.4 * Math.min(1, c.deal / 30) + 0.25 * (c.views >= 20 ? Math.min(1, c.clicks / c.views / 0.1) : 0)
     + 0.2 * (c.quality / 2) + 0.15 * Math.max(0, 1 - Number(c.age_days) / 30) })).sort((a, b) => b.s - a.s);
   const perCat = new Map<string, number>(); const featured: string[] = [];
   for (const c of scored) {

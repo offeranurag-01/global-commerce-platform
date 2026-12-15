@@ -1,5 +1,6 @@
 import { listingMeta, verifyArticle, categoriseEnquiry, replyDraft } from '@gacp/core';
 import { smtpConfig } from '@gacp/db';
+import { computeSignals, saveSignals } from './signals.js';
 import type { AgentHandler } from '../context.js';
 
 const BATCH = 1000;
@@ -58,7 +59,18 @@ export const trendResearch: AgentHandler = async (ctx) => {
       FROM w WHERE this_week >= 3 AND this_week > prev_week ORDER BY growth DESC, this_week DESC LIMIT 25`)).rows;
   const unmet = (await ctx.db.query(`SELECT lower(trim(query)) query, count(*)::int n FROM search_history
       WHERE searched_at > now() - interval '14 days' AND results = 0 GROUP BY 1 HAVING count(*) >= 3 ORDER BY 2 DESC LIMIT 25`)).rows;
-  const out = { risingSearches: rising, unmetDemand: unmet, source: 'BuySense on-site search only; no external trend data is connected' };
+  // Shared signals for the whole team (owner, 15 Dec): what is working for US shoppers, handed to the agents that act on it.
+  const market = (ctx.env.DEFAULT_MARKET ?? 'US').toUpperCase();
+  const signals = await computeSignals(ctx.db, market, ctx.now);
+  await saveSignals(ctx.db, signals);
+  const d = ctx.now.toISOString().slice(0, 13);
+  for (const code of ['A06', 'A61', 'A30', 'A25']) await ctx.enqueueTask(code, 'run_now', { reason: 'new team signals from A07' }, `a07-${code}-${d}`);
+  const gaps = [...new Set([...signals.gaps.map((g) => g.keyword), ...unmet.map((u) => u.query)])].slice(0, 8);
+  if (gaps.length) await ctx.ownerAction({ kind: 'other', service: 'catalogue', urgency: 'normal', title: `Shoppers want products we don't have yet: ${gaps.slice(0, 3).join(', ')}`,
+    reason: `Searches on BuySense with no results in the last 7 days: ${gaps.join(', ')}. CJdropshipping imports only items in My Favorites, and the other networks add products through their feeds.`,
+    recommendedResponse: 'Favourite matching US-warehouse items on cjdropshipping.com (or ask Claude to do it in your Chrome), or join an Awin/Admitad programme that sells them.', dedupeKey: `a07-gaps:${ctx.now.toISOString().slice(0, 10)}` });
+  const out = { risingSearches: rising, unmetDemand: unmet, hotCategories: signals.hotCategories, hotKeywords: signals.hotKeywords, handedTo: ['A06', 'A61', 'A30', 'A25'],
+    source: 'Real BuySense data: clicks, page views, site search, feed price drops and Search Console. No paid trend service is connected.' };
   await ctx.setState(out);
   return out;
 };

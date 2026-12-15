@@ -41,6 +41,13 @@ describe('content and support agents', () => {
     const r = await run('A07');
     expect(r.risingSearches[0]).toMatchObject({ query: 'air fryer', this_week: 4, prev_week: 1, growth: 2.5 });
     expect(r.unmetDemand[0]).toMatchObject({ query: 'air fryer', n: 5 });
+    // Team signals: shared with the agents that act on them, with a gap list for the owner.
+    expect(r.handedTo).toEqual(['A06', 'A61', 'A30', 'A25']);
+    const sig = (await db.query(`SELECT value FROM system_settings WHERE key='team_signals'`)).rows[0].value;
+    expect(sig.gaps[0]).toMatchObject({ keyword: 'air fryer' });
+    expect(sig.hotKeywords.some((k: any) => k.keyword === 'air fryer' && k.source === 'site search')).toBe(true);
+    expect((await db.query(`SELECT count(*)::int n FROM agent_tasks WHERE created_by='A07' AND agent_code='A30'`)).rows[0].n).toBe(1);
+    expect((await db.query(`SELECT title FROM owner_actions WHERE dedupe_key LIKE 'a07-gaps:%'`)).rows[0].title).toMatch(/air fryer/);
   });
 
   it('A41 triages enquiries, drafts policy replies, and asks the owner to reply', async () => {

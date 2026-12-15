@@ -69,3 +69,5 @@ _Run: 13 Dec 2026, build session 1, Node 22, PostgreSQL 16 + pgvector, Redis 7. 
 - Worker 106/106, core 49/49, api 37/37, web 17/17, server 6/6.
 - New assertions: Facebook /feed is called with the Page token from `?fields=access_token`, not the system-user token; A61 revenue counts approved + pending commission ($20) and ignores reversed commission and GMV; monthly_targets row written; A39 stores clicks 42 and CPC 2.38 from insights; tick lease still lets only one of two concurrent ticks run.
 - Live check pending after deploy: self-tick running (agents' last_run_at moving), Facebook post published, A39 draft visible in Admin → Marketing.
+- Team signals: A07 writes team_signals (site-search keyword, gap 'air fryer'), queues A30 and raises the gap owner action; A30 shares /guides/best-gifts-for-dad once with its own title and og:image, not again within 30 days. Worker 107/107.
+- Live: budget paid_ads_daily_inr set to 150 in Admin (PATCH 200, 11:24 UTC) on the owner's instruction.

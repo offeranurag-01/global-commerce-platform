@@ -1,0 +1,54 @@
+/**
+ * Team signals (owner, 15 Dec 2026: "agents see what is working in the market daily ... pass information to each other").
+ * A07 writes one shared record of what is working for US shoppers; A06, A25, A30, A39 and A61 read it.
+ * Sources are real data only: clicks to shops, product page views, on-site searches, Search Console queries and
+ * price drops in the partner feeds. No external "trend" claim is invented; the record lists its sources.
+ */
+import type pg from 'pg';
+
+export interface TeamSignals {
+  at: string;
+  market: string;
+  hotCategories: { id: string; name: string; slug: string; score: number; why: string[] }[];
+  hotKeywords: { keyword: string; source: string; n: number }[];
+  gaps: { keyword: string; n: number }[];
+  sources: string[];
+}
+
+/** Signals younger than 48 hours, or an empty set. */
+export async function readSignals(db: pg.Pool | pg.PoolClient): Promise<{ hotCategoryIds: string[]; signals: TeamSignals | null }> {
+  const v = (await db.query(`SELECT value FROM system_settings WHERE key='team_signals' AND updated_at > now() - interval '48 hours'`)).rows[0]?.value as TeamSignals | undefined;
+  return { hotCategoryIds: v?.hotCategories?.map((c) => c.id) ?? [], signals: v ?? null };
+}
+
+export async function computeSignals(db: pg.Pool | pg.PoolClient, market: string, now: Date): Promise<TeamSignals> {
+  const since = new Date(now.getTime() - 7 * 86400_000).toISOString();
+  // Category score: clicks to shops (x3), product page views (x1), live price drops >= 10% (x0.5), new products this week (x0.2).
+  const cats = (await db.query(`
+    WITH clicks AS (SELECT p.category_id id, count(*)::int n FROM affiliate_clicks k JOIN offers o ON o.id=k.offer_id JOIN products p ON p.id=o.product_id
+                     WHERE k.clicked_at >= $1 AND (k.country_code=$2 OR o.country_code=$2) GROUP BY 1),
+         views AS (SELECT p.category_id id, count(*)::int n FROM analytics_events e JOIN products p ON e.path = '/p/' || p.slug
+                     WHERE e.event='page_view' AND e.occurred_at >= $1 GROUP BY 1),
+         deals AS (SELECT p.category_id id, count(DISTINCT p.id)::int n FROM products p JOIN offers o ON o.product_id=p.id AND o.status='active' AND o.country_code=$2
+                     WHERE p.status='active' AND p.deal_pct >= 10 GROUP BY 1),
+         fresh AS (SELECT p.category_id id, count(DISTINCT p.id)::int n FROM products p JOIN offers o ON o.product_id=p.id AND o.status='active' AND o.country_code=$2
+                     WHERE p.status='active' AND coalesce(p.published_at, p.created_at) >= $1 GROUP BY 1)
+    SELECT c.id, c.name, c.slug, coalesce(k.n,0) clicks, coalesce(v.n,0) views, coalesce(d.n,0) deals, coalesce(f.n,0) fresh,
+           (3*coalesce(k.n,0) + coalesce(v.n,0) + 0.5*coalesce(d.n,0) + 0.2*coalesce(f.n,0))::float score
+      FROM categories c LEFT JOIN clicks k ON k.id=c.id LEFT JOIN views v ON v.id=c.id LEFT JOIN deals d ON d.id=c.id LEFT JOIN fresh f ON f.id=c.id
+     WHERE coalesce(k.n,0) + coalesce(v.n,0) + coalesce(d.n,0) + coalesce(f.n,0) > 0
+     ORDER BY score DESC LIMIT 8`, [since, market])).rows;
+  const hotCategories = cats.map((c) => ({ id: c.id, name: c.name, slug: c.slug, score: Math.round(c.score * 10) / 10,
+    why: [c.clicks && `${c.clicks} clicks to shops`, c.views && `${c.views} product views`, c.deals && `${c.deals} price drops`, c.fresh && `${c.fresh} new products`].filter(Boolean) as string[] }));
+  const searches = (await db.query(`SELECT lower(trim(query)) q, count(*)::int n FROM search_history WHERE searched_at >= $1 AND (country_code IS NULL OR country_code=$2)
+      GROUP BY 1 HAVING count(*) >= 2 ORDER BY 2 DESC LIMIT 10`, [since, market])).rows;
+  const gsc = (await db.query(`SELECT query q, impressions n FROM search_queries WHERE period_end >= $1::date - 7 ORDER BY impressions DESC LIMIT 10`, [now.toISOString().slice(0, 10)]).catch(() => ({ rows: [] }))).rows;
+  const gaps = (await db.query(`SELECT lower(trim(query)) keyword, count(*)::int n FROM search_history WHERE searched_at >= $1 AND results = 0 GROUP BY 1 HAVING count(*) >= 2 ORDER BY 2 DESC LIMIT 10`, [since])).rows;
+  const hotKeywords = [...searches.map((s) => ({ keyword: s.q, source: 'site search', n: s.n })), ...gsc.map((s) => ({ keyword: s.q, source: 'Google Search Console', n: Number(s.n) }))];
+  return { at: now.toISOString(), market, hotCategories, hotKeywords, gaps,
+    sources: ['clicks to shops', 'product page views', 'partner feed price drops', 'new feed products', 'site search', 'Search Console (when connected)'] };
+}
+
+export async function saveSignals(db: pg.Pool | pg.PoolClient, s: TeamSignals) {
+  await db.query(`INSERT INTO system_settings (key, value) VALUES ('team_signals', $1::jsonb) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now()`, [JSON.stringify(s)]);
+}
