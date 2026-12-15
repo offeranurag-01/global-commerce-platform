@@ -10,6 +10,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { createApp as createApi } from '@gacp/api/app';
 import { runTick } from '@gacp/worker';
 import { pageViewCounter } from './pageviews.mjs';
+import { shield } from './shield.mjs';
 
 function secretOk(given, expected) {
   if (!expected || expected.length < 24 || typeof given !== 'string') return false;
@@ -25,6 +26,9 @@ export async function buildServer({ db, env = process.env, nextHandler = null })
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
+  // Security headers, scanner-probe blocking and a per-IP flood ceiling for every path (shield.mjs).
+  const guard = shield({ db, env });
+  app.use(guard.middleware);
 
   app.post('/internal/tick', async (req, res) => {
     if (!secretOk(req.get('x-cron-secret'), env.CRON_SECRET)) return res.status(401).json({ error: 'unauthorised' });
@@ -42,5 +46,5 @@ export async function buildServer({ db, env = process.env, nextHandler = null })
   app.use('/api', apiExpress);
   app.use('/go', (req, res, next) => { req.url = '/go' + req.url; apiExpress(req, res, next); });
   if (nextHandler) app.all('/{*splat}', (req, res) => nextHandler(req, res));
-  return { app, api, pageViews: pv };
+  return { app, api, pageViews: pv, shield: guard };
 }

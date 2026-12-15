@@ -1,5 +1,6 @@
 import { Body, Controller, Get, Param, Post, Query, Req, Res, BadRequestException, NotFoundException, ServiceUnavailableException, HttpCode } from '@nestjs/common';
-import { sendMail, smtpConfig, llmComplete, llmConfigured, LlmBudgetError, ensureReferralCode, loadReferralTerms } from '@gacp/db';
+import { Throttle } from '@nestjs/throttler';
+import { ipHash, sendMail, smtpConfig, llmComplete, llmConfigured, LlmBudgetError, ensureReferralCode, loadReferralTerms } from '@gacp/db';
 import type { Request, Response } from 'express';
 import type pg from 'pg';
 import { z } from 'zod';
@@ -8,6 +9,14 @@ import { InjectPool } from './db.js';
 import { loadSession } from './auth.js';
 
 const Country = z.string().regex(/^[A-Z]{2}$/);
+// Forms that send an email (S27, 15 Dec 2026): a few per minute per IP, and a site-wide hourly ceiling on confirmation
+// emails, so nobody can use BuySense to flood other people's inboxes or ruin the mail domain's reputation.
+const FORM_LIMIT = { default: { limit: Number(process.env.FORM_RATE_LIMIT_PER_MINUTE ?? 5), ttl: 60_000 } };
+const SIGNUP_MAILS_PER_HOUR = Number(process.env.SIGNUP_MAILS_PER_HOUR ?? 60);
+async function mailCeilingReached(db: pg.Pool): Promise<boolean> {
+  const n = Number((await db.query(`SELECT count(*) n FROM email_log WHERE kind IN ('alert_confirm','newsletter_confirm','referral') AND sent_at > now() - interval '1 hour'`)).rows[0].n);
+  return n >= SIGNUP_MAILS_PER_HOUR;
+}
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const page = (title: string, msg: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(title)}</title></head><body style="font-family:system-ui,sans-serif;max-width:520px;margin:15vh auto;padding:0 16px;color:#0B2033"><h1 style="font-size:1.5rem">${esc(title)}</h1><p>${esc(msg)}</p><p><a href="/" style="color:#0B7D72">Back to ${esc(process.env.BRAND_NAME ?? 'BuySense')}</a></p></body></html>`;
 
@@ -157,8 +166,8 @@ export class PublicController {
     const isBot = !ua || /bot|crawl|spider|slurp|preview|facebookexternalhit|embedly|whatsapp|telegram|curl|wget|python|node-fetch|axios|undici|go-http|java\/|headless|lighthouse|monitor|scan|check/i.test(ua);
     const uaClass = isBot ? (ua.match(/[a-z]*bot|crawler|spider|facebookexternalhit|curl|python|node|axios|undici|headless|lighthouse/i)?.[0]?.toLowerCase() ?? 'unknown') : /mobile/i.test(ua) ? 'mobile' : 'desktop';
     const internal = !!req.cookies?.sid && !!(await loadSession(this.db, req).catch(() => null))?.isAdmin;
-    await this.db.query(`INSERT INTO affiliate_clicks (offer_id, sub_id, session_id, country_code, referrer, is_bot, ua_class, internal) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-      [o.id, subId, (req.cookies?.vid as string | undefined) ?? null, o.country_code, (req.headers.referer ?? '').slice(0, 500) || null, isBot, uaClass, internal]);
+    await this.db.query(`INSERT INTO affiliate_clicks (offer_id, sub_id, session_id, country_code, referrer, is_bot, ua_class, internal, ip_hash) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+      [o.id, subId, (req.cookies?.vid as string | undefined) ?? null, o.country_code, (req.headers.referer ?? '').slice(0, 500) || null, isBot, uaClass, internal, ipHash(req.ip)]);
     const url = new URL(o.tracked_url);
     if (url.protocol !== 'https:') throw new NotFoundException();
     const subParam = process.env.AFFILIATE_SUBID_PARAM;
@@ -169,7 +178,7 @@ export class PublicController {
   }
 
   /** Contact form (S19). Stored for the Customer Support agent; replies are sent by a person. */
-  @Post('contact') @HttpCode(201)
+  @Post('contact') @HttpCode(201) @Throttle(FORM_LIMIT)
   async contact(@Body() body: unknown) {
     const p = z.object({
       email: z.string().email().max(254), subject: z.string().max(200).optional(), message: z.string().min(10).max(5000),
@@ -185,7 +194,7 @@ export class PublicController {
   }
 
   /** Price-drop / back-in-stock alerts (S18). Double opt-in: the alert starts only after the email link is clicked. */
-  @Post('alerts') @HttpCode(201)
+  @Post('alerts') @HttpCode(201) @Throttle(FORM_LIMIT)
   async alert(@Body() body: unknown) {
     const p = z.object({
       email: z.string().email().max(254), productSlug: z.string().regex(/^[a-z0-9-]{1,200}$/),
@@ -194,6 +203,7 @@ export class PublicController {
     }).safeParse(body);
     if (!p.success) throw new BadRequestException('invalid input');
     if (!smtpConfig(process.env)) throw new ServiceUnavailableException('Email alerts are not available yet. Please check back soon.');
+    if (await mailCeilingReached(this.db)) throw new ServiceUnavailableException('Sign-ups are busy right now. Please try again in an hour.');
     const prod = (await this.db.query(`SELECT id, title FROM products WHERE slug=$1`, [p.data.productSlug])).rows[0];
     if (!prod) throw new NotFoundException();
     const recent = Number((await this.db.query(`SELECT count(*) n FROM price_alerts WHERE email=$1 AND created_at > now() - interval '24 hours'`, [p.data.email])).rows[0].n);
@@ -238,13 +248,14 @@ export class PublicController {
     return { enabled: t.enabled, friendPct: t.friendPct, friendMaxUsd: t.friendMaxUsd, referrerPct: t.referrerPct, referrerMaxUsd: t.referrerMaxUsd, holdDays: t.holdDays, voucherDays: t.voucherDays };
   }
 
-  @Post('referrals/link') @HttpCode(200)
+  @Post('referrals/link') @HttpCode(200) @Throttle(FORM_LIMIT)
   async referralLink(@Body() body: unknown) {
     const p = z.object({ email: z.string().email().max(254) }).safeParse(body);
     if (!p.success) throw new BadRequestException('Please enter a valid email address.');
     if (!smtpConfig(process.env)) throw new ServiceUnavailableException('Referral links are not available yet.');
     const t = await loadReferralTerms(this.db);
     if (!t.enabled) throw new ServiceUnavailableException('The referral programme is paused.');
+    if (await mailCeilingReached(this.db)) throw new ServiceUnavailableException('Sign-ups are busy right now. Please try again in an hour.');
     const { code, lastSentAt } = await ensureReferralCode(this.db, p.data.email);
     if (lastSentAt && Date.now() - new Date(lastSentAt).getTime() < 3600_000) return { status: 'sent' };
     const brand = process.env.BRAND_NAME ?? 'BuySense'; const site = (process.env.SITE_URL ?? 'https://buysense.online').replace(/\/$/, '');
@@ -258,13 +269,14 @@ export class PublicController {
     return { status: sent.status === 'sent' ? 'sent' : 'not_sent' };
   }
 
-  @Post('newsletter') @HttpCode(200)
+  @Post('newsletter') @HttpCode(200) @Throttle(FORM_LIMIT)
   async newsletter(@Body() body: unknown, @Req() req: Request) {
     const p = z.object({ email: z.string().email().max(254) }).safeParse(body);
     if (!p.success) throw new BadRequestException('Please enter a valid email address.');
     if (!smtpConfig(process.env)) throw new ServiceUnavailableException('Email sign-up is not available yet.');
     const recent = Number((await this.db.query(`SELECT count(*) n FROM newsletter_signups WHERE email=$1 AND created_at > now() - interval '1 hour'`, [p.data.email])).rows[0].n);
     if (recent >= 2) return { status: 'confirmation_sent' };
+    if (await mailCeilingReached(this.db)) throw new ServiceUnavailableException('Sign-ups are busy right now. Please try again in an hour.');
     const token = randomBytes(24).toString('base64url');
     await this.db.query(`INSERT INTO newsletter_signups (token, email, ip) VALUES ($1,$2,$3)`, [token, p.data.email, req.ip ?? null]);
     const brand = process.env.BRAND_NAME ?? 'BuySense'; const site = (process.env.SITE_URL ?? 'https://buysense.online').replace(/\/$/, '');
@@ -296,10 +308,13 @@ export class PublicController {
   }
 
   /** Marketing consent (S17.7). Opt-out always wins and is immediate. */
-  @Post('consent') @HttpCode(200)
+  @Post('consent') @HttpCode(200) @Throttle(FORM_LIMIT)
   async consent(@Body() body: unknown, @Req() req: Request) {
     const p = z.object({ email: z.string().email().max(254), channel: z.enum(['email', 'web_push']), status: z.enum(['opted_in', 'opted_out']), source: z.string().max(100) }).safeParse(body);
     if (!p.success) throw new BadRequestException();
+    // Anyone can stop marketing to an address, but only the double opt-in links can start it: otherwise a stranger could
+    // sign up someone else's email (S27 / S17.7, 15 Dec 2026).
+    if (p.data.status === 'opted_in') throw new BadRequestException('Use the sign-up form; it sends a confirmation email.');
     await this.db.query(`INSERT INTO marketing_consent (email, channel, status, source, ip) VALUES ($1,$2,$3,$4,$5)
       ON CONFLICT (email, channel) DO UPDATE SET status=EXCLUDED.status, source=EXCLUDED.source, ip=EXCLUDED.ip, changed_at=now()`,
       [p.data.email, p.data.channel, p.data.status, p.data.source, req.ip ?? null]);
@@ -307,7 +322,7 @@ export class PublicController {
   }
 
   /** First-party analytics (S25). Only called by the site after cookie consent for non-essential tracking. */
-  @Post('events') @HttpCode(204)
+  @Post('events') @HttpCode(204) @Throttle({ default: { limit: 60, ttl: 60_000 } })
   async event(@Body() body: unknown, @Req() req: Request) {
     const p = z.object({
       event: z.enum(['page_view', 'search', 'tool_use', 'add_to_cart', 'checkout_start']),

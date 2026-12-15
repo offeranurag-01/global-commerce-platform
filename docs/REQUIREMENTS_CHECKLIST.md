@@ -492,8 +492,8 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 |---|---|---|
 | S27.1 | Secure auth, admin MFA (TOTP), RBAC, least-privilege agents | ☑ TOTP MFA mandatory for admins (API test); agent permissions narrow-only |
 | S27.2 | Credential management (refs only in DB, secrets in env/secret store), encryption of sensitive fields | ☑ AES-256-GCM, secrets only in env |
-| S27.3 | Input validation, secure uploads, rate limiting, session management | ◐ zod validation, throttler, hashed sessions; uploads not built |
-| S27.4 | Secure webhooks, audit logging, dependency updates, backups, recovery, privacy controls, data deletion | ◐ audit_logs, backups + restore test; webhooks pending PayPal |
+| S27.3 | Input validation, secure uploads, rate limiting, session management | ◐ zod validation, throttler, hashed sessions; 15 Dec: login/2FA lockouts, form + mail ceilings, site shield (probe blocking, 300/min/IP), all tested (api/server tests); uploads not built |
+| S27.4 | Secure webhooks, audit logging, dependency updates, backups, recovery, privacy controls, data deletion | ◐ audit_logs, security_events (hashed IPs, 90-day retention), A55 hourly threat watch (worker test), Dependabot + weekly pnpm audit, backups + restore test; webhooks pending PayPal |
 | S27.5 | External content untrusted; cannot change permissions/reveal secrets/authorise payments | HR.11 |
 | S27.6 | Research agents separated from financial execution | ☑ financial agents flagged; no LLM in money paths |
 | S27.7 | Integration allowlists | ☑ affiliate link host allowlist |

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.5 — 15 Dec 2026 — Security hardening (S27)
+Owner: "check for this type of threats in future and secure the website" (after the 134-click automated burst of 14 Dec).
+### Added
+- Site shield in front of every page, API call and /go link (apps/server/shield.mjs): security headers on pages (HSTS, nosniff, referrer policy, CSP frame-ancestors/base-uri/object-src, COOP); scanner probes such as /.env, /.git, /wp-admin and *.php get a fast 404 and are logged; 5 probes in 10 minutes block that source for an hour; 300 requests/min/IP flood ceiling. Health checks, static assets and the site's own renders are exempt; private/proxy addresses are never blocked. SHIELD_ENFORCE=false switches blocking off.
+- Brute-force protection: login and 2FA 10/min/IP; 10 wrong passwords in 15 min lock the account for 15 min from any IP; 5 wrong 2FA codes end the session; unknown emails take as long as known ones (no account discovery by timing).
+- Email-abuse limits: contact, alerts, newsletter and referral forms 5/min/IP; site-wide ceiling of 60 confirmation emails/hour. Public /consent accepts opt-outs only (opt-in needs the emailed link).
+- security_events table and affiliate_clicks.ip_hash (migration 0027): IPs only as a keyed hash, kept 90 days.
+- A55 now hourly: counts probes, blocks, rate-limit hits, failed logins/2FA, lockouts; marks click bursts (20+/hour from one source) as bot clicks; raises owner actions only for sign-in attacks (critical), bursts and heavy scanning. Admin endpoint /api/admin/security/summary.
+- Dependabot (weekly npm and Actions updates) and a weekly `pnpm audit --prod --audit-level high` CI job.
+
 ## 0.7.4 — 15 Dec 2026 — Visitor counting and click quality
 ### Fixed
 - The site never counted visits: the first-party tracker endpoint existed but no page called it. Now the server counts every browser page request by day, page, source (utm, Google, Facebook, Pinterest, direct…) and country, cookie-free and without IP or identifier, bots and assets excluded (page_views_daily, migration 0025). Admin → Overview shows visits, page views and top sources; A61 weekly visits and product views and A07 signals use these counts.

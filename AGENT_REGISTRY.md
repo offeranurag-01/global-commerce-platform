@@ -62,7 +62,7 @@ Schedules below are defaults (UTC unless noted). The live schedule is in `agent_
 | A52 | Website Health Monitor | tech_governance | `*/5 * * * *` | — | no | no | ✅ implemented |
 | A53 | Database Management | tech_governance | `0 3 * * 0` | — | no | no | ✅ implemented |
 | A54 | Backup Management | tech_governance | `0 21 * * *` | — | no | no | ✅ implemented |
-| A55 | Defensive Security | tech_governance | `0 0 * * *` | — | no | no | ✅ implemented |
+| A55 | Defensive Security | tech_governance | `17 * * * *` | — | no | no | ✅ implemented |
 | A56 | Compliance Monitor | tech_governance | `0 1 * * 0` | — | no | no | ✅ implemented |
 | A57 | Cost Control | tech_governance | `*/15 * * * *` | — | no | no | ✅ implemented |
 | A58 | Data Quality | tech_governance | `0 */6 * * *` | — | no | no | ✅ implemented |

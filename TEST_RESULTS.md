@@ -74,3 +74,10 @@ _Run: 13 Dec 2026, build session 1, Node 22, PostgreSQL 16 + pgvector, Redis 7. 
 
 ## 15 Dec 2026 — 0.7.4 visitor counting, click quality (local)
 - server 7/7 (page views: utm/google counted, Googlebot, assets and /api skipped), api 37/37 (supertest click flagged bot; mobile browser click from a BuySense page counted), worker 107/107.
+
+## 15 Dec 2026 — 0.7.5 security hardening (local, PostgreSQL 16 + pgvector)
+- apps/api 42/42 (new: account lockout after wrong passwords, 2FA lockout ends session, consent opt-in refused, admin security summary).
+- apps/server 9/9 (new: page security headers, probes 404 then source blocked while a shopper is not, 429 flood ceiling, private addresses never limited).
+- apps/worker 100 passed, 10 skipped; new security.int.test.ts 3/3 (A55 hourly, burst clicks marked bot, shopper untouched, one owner action, lockout critical). orchestrator.int.test.ts needs Redis (not available here; unchanged code).
+- `pnpm audit --prod`: no known vulnerabilities. Git history scanned for API keys, DB URLs, tokens and private keys: none found.
+

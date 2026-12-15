@@ -493,17 +493,52 @@ export const databaseManagement: AgentHandler = async (ctx) => {
 };
 
 // ─── A55 Defensive security ───
+// Hourly (15 Dec 2026, owner: "check for this type of threats in future"). Reads what the site shield and the auth
+// controller record (security_events, audit_logs, affiliate_clicks.ip_hash), excludes click bursts from shopper counts,
+// and raises an owner action only for things that need a person. Routine scanner noise is reported, not escalated.
+export const CLICK_BURST_PER_HOUR = 20;
 export const defensiveSecurity: AgentHandler = async (ctx) => {
+  const day = ctx.now.toISOString().slice(0, 10);
   const r = (await ctx.db.query(
     `SELECT (SELECT count(*) FROM users WHERE is_admin AND NOT mfa_enabled AND deleted_at IS NULL) admins_without_mfa,
             (SELECT count(*) FROM audit_logs WHERE action='login_failed' AND at > now() - interval '1 day') failed_logins_24h,
+            (SELECT count(*) FROM audit_logs WHERE action='mfa_failed' AND at > now() - interval '1 day') failed_mfa_24h,
             (SELECT count(*) FROM payment_events WHERE signature_verified = false AND received_at > now() - interval '1 day') unverified_webhooks_24h,
-            (SELECT count(*) FROM sessions WHERE revoked_at IS NULL AND expires_at < now()) expired_sessions`,
+            (SELECT count(*) FROM sessions WHERE revoked_at IS NULL AND expires_at < now()) expired_sessions,
+            (SELECT count(*) FROM security_events WHERE kind='probe' AND at > now() - interval '1 day') probes_24h,
+            (SELECT count(DISTINCT ip_hash) FROM security_events WHERE kind='probe' AND at > now() - interval '1 day') probe_sources_24h,
+            (SELECT count(*) FROM security_events WHERE kind='ip_blocked' AND at > now() - interval '1 day') sources_blocked_24h,
+            (SELECT count(*) FROM security_events WHERE kind='rate_limited' AND at > now() - interval '1 day') rate_limited_24h,
+            (SELECT count(*) FROM security_events WHERE kind IN ('login_locked','mfa_locked') AND at > now() - interval '1 day') lockouts_24h`,
   )).rows[0];
+  // Click bursts: one source clicking many shop links within an hour is a program, not a shopper (the 14 Dec burst:
+  // 134 clicks in 41 minutes). Mark them as bot clicks so they never count, and tell the owner once a day.
+  const bursts = (await ctx.db.query(
+    `WITH b AS (SELECT ip_hash, date_trunc('hour', clicked_at) h, count(*) n FROM affiliate_clicks
+                 WHERE ip_hash IS NOT NULL AND NOT internal AND clicked_at > now() - interval '1 day'
+                 GROUP BY 1, 2 HAVING count(*) >= $1)
+     UPDATE affiliate_clicks c SET is_bot = true, ua_class = coalesce(c.ua_class, 'burst')
+       FROM b WHERE c.ip_hash = b.ip_hash AND date_trunc('hour', c.clicked_at) = b.h AND NOT c.is_bot
+     RETURNING c.ip_hash`, [CLICK_BURST_PER_HOUR])).rows;
+  const burstSources = new Set(bursts.map((x) => x.ip_hash)).size;
   await ctx.db.query(`DELETE FROM sessions WHERE expires_at < now() - interval '7 days'`);
-  if (Number(r.admins_without_mfa) > 0)
+  await ctx.db.query(`DELETE FROM security_events WHERE at < now() - interval '90 days'`);
+  const n = (k: string) => Number(r[k]);
+  if (n('admins_without_mfa') > 0)
     await ctx.ownerAction({ kind: 'risk', urgency: 'urgent', title: 'Admin account without two-factor authentication', reason: 'Every administrator must enrol TOTP MFA (S27)', service: 'security', recommendedResponse: 'Sign in to Admin and enrol an authenticator app', dedupeKey: 'security:admin-mfa' });
-  if (Number(r.failed_logins_24h) > 50)
-    await ctx.ownerAction({ kind: 'risk', urgency: 'critical', title: 'Unusual number of failed logins', reason: `${r.failed_logins_24h} failed logins in 24h`, service: 'security', dedupeKey: `security:bruteforce:${ctx.now.toISOString().slice(0, 10)}` });
-  return Object.fromEntries(Object.entries(r).map(([k, v]) => [k, Number(v)]));
+  if (n('lockouts_24h') > 0 || n('failed_logins_24h') > 20 || n('failed_mfa_24h') > 5)
+    await ctx.ownerAction({ kind: 'risk', urgency: 'critical', title: 'Someone is trying to sign in to Admin',
+      reason: `${n('failed_logins_24h')} failed passwords, ${n('failed_mfa_24h')} wrong 2FA codes and ${n('lockouts_24h')} lockouts in 24 h. Lockouts stop guessing automatically.`,
+      service: 'security', recommendedResponse: 'If this was not you: tell Claude so the admin password can be changed, and keep your authenticator app private. Guessing is already blocked after a few tries.',
+      dedupeKey: `security:bruteforce:${day}` });
+  if (burstSources > 0)
+    await ctx.ownerAction({ kind: 'risk', urgency: 'normal', title: 'Automated click burst excluded from shopper clicks',
+      reason: `${bursts.length} clicks from ${burstSources} source(s) came at ${CLICK_BURST_PER_HOUR}+ per hour. They are now counted as bot clicks, not shoppers. No action needed unless it keeps happening.`,
+      service: 'security', dedupeKey: `security:click-burst:${day}` });
+  if (n('probes_24h') > 500 || n('rate_limited_24h') > 50)
+    await ctx.ownerAction({ kind: 'risk', urgency: 'normal', title: 'Heavy scanning or flooding of the site',
+      reason: `${n('probes_24h')} scanner probes from ${n('probe_sources_24h')} sources and ${n('rate_limited_24h')} rate-limit hits in 24 h. They were refused or blocked automatically.`,
+      service: 'security', recommendedResponse: 'No action needed unless the site slows down. If it does, consider putting the domain behind Cloudflare (free plan).',
+      dedupeKey: `security:scanning:${day}` });
+  return { ...Object.fromEntries(Object.entries(r).map(([k, v]) => [k, Number(v)])), burst_clicks_excluded: bursts.length, burst_sources: burstSources };
 };
