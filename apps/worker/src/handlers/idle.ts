@@ -1,0 +1,130 @@
+/**
+ * Agents started on 15 Dec 2026 ("start idle agents") that need no new owner keys:
+ * - A08 Competitor Research: price position from data we are permitted to hold (partner feed offers + our price history). No scraping.
+ * - A13 Product Image Management: checks image links, removes dead ones, fills alt text. Images are not copied or stored.
+ * - A16 Affiliate Discovery: programmes we have NOT joined yet, from the Awin and Admitad APIs we are already authorised on,
+ *   ranked for the US market where the catalogue is thinnest. Suggestions only: the owner joins (programme terms).
+ * - A18 Affiliate Approval Monitor: reads only the sender, subject and date of recent emails in the business mailbox
+ *   (same Hostinger login as SMTP) and turns partner emails into owner actions. Email content is untrusted: nothing is
+ *   changed automatically because of an email.
+ */
+import { awinConfig, admitadConfig, admitadToken, admitadWebsite } from '@gacp/db';
+import type { AgentHandler } from '../context.js';
+
+export const competitorResearch: AgentHandler = async (ctx) => {
+  // Spread between partner offers for the same product in the same market + real drop vs its own 30-day high.
+  const r = await ctx.db.query(`WITH spread AS (
+      SELECT product_id, max((mx - mn) / NULLIF(mx, 0)) s FROM (
+        SELECT product_id, min(price) mn, max(price) mx FROM offers
+         WHERE status='active' AND price > 0 AND NOT is_synthetic GROUP BY product_id, country_code, currency_code HAVING count(*) >= 2) o
+       GROUP BY product_id),
+    calc AS (
+      SELECT p.id, round(least(1, greatest(coalesce(sp.s, 0) / 0.2, coalesce(p.deal_pct, 0) / 30.0))::numeric, 3) v
+        FROM products p LEFT JOIN spread sp ON sp.product_id = p.id
+       WHERE p.status IN ('active','research','pending') AND (sp.s IS NOT NULL OR p.deal_pct IS NOT NULL OR p.competitive_position IS NOT NULL))
+    UPDATE products p SET competitive_position = c.v FROM calc c
+     WHERE p.id = c.id AND p.competitive_position IS DISTINCT FROM c.v RETURNING p.id`);
+  const withData = Number((await ctx.db.query(`SELECT count(*) n FROM products WHERE competitive_position > 0`)).rows[0].n);
+  return { updated: r.rowCount ?? 0, productsWithCompetitiveData: withData, source: 'partner feed offers + price_history (no scraping)' };
+};
+
+export const productImages: AgentHandler = async (ctx) => {
+  const alt = await ctx.db.query(`UPDATE product_images i SET alt_text = left(p.title, 200) FROM products p WHERE p.id=i.product_id AND (i.alt_text IS NULL OR i.alt_text = '')`);
+  const rows = (await ctx.db.query(`SELECT id, url FROM product_images WHERE checked_at IS NULL OR checked_at < now() - interval '7 days' ORDER BY checked_at NULLS FIRST LIMIT $1`,
+    [Number(ctx.env.IMAGE_CHECKS_PER_RUN ?? 60)])).rows;
+  let ok = 0, removed = 0, unreachable = 0;
+  for (const r of rows) {
+    let status = 'ok';
+    try {
+      const res = await fetch(r.url, { headers: { Range: 'bytes=0-1023', 'User-Agent': 'BuySenseImageCheck/1.0' }, redirect: 'follow', signal: AbortSignal.timeout(8000) });
+      const type = res.headers.get('content-type') ?? '';
+      if (res.status === 404 || res.status === 410 || (res.ok && type && !type.startsWith('image/'))) status = `dead ${res.status} ${type.slice(0, 40)}`;
+      else if (!res.ok && res.status !== 206) status = `http ${res.status}`;
+      await res.body?.cancel().catch(() => {});
+    } catch (e) { status = `unreachable: ${String((e as Error).message).slice(0, 80)}`; }
+    if (status.startsWith('dead')) { await ctx.db.query(`DELETE FROM product_images WHERE id=$1`, [r.id]); removed++; }
+    else { await ctx.db.query(`UPDATE product_images SET checked_at=now(), check_status=$2 WHERE id=$1`, [r.id, status]); if (status === 'ok') ok++; else unreachable++; }
+  }
+  const without = Number((await ctx.db.query(`SELECT count(*) n FROM products p WHERE p.status='active' AND NOT EXISTS (SELECT 1 FROM product_images i WHERE i.product_id=p.id)`)).rows[0].n);
+  return { checked: rows.length, ok, removedDead: removed, unreachable, altTextFilled: alt.rowCount ?? 0, liveProductsWithoutImage: without };
+};
+
+export const affiliateDiscovery: AgentHandler = async (ctx) => {
+  const market = (ctx.env.DISCOVERY_MARKET ?? 'US').toUpperCase();
+  const candidates: { network: string; name: string; id: string; region: string; sector?: string; link: string }[] = [];
+  const notes: string[] = [];
+  const aw = awinConfig(ctx.env);
+  if (aw) {
+    try {
+      const res = await fetch(`${aw.api}/publishers/${aw.publisherId}/programmes?relationship=notjoined&countryCode=${market}`, { headers: { Authorization: `Bearer ${aw.token}`, Accept: 'application/json' }, signal: AbortSignal.timeout(30_000) });
+      if (!res.ok) throw new Error(`Awin ${res.status}`);
+      const list = (await res.json()) as { id: number; name: string; primaryRegion?: { countryCode?: string }; primarySector?: string }[];
+      for (const p of list.slice(0, 300)) candidates.push({ network: 'Awin', name: p.name, id: String(p.id), region: p.primaryRegion?.countryCode ?? market, sector: p.primarySector, link: `https://ui.awin.com/merchant-profile/${p.id}` });
+    } catch (e) { notes.push(`Awin: ${String((e as Error).message).slice(0, 120)}`); }
+  } else notes.push('Awin not configured');
+  const ad = admitadConfig(ctx.env);
+  if (ad) {
+    try {
+      const token = await admitadToken(ad); const site = await admitadWebsite(ad, token);
+      const u = new URL(`${ad.api}/advcampaigns/website/${site.id}/`); u.searchParams.set('limit', '500');
+      const res = await fetch(u, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' }, signal: AbortSignal.timeout(30_000) });
+      if (!res.ok) throw new Error(`Admitad ${res.status}`);
+      const list = ((await res.json()) as { results?: { id: number; name: string; connection_status?: string; connected?: boolean; regions?: { region: string }[] }[] }).results ?? [];
+      for (const p of list) {
+        if (p.connected || p.connection_status === 'active' || p.connection_status === 'pending') continue;
+        const regions = (p.regions ?? []).map((r) => r.region);
+        if (regions.length && !regions.includes(market) && !regions.includes('00')) continue;
+        candidates.push({ network: 'Admitad', name: p.name, id: String(p.id), region: regions.join(',') || 'any', link: `https://store.admitad.com/en/webmaster/websites/${site.id}/offers/${p.id}/` });
+      }
+    } catch (e) { notes.push(`Admitad: ${String((e as Error).message).slice(0, 120)}`); }
+  } else notes.push('Admitad not configured');
+  // Retail sectors first (they bring product feeds); the rest after.
+  const retail = /retail|fashion|home|electronic|sport|beauty|garden|toys|pets|department|shopping/i;
+  candidates.sort((a, b) => Number(retail.test(b.sector ?? b.name)) - Number(retail.test(a.sector ?? a.name)));
+  const top = candidates.slice(0, 15);
+  await ctx.setState({ market, candidates: candidates.slice(0, 100), at: ctx.now.toISOString() });
+  if (top.length) await ctx.ownerAction({ kind: 'agreement', service: 'affiliate', urgency: 'normal',
+    title: `${candidates.length} ${market} affiliate programmes you can join (top ${top.length} listed)`,
+    reason: top.map((c) => `${c.network}: ${c.name}${c.sector ? ` (${c.sector})` : ''} ${c.link}`).join('\n').slice(0, 1900),
+    recommendedResponse: 'Open each link, read the programme terms and press Join/Apply yourself. Approved programmes and their feeds are picked up automatically.',
+    dedupeKey: `a16-${market}-${ctx.now.toISOString().slice(0, 10)}` });
+  return { market, candidates: candidates.length, listed: top.length, notes };
+};
+
+const NETWORKS: [RegExp, string][] = [[/awin\.com|zanox/i, 'Awin'], [/admitad|mitgo/i, 'Admitad'], [/amazon\./i, 'Amazon'], [/(^|\.)cj\.com|commission junction/i, 'CJ Affiliate'],
+  [/cjdropshipping/i, 'CJdropshipping'], [/impact\.com/i, 'impact.com'], [/cuelinks/i, 'Cuelinks'], [/earnkaro/i, 'EarnKaro'], [/printful/i, 'Printful'], [/printify/i, 'Printify'], [/paypal/i, 'PayPal'],
+  [/shareasale/i, 'ShareASale'], [/rakuten/i, 'Rakuten'], [/partnerize/i, 'Partnerize']];
+const SIGNAL: [RegExp, string][] = [[/declin|reject|unfortunately|not been approved|unable to approve/i, 'declined?'], [/approv|accepted|welcome|congratulations|you.?re in|joined/i, 'approved?'],
+  [/action required|verify|verification|tax|w-8|payment details|bank|kyc|document/i, 'needs action']];
+
+export const approvalMonitor: AgentHandler = async (ctx) => {
+  const { ImapFlow } = await import('imapflow');
+  const st = await ctx.getState<{ lastUid?: number }>();
+  const client = new ImapFlow({ host: ctx.env.IMAP_HOST ?? 'imap.hostinger.com', port: Number(ctx.env.IMAP_PORT ?? 993), secure: true,
+    auth: { user: ctx.env.IMAP_USER ?? ctx.env.SMTP_USER!, pass: ctx.env.IMAP_PASSWORD ?? ctx.env.SMTP_PASSWORD! }, logger: false, socketTimeout: 30_000 });
+  let seen = 0, flagged = 0, lastUid = st.lastUid ?? 0;
+  await client.connect();
+  try {
+    const lock = await client.getMailboxLock('INBOX');
+    try {
+      const since = new Date(ctx.now.getTime() - 7 * 86400_000);
+      const range = lastUid ? `${lastUid + 1}:*` : { since };
+      for await (const m of client.fetch(range as never, { envelope: true, uid: true }, { uid: !!lastUid })) {
+        if (m.uid <= lastUid && lastUid) continue;
+        seen++; lastUid = Math.max(lastUid, m.uid);
+        const from = m.envelope?.from?.[0]; const addr = `${from?.address ?? ''}`; const subject = String(m.envelope?.subject ?? '').slice(0, 200);
+        const net = NETWORKS.find(([re]) => re.test(addr) || re.test(from?.name ?? ''))?.[1];
+        if (!net) continue;
+        const sig = SIGNAL.find(([re]) => re.test(subject))?.[1];
+        if (!sig) continue;
+        flagged++;
+        await ctx.ownerAction({ kind: sig === 'needs action' ? 'credentials' : 'other', service: 'affiliate', urgency: sig === 'needs action' ? 'urgent' : 'normal',
+          title: `${net} email (${sig}): ${subject}`.slice(0, 200), reason: `From ${addr} on ${m.envelope?.date ? new Date(m.envelope.date).toISOString().slice(0, 10) : '?'}. Read only the sender and subject; nothing was changed automatically.`,
+          recommendedResponse: sig === 'approved?' ? `If ${net} approved us, set the programme to approved in Admin → Programmes (or run its self-test).` : sig === 'declined?' ? `If ${net} declined, set the programme to rejected in Admin → Programmes.` : `Open the email in the info@ mailbox and complete what ${net} asks.`,
+          dedupeKey: `a18:${m.envelope?.messageId ?? `${addr}:${subject}`}`.slice(0, 250) });
+      }
+    } finally { lock.release(); }
+  } finally { await client.logout().catch(() => {}); }
+  await ctx.setState({ lastUid, at: ctx.now.toISOString() });
+  return { emailsChecked: seen, partnerEmailsFlagged: flagged };
+};

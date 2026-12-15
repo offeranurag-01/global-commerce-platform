@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.1 — 15 Dec 2026 — Idle agents started (owner request)
+### Added
+- A08 Competitor Research: competitive position from partner offers for the same product and real price drops (no scraping); A09 now scores it (was always 0). Migration 0018.
+- A13 Product Image Management: checks image links (Range GET), removes dead ones, fills alt text. No object storage needed.
+- A16 Affiliate Discovery: US programmes not yet joined, from the Awin and Admitad APIs, listed as one daily owner action. Suggestions only; the owner joins.
+- A18 Affiliate Approval Monitor: reads sender/subject of new emails in info@buysense.online over Hostinger IMAP (same login as SMTP) and raises owner actions for partner approvals, declines and requests. Nothing changes automatically.
+- 50 of 61 agents now have real handlers.
+
 ## 0.7.0 — 14 Dec 2026 — Growth Agent and marketing agents (owner request)
 ### Added
 - A61 Growth Agent (61 agents now): weekly targets from real data (last week +15%, or a first milestone), progress in Admin → Growth; real price-drop deals from price_history; homepage picks (`featured_rank`, max 4 per category, never commission); weak listings; queues A27/A23/A10/A15; daily suggestions owner action.

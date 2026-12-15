@@ -3,6 +3,8 @@
 _Last updated: 13 Dec 2026 (end of build session 1). Update this file at the end of every session; the next session starts here._
 
 ## ▶ 14 Dec 2026 ~5 PM IST — Growth + marketing (0.7.0)
+**15 Dec:** A08, A13, A16, A18 built (0.7.1), so 50 of 61 agents have handlers. The other 11 need: LLM_API_KEY (A20, A25, A37, A40), Search Console service account (A24, A28), VIDEO_PROVIDER_KEY (A31), YouTube token (A32), LinkedIn token (A35), owner decisions (A17 automatic applications, A38 referral reward).
+
 61 agents (A61 Growth added on the owner's request). Working without new keys: A61, A30 (drafts). After keys/flags (OWNER_ACTIONS 6a): A33, A34, A36, A39. Paid ads budget Rs 100/day (owner, 14 Dec). Every post/email/ad needs owner approval in Admin → Marketing.
 
 ## 14 Dec update

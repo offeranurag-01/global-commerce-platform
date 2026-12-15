@@ -221,7 +221,7 @@ export const productValidation: AgentHandler = async (ctx) => {
     rescreened++; if (!sc.flagged) cleared++;
   }
   const { rows } = await ctx.db.query(
-    `SELECT p.id, p.product_type, p.description, p.compliance, c.scoring_profile,
+    `SELECT p.id, p.product_type, p.description, p.compliance, c.scoring_profile, p.competitive_position,
             (SELECT count(*) FROM product_specs s WHERE s.product_id=p.id) specs,
             (SELECT count(*) FROM product_images i WHERE i.product_id=p.id) images,
             (SELECT bool_or(m.verified) FROM offers o JOIN merchants m ON m.id=o.merchant_id WHERE o.product_id=p.id) merchant_verified,
@@ -258,6 +258,8 @@ export const productValidation: AgentHandler = async (ctx) => {
       // Return risk to US: an affiliate sale's returns are handled and paid by the merchant, so our risk is low (1 = low risk).
       // Direct sales carry real return risk with no history yet, so they score 0 here until return data exists.
       returnRisk: p.affiliate_only ? 1 : 0,
+      // A08: price position among partner offers of the same product / real drop vs its own recent high.
+      competitivePosition: Number(p.competitive_position ?? 0),
       dataQuality: Math.min(1, ((p.description?.length ?? 0) >= 200 ? 0.4 : 0) + Math.min(0.3, Number(p.specs) * 0.06) + (Number(p.images) > 0 ? 0.3 : 0)),
     }, checks, SCORING_PROFILES[profile], threshold);
     const status = r.blockedBy.length ? 'needs_review' : r.publishable ? 'active' : 'research';
