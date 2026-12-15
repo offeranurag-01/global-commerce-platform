@@ -9,6 +9,7 @@ import * as ful from './fulfilment.js';
 import * as growthMod from './growth.js';
 import * as mkt from './marketing.js';
 import * as idle from './idle.js';
+import * as search from './search.js';
 
 /**
  * Agent code → implemented handler. An agent with no entry here is NOT faked:
@@ -32,6 +33,8 @@ export const HANDLERS: Record<string, AgentHandler> = {
   A13: idle.productImages,
   A16: idle.affiliateDiscovery,
   A18: idle.approvalMonitor,
+  A24: search.keywordResearch,
+  A28: search.searchPerformance,
   A33: mkt.metaPublisher,
   A34: mkt.pinterestPublisher,
   A36: mkt.emailMarketing,

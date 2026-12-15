@@ -67,7 +67,7 @@ Most programmes require a live site with real content, a human applicant, identi
 |---|---|---|
 | 5.1 🟠 | AI provider API key with a monthly spend cap set at the provider | `LLM_API_KEY`. Daily cap in the dashboard defaults to USD 1.50 |
 | 5.1b 🟢 | Review summariser (T12): needs a review source we are licensed to summarise (e.g. a network's review feed, or reviews collected on BuySense after purchase). Scraping retailer reviews is not allowed | Tool shows "awaiting a licensed review source" until then |
-| 5.2 🟢 | Verify the domain in Google Search Console; create a service account | `GOOGLE_SEARCH_CONSOLE_CREDENTIALS` |
+| 5.2 🟠 | Domain verified (offer.anurag@gmail.com). Create a Google Cloud service account (enable Search Console API, JSON key), add its email as a **Full** user on the property | `GOOGLE_SEARCH_CONSOLE_CREDENTIALS` (whole JSON), `GSC_SITE_URL=sc-domain:buysense.online`. Used by A24, A28 |
 
 ## 6. Marketing accounts (all optional, all off by default)
 Business accounts and approved API apps for YouTube, Instagram/Facebook (Meta), Pinterest, LinkedIn, X; an email provider (SMTP). Each social agent stays "waiting for dependency" until its token is set **and** `SOCIAL_PUBLISHING_ENABLED=true`. Paid advertising stays at **zero** until you set a budget.

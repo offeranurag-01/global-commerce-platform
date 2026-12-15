@@ -37,3 +37,4 @@ export * from './admitad.js';
 export * from './suppliers.js';
 export * from './orders.js';
 export * from './marketing.js';
+export * from './gsc.js';

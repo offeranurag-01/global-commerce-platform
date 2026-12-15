@@ -6,7 +6,8 @@
 - A13 Product Image Management: checks image links (Range GET), removes dead ones, fills alt text. No object storage needed.
 - A16 Affiliate Discovery: US programmes not yet joined, from the Awin and Admitad APIs, listed as one daily owner action. Suggestions only; the owner joins.
 - A18 Affiliate Approval Monitor: reads sender/subject of new emails in info@buysense.online over Hostinger IMAP (same login as SMTP) and raises owner actions for partner approvals, declines and requests. Nothing changes automatically.
-- 50 of 61 agents now have real handlers.
+- A24 Keyword Research and A28 Search Performance on the Google Search Console API (service account; migration 0019): daily clicks/impressions, sitemap kept submitted, page-two and low-CTR queries.
+- 52 of 61 agents now have real handlers.
 
 ## 0.7.0 — 14 Dec 2026 — Growth Agent and marketing agents (owner request)
 ### Added
