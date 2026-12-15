@@ -375,9 +375,9 @@ export class AdminController {
         CASE WHEN is_bot THEN 'bot or link checker' WHEN internal THEN 'our own admin session'
              WHEN referrer IS NULL THEN 'no referrer (crawler, app or copied link)'
              WHEN split_part(split_part(referrer, '://', 2), '/', 1) IN ('buysense.online', 'www.buysense.online') THEN 'from a BuySense page' ELSE 'other referrer' END reason,
-        count(*)::int n, count(DISTINCT session_id)::int sessions, min(clicked_at) first, max(clicked_at) last
+        count(*)::int n, count(DISTINCT session_id)::int sessions, min(clicked_at) AS first_at, max(clicked_at) AS last_at
       FROM affiliate_clicks GROUP BY 1 ORDER BY 2 DESC`)).rows;
-    const byHour = (await this.db.query(`SELECT date_trunc('hour', clicked_at) hour, count(*)::int n, count(*) FILTER (WHERE referrer IS NULL)::int no_ref
+    const byHour = (await this.db.query(`SELECT date_trunc('hour', clicked_at) AS hour, count(*)::int n, count(*) FILTER (WHERE referrer IS NULL)::int no_ref
       FROM affiliate_clicks GROUP BY 1 ORDER BY 1`)).rows;
     const referrers = (await this.db.query(`SELECT split_part(coalesce(referrer,'(none)'), '?', 1) ref, count(*)::int n FROM affiliate_clicks GROUP BY 1 ORDER BY 2 DESC LIMIT 15`)).rows;
     const ua = (await this.db.query(`SELECT coalesce(ua_class,'(not recorded before 15 Dec)') ua, count(*)::int n FROM affiliate_clicks GROUP BY 1 ORDER BY 2 DESC`)).rows;

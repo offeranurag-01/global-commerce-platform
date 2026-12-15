@@ -58,6 +58,13 @@ const admin = (m: 'get' | 'post', path: string) => (request(srv) as any)[m](path
 
 describe('direct sale end to end', () => {
   let orderId = ''; let soId = '';
+  it('click-quality report splits clicks by reason, referrer and user agent', async () => {
+    const off = (await db.query(`SELECT id FROM offers LIMIT 1`)).rows[0]?.id;
+    if (off) await db.query(`INSERT INTO affiliate_clicks (offer_id, sub_id, referrer, is_bot, ua_class) VALUES ($1,'cq1','https://buysense.online/p/x?utm_source=fb',false,'mobile'),($1,'cq2',NULL,false,NULL),($1,'cq3',NULL,true,'googlebot')`, [off]);
+    const r = await admin('get', '/admin/clicks/quality').expect(200);
+    expect(Array.isArray(r.body.byReason)).toBe(true);
+    if (off) expect(r.body.byReason.map((x: any) => x.reason)).toEqual(expect.arrayContaining(['from a BuySense page', 'bot or link checker']));
+  });
   it('customer pays; order is paid only from the verified capture; confirmation email goes out', async () => {
     const c = await request(srv).post('/checkout/orders').send({ email: 'buyer@example.com', country: 'US', idempotencyKey: randomBytes(12).toString('hex'),
       items: [{ offerId, quantity: 2 }], shippingAddress: { name: 'A Buyer', line1: '1 Main St', city: 'Austin', postalCode: '73301', country: 'US' } }).expect(201);
