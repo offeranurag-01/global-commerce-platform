@@ -206,6 +206,47 @@ export const GUIDES: Guide[] = [
       { q: 'Are coupon sites reliable?', a: 'Only codes from the retailer or an approved affiliate network are reliably valid. Many listed codes are expired or never worked.' },
     ],
   },
+  {
+    slug: 'christmas-2026-shipping-deadlines',
+    title: 'Christmas 2026 shipping deadlines: last day to order or ship in the US',
+    description: 'Last ship dates for Christmas 2026 by USPS, UPS and FedEx service, plus what to do if you miss them: digital gifts, gift cards and store pickup.',
+    answer: 'For delivery before Christmas in the contiguous US, the published 2026 cut-offs are: USPS Ground Advantage 17 Dec, Priority Mail 18 Dec, Priority Mail Express 19 Dec; UPS 3 Day Select 21 Dec, 2nd Day Air 22 Dec, Next Day Air 23 Dec; FedEx Express Saver 21 Dec, 2Day 22 Dec, Overnight 23 Dec. Ground services vary by route. None of these dates is a guarantee, so order earlier if you can.',
+    category: 'gifts-personalised',
+    tools: ['gift-finder', 'shopping-budget', 'price-history'],
+    reviewed: '2026-12-15',
+    sections: [
+      { h: 'Last ship dates by carrier (contiguous US)', p: [
+        'These are the dates the carriers published for 2026, as reported by Shippo and CBS News in December 2026. They are the last day to hand a parcel to the carrier, not the last day to order from a shop: most online stores need one or two extra days to pack an order.',
+      ], list: [
+        'USPS Ground Advantage: 17 December.',
+        'USPS Priority Mail: 18 December.',
+        'USPS Priority Mail Express: 19 December.',
+        'UPS Ground and FedEx Ground / Home Delivery: depends on the route; FedEx lists cut-offs from 17 to 23 December. Check the carrier’s transit-time tool with both ZIP codes.',
+        'UPS 3 Day Select and FedEx Express Saver: 21 December.',
+        'UPS 2nd Day Air and FedEx 2Day: 22 December.',
+        'UPS Next Day Air and FedEx Overnight: 23 December, for delivery on Christmas Eve.',
+        'All three carriers are closed on Christmas Day.',
+      ] },
+      { h: 'Ordering online? Count back from the shop’s date', p: [
+        'Big retailers publish their own “order by” dates for Christmas delivery, and these change with stock and your address. Read the delivery estimate at checkout for your ZIP code rather than a general list, and screenshot it in case the parcel is late.',
+        'Items shipped from overseas sellers or dropshipping warehouses abroad often take one to three weeks. If a listing does not show a delivery date before 24 December, assume it will not arrive in time.',
+      ] },
+      { h: 'Missed the deadline? Gifts that still arrive', p: ['These arrive instantly or can be collected the same day:'], list: [
+        'Gift cards and e-gift cards from the store the person already likes.',
+        'Digital subscriptions: streaming, music, audiobooks, learning platforms, software.',
+        'Experiences: tickets, classes, memberships, with a printed card to open on the day.',
+        'Buy online, pick up in store, where the retailer offers it for your area.',
+      ] },
+      { h: 'How BuySense can help', p: [
+        'Our Christmas gift guides group ideas by budget, and the last-minute digital gifts page lists gifts that need no shipping. Prices on BuySense show when they were last checked. Some links are affiliate links: we may earn a commission at no extra cost to you, and it never changes our rankings.',
+      ] },
+    ],
+    faq: [
+      { q: 'What is the last day to ship with USPS for Christmas 2026?', a: 'Priority Mail Express on 19 December is the last USPS option for delivery before Christmas in the contiguous US; Ground Advantage is 17 December and Priority Mail 18 December. Alaska, Hawaii, APO/FPO and international mail have earlier dates.' },
+      { q: 'Can I still get a gift delivered on Christmas Eve?', a: 'UPS Next Day Air and FedEx Overnight shipped on 23 December are scheduled for 24 December delivery. It costs more, and dates are not guaranteed in peak season.' },
+      { q: 'Does anyone deliver on Christmas Day?', a: 'USPS, UPS and FedEx are closed on 25 December. A digital gift or gift card is the safest option if you are late.' },
+    ],
+  },
 ];
 
 export const guideBySlug = (slug: string) => GUIDES.find((g) => g.slug === slug);
