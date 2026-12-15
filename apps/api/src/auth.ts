@@ -1,9 +1,20 @@
-import { Body, Controller, HttpCode, Injectable, Post, Req, Res, UnauthorizedException, BadRequestException, type CanActivate, type ExecutionContext, Get, ForbiddenException } from '@nestjs/common';
+import { Body, Controller, HttpCode, HttpException, HttpStatus, Injectable, Post, Req, Res, UnauthorizedException, BadRequestException, type CanActivate, type ExecutionContext, Get, ForbiddenException } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import type pg from 'pg';
 import { z } from 'zod';
+import { Throttle } from '@nestjs/throttler';
+import { ipHash, recordSecurityEvent } from '@gacp/db';
 import { InjectPool } from './db.js';
 import { verifyPassword, newToken, sha256, verifyTotp, newTotpSecret, encrypt, decrypt } from './security.js';
+
+// Brute-force limits (S27, 15 Dec 2026). Per IP: AUTH_RATE_LIMIT_PER_MINUTE requests to login / MFA. Per account:
+// LOGIN_LOCK_AFTER failed passwords in 15 min locks that email for 15 min (even from many IPs); MFA_LOCK_AFTER wrong codes
+// in 15 min ends the session, so a 6-digit code cannot be guessed by retrying.
+const AUTH_PER_MIN = Number(process.env.AUTH_RATE_LIMIT_PER_MINUTE ?? 10);
+const LOGIN_LOCK_AFTER = Number(process.env.LOGIN_LOCK_AFTER ?? 10);
+const MFA_LOCK_AFTER = Number(process.env.MFA_LOCK_AFTER ?? 5);
+// Same scrypt work for unknown emails, so response time does not reveal which addresses have accounts.
+const DUMMY_HASH = 'scrypt$AAAAAAAAAAAAAAAAAAAAAA==$' + Buffer.alloc(64).toString('base64');
 
 export const SESSION_COOKIE = 'sid';
 const SESSION_HOURS = 12;
@@ -54,15 +65,22 @@ const Code = z.object({ code: z.string().regex(/^\d{6}$/) });
 export class AuthController {
   constructor(@InjectPool() private db: pg.Pool) {}
 
-  @Post('login') @HttpCode(200)
+  @Post('login') @HttpCode(200) @Throttle({ default: { limit: AUTH_PER_MIN, ttl: 60_000 } })
   async login(@Body() body: unknown, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const p = Login.safeParse(body);
     if (!p.success) throw new BadRequestException('invalid input');
-    const r = await this.db.query(`SELECT id, password_hash, mfa_enabled, is_admin FROM users WHERE email=$1 AND deleted_at IS NULL`, [p.data.email]);
+    const email = p.data.email.toLowerCase();
+    const fails = Number((await this.db.query(`SELECT count(*) n FROM audit_logs WHERE action='login_failed' AND lower(subject_id)=$1 AND at > now() - interval '15 minutes'`, [email])).rows[0].n);
+    if (fails >= LOGIN_LOCK_AFTER) {
+      if (fails === LOGIN_LOCK_AFTER) await recordSecurityEvent(this.db, { kind: 'login_locked', ipHash: ipHash(req.ip), path: '/auth/login', ua: req.headers['user-agent'] ?? null, detail: { failures: fails } });
+      await audit(this.db, 'anonymous', 'login_failed', 'user', email, { locked: true }, req.ip);
+      throw new HttpException('Too many failed sign-ins for this account. Try again in 15 minutes.', HttpStatus.TOO_MANY_REQUESTS);
+    }
+    const r = await this.db.query(`SELECT id, password_hash, mfa_enabled, is_admin FROM users WHERE lower(email)=$1 AND deleted_at IS NULL`, [email]);
     const u = r.rows[0];
-    const ok = await verifyPassword(p.data.password, u?.password_hash ?? null);
+    const ok = await verifyPassword(p.data.password, u?.password_hash ?? DUMMY_HASH);
     if (!u || !ok) {
-      await audit(this.db, 'anonymous', 'login_failed', 'user', p.data.email, undefined, req.ip);
+      await audit(this.db, 'anonymous', 'login_failed', 'user', email, undefined, req.ip);
       throw new UnauthorizedException('invalid credentials');
     }
     const { token, hash } = newToken();
@@ -85,12 +103,18 @@ export class AuthController {
     return { otpauth: `otpauth://totp/${issuer}:${encodeURIComponent(u.email)}?secret=${secret}&issuer=${issuer}&digits=6&period=30`, secret };
   }
 
-  @Post('mfa/verify') @HttpCode(200)
+  @Post('mfa/verify') @HttpCode(200) @Throttle({ default: { limit: AUTH_PER_MIN, ttl: 60_000 } })
   async verify(@Body() body: unknown, @Req() req: Request) {
     const p = Code.safeParse(body);
     if (!p.success) throw new BadRequestException('invalid code');
     const u = await loadSession(this.db, req);
     if (!u) throw new UnauthorizedException();
+    const mfaFails = Number((await this.db.query(`SELECT count(*) n FROM audit_logs WHERE action='mfa_failed' AND subject_id=$1 AND at > now() - interval '15 minutes'`, [u.id])).rows[0].n);
+    if (mfaFails >= MFA_LOCK_AFTER) {
+      await this.db.query(`UPDATE sessions SET revoked_at=now() WHERE id=$1`, [u.sessionId]);
+      await recordSecurityEvent(this.db, { kind: 'mfa_locked', ipHash: ipHash(req.ip), path: '/auth/mfa/verify', ua: req.headers['user-agent'] ?? null, detail: { failures: mfaFails } });
+      throw new HttpException('Too many wrong codes. Sign in again in 15 minutes.', HttpStatus.TOO_MANY_REQUESTS);
+    }
     const r = await this.db.query(`SELECT mfa_secret_enc FROM users WHERE id=$1`, [u.id]);
     const enc = r.rows[0]?.mfa_secret_enc;
     if (!enc || !verifyTotp(decrypt(enc), p.data.code)) {

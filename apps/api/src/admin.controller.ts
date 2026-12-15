@@ -898,4 +898,22 @@ export class AdminController {
   async auditLog() {
     return (await this.db.query(`SELECT actor, action, subject_type, subject_id, data, at FROM audit_logs ORDER BY at DESC LIMIT 300`)).rows;
   }
+
+  /** S27 security overview (15 Dec 2026): last 7 days of probes, blocks, lockouts, click bursts; and the address the
+   *  server sees for this request, so the owner can confirm visitors are told apart (shield limits are per address). */
+  @Get('security/summary')
+  async securitySummary(@Req() req: Request) {
+    const byDay = (await this.db.query(`SELECT to_char(date_trunc('day', at), 'YYYY-MM-DD') AS "day", kind, count(*)::int n, count(DISTINCT ip_hash)::int sources
+      FROM security_events WHERE at > now() - interval '7 days' GROUP BY 1, 2 ORDER BY 1 DESC, 2`)).rows;
+    const topPaths = (await this.db.query(`SELECT path, count(*)::int n FROM security_events WHERE kind='probe' AND at > now() - interval '7 days'
+      GROUP BY 1 ORDER BY 2 DESC LIMIT 15`)).rows;
+    const recent = (await this.db.query(`SELECT at, kind, ip_hash, path, left(ua, 120) ua, detail FROM security_events ORDER BY at DESC LIMIT 50`)).rows;
+    const auth = (await this.db.query(`SELECT action, count(*)::int n FROM audit_logs WHERE action IN ('login','login_failed','mfa_failed','mfa_verified')
+      AND at > now() - interval '7 days' GROUP BY 1 ORDER BY 1`)).rows;
+    const clickSources = (await this.db.query(`SELECT ip_hash, count(*)::int clicks, bool_or(is_bot) any_bot, min(clicked_at) first, max(clicked_at) last
+      FROM affiliate_clicks WHERE ip_hash IS NOT NULL AND NOT internal AND clicked_at > now() - interval '7 days' GROUP BY 1 ORDER BY 2 DESC LIMIT 10`)).rows;
+    const ip = req.ip ?? '';
+    const privateIp = /^(::ffff:)?(10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)|^::1$/.test(ip);
+    return { yourAddressAsSeen: ip, visitorsToldApart: !privateIp, byDay, topProbePaths: topPaths, auth7d: auth, topClickSources7d: clickSources, recent };
+  }
 }

@@ -7,6 +7,9 @@ process.env.NODE_ENV = 'test';
 process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
 process.env.APP_ENCRYPTION_KEY = randomBytes(32).toString('base64');
 process.env.RATE_LIMIT_PER_MINUTE = '10000';
+process.env.LOGIN_LOCK_AFTER = '3';
+process.env.FORM_RATE_LIMIT_PER_MINUTE = '1000';
+process.env.MFA_LOCK_AFTER = '3';
 
 const { migrate, seed, setMailTransportForTests } = await import('@gacp/db');
 let adminToken = '';
@@ -219,5 +222,36 @@ describe('public catalogue and affiliate redirect', () => {
       expect((await db.query(`SELECT status FROM affiliate_programmes WHERE name='Cuelinks'`)).rows[0].status).toBe('integrated');
       expect((await db.query(`SELECT status FROM integration_credentials WHERE integration='cuelinks'`)).rows[0].status).toBe('verified');
     } finally { vi.unstubAllGlobals(); delete process.env.CUELINKS_API_KEY; delete process.env.CUELINKS_CHANNEL_ID; }
+  });
+});
+
+describe('brute-force and abuse limits (S27, 15 Dec 2026)', () => {
+  const VICTIM = 'victim@example.test';
+  beforeAll(async () => { await db.query(`INSERT INTO users (email, password_hash, is_admin) VALUES ($1,$2,true)`, [VICTIM, await hashPassword('victim long password 1')]); });
+  it('locks an account after repeated wrong passwords, even with the right one, and records it', async () => {
+    for (let i = 0; i < 3; i++) await request(http).post('/auth/login').send({ email: VICTIM, password: `guess ${i}` }).expect(401);
+    const r = await request(http).post('/auth/login').send({ email: 'Victim@Example.test', password: 'victim long password 1' }).expect(429);
+    expect(r.body.message).toMatch(/15 minutes/);
+    expect((await db.query(`SELECT 1 FROM security_events WHERE kind='login_locked'`)).rowCount).toBe(1);
+  });
+  it('ends the session after repeated wrong 2FA codes', async () => {
+    await db.query(`DELETE FROM audit_logs WHERE subject_id=$1`, [VICTIM]);
+    const t = (await request(http).post('/auth/login').send({ email: VICTIM, password: 'victim long password 1' }).expect(200)).body.token;
+    const e = await request(http).post('/auth/mfa/enrol').set('Authorization', `Bearer ${t}`).expect(200);
+    const wrong = String((Number(totp(e.body.secret)) + 500_000) % 1_000_000).padStart(6, '0');
+    for (let i = 0; i < 3; i++) await request(http).post('/auth/mfa/verify').set('Authorization', `Bearer ${t}`).send({ code: wrong }).expect(401);
+    await request(http).post('/auth/mfa/verify').set('Authorization', `Bearer ${t}`).send({ code: totp(e.body.secret) }).expect(429);
+    await request(http).get('/auth/me').set('Authorization', `Bearer ${t}`).expect(401); // session revoked
+    expect((await db.query(`SELECT 1 FROM security_events WHERE kind='mfa_locked'`)).rowCount).toBe(1);
+  });
+  it('never lets the public consent endpoint opt someone in (only out)', async () => {
+    await request(http).post('/consent').send({ email: 'stranger@example.test', channel: 'email', status: 'opted_in', source: 'x' }).expect(400);
+    await request(http).post('/consent').send({ email: 'stranger@example.test', channel: 'email', status: 'opted_out', source: 'x' }).expect(200);
+  });
+  it('admin security summary reports events and how the server sees the caller', async () => {
+    const r = await request(http).get('/admin/security/summary').set('Authorization', `Bearer ${adminToken}`).expect(200);
+    expect(r.body.byDay.map((x: any) => x.kind).sort()).toEqual(['login_locked', 'mfa_locked']);
+    expect(typeof r.body.yourAddressAsSeen).toBe('string');
+    await request(http).get('/admin/security/summary').expect(401);
   });
 });

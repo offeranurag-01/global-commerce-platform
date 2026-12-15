@@ -14,13 +14,13 @@ const env = { ...process.env, CRON_SECRET: SECRET, BACKUP_MODE: 'external' };
 const { migrate, seed } = await import('@gacp/db');
 const { buildServer } = await import('../app.mjs');
 const { bootstrapAdmin } = await import('../bootstrap-admin.mjs');
-let db, app, api;
+let db, app, api, shieldOf;
 
 beforeAll(async () => {
   db = createPool(process.env.TEST_DATABASE_URL);
   await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await migrate(db); await seed(db);
-  ({ app, api } = await buildServer({ db, env, nextHandler: (req, res) => res.status(200).send('next') }));
+  ({ app, api, shield: shieldOf } = await buildServer({ db, env, nextHandler: (req, res) => res.status(200).send('next') }));
 });
 afterAll(async () => { await api?.close(); await db?.end(); });
 
@@ -53,6 +53,31 @@ describe('single-process server', () => {
     await pv.flush(); pv.stop();
     const rows = (await db.query(`SELECT path, source, views FROM page_views_daily ORDER BY source`)).rows;
     expect(rows).toEqual([{ path: '/p/kettle', source: 'google', views: 1 }, { path: '/p/kettle', source: 'pinterest', views: 1 }]);
+  });
+  it('shield: security headers on pages, scanner probes 404 and block the source, others unaffected (S27)', async () => {
+    const page = await request(app).get('/categories').set('X-Forwarded-For', '198.51.100.7').expect(200);
+    expect(page.headers['x-content-type-options']).toBe('nosniff');
+    expect(page.headers['content-security-policy']).toContain("frame-ancestors 'none'");
+    expect(page.headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
+    const scanner = { 'X-Forwarded-For': '203.0.113.66', 'user-agent': 'zgrab/0.x' };
+    for (const p of ['/.env', '/wp-login.php', '/.git/config', '/phpmyadmin/', '/vendor/phpunit/x']) await request(app).get(p).set(scanner).expect(404);
+    await request(app).get('/categories').set(scanner).expect(403);            // blocked after 5 probes
+    await request(app).get('/categories').set('X-Forwarded-For', '198.51.100.7').expect(200); // a shopper is not
+    await request(app).get('/api/health').set(scanner).expect(200);            // health checks always answer
+    await shieldOf.flush();
+    const ev = (await db.query(`SELECT kind, count(*)::int n, max(ip_hash) h FROM security_events GROUP BY kind ORDER BY kind`)).rows;
+    expect(ev.map((e) => [e.kind, e.n])).toEqual([['ip_blocked', 1], ['probe', 5]]);
+    expect(ev[0].h).not.toContain('203.0.113');
+  });
+  it('shield: per-IP flood ceiling returns 429; private addresses are never limited', async () => {
+    const { shield } = await import('../shield.mjs');
+    const express = (await import('express')).default;
+    const s = shield({ db, env: { SITE_RATE_LIMIT_PER_MINUTE: '30' } }); const a = express(); a.set('trust proxy', 1); a.use(s.middleware); a.use((req, res) => res.send('ok'));
+    for (let i = 0; i < 30; i++) await request(a).get('/p/x').set('X-Forwarded-For', '192.0.2.10').expect(200);
+    await request(a).get('/p/x').set('X-Forwarded-For', '192.0.2.10').expect(429);
+    await request(a).get('/p/x').set('X-Forwarded-For', '192.0.2.11').expect(200);
+    for (let i = 0; i < 40; i++) await request(a).get('/p/x').set('X-Forwarded-For', '10.0.0.5').expect(200);
+    s.stop();
   });
   it('rejects tick calls without the cron secret', async () => {
     await request(app).post('/internal/tick').expect(401);

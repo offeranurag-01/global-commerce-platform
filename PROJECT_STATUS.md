@@ -2,6 +2,9 @@
 
 _Last updated: 13 Dec 2026 (end of build session 1). Update this file at the end of every session; the next session starts here._
 
+## 15 Dec 2026 — 0.7.5 security hardening
+Site shield, login/2FA lockouts, form/email ceilings, consent opt-out only, hourly A55 threat watch with click-burst exclusion, Dependabot + weekly audit (SECURITY.md). After deploy, check Admin `/api/admin/security/summary` → `visitorsToldApart` must be true (shield limits are per visitor address). Owner options: make the repo private; Cloudflare free plan in front of Hostinger.
+
 ## ▶ 14 Dec 2026 ~5 PM IST — Growth + marketing (0.7.0)
 **15 Dec (later):** 0.7.2: A17 (Admitad auto-join, max 5/day) and A38 (referral 5%/5% with margin floor) built on owner decisions → 58 of 61 agents have handlers; A31/A32/A35 off by owner decision. Startup migration-lock fix 1ef6899.
 
