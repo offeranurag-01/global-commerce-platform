@@ -13,6 +13,8 @@ export interface TeamSignals {
   hotKeywords: { keyword: string; source: string; n: number }[];
   gaps: { keyword: string; n: number }[];
   sources: string[];
+  /** The owner's monthly revenue target and pace (from A61), so every agent reading the signals sees the goal. */
+  target?: { month: string; targetUsd: number; actualUsd: number; neededPerDayUsd: number; daysLeft: number } | null;
 }
 
 /** Signals younger than 48 hours, or an empty set. */
@@ -45,7 +47,10 @@ export async function computeSignals(db: pg.Pool | pg.PoolClient, market: string
   const gsc = (await db.query(`SELECT query q, impressions n FROM search_queries WHERE period_end >= $1::date - 7 ORDER BY impressions DESC LIMIT 10`, [now.toISOString().slice(0, 10)]).catch(() => ({ rows: [] }))).rows;
   const gaps = (await db.query(`SELECT lower(trim(query)) keyword, count(*)::int n FROM search_history WHERE searched_at >= $1 AND results = 0 GROUP BY 1 HAVING count(*) >= 2 ORDER BY 2 DESC LIMIT 10`, [since])).rows;
   const hotKeywords = [...searches.map((s) => ({ keyword: s.q, source: 'site search', n: s.n })), ...gsc.map((s) => ({ keyword: s.q, source: 'Google Search Console', n: Number(s.n) }))];
-  return { at: now.toISOString(), market, hotCategories, hotKeywords, gaps,
+  const t = (await db.query(`SELECT month, target::float, actual::float, detail FROM monthly_targets WHERE metric='revenue_usd' ORDER BY month DESC LIMIT 1`).catch(() => ({ rows: [] }))).rows[0];
+  const target = t ? { month: String(t.month instanceof Date ? t.month.toISOString() : t.month).slice(0, 7), targetUsd: t.target, actualUsd: t.actual,
+    neededPerDayUsd: Number(t.detail?.neededPerDay ?? 0), daysLeft: Number(t.detail?.daysLeft ?? 0) } : null;
+  return { at: now.toISOString(), market, target, hotCategories, hotKeywords, gaps,
     sources: ['clicks to shops', 'product page views', 'partner feed price drops', 'new feed products', 'site search', 'Search Console (when connected)'] };
 }
 
