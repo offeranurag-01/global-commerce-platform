@@ -12,6 +12,7 @@ import { randomBytes } from 'node:crypto';
 
 const seen: { path: string; requestId?: string }[] = [];
 let captureAmount = '110.00';
+let lastCreate: any = null;
 const mock = http.createServer((req, res) => {
   let body = '';
   req.on('data', (c) => (body += c));
@@ -20,7 +21,7 @@ const mock = http.createServer((req, res) => {
     const send = (o: unknown) => { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(o)); };
     if (req.url === '/v1/oauth2/token') return send({ access_token: 'tok', expires_in: 3600 });
     if (req.url === '/v2/checkout/orders') {
-      const j = JSON.parse(body);
+      const j = JSON.parse(body); lastCreate = j;
       return send({ id: 'PP-' + String(j.purchase_units[0].custom_id ?? 'selftest').slice(0, 8), status: 'PAYER_ACTION_REQUIRED', links: [{ rel: 'payer-action', href: 'https://www.sandbox.paypal.com/checkoutnow?token=x' }], echo: j });
     }
     if (req.url?.endsWith('/capture'))
@@ -147,5 +148,39 @@ describe('PayPal sandbox self-test', () => {
     const bad = await sandboxSelfTest(paypalConfig(process.env, false), 'https://other.example');
     expect(bad.steps.find((s: any) => s.step === 'webhook registered').ok).toBe(false);
     expect((await db.query('SELECT count(*)::int n FROM orders')).rows[0].n).toBe(before);
+  });
+});
+
+describe('A38 referral discount and vouchers (owner decision 15 Dec)', () => {
+  it('gives a new buyer 5% (max $5) with a friend\'s code, sends the discount to PayPal, and starts the referrer\'s wait when paid', async () => {
+    const { ensureReferralCode } = await import('@gacp/db');
+    const { code } = await ensureReferralCode(db, 'ref@example.com');
+    const r = await request(srv).post('/checkout/orders').send(order({ email: 'new@example.com', referralCode: code.toLowerCase() })).expect(201);
+    expect(r.body).toMatchObject({ total: 105, discount: 5 });
+    expect(lastCreate.purchase_units[0].amount).toMatchObject({ value: '105.00', breakdown: { item_total: { value: '100.00' }, discount: { value: '5.00' } } });
+    captureAmount = '105.00';
+    expect((await request(srv).post(`/checkout/orders/${r.body.orderId}/capture`).expect(200)).body.status).toBe('paid');
+    captureAmount = '110.00';
+    const rw = (await db.query(`SELECT status, referrer_email FROM referral_rewards WHERE order_id=$1`, [r.body.orderId])).rows[0];
+    expect(rw).toMatchObject({ status: 'waiting', referrer_email: 'ref@example.com' });
+    // first order only, and never your own code
+    const again = await request(srv).post('/checkout/orders').send(order({ email: 'new@example.com', referralCode: code })).expect(201);
+    expect(again.body.discount).toBe(0); expect(again.body.discountNotes.join(' ')).toMatch(/first order/);
+    const own = await request(srv).post('/checkout/orders').send(order({ email: 'ref@example.com', referralCode: code })).expect(201);
+    expect(own.body.discount).toBe(0); expect(own.body.discountNotes.join(' ')).toMatch(/own referral code/);
+  });
+  it('caps a voucher at the margin floor and keeps the unused value', async () => {
+    await db.query(`INSERT INTO vouchers (code, email, amount, currency_code, source, expires_at) VALUES ('VOUCHER30','v@example.com',30,'USD','referral', now() + interval '30 days')`);
+    // 2 × $50 with a $40 minimum price: at most $20 can come off
+    const r = await request(srv).post('/checkout/orders').send(order({ email: 'v@example.com', voucherCode: 'voucher30' })).expect(201);
+    expect(r.body).toMatchObject({ total: 90, discount: 20 });
+    const wrong = await request(srv).post('/checkout/orders').send(order({ email: 'other@example.com', voucherCode: 'VOUCHER30' })).expect(201);
+    expect(wrong.body.discount).toBe(0);
+    captureAmount = '90.00';
+    expect((await request(srv).post(`/checkout/orders/${r.body.orderId}/capture`).expect(200)).body.status).toBe('paid');
+    await request(srv).post(`/checkout/orders/${r.body.orderId}/capture`).expect(200); // repeat capture does not spend twice
+    captureAmount = '110.00';
+    const v = (await db.query(`SELECT amount::float amount, status FROM vouchers WHERE code='VOUCHER30'`)).rows[0];
+    expect(v).toEqual({ amount: 10, status: 'active' });
   });
 });

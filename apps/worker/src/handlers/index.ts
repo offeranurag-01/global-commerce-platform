@@ -11,6 +11,8 @@ import * as mkt from './marketing.js';
 import * as idle from './idle.js';
 import * as search from './search.js';
 import * as ai from './ai.js';
+import * as apps from './applications.js';
+import * as referrals from './referrals.js';
 
 /**
  * Agent code → implemented handler. An agent with no entry here is NOT faked:
@@ -37,6 +39,8 @@ export const HANDLERS: Record<string, AgentHandler> = {
   A24: search.keywordResearch,
   A20: ai.supplierDiscovery,
   A25: ai.contentWriting,
+  A17: apps.affiliateRegistration,
+  A38: referrals.referralRewards,
   A37: ai.partnershipMarketing,
   A40: ai.shoppingAssistant,
   A28: search.searchPerformance,

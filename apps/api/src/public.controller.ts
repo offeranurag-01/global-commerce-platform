@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Param, Post, Query, Req, Res, BadRequestException, NotFoundException, ServiceUnavailableException, HttpCode } from '@nestjs/common';
-import { sendMail, smtpConfig, llmComplete, llmConfigured, LlmBudgetError } from '@gacp/db';
+import { sendMail, smtpConfig, llmComplete, llmConfigured, LlmBudgetError, ensureReferralCode, loadReferralTerms } from '@gacp/db';
 import type { Request, Response } from 'express';
 import type pg from 'pg';
 import { z } from 'zod';
@@ -225,6 +225,33 @@ export class PublicController {
   }
 
   /** Newsletter sign-up (A36): double opt-in. The address is only mailed after it clicks the confirmation link. */
+  /** A38: the referral link is emailed (never shown on screen), so a code always belongs to someone who can read that mailbox. */
+  @Get('referrals/terms')
+  async referralTermsPublic() {
+    const t = await loadReferralTerms(this.db);
+    return { enabled: t.enabled, friendPct: t.friendPct, friendMaxUsd: t.friendMaxUsd, referrerPct: t.referrerPct, referrerMaxUsd: t.referrerMaxUsd, holdDays: t.holdDays, voucherDays: t.voucherDays };
+  }
+
+  @Post('referrals/link') @HttpCode(200)
+  async referralLink(@Body() body: unknown) {
+    const p = z.object({ email: z.string().email().max(254) }).safeParse(body);
+    if (!p.success) throw new BadRequestException('Please enter a valid email address.');
+    if (!smtpConfig(process.env)) throw new ServiceUnavailableException('Referral links are not available yet.');
+    const t = await loadReferralTerms(this.db);
+    if (!t.enabled) throw new ServiceUnavailableException('The referral programme is paused.');
+    const { code, lastSentAt } = await ensureReferralCode(this.db, p.data.email);
+    if (lastSentAt && Date.now() - new Date(lastSentAt).getTime() < 3600_000) return { status: 'sent' };
+    const brand = process.env.BRAND_NAME ?? 'BuySense'; const site = (process.env.SITE_URL ?? 'https://buysense.online').replace(/\/$/, '');
+    const sent = await sendMail(this.db, process.env, { kind: 'referral', to: p.data.email, subject: `Your ${brand} referral link`,
+      text: [`Here is your personal ${brand} referral link:`, '', `${site}/?ref=${code}`, `(code ${code})`, '',
+        `A friend who uses it gets ${t.friendPct}% off their first order from our own store (up to $${t.friendMaxUsd}).`,
+        `When their order is paid and ${t.holdDays} days have passed without a refund, you get a ${t.referrerPct}% voucher (up to $${t.referrerMaxUsd}) by email, valid ${t.voucherDays} days.`,
+        'Applies to items sold and shipped by us, not to partner (affiliate) offers. Discounts never take an item below its minimum price, so a few items may get a smaller discount or none.',
+        `Full terms: ${site}/refer`, '', `If you did not ask for this, ignore this email.`, '', brand].join('\n') });
+    if (sent.status === 'sent') await this.db.query(`UPDATE referral_codes SET last_sent_at=now() WHERE code=$1`, [code]);
+    return { status: sent.status === 'sent' ? 'sent' : 'not_sent' };
+  }
+
   @Post('newsletter') @HttpCode(200)
   async newsletter(@Body() body: unknown, @Req() req: Request) {
     const p = z.object({ email: z.string().email().max(254) }).safeParse(body);

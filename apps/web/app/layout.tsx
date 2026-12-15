@@ -8,6 +8,7 @@ import './globals.css';
 import { SITE_URL, BRAND } from '@/lib/api';
 import { SearchBox } from '@/components/SearchBox';
 import { MarketSelector } from '@/components/MarketSelector';
+import { ReferralCapture } from '@/components/ReferralCapture';
 import { christmasActive, CHRISTMAS_YEAR, newYearActive, NEW_YEAR } from '@/lib/christmas';
 
 const sora = Sora({ subsets: ['latin'], weight: ['600'], variable: '--font-sora', display: 'swap' });
@@ -73,6 +74,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           </p>
         </header>
         <main id="main" className="flex-1">{children}</main>
+        <ReferralCapture />
         <footer className="mt-16 bg-ink-900 text-ink-200">
           <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:grid-cols-2 md:grid-cols-4 text-sm">
             <div>
@@ -81,7 +83,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <p className="mt-3 text-ink-300">Compare smarter. Buy with confidence.</p>
               <NewsletterForm />
             </div>
-            <div><h2 className="mb-2 text-white text-sm">Shop</h2><ul className="space-y-1"><li><Link href="/categories">Categories</Link></li><li><Link href="/tools">Free tools</Link></li><li><Link href="/guides">Buying guides</Link></li><li><Link href="/assistant">AI assistant</Link></li></ul></div>
+            <div><h2 className="mb-2 text-white text-sm">Shop</h2><ul className="space-y-1"><li><Link href="/categories">Categories</Link></li><li><Link href="/tools">Free tools</Link></li><li><Link href="/guides">Buying guides</Link></li><li><Link href="/assistant">AI assistant</Link></li><li><Link href="/refer">Refer a friend</Link></li></ul></div>
             <div><h2 className="mb-2 text-white text-sm">Company</h2><ul className="space-y-1"><li><Link href="/legal/about">About us</Link></li><li><Link href="/legal/contact">Contact</Link></li><li><Link href="/legal/editorial-methodology">How we rank</Link></li><li><Link href="/legal/responsible-ai">Responsible AI</Link></li></ul></div>
             <div><h2 className="mb-2 text-white text-sm">Policies</h2><ul className="space-y-1"><li><Link href="/legal/privacy">Privacy</Link></li><li><Link href="/legal/terms">Terms</Link></li><li><Link href="/legal/affiliate-disclosure">Affiliate disclosure</Link></li><li><Link href="/legal">All policies</Link></li></ul></div>
           </div>

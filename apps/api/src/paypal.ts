@@ -56,7 +56,7 @@ export function formatAmount(value: number, minorUnits: number): string {
   return value.toFixed(minorUnits);
 }
 
-export function createOrder(c: PayPalConfig, o: { orderId: string; currency: string; total: string; itemTotal: string; shipping: string; tax: string; requestId: string; returnUrl: string; cancelUrl: string }) {
+export function createOrder(c: PayPalConfig, o: { orderId: string; currency: string; total: string; itemTotal: string; shipping: string; tax: string; discount?: string; requestId: string; returnUrl: string; cancelUrl: string }) {
   return call<PayPalOrder>(c, 'POST', '/v2/checkout/orders', {
     intent: 'CAPTURE',
     purchase_units: [{
@@ -65,6 +65,7 @@ export function createOrder(c: PayPalConfig, o: { orderId: string; currency: str
         item_total: { currency_code: o.currency, value: o.itemTotal },
         shipping: { currency_code: o.currency, value: o.shipping },
         tax_total: { currency_code: o.currency, value: o.tax },
+        ...(o.discount && Number(o.discount) > 0 ? { discount: { currency_code: o.currency, value: o.discount } } : {}),
       } },
     }],
     payment_source: { paypal: { experience_context: { brand_name: 'BuySense', user_action: 'PAY_NOW', return_url: o.returnUrl, cancel_url: o.cancelUrl } } },

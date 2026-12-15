@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
+import { storedReferral } from './ReferralCapture';
 
 interface Availability { available: boolean; provider: string | null; mode: string | null; reasons: string[] }
 
@@ -9,6 +10,8 @@ export function CheckoutForm({ offerId }: { offerId: string }) {
   const [avail, setAvail] = useState<Availability | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string[] | null>(null);
+  const [referral, setReferral] = useState<string | null>(null);
+  useEffect(() => setReferral(storedReferral()), []);
   const idem = useMemo(() => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now()) + Math.random()), []);
 
   useEffect(() => { const m = document.cookie.match(/(?:^|; )market=([A-Z]{2})/); if (m) setCountry(m[1]!); }, []);
@@ -30,6 +33,7 @@ export function CheckoutForm({ offerId }: { offerId: string }) {
       const f = new FormData(e.currentTarget);
       const res = await fetch('/api/checkout/orders', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
         email: f.get('email'), country, idempotencyKey: idem,
+        referralCode: referral ?? undefined, voucherCode: String(f.get('voucher') ?? '').trim() || undefined,
         items: [{ offerId, quantity: Number(f.get('quantity')) || 1 }],
         shippingAddress: { name: f.get('name'), line1: f.get('line1'), line2: f.get('line2') || undefined, city: f.get('city'), region: f.get('region') || undefined, postalCode: f.get('postalCode'), country },
       }) });
@@ -46,6 +50,8 @@ export function CheckoutForm({ offerId }: { offerId: string }) {
       <label className="label" htmlFor="c-city">City</label><input id="c-city" name="city" required className="input" />
       <label className="label" htmlFor="c-region">State / region</label><input id="c-region" name="region" className="input" />
       <label className="label" htmlFor="c-zip">Postal code</label><input id="c-zip" name="postalCode" required className="input" />
+      <label className="label" htmlFor="c-voucher">Voucher code (optional)</label><input id="c-voucher" name="voucher" className="input" maxLength={12} autoComplete="off" />
+      {referral && <p className="text-sm text-teal-700">Referral code {referral} applied: first orders get up to 5% off (shown on the PayPal page). <a href="/refer" className="underline">Terms</a></p>}
       <p className="text-sm text-ink-600">Delivering to <strong>{country}</strong> (change the market in the header).</p>
       <button disabled={busy} className="btn-primary w-full">{busy ? 'Opening PayPal…' : 'Pay with PayPal'}</button>
       {error && <ul className="text-sm text-danger">{error.map((x) => <li key={x}>{x}</li>)}</ul>}

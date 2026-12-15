@@ -80,7 +80,7 @@ describe('idle agents started 15 Dec', () => {
   });
 
   it('A16 lists US programmes not yet joined, retail first, as one owner action', async () => {
-    const r = await run('A16'); const out = r.result ?? r;
+    const r = await run('A16', { ...env, AUTOMATIC_APPLICATIONS_ENABLED: 'false' }); const out = r.result ?? r;
     expect(out).toMatchObject({ market: 'US', candidates: 3, listed: 3, notes: [] });
     const oa = (await db.query(`SELECT kind, title, reason FROM owner_actions WHERE title LIKE '%affiliate programmes you can join%'`)).rows;
     expect(oa).toHaveLength(1);

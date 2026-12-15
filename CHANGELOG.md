@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.2 — 15 Dec 2026 — Owner decisions A17 and A38; startup lock fix
+### Added
+- A17 Affiliate Registration (owner: "yes .. if you can handle more revenue"): joins up to 5 US/worldwide Admitad programmes a day through Admitad's official attach API (scope manage_advcampaigns, separate token). Skips programmes that forbid social-network traffic or publish no traffic rules. Awin, CJ, impact.com and Amazon have no join API, so A16 keeps listing them for the owner. Off with AUTOMATIC_APPLICATIONS_ENABLED=false; AUTO_APPLY_DAILY_MAX.
+- A38 Referral reward (owner: "suggest and apply keeping our margins in mind"): friend gets 5% off a first direct-sale order (max $5); referrer gets a 5% voucher (max $5) 30 days after the friend's order is paid if not refunded/cancelled/disputed; vouchers valid 180 days, unused value kept. Every discount is capped so no line goes below offers.min_price (no minimum price = no discount); affiliate items excluded. Discount is sent to PayPal in the amount breakdown. /refer page emails the link (code never shown on screen); ?ref= links remembered 30 days. Migration 0021 (referral_codes, referral_rewards, vouchers, orders discount columns, setting referral_terms).
+### Fixed
+- Startup stuck in phase "migrations" after the 15 Dec redeploy: Neon's pooled endpoint left the session advisory lock behind. Migrations now use the direct endpoint (DATABASE_URL_UNPOOLED or host without -pooler) and end a lock held by a backend idle for 60 s (1ef6899).
+
 ## 0.7.1 — 15 Dec 2026 — Idle agents started (owner request)
 ### Added
 - A08 Competitor Research: competitive position from partner offers for the same product and real price drops (no scraping); A09 now scores it (was always 0). Migration 0018.

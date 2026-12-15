@@ -18,7 +18,7 @@ const brand = (env: Record<string, string | undefined>) => env.BRAND_NAME ?? 'Bu
 const site = (env: Record<string, string | undefined>) => env.SITE_URL ?? 'https://buysense.online';
 
 export async function sendOrderConfirmation(db: pg.Pool, env: Record<string, string | undefined>, orderId: string) {
-  const o = (await db.query(`SELECT id, email, total::float total, shipping::float shipping, currency_code FROM orders WHERE id=$1`, [orderId])).rows[0];
+  const o = (await db.query(`SELECT id, email, total::float total, shipping::float shipping, discount::float discount, currency_code FROM orders WHERE id=$1`, [orderId])).rows[0];
   if (!o) return null;
   const lines = await orderLines(db, orderId);
   const ref = o.id.slice(0, 8).toUpperCase();
@@ -26,7 +26,7 @@ export async function sendOrderConfirmation(db: pg.Pool, env: Record<string, str
     subject: `${brand(env)} order ${ref} confirmed`,
     text: [`Thank you for your order. Your payment was received.`, '', `Order: ${ref}`,
       ...lines.map((l) => `- ${l.title} × ${l.quantity}: ${money(l.unit_price * l.quantity, o.currency_code)}`),
-      `Delivery: ${money(o.shipping, o.currency_code)}`, `Total paid: ${money(o.total, o.currency_code)}`, '',
+      `Delivery: ${money(o.shipping, o.currency_code)}`, ...(o.discount > 0 ? [`Discount: -${money(o.discount, o.currency_code)}`] : []), `Total paid: ${money(o.total, o.currency_code)}`, '',
       `We will email you the tracking details as soon as your order ships. Delivery times and returns: ${site(env)}/legal/shipping and ${site(env)}/legal/returns.`,
       `Questions? Reply to this email or use ${site(env)}/contact and quote ${ref}.`, '', brand(env)].join('\n') });
 }

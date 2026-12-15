@@ -12,7 +12,7 @@ import { z } from 'zod';
 import { CURRENCY_MINOR_UNITS, directSaleBlockers, flagsFromEnv, selectPaymentProvider } from '@gacp/core';
 import { InjectPool } from './db.js';
 import { encrypt } from './security.js';
-import { sendOrderConfirmation } from '@gacp/db';
+import { sendOrderConfirmation, computeOrderDiscount, referralOnPaid } from '@gacp/db';
 import { captureOrder, createOrder, formatAmount, paypalConfig, verifyWebhook, type PayPalOrder } from './paypal.js';
 
 const DIRECT_MODELS = ['dropship', 'digital', 'print_on_demand'];
@@ -21,6 +21,8 @@ const CreateBody = z.object({
   email: z.string().email().max(254),
   country: z.string().regex(/^[A-Z]{2}$/),
   idempotencyKey: z.string().min(16).max(100),
+  referralCode: z.string().trim().max(20).optional(),
+  voucherCode: z.string().trim().max(20).optional(),
   items: z.array(z.object({ offerId: z.string().uuid(), quantity: z.number().int().min(1).max(20) })).min(1).max(20),
   shippingAddress: z.object({
     name: z.string().min(1).max(120), line1: z.string().min(1).max(200), line2: z.string().max(200).optional(),
@@ -106,7 +108,14 @@ export class CheckoutController {
     const subtotal = round(offers.reduce((s, x) => s + x.price * qty.get(x.id)!, 0));
     const shipping = round(offers.reduce((s, x) => s + (x.shipping ?? 0), 0));
     const tax = 0; // taxes are configured by the owner before taxRequirementsAddressed is confirmed
-    const total = round(subtotal + shipping + tax);
+    // A38 referral / voucher discount, capped so no line goes below its minimum-margin price.
+    const fxUsd = currency === 'USD' ? 1 : (await this.db.query(`SELECT rate::float FROM exchange_rates WHERE base='USD' AND quote=$1 ORDER BY fetched_at DESC LIMIT 1`, [currency])).rows[0]?.rate ?? null;
+    const disc = (o.referralCode || o.voucherCode)
+      ? await computeOrderDiscount(this.db, { email: o.email, currency, usdToOrder: fxUsd, subtotal, minorUnits: mu, referralCode: o.referralCode, voucherCode: o.voucherCode,
+          lines: offers.map((x) => ({ price: x.price, minPrice: x.min_price, quantity: qty.get(x.id)! })) })
+      : { discount: 0, referralDiscount: 0, voucherDiscount: 0, referralCode: null, voucherCode: null, notes: [] as string[] };
+    const discount = round(disc.discount);
+    const total = round(subtotal + shipping + tax - discount);
 
     const ready = (await this.db.query(`SELECT value FROM system_settings WHERE key='direct_sale_readiness'`)).rows[0]?.value ?? {};
     const fx = (await this.db.query(`SELECT rate::float FROM exchange_rates WHERE base='USD' AND quote=$1 ORDER BY fetched_at DESC LIMIT 1`, [currency])).rows[0]?.rate;
@@ -118,9 +127,11 @@ export class CheckoutController {
     let orderId: string;
     try {
       await client.query('BEGIN');
-      orderId = (await client.query(`INSERT INTO orders (email, country_code, currency_code, subtotal, shipping, tax, total, status, idempotency_key, shipping_address_enc, payment_provider, payment_mode)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,'created',$8,$9,'paypal',$10) RETURNING id`,
-        [o.email, o.country, currency, subtotal, shipping, tax, total, o.idempotencyKey, o.shippingAddress ? encrypt(JSON.stringify(o.shippingAddress)) : null, route.mode])).rows[0].id;
+      orderId = (await client.query(`INSERT INTO orders (email, country_code, currency_code, subtotal, shipping, tax, total, status, idempotency_key, shipping_address_enc, payment_provider, payment_mode,
+          discount, referral_discount, voucher_discount, referral_code, voucher_code)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,'created',$8,$9,'paypal',$10,$11,$12,$13,$14,$15) RETURNING id`,
+        [o.email, o.country, currency, subtotal, shipping, tax, total, o.idempotencyKey, o.shippingAddress ? encrypt(JSON.stringify(o.shippingAddress)) : null, route.mode,
+          discount, disc.referralDiscount, disc.voucherDiscount, disc.referralCode, disc.voucherCode])).rows[0].id;
       for (const x of offers)
         await client.query(`INSERT INTO order_items (order_id, offer_id, quantity, unit_price) VALUES ($1,$2,$3,$4)`, [orderId, x.id, qty.get(x.id), x.price]);
       await client.query('COMMIT');
@@ -132,12 +143,12 @@ export class CheckoutController {
 
     const site = env.SITE_URL ?? 'https://buysense.online';
     const pp = await createOrder(paypalConfig(env, route.mode === 'live'), {
-      orderId, currency, total: formatAmount(total, mu), itemTotal: formatAmount(subtotal, mu), shipping: formatAmount(shipping, mu), tax: formatAmount(tax, mu),
+      orderId, currency, total: formatAmount(total, mu), itemTotal: formatAmount(subtotal, mu), shipping: formatAmount(shipping, mu), tax: formatAmount(tax, mu), discount: formatAmount(discount, mu),
       requestId: `create-${o.idempotencyKey}`, returnUrl: `${site}/checkout/return?order=${orderId}`, cancelUrl: `${site}/checkout/cancel?order=${orderId}`,
     });
     await this.db.query(`UPDATE orders SET paypal_order_id=$2, status='payment_pending' WHERE id=$1`, [orderId, pp.id]);
     const approve = pp.links?.find((l) => l.rel === 'payer-action' || l.rel === 'approve')?.href ?? null;
-    return { orderId, paypalOrderId: pp.id, approveUrl: approve, total, currency, mode: route.mode };
+    return { orderId, paypalOrderId: pp.id, approveUrl: approve, total, discount, discountNotes: disc.notes, currency, mode: route.mode };
   }
 
   /** Called after the buyer approves on PayPal. The capture response, not the browser, decides "paid". */
@@ -164,6 +175,7 @@ export class CheckoutController {
       if (r.rowCount) {
         await ownerAction(this.db, { kind: 'other', title: `New paid order ${order.id.slice(0, 8).toUpperCase()} to fulfil`, reason: `Payment captured: ${cap.amount.value} ${cap.amount.currency_code}`, dedupeKey: `order-paid:${order.id}`, recommended: 'Admin → Orders: place the supplier order, then record it (automatic supplier ordering is off)' });
         // Customer confirmation; a mail failure never undoes a verified payment.
+        await referralOnPaid(this.db, order.id).catch(() => null);
         await sendOrderConfirmation(this.db, this.env(), order.id).catch(() => null);
         // Order Management (A42) is event-driven: queue it for the next agent tick.
         await this.db.query(`INSERT INTO agent_tasks (agent_code, created_by, kind, dedupe_key) VALUES ('A42','api','run_now',$1) ON CONFLICT (dedupe_key) DO NOTHING`, [`a42-paid:${order.id}`]).catch(() => null);

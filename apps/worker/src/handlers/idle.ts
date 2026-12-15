@@ -63,7 +63,9 @@ export const affiliateDiscovery: AgentHandler = async (ctx) => {
     } catch (e) { notes.push(`Awin: ${String((e as Error).message).slice(0, 120)}`); }
   } else notes.push('Awin not configured');
   const ad = admitadConfig(ctx.env);
-  if (ad) {
+  // A17 joins suitable Admitad programmes itself (owner decision 15 Dec), so they are not listed for the owner.
+  if ((ctx.env.AUTOMATIC_APPLICATIONS_ENABLED ?? '').toLowerCase() !== 'false' && ad) notes.push('Admitad: joined automatically by A17');
+  else if (ad) {
     try {
       const token = await admitadToken(ad); const site = await admitadWebsite(ad, token);
       const u = new URL(`${ad.api}/advcampaigns/website/${site.id}/`); u.searchParams.set('limit', '500');
