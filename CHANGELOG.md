@@ -3,6 +3,7 @@
 ## 0.7.3 — 15 Dec 2026 — $5,000 December revenue target, agents around the clock
 ### Added
 - Owner target (15 Dec): USD 5,000 revenue in December. business_targets.monthly_revenue_usd = 5000 and table monthly_targets (migration 0022). A61 now runs hourly and records revenue = affiliate commission (pending + approved, not reversed) + gross margin on paid direct orders; merchant GMV is never counted. It shows the daily pace needed, the last-7-day run rate and a projection in Admin → Growth, and puts the honest pace first in the owner's daily suggestions.
+- Ad budget Rs 150/day (owner, 15 Dec, set in Admin budgets). A39 drafts and approved-but-not-launched ads follow the current cap.
 - In-process self-tick: the web process runs due agents every SELF_TICK_MINUTES (default 5) besides the cron call, so agents keep working when the external cron stops (ticks stopped 07:30–11:00 UTC on 15 Dec). SELF_TICK=false turns it off.
 - A39 daily ad report: clicks, link clicks, impressions and CPC from Meta insights stored next to spend (ad_spend_daily) and shown in Admin → Marketing.
 - Social caps raised within platform norms: Facebook 3, Instagram 3, Pinterest 10 a day; A30 picks 3 products a day by default.

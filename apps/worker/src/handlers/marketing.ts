@@ -287,6 +287,11 @@ export const advertising: AgentHandler = async (ctx) => {
     await ctx.db.query(`UPDATE campaigns SET status='active', error=NULL, payload = payload - 'pausedByCap', updated_at=now() WHERE id=$1`, [c.id]);
     c.status = 'active'; resumed++;
   }
+  // Drafts follow the owner's current cap (owner raised it to Rs 150 on 15 Dec), so an approval launches at today's cap.
+  for (const c of ours.filter((x) => ['draft', 'approved'].includes(x.status) && Number(x.payload?.dailyBudgetInr) !== cap)) {
+    c.payload = { ...c.payload, dailyBudgetInr: cap };
+    await ctx.db.query(`UPDATE campaigns SET payload = payload || jsonb_build_object('dailyBudgetInr', $2::numeric), daily_budget=$2, updated_at=now() WHERE id=$1`, [c.id, cap]);
+  }
   const committed = () => ours.filter((x) => x.status === 'active').reduce((s, x) => s + (x.budget ?? 0), 0);
   for (const c of ours.filter((x) => x.status === 'approved')) {
     const budget = Math.min(Number(c.payload.dailyBudgetInr ?? cap), allowedAdSpend(ctx.flags, cap, committed()));
