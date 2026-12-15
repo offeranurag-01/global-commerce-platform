@@ -5,18 +5,19 @@
  * same agent_runs records; the schedule source is still agent_definitions (S20.8).
  *
  * Guarantees:
- *  - Only one tick runs at a time (Postgres advisory lock), so overlapping cron calls never double-run an agent.
+ *  - Only one tick runs at a time (a lease row in system_settings, not a session advisory lock: Neon's pooled endpoint
+ *    runs PgBouncer in transaction mode, where session locks can leak), so overlapping calls never double-run an agent.
  *  - An agent runs at most once per cron occurrence (compared with last_run_at), so missed ticks catch up once, not N times.
  *  - Failures retry on later ticks with exponential backoff up to the agent's attempt limit, then escalate (AC18).
  *  - Work stops starting new agents when the time budget is spent; the rest run on the next tick.
  */
 import type pg from 'pg';
+import { randomUUID } from 'node:crypto';
 import { AGENTS, flagsFromEnv } from '@gacp/core';
 import { CronExpressionParser } from 'cron-parser';
 import { HANDLERS } from './handlers/index.js';
 import { processJob, refreshAgentStates, type RunJobData } from './orchestrator.js';
 
-const TICK_LOCK = 727002;
 
 export interface TickResult {
   skipped?: string;
@@ -33,11 +34,13 @@ export async function runTick(db: pg.Pool, env: Record<string, string | undefine
   const started = Date.now();
   const budget = opts.budgetMs ?? Number(env.TICK_BUDGET_MS ?? 90_000);
   const now = opts.now ?? new Date();
-  const client = await db.connect();
   const result: TickResult = { ran: [], deferred: [], elapsedMs: 0 };
+  const holder = randomUUID();
+  const leaseSeconds = Math.ceil(budget / 1000) + 300;
   try {
-    const lock = await client.query('SELECT pg_try_advisory_lock($1) AS ok', [TICK_LOCK]);
-    if (!lock.rows[0].ok) return { ...result, skipped: 'another tick is running' };
+    const lease = await db.query(`INSERT INTO system_settings (key, value) VALUES ('tick_lease', jsonb_build_object('holder', $1::text, 'until', now() + make_interval(secs => $2)))
+        ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now() WHERE (system_settings.value->>'until')::timestamptz < now() RETURNING key`, [holder, leaseSeconds]);
+    if (!lease.rowCount) return { ...result, skipped: 'another tick is running' };
     try {
       const flags = flagsFromEnv(env);
       // Runs cut off by a restart or redeploy (agents run inside the web process) would otherwise stay "running" forever and
@@ -101,10 +104,9 @@ export async function runTick(db: pg.Pool, env: Record<string, string | undefine
       await db.query(`INSERT INTO system_settings (key, value) VALUES ('last_tick', $1::jsonb)
                       ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value`, [JSON.stringify({ at: now.toISOString(), ran: result.ran.length, deferred: result.deferred.length })]);
     } finally {
-      await client.query('SELECT pg_advisory_unlock($1)', [TICK_LOCK]);
+      await db.query(`DELETE FROM system_settings WHERE key='tick_lease' AND value->>'holder' = $1`, [holder]).catch(() => undefined);
     }
   } finally {
-    client.release();
     result.elapsedMs = Date.now() - started;
   }
   return result;

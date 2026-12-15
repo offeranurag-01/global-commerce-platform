@@ -9,7 +9,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import {
-  socialConfig, adsConfigured, publishFacebook, publishInstagram, publishPinterest, publishFacebookVideo, startInstagramReel, finishInstagramReel, adAccountInfo, adSpendToday, setAdStatus, createTrafficAd, sendMail,
+  socialConfig, adsConfigured, publishFacebook, publishInstagram, publishPinterest, publishFacebookVideo, startInstagramReel, finishInstagramReel, adAccountInfo, adInsightsToday, setAdStatus, createTrafficAd, sendMail,
 } from '@gacp/db';
 import { allowedAdSpend, screenProduct } from '@gacp/core';
 import type { AgentContext, AgentHandler } from '../context.js';
@@ -80,7 +80,7 @@ function copy(ctx: AgentContext, p: Record<string, any>, platform: string) {
 /** A30 Social Media Manager: daily drafts for approval (works without any platform token: the owner can post them by hand). */
 export const socialManager: AgentHandler = async (ctx) => {
   const expired = await ctx.db.query(`UPDATE social_posts SET status='cancelled', error='expired: not approved within 3 days' WHERE status='draft' AND created_at < now() - interval '3 days'`);
-  const perDay = Math.max(0, Math.min(5, Number(ctx.env.SOCIAL_DAILY_PRODUCTS ?? 2)));
+  const perDay = Math.max(0, Math.min(5, Number(ctx.env.SOCIAL_DAILY_PRODUCTS ?? 3)));
   const already = Number((await ctx.db.query(`SELECT count(DISTINCT product_id) n FROM social_posts WHERE created_by='A30' AND created_at > now() - interval '20 hours'`)).rows[0].n);
   // Owner decision 14 Dec 2026: auto-publish social posts (setting social_auto_publish, Admin → Marketing). Ads and email still need approval.
   const auto = (await ctx.db.query(`SELECT value FROM system_settings WHERE key='social_auto_publish'`)).rows[0]?.value === true;
@@ -162,10 +162,14 @@ async function ingestVideos(ctx: AgentContext, auto: boolean): Promise<number> {
 async function publishApproved(ctx: AgentContext, platforms: string[]) {
   const cfg = socialConfig(ctx.env) as Record<string, boolean>;
   // S17.4 daily caps (max): Facebook 2, Instagram 2, Pinterest 5; SOCIAL_DAILY_POST_CAP overrides all.
-  const CAPS: Record<string, number> = { facebook: 2, instagram: 2, pinterest: 5 };
+  // Within platform norms (traffic thread, 15 Dec): FB 3, IG 3, Pinterest 10 a day.
+  const CAPS: Record<string, number> = { facebook: 3, instagram: 3, pinterest: 10 };
   const out: Record<string, number> = { published: 0, failed: 0, skipped: 0 };
   for (const platform of platforms) {
     if (!cfg[platform]) continue;
+    // Facebook posts that failed only because a system-user token was used instead of a Page token (fixed 15 Dec): retry once.
+    if (platform === 'facebook') await ctx.db.query(`UPDATE social_posts SET status='approved', error=NULL, content = content || '{"retriedPageToken":true}'::jsonb
+        WHERE platform='facebook' AND status='failed' AND created_at > now() - interval '3 days' AND error LIKE '%(#200)%pages_manage_posts%' AND NOT (content ? 'retriedPageToken')`);
     const today = Number((await ctx.db.query(`SELECT count(*) n FROM social_posts WHERE platform=$1 AND status='published' AND published_at > now() - interval '24 hours'`, [platform])).rows[0].n);
     const rows = (await ctx.db.query(`SELECT id, content FROM social_posts WHERE platform=$1 AND status='approved' AND (scheduled_for IS NULL OR scheduled_for <= now()) ORDER BY approved_at LIMIT $2`, [platform, Math.max(0, Number(ctx.env.SOCIAL_DAILY_POST_CAP ?? CAPS[platform] ?? 2) - today)])).rows;
     for (const r of rows) {
@@ -185,8 +189,13 @@ async function publishApproved(ctx: AgentContext, platforms: string[]) {
         await ctx.db.query(`UPDATE social_posts SET status='published', published_at=now(), platform_post_id=$2, error=NULL WHERE id=$1`, [r.id, id]);
         out.published!++;
       } catch (e) {
-        await ctx.db.query(`UPDATE social_posts SET status='failed', error=$2 WHERE id=$1`, [r.id, String((e as Error).message).slice(0, 400)]);
+        const msg = String((e as Error).message);
+        await ctx.db.query(`UPDATE social_posts SET status='failed', error=$2 WHERE id=$1`, [r.id, msg.slice(0, 400)]);
         out.failed!++;
+        if (platform === 'facebook' && /Page token|pages_manage_posts/.test(msg))
+          await ctx.ownerAction({ kind: 'credentials', service: 'meta', urgency: 'urgent', title: 'Facebook posts need a token with Page posting permission',
+            reason: msg.slice(0, 600), recommendedResponse: 'Meta Business settings → System users → BuySenseAPI → Generate token with pages_manage_posts and pages_read_engagement (Page task "Content"), then replace META_PAGE_ACCESS_TOKEN in Hostinger.',
+            dedupeKey: `a33-fb-page-token:${day(ctx.now)}` });
       }
     }
   }
@@ -261,11 +270,16 @@ export const advertising: AgentHandler = async (ctx) => {
       recommendedResponse: 'Use an ad account whose currency is INR (set when the account is created) and put its ID in META_AD_ACCOUNT_ID.', dedupeKey: `a39-currency:${acct.currency}` });
     return { cap, paused: await pauseAll('ad account currency is not INR'), note: 'account currency not INR' };
   }
-  const spend = await adSpendToday(ctx.env);
-  await ctx.db.query(`INSERT INTO ad_spend_daily (day, platform, spend, currency_code) VALUES ($1,'meta',$2,'INR') ON CONFLICT (day, platform) DO UPDATE SET spend=EXCLUDED.spend, checked_at=now()`, [day(ctx.now), spend]);
-  if (cap <= 0) return { cap, spend, paused: await pauseAll('paid ads budget is 0') };
+  const ins = await adInsightsToday(ctx.env);
+  const spend = ins.spend;
+  // Daily report (traffic thread, 15 Dec): clicks and cost per click next to spend, shown in Admin → Marketing.
+  await ctx.db.query(`INSERT INTO ad_spend_daily (day, platform, spend, currency_code, clicks, link_clicks, impressions, cpc) VALUES ($1,'meta',$2,'INR',$3,$4,$5,$6)
+      ON CONFLICT (day, platform) DO UPDATE SET spend=EXCLUDED.spend, clicks=EXCLUDED.clicks, link_clicks=EXCLUDED.link_clicks, impressions=EXCLUDED.impressions, cpc=EXCLUDED.cpc, checked_at=now()`,
+    [day(ctx.now), spend, ins.clicks, ins.linkClicks, ins.impressions, ins.cpc]);
+  const report = { clicks: ins.clicks, linkClicks: ins.linkClicks, impressions: ins.impressions, cpc: ins.cpc };
+  if (cap <= 0) return { cap, spend, ...report, paused: await pauseAll('paid ads budget is 0') };
   // Pause at 95% so spend between hourly checks stays under the cap.
-  if (spend >= cap * 0.95) return { cap, spend, paused: await pauseAll(`daily cap reached (Rs ${spend.toFixed(2)} of Rs ${cap})`) };
+  if (spend >= cap * 0.95) return { cap, spend, ...report, paused: await pauseAll(`daily cap reached (Rs ${spend.toFixed(2)} of Rs ${cap})`) };
 
   let resumed = 0, launched = 0, drafted = 0;
   for (const c of ours.filter((x) => x.status === 'paused' && x.payload.pausedByCap && x.payload.pausedByCap !== day(ctx.now))) {
@@ -288,7 +302,9 @@ export const advertising: AgentHandler = async (ctx) => {
     }
   }
   // Christmas push: one US traffic ad to a /christmas collection replaces an older, unapproved product draft.
-  const xmasAd = christmasPromo(ctx) ? (await christmasPicks(ctx, 1, XMAS_COLLECTIONS[0]!.max, false))[0] : undefined;
+  // No US partner gift with an image yet: still send people to the collection page, with the brand image (traffic thread, 15 Dec).
+  const xmasPick = christmasPromo(ctx) ? (await christmasPicks(ctx, 1, XMAS_COLLECTIONS[0]!.max, false))[0] : undefined;
+  const xmasAd = christmasPromo(ctx) ? { image: xmasPick?.image ?? `${site(ctx)}/og-image-1200x630.png` } : undefined;
   if (xmasAd && !ours.some((x) => x.payload?.christmas && ['draft', 'approved', 'active'].includes(x.status))) {
     for (const old of ours.filter((x) => x.status === 'draft')) {
       await ctx.db.query(`UPDATE campaigns SET status='cancelled', error='replaced by the Christmas US ad', updated_at=now() WHERE id=$1`, [old.id]);
@@ -324,5 +340,5 @@ export const advertising: AgentHandler = async (ctx) => {
         recommendedResponse: 'Admin → Marketing → Ads: approve or reject. The agent pauses every ad when today\'s spend reaches the cap.', dedupeKey: `a39-draft:${p.id}` });
     }
   }
-  return { cap, spend, resumed, launched, drafted, running: ours.filter((x) => x.status === 'active').length, account: acct.name };
+  return { cap, spend, ...report, resumed, launched, drafted, running: ours.filter((x) => x.status === 'active').length, account: acct.name };
 };

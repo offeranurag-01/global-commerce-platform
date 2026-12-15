@@ -462,7 +462,14 @@ function Growth() {
   useEffect(load, [load]);
   if (!d) return <p className="text-sm text-ink-600">Loading growth…</p>;
   const s = d.agent?.s ?? {};
+  const rev = (d.monthly ?? []).find((m: Json) => m.metric === 'revenue_usd');
   return (<div className="space-y-4">
+    {rev && (() => { const x = rev.detail ?? {}; const pct = rev.target ? Math.min(100, (100 * rev.actual) / rev.target) : 0; return <div className="card">
+      <h3 className="text-base">Revenue target, {String(rev.month).slice(0, 7)}: ${rev.actual.toFixed(2)} of ${rev.target.toFixed(0)} ({pct.toFixed(1)}%)</h3>
+      <div className="mt-2 h-2 w-full rounded bg-ink-100"><div className="h-2 rounded bg-teal-500" style={{ width: `${Math.max(pct, 0.5)}%` }} /></div>
+      <p className="mt-2 text-sm">Commission approved ${Number(x.approvedCommissionUsd ?? 0).toFixed(2)} · pending ${Number(x.pendingCommissionUsd ?? 0).toFixed(2)} · direct-sale margin ${Number(x.directMarginUsd ?? 0).toFixed(2)} ({x.paidOrders ?? 0} paid orders)</p>
+      <p className="text-sm">{x.daysLeft} days left: <b>${Number(x.neededPerDay ?? 0).toFixed(0)}/day needed</b>. Last 7 days: ${Number(x.runRatePerDay ?? 0).toFixed(2)}/day commission, {x.clicksLast7d ?? 0} clicks to shops. Projection at this pace: ${Number(x.projectedUsd ?? 0).toFixed(0)}.</p>
+      <p className="mt-1 text-xs text-ink-500">Revenue = commission (pending + approved, not reversed) + margin on paid direct orders. Shop sales (GMV) are never counted. Updated {new Date(rev.updated_at).toLocaleString()}.{x.ordersWithoutCost ? ` ${x.ordersWithoutCost} orders lack a supplier cost and count as 0.` : ''}</p></div>; })()}
     <div className="card"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-base">This week’s targets {d.targets[0] ? `(week of ${String(d.targets[0].period_start).slice(0, 10)})` : ''}</h3>
       <button className="btn-ghost text-xs" onClick={async () => { const r = await call('/admin/agents/A61/run', { method: 'POST' }); setMsg(r.ok ? 'Growth Agent queued; refresh in a minute.' : `Not queued (${r.status})`); }}>Run Growth Agent now</button></div>
       {msg && <p className="text-xs">{msg}</p>}
@@ -546,7 +553,7 @@ function Marketing() {
           {['draft', 'approved', 'failed'].includes(c.status) && <button className="btn-ghost text-xs" onClick={() => void act('campaigns', c.id, 'reject')}>Reject</button>}
           {['active', 'paused', 'sending'].includes(c.status) && <button className="btn-secondary text-xs" onClick={() => void act('campaigns', c.id, 'stop')}>Stop now</button>}
           {msg[c.id] && <span className="text-xs" role="status">{msg[c.id]}</span>}</div></div>)}
-      {d.spend.length > 0 && <p className="text-xs text-ink-600">Ad spend (Meta’s figures): {d.spend.map((x: Json) => `${String(x.day).slice(0, 10)} ${x.currency_code} ${x.spend.toFixed(2)}`).join(' · ')}</p>}
+      {d.spend.length > 0 && <p className="text-xs text-ink-600">Ad spend (Meta’s figures): {d.spend.map((x: Json) => `${String(x.day).slice(0, 10)} ${x.currency_code} ${x.spend.toFixed(2)}${x.clicks != null ? `, ${x.clicks} clicks${x.link_clicks != null ? ` (${x.link_clicks} link)` : ''}, CPC ${x.cpc != null ? `${x.currency_code} ${x.cpc.toFixed(2)}` : '—'}` : ''}`).join(' · ')}</p>}
     </div>
     {done.length > 0 && <div className="card"><h3 className="text-base">Recent posts</h3><ul className="mt-2 text-xs">{done.map((p: Json) => <li key={p.id}>{p.platform} · {p.status} · {p.content.title}{p.published_at ? ` · ${new Date(p.published_at).toLocaleString()}` : ''}</li>)}</ul></div>}
   </div>);

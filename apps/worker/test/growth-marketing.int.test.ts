@@ -14,7 +14,8 @@ let n = 0;
 const fakeFetch = (async (url: string, init?: RequestInit) => {
   const body = init?.body ? String(init.body) : ''; calls.push({ url: String(url), body });
   const json = (d: unknown) => new Response(JSON.stringify(d), { status: 200, headers: { 'content-type': 'application/json' } });
-  if (String(url).includes('/insights')) return json({ data: [{ spend: spendToday }] });
+  if (String(url).includes('/insights')) return json({ data: [{ spend: spendToday, clicks: '42', inline_link_clicks: '30', impressions: '1000', cpc: '2.38' }] });
+  if (String(url).includes('fields=access_token')) return json({ access_token: 'page-token-xyz', id: 'pg1' });
   if (/act_123\?/.test(String(url))) return json({ name: 'BuySense', currency: 'INR', account_status: 1, timezone_name: 'Asia/Kolkata' });
   return json({ id: `id${++n}` });
 }) as typeof fetch;
@@ -55,6 +56,18 @@ describe('A61 Growth Agent', () => {
     await db.query(`INSERT INTO analytics_events (event, session_id, path) VALUES ('page_view','s3','/')`);
     expect((await run('A61')).targets.sessions).toMatchObject({ actual: 3, target: 100 });
   });
+
+  it('tracks the owner\'s monthly revenue target from commission and margin, never GMV', async () => {
+    const prog = (await db.query(`INSERT INTO affiliate_programmes (name, kind, status) VALUES ('Rev test','network','approved') RETURNING id`)).rows[0].id;
+    await db.query(`INSERT INTO commissions (programme_id, network_transaction_id, status, amount, currency_code, sale_amount, event_at) VALUES
+      ($1,'t1','approved',12.50,'USD',250,now()), ($1,'t2','pending',7.50,'USD',150,now()), ($1,'t3','reversed',99,'USD',900,now())`, [prog]);
+    const r = await run('A61');
+    expect(r.revenue).toMatchObject({ target: 5000, actual: 20, approvedCommissionUsd: 12.5, pendingCommissionUsd: 7.5, directMarginUsd: 0 });
+    expect(r.revenue.neededPerDay).toBeGreaterThan(0);
+    expect(r.suggestions[0]).toMatch(/^Revenue \d{4}-\d{2}: \$20\.00 of \$5000/);
+    expect((await db.query(`SELECT actual::float FROM monthly_targets WHERE metric='revenue_usd'`)).rows[0].actual).toBe(20);
+    await db.query(`DELETE FROM commissions WHERE programme_id=$1`, [prog]);
+  });
 });
 
 describe('marketing agents', () => {
@@ -71,6 +84,9 @@ describe('marketing agents', () => {
     await db.query(`UPDATE social_posts SET status='approved', approved_at=now() WHERE id=$1`, [post.id]);
     expect((await run('A33', env)).published).toBe(1);
     expect(calls.some((c) => c.url.endsWith('/v26.0/42/feed'))).toBe(true);
+    // Page posts use the Page token from GET /{page}?fields=access_token, never the system-user token itself.
+    const feed = calls.find((c) => c.url.endsWith('/v26.0/42/feed'))!;
+    expect(new URLSearchParams(feed.body).get('access_token')).toBe('page-token-xyz');
     expect((await db.query(`SELECT status, platform_post_id FROM social_posts WHERE id=$1`, [post.id])).rows[0].status).toBe('published');
   });
 
@@ -84,7 +100,7 @@ describe('marketing agents', () => {
     const env = { ...base, SOCIAL_PUBLISHING_ENABLED: 'true', META_PAGE_ID: '42', META_PAGE_ACCESS_TOKEN: 'page-token-secret' };
     const pub = await run('A33', env);
     const fb = Number((await db.query(`SELECT count(*) n FROM social_posts WHERE platform='facebook' AND status='published' AND published_at > now() - interval '1 day'`)).rows[0].n);
-    expect(fb).toBeLessThanOrEqual(2);
+    expect(fb).toBeLessThanOrEqual(3);
     expect(pub.published).toBeGreaterThan(0);
     await db.query(`DELETE FROM social_posts`);
   });
@@ -121,7 +137,7 @@ describe('marketing agents', () => {
     const r3 = await run('A39', env);
     expect(r3.paused).toBe(1);
     expect((await db.query(`SELECT status FROM campaigns WHERE kind='meta_ads'`)).rows[0].status).toBe('paused');
-    expect((await db.query(`SELECT spend::float FROM ad_spend_daily`)).rows[0].spend).toBe(96.5);
+    expect((await db.query(`SELECT spend::float, clicks, cpc::float FROM ad_spend_daily`)).rows[0]).toEqual({ spend: 96.5, clicks: 42, cpc: 2.38 });
   });
 
   it('A39 does nothing when the budget is 0', async () => {

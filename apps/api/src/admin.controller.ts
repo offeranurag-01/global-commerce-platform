@@ -371,13 +371,14 @@ export class AdminController {
   /** A61 Growth: this week's targets (from real data) and the agent's latest picks and suggestions. */
   @Get('growth')
   async growth() {
-    const [targets, history, state, featured] = await Promise.all([
+    const [targets, history, state, featured, monthly] = await Promise.all([
       this.db.query(`SELECT period_start, metric, baseline::float, target::float, actual::float, basis, updated_at FROM growth_targets WHERE period_start = (SELECT max(period_start) FROM growth_targets) ORDER BY metric`),
       this.db.query(`SELECT period_start, metric, target::float, actual::float FROM growth_targets WHERE period_start > now() - interval '8 weeks' ORDER BY period_start, metric`),
       this.db.query(`SELECT persistent_state s, last_run_at, state FROM agent_definitions WHERE code='A61'`),
       this.db.query(`SELECT slug, title, featured_rank, deal_pct::float FROM products WHERE featured_rank IS NOT NULL ORDER BY featured_rank LIMIT 24`),
+      this.db.query(`SELECT month, metric, target::float, actual::float, detail, basis, updated_at FROM monthly_targets ORDER BY month DESC, metric LIMIT 6`),
     ]);
-    return { targets: targets.rows, history: history.rows, agent: state.rows[0] ?? null, featured: featured.rows };
+    return { targets: targets.rows, history: history.rows, agent: state.rows[0] ?? null, featured: featured.rows, monthly: monthly.rows };
   }
 
   /** Products the agents could not publish on their own: keyword-screen flags (A09) or no category match (A10), plus score spread. */
@@ -421,7 +422,7 @@ export class AdminController {
         WHERE status IN ('draft','approved','failed') OR created_at > now() - interval '7 days' ORDER BY created_at DESC LIMIT 100`),
       this.db.query(`SELECT id, name, kind, status, payload, daily_budget::float, currency_code, sent_count, platform_ids, error, created_at, approved_at FROM campaigns
         WHERE kind IN ('email','meta_ads') ORDER BY created_at DESC LIMIT 50`),
-      this.db.query(`SELECT day, platform, spend::float, currency_code, checked_at FROM ad_spend_daily ORDER BY day DESC LIMIT 14`),
+      this.db.query(`SELECT day, platform, spend::float, currency_code, clicks, link_clicks, impressions, cpc::float, checked_at FROM ad_spend_daily ORDER BY day DESC LIMIT 14`),
       this.db.query(`SELECT count(*) FILTER (WHERE status='opted_in')::int subscribed, count(*) FILTER (WHERE status='opted_out')::int unsubscribed FROM marketing_consent WHERE channel='email'`),
       this.db.query(`SELECT amount::float FROM budgets WHERE key='paid_ads_daily_inr'`),
     ]);

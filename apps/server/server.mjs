@@ -10,7 +10,7 @@ import next from 'next';
 import { createPool, migrate, seed } from '@gacp/db';
 import { buildServer } from './app.mjs';
 import { bootstrapAdmin } from './bootstrap-admin.mjs';
-import { refreshStatesFromEnv } from '@gacp/worker';
+import { refreshStatesFromEnv, runTick } from '@gacp/worker';
 
 const env = process.env;
 const port = Number(env.PORT ?? 3000);
@@ -93,6 +93,21 @@ for (let attempt = 1; !handler; attempt++) {
     await new Promise((r) => setTimeout(r, 30_000));
   }
 }
-const shutdown = () => { internal.close(); server.close(async () => { await db.end(); process.exit(0); }); };
+// Self-tick (15 Dec 2026, "agents work 24x7"): the external cron stopped calling /internal/tick for hours, so the process
+// also runs due agents itself every SELF_TICK_MINUTES (default 5). The tick lease makes this safe alongside the cron.
+// SELF_TICK=false turns it off.
+let selfTickBusy = false;
+const selfTickMs = Math.max(1, Number(env.SELF_TICK_MINUTES ?? 5)) * 60_000;
+const selfTimer = env.SELF_TICK === 'false' ? null : setInterval(async () => {
+  if (selfTickBusy) return;
+  selfTickBusy = true;
+  try {
+    const r = await runTick(db, env, { budgetMs: Number(env.TICK_BUDGET_MS ?? 90_000) });
+    if (r.ran.length || r.skipped) console.log(`[self-tick] ran ${r.ran.length}, failed ${r.ran.filter((x) => !x.ok).length}, deferred ${r.deferred.length}${r.skipped ? `, skipped: ${r.skipped}` : ''}`);
+  } catch (e) { console.error('[self-tick]', scrub(e instanceof Error ? e.message : e)); }
+  finally { selfTickBusy = false; }
+}, selfTickMs);
+selfTimer?.unref?.();
+const shutdown = () => { if (selfTimer) clearInterval(selfTimer); internal.close(); server.close(async () => { await db.end(); process.exit(0); }); };
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);

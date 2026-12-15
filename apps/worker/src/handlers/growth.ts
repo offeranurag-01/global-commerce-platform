@@ -41,6 +41,9 @@ export const growth: AgentHandler = async (ctx) => {
     targets[metric] = row;
   }
 
+  // 1b. Monthly revenue target (owner, 15 Dec 2026: USD 5,000 in December). Revenue = commission + direct-sale margin, never GMV.
+  const revenue = await monthlyRevenue(ctx);
+
   // 2. Deals: drop from the highest price we observed in 30 days (real price history only)
   await db.query(`UPDATE products p SET deal_pct = d.pct FROM (
       SELECT o.product_id, max(round(100 * (h.max_price - o.price) / h.max_price, 2)) pct
@@ -97,6 +100,7 @@ export const growth: AgentHandler = async (ctx) => {
   const top = (await db.query(`SELECT title, slug FROM products WHERE featured_rank IS NOT NULL ORDER BY featured_rank LIMIT 3`)).rows;
   const site = ctx.env.SITE_URL ?? 'https://buysense.online';
   const suggestions: string[] = [];
+  if (revenue) suggestions.push(revenue.summary);
   const behind = Object.entries(targets).filter(([, t]) => t.actual < t.target);
   if (liveProducts < (MILESTONES.live_products ?? 50)) suggestions.push(`Only ${liveProducts} products are live (target ${targets.live_products?.target}). ${stuck.research ?? 0} wait in research and ${stuck.needs_review ?? 0} in review. Join more programmes (Admitad, Awin) and add supplier products; I keep importing and publishing.`);
   if (unpriced || noDelivery) suggestions.push(`${unpriced} supplier offers wait for a price and ${noDelivery} have no delivery cost (cannot be sold). Pricing is queued; products without a delivery cost need a different shipping method at the supplier.`);
@@ -107,10 +111,10 @@ export const growth: AgentHandler = async (ctx) => {
   const cand = (states.A22?.higherRateCandidates ?? []) as { name: string }[];
   if (cand.length) suggestions.push(`Programmes worth joining (higher published rates): ${cand.slice(0, 3).map((c) => c.name).join(', ')}.`);
   if (weak.length) suggestions.push(`${weak.length} live listings are weak (${weak.slice(0, 3).map((w) => `${w.title}: ${w.problems.join(', ')}`).join('; ')}). Better feeds or supplier data fix this.`);
-  if (now.sessions < (targets.sessions?.target ?? 0)) suggestions.push(`Traffic ${now.sessions}/${targets.sessions?.target} this week: submit the sitemap in Google Search Console and Bing, and share the buying guides. Paid ads stay off (budget 0).`);
+  if (now.sessions < (targets.sessions?.target ?? 0)) suggestions.push(`Traffic ${now.sessions}/${targets.sessions?.target} this week: submit the sitemap in Google Search Console and Bing, and share the buying guides. Paid ads run only after you approve them in Admin → Marketing → Ads.`);
   if (now.paid_orders < (targets.paid_orders?.target ?? 0) && liveProducts > 0) suggestions.push('No direct order yet this week: check one product end to end on a phone (page → Buy now → PayPal) and fix anything confusing.');
 
-  const out = { week: weekIso, targets, behind: behind.map(([m]) => m), featured: featured.length, featuredChanged, deals: deals.length, weakListings: weak.length, queued, suggestions };
+  const out = { week: weekIso, revenue, targets, behind: behind.map(([m]) => m), featured: featured.length, featuredChanged, deals: deals.length, weakListings: weak.length, queued, suggestions };
   await ctx.setState({ ...out, at: ctx.now.toISOString() });
   if (suggestions.length)
     await ctx.ownerAction({ kind: 'other', urgency: 'normal', service: 'growth', title: `Growth: today's ${suggestions.length} suggested actions`,
@@ -118,3 +122,65 @@ export const growth: AgentHandler = async (ctx) => {
       dedupeKey: `a61-daily:${ctx.now.toISOString().slice(0, 10)}` });
   return out;
 };
+
+/** USD value of an amount, from the latest stored rate (base USD). Null when no rate is stored. */
+async function toUsd(ctx: Parameters<AgentHandler>[0], amount: number, cur: string): Promise<number | null> {
+  if (cur === 'USD') return amount;
+  const r = (await ctx.db.query(`SELECT rate::float FROM exchange_rates WHERE base='USD' AND quote=$1 ORDER BY fetched_at DESC LIMIT 1`, [cur])).rows[0]?.rate;
+  return r ? amount / r : null;
+}
+
+/**
+ * This month's revenue against the owner's target, with the daily pace needed for the rest of the month.
+ * Counts: affiliate commission not reversed (pending included, labelled) and gross margin on paid, not refunded direct orders
+ * (unit price minus recorded unit cost, minus discounts). Orders without a recorded cost add 0 and are listed, never guessed.
+ */
+export async function monthlyRevenue(ctx: Parameters<AgentHandler>[0]) {
+  const target = Number((await ctx.db.query(`SELECT value::float v FROM business_targets WHERE key='monthly_revenue_usd'`)).rows[0]?.v ?? 0);
+  if (!(target > 0)) return null;
+  const n = ctx.now;
+  const month = new Date(Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), 1));
+  const nextMonth = new Date(Date.UTC(n.getUTCFullYear(), n.getUTCMonth() + 1, 1));
+  const comm = (await ctx.db.query(`SELECT status, currency_code c, sum(amount)::float a FROM commissions WHERE status <> 'reversed' AND event_at >= $1 AND event_at < $2 GROUP BY 1,2`,
+    [month.toISOString(), nextMonth.toISOString()])).rows;
+  let approved = 0, pending = 0, unconverted = 0;
+  for (const r of comm) {
+    const usd = await toUsd(ctx, r.a, r.c);
+    if (usd === null) { unconverted++; continue; }
+    if (r.status === 'pending') pending += usd; else approved += usd;
+  }
+  const orders = (await ctx.db.query(`SELECT o.id, o.currency_code c, o.discount::float discount,
+        sum((i.unit_price - i.unit_cost) * i.quantity)::float margin, bool_or(i.unit_cost IS NULL) missing_cost
+      FROM orders o JOIN order_items i ON i.order_id=o.id
+      WHERE o.paid_at >= $1 AND o.paid_at < $2 AND NOT o.is_synthetic AND o.status NOT IN ('refunded','cancelled','disputed')
+      GROUP BY o.id`, [month.toISOString(), nextMonth.toISOString()])).rows;
+  let margin = 0, noCost = 0;
+  for (const o of orders) {
+    if (o.missing_cost) { noCost++; continue; }
+    const usd = await toUsd(ctx, (o.margin ?? 0) - (o.discount ?? 0), o.c);
+    if (usd === null) { unconverted++; continue; }
+    margin += usd;
+  }
+  const round = (x: number) => Math.round(x * 100) / 100;
+  const actual = round(approved + pending + margin);
+  const daysInMonth = (nextMonth.getTime() - month.getTime()) / 86400_000;
+  const dayOfMonth = n.getUTCDate();
+  const daysLeft = Math.max(1, daysInMonth - dayOfMonth + 1);
+  const neededPerDay = round(Math.max(0, target - actual) / daysLeft);
+  const last7 = round(Number((await ctx.db.query(`SELECT coalesce(sum(amount),0)::float a FROM commissions WHERE status <> 'reversed' AND currency_code='USD' AND event_at > $1::timestamptz - interval '7 days'`, [n.toISOString()])).rows[0].a));
+  const runRate = round(last7 / 7);
+  const projected = round(actual + runRate * daysLeft);
+  const clicks7 = Number((await ctx.db.query(`SELECT count(*)::int n FROM affiliate_clicks WHERE clicked_at > $1::timestamptz - interval '7 days'`, [n.toISOString()])).rows[0].n);
+  const detail = { approvedCommissionUsd: round(approved), pendingCommissionUsd: round(pending), directMarginUsd: round(margin), paidOrders: orders.length,
+    ordersWithoutCost: noCost, unconverted, daysLeft, neededPerDay, runRatePerDay: runRate, projectedUsd: projected, clicksLast7d: clicks7 };
+  const monthIso = month.toISOString().slice(0, 10);
+  await ctx.db.query(`INSERT INTO monthly_targets (month, metric, target, actual, detail, basis) VALUES ($1,'revenue_usd',$2,$3,$4,$5)
+      ON CONFLICT (month, metric) DO UPDATE SET target=EXCLUDED.target, actual=EXCLUDED.actual, detail=EXCLUDED.detail, basis=EXCLUDED.basis, updated_at=now()`,
+    [monthIso, target, actual, JSON.stringify(detail), 'owner target; commission (pending + approved, not reversed) + direct-sale margin; GMV not counted']);
+  const onTrack = projected >= target;
+  const summary = `Revenue ${monthIso.slice(0, 7)}: $${actual.toFixed(2)} of $${target.toFixed(0)} (${((100 * actual) / target).toFixed(1)}%). ${daysLeft} days left, so $${neededPerDay.toFixed(0)}/day is needed; `
+    + `the last 7 days averaged $${runRate.toFixed(2)}/day (${clicks7} clicks to shops), projecting $${projected.toFixed(0)}. `
+    + (onTrack ? 'On track.' : 'Behind: the gap is traffic. More US visitors (approved ads, daily social posts, guides) and more US programmes are the levers.')
+    + (noCost ? ` ${noCost} paid orders have no recorded supplier cost and count as 0 until it is entered.` : '');
+  return { month: monthIso, target, actual, ...detail, onTrack, summary };
+}

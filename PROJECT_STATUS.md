@@ -20,6 +20,9 @@ Owner steps in order: **LAUNCH_CHECKLIST.md**. Built today: Admin → Orders (ma
 ## ▶ Update 14 Dec 2026 (afternoon)
 Live-verified 14 Dec: Awin (12 brands, 32 feeds), Admitad (ad space 3035485, 3 programmes), Hostinger cron ticks. New: supplier product sync for CJdropshipping / Printful / Printify (read-only; migration 0009; A06 imports only with `DROPSHIPPING_ENABLED=true`); waiting on owner's keys (OWNER_ACTIONS 7.1–7.5) and the Admin → Settings supplier tests. Next build: LLM provider abstraction (A16/A20/A25), CJ Affiliate API, Admitad feeds.
 
+## 15 Dec 2026 — 0.7.3
+Owner target $5,000 revenue in December (commission + margin, not GMV), tracked hourly by A61 in Admin → Growth. Agents also tick in-process every 5 min. FB posts use a Page token. A39 reports clicks/CPC daily. Social caps FB 3 / IG 3 / Pinterest 10.
+
 ## ▶ RESUME POINT — end of 13 Dec 2026 (owner offline; restart here)
 Code is all on `main` (latest: Admin id-parameter field, 99953d1 + this checkpoint). Live at buysense.online on Hostinger + Neon. 36 of 60 agents real; 38 of 40 tools.
 

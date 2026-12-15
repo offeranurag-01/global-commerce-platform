@@ -11,7 +11,7 @@ let fetchImpl: Fetch = (...a) => fetch(...a);
 export function setMarketingFetchForTests(f: Fetch | null) { fetchImpl = f ?? ((...a) => fetch(...a)); }
 
 const graphBase = (env: Env) => `${env.META_GRAPH_BASE ?? 'https://graph.facebook.com'}/${env.META_GRAPH_VERSION ?? 'v26.0'}`;
-const scrub = (s: string, env: Env) => [env.META_PAGE_ACCESS_TOKEN, env.META_ADS_ACCESS_TOKEN, env.PINTEREST_ACCESS_TOKEN]
+const scrub = (s: string, env: Env) => [pageTokenCache?.token, env.META_PAGE_ACCESS_TOKEN, env.META_ADS_ACCESS_TOKEN, env.PINTEREST_ACCESS_TOKEN]
   .filter((t): t is string => !!t && t.length > 8).reduce((acc, t) => acc.split(t).join('***'), s).slice(0, 400);
 
 export class PlatformError extends Error {}
@@ -36,8 +36,26 @@ export const socialConfig = (env: Env) => ({
 export const adsConfigured = (env: Env) => !!(env.META_ADS_ACCESS_TOKEN && env.META_AD_ACCOUNT_ID && env.META_PAGE_ID);
 const adAccount = (env: Env) => `act_${String(env.META_AD_ACCOUNT_ID).replace(/^act_/, '')}`;
 
+/**
+ * Page posts need a Page access token. META_PAGE_ACCESS_TOKEN may be a system-user token (it works for Instagram),
+ * so exchange it once for the Page's own token (GET /{page}?fields=access_token) and cache it for an hour.
+ * If Meta returns no Page token, the system user lacks pages_manage_posts / pages_read_engagement: say so plainly.
+ */
+let pageTokenCache: { key: string; token: string; at: number } | null = null;
+export function resetPageTokenCacheForTests() { pageTokenCache = null; }
+export async function pageToken(env: Env): Promise<string> {
+  const base = env.META_PAGE_ACCESS_TOKEN!;
+  const key = `${env.META_PAGE_ID}:${base.slice(-12)}`;
+  if (pageTokenCache && pageTokenCache.key === key && Date.now() - pageTokenCache.at < 3_600_000) return pageTokenCache.token;
+  let token: string | undefined;
+  try { token = (await graph(env, base, 'GET', `${env.META_PAGE_ID}`, { fields: 'access_token' })).access_token; }
+  catch (e) { throw new PlatformError(`could not get a Page token for page ${env.META_PAGE_ID}: ${(e as Error).message}. Regenerate the system-user token with pages_manage_posts and pages_read_engagement.`); }
+  if (!token) throw new PlatformError('Meta returned no Page token: regenerate the system-user token with pages_manage_posts and pages_read_engagement, and give the system user the Page task "Content".');
+  pageTokenCache = { key, token, at: Date.now() };
+  return token;
+}
 export async function publishFacebook(env: Env, p: { message: string; link: string }) {
-  const r = await graph(env, env.META_PAGE_ACCESS_TOKEN!, 'POST', `${env.META_PAGE_ID}/feed`, { message: p.message, link: p.link });
+  const r = await graph(env, await pageToken(env), 'POST', `${env.META_PAGE_ID}/feed`, { message: p.message, link: p.link });
   return String(r.id);
 }
 export async function publishInstagram(env: Env, p: { caption: string; imageUrl: string }) {
@@ -47,7 +65,7 @@ export async function publishInstagram(env: Env, p: { caption: string; imageUrl:
 }
 /** Facebook Page video from a public video URL (Meta downloads it). */
 export async function publishFacebookVideo(env: Env, p: { description: string; videoUrl: string }) {
-  const r = await graph(env, env.META_PAGE_ACCESS_TOKEN!, 'POST', `${env.META_PAGE_ID}/videos`, { file_url: p.videoUrl, description: p.description });
+  const r = await graph(env, await pageToken(env), 'POST', `${env.META_PAGE_ID}/videos`, { file_url: p.videoUrl, description: p.description });
   return String(r.id);
 }
 /** Instagram Reel: create the container, then publish once Meta has processed it. Returns null while still processing. */
@@ -79,10 +97,14 @@ export async function adAccountInfo(env: Env) {
   return { name: String(r.name ?? ''), currency: String(r.currency ?? ''), active: Number(r.account_status) === 1, timezone: String(r.timezone_name ?? '') };
 }
 /** Spend today in the ad account's own timezone and currency (major units). */
-export async function adSpendToday(env: Env) {
-  const r = await graph(env, env.META_ADS_ACCESS_TOKEN!, 'GET', `${adAccount(env)}/insights`, { date_preset: 'today', fields: 'spend', level: 'account' });
-  return Number(r.data?.[0]?.spend ?? 0);
+/** Today's account totals from Meta insights (spend in the account currency). */
+export async function adInsightsToday(env: Env) {
+  const r = await graph(env, env.META_ADS_ACCESS_TOKEN!, 'GET', `${adAccount(env)}/insights`, { date_preset: 'today', fields: 'spend,clicks,impressions,cpc,inline_link_clicks', level: 'account' });
+  const d = r.data?.[0] ?? {};
+  const n = (v: unknown) => (v === undefined || v === null || v === '' ? null : Number(v));
+  return { spend: Number(d.spend ?? 0), clicks: n(d.clicks) ?? 0, linkClicks: n(d.inline_link_clicks), impressions: n(d.impressions) ?? 0, cpc: n(d.cpc) };
 }
+export async function adSpendToday(env: Env) { return (await adInsightsToday(env)).spend; }
 export async function setAdStatus(env: Env, id: string, status: 'ACTIVE' | 'PAUSED') {
   await graph(env, env.META_ADS_ACCESS_TOKEN!, 'POST', id, { status });
 }

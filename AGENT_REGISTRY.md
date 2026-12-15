@@ -68,7 +68,7 @@ Schedules below are defaults (UTC unless noted). The live schedule is in `agent_
 | A58 | Data Quality | tech_governance | `0 */6 * * *` | — | no | no | ✅ implemented |
 | A59 | Automation Supervisor | tech_governance | `*/10 * * * *` | — | no | no | ✅ implemented |
 | A60 | Owner Reporting | tech_governance | `0 8 * * *` Asia/Kolkata | — | no | no | ✅ implemented |
-| A61 | Growth Agent | executive | `15 */6 * * *` | — | no | no | ✅ implemented |
+| A61 | Growth Agent | executive | `15 * * * *` | — | no | no | ✅ implemented |
 
 ## Common properties (S19)
 Every agent has: unique ID, purpose, BullMQ task queue (shared `agents` queue + `agent_tasks` table for inter-agent work), permissions, approved tools, execution schedule, error handling with retries and exponential backoff, run metrics (`agent_runs`), daily cost limit (`agent_costs`, enforced by A57), activity logs (`agent_logs`), health/state, escalation to the Owner Action Centre after final failure, pause/resume, and persistent state (`agent_definitions.persistent_state`).

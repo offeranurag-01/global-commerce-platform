@@ -64,3 +64,8 @@ _Run: 13 Dec 2026, build session 1, Node 22, PostgreSQL 16 + pgvector, Redis 7. 
 - A17 (stubbed Admitad API): missing manage_advcampaigns scope → owner action, nothing joined; with scope: joins 2 of 3 eligible at limit 2; skips joined, social-forbidden, non-US and unpublished-rules programmes; daily limit respected; kill switch works. NOT yet tested against the real Admitad API (needs the scope on the owner's API app).
 - A38: checkout gives 5%/max $5 to a new buyer with a friend's code, PayPal breakdown carries discount 5.00 and total 105.00; first-order-only and own-code refused; voucher capped at margin headroom ($20 of $30) and $10 kept; repeat capture does not spend twice; A38 issues $4/$5 vouchers after 30 days, voids refunded, skips early, idempotent. NOT tested with real PayPal sandbox yet.
 - Migration lock: a lock held by a connection idle 62 s was terminated and migrations finished in 12 s.
+
+## 15 Dec 2026 — 0.7.3 revenue target, Page token, ad report, self-tick (local, Postgres)
+- Worker 106/106, core 49/49, api 37/37, web 17/17, server 6/6.
+- New assertions: Facebook /feed is called with the Page token from `?fields=access_token`, not the system-user token; A61 revenue counts approved + pending commission ($20) and ignores reversed commission and GMV; monthly_targets row written; A39 stores clicks 42 and CPC 2.38 from insights; tick lease still lets only one of two concurrent ticks run.
+- Live check pending after deploy: self-tick running (agents' last_run_at moving), Facebook post published, A39 draft visible in Admin → Marketing.

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.3 — 15 Dec 2026 — $5,000 December revenue target, agents around the clock
+### Added
+- Owner target (15 Dec): USD 5,000 revenue in December. business_targets.monthly_revenue_usd = 5000 and table monthly_targets (migration 0022). A61 now runs hourly and records revenue = affiliate commission (pending + approved, not reversed) + gross margin on paid direct orders; merchant GMV is never counted. It shows the daily pace needed, the last-7-day run rate and a projection in Admin → Growth, and puts the honest pace first in the owner's daily suggestions.
+- In-process self-tick: the web process runs due agents every SELF_TICK_MINUTES (default 5) besides the cron call, so agents keep working when the external cron stops (ticks stopped 07:30–11:00 UTC on 15 Dec). SELF_TICK=false turns it off.
+- A39 daily ad report: clicks, link clicks, impressions and CPC from Meta insights stored next to spend (ad_spend_daily) and shown in Admin → Marketing.
+- Social caps raised within platform norms: Facebook 3, Instagram 3, Pinterest 10 a day; A30 picks 3 products a day by default.
+### Fixed
+- Facebook Page posts failed with Meta (#200) because the system-user token was used directly. Posts now use the Page token from GET /{page}?fields=access_token (cached 1 h); recent posts that failed for this reason are retried once. If Meta returns no Page token, an urgent owner action explains which permissions to add.
+- A39 Christmas ad: drafted even when no US partner gift with an image exists yet, using the brand image and the /christmas/gifts-under-50 page.
+- Tick concurrency now uses a lease row instead of a session advisory lock (Neon's PgBouncer transaction mode can leak session locks).
+
 ## 0.7.2 — 15 Dec 2026 — Owner decisions A17 and A38; startup lock fix
 ### Added
 - A17 Affiliate Registration (owner: "yes .. if you can handle more revenue"): joins up to 5 US/worldwide Admitad programmes a day through Admitad's official attach API (scope manage_advcampaigns, separate token). Skips programmes that forbid social-network traffic or publish no traffic rules. Awin, CJ, impact.com and Amazon have no join API, so A16 keeps listing them for the owner. Off with AUTOMATIC_APPLICATIONS_ENABLED=false; AUTO_APPLY_DAILY_MAX.

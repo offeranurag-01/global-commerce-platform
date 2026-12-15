@@ -19,6 +19,7 @@ beforeAll(async () => {
     calls.push({ url: String(url), body: init?.body ? String(init.body) : '' });
     const j = (d: unknown) => new Response(JSON.stringify(d), { status: 200 });
     if (String(url).includes('fields=status_code')) return j({ status_code: reelStatus });
+    if (String(url).includes('fields=access_token')) return j({ access_token: 'page-token-xyz' });
     if (String(url).endsWith('/ig1/media')) return j({ id: 'cont1' });
     return j({ id: `pub${calls.length}` });
   }) as typeof fetch);
