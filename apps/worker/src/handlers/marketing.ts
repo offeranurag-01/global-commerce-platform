@@ -169,7 +169,7 @@ async function publishApproved(ctx: AgentContext, platforms: string[]) {
     if (!cfg[platform]) continue;
     // Facebook posts that failed only because a system-user token was used instead of a Page token (fixed 15 Dec): retry once.
     if (platform === 'facebook') await ctx.db.query(`UPDATE social_posts SET status='approved', error=NULL, content = content || '{"retriedPageToken":true}'::jsonb
-        WHERE platform='facebook' AND status='failed' AND created_at > now() - interval '3 days' AND error LIKE '%(#200)%pages_manage_posts%' AND NOT (content ? 'retriedPageToken')`);
+        WHERE platform='facebook' AND status='failed' AND created_at > now() - interval '3 days' AND error LIKE 'Meta 403: (#200)%' AND NOT (content ? 'retriedPageToken')`);
     const today = Number((await ctx.db.query(`SELECT count(*) n FROM social_posts WHERE platform=$1 AND status='published' AND published_at > now() - interval '24 hours'`, [platform])).rows[0].n);
     const rows = (await ctx.db.query(`SELECT id, content FROM social_posts WHERE platform=$1 AND status='approved' AND (scheduled_for IS NULL OR scheduled_for <= now()) ORDER BY approved_at LIMIT $2`, [platform, Math.max(0, Number(ctx.env.SOCIAL_DAILY_POST_CAP ?? CAPS[platform] ?? 2) - today)])).rows;
     for (const r of rows) {
