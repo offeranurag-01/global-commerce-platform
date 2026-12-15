@@ -7,6 +7,7 @@
 - A16 Affiliate Discovery: US programmes not yet joined, from the Awin and Admitad APIs, listed as one daily owner action. Suggestions only; the owner joins.
 - A18 Affiliate Approval Monitor: reads sender/subject of new emails in info@buysense.online over Hostinger IMAP (same login as SMTP) and raises owner actions for partner approvals, declines and requests. Nothing changes automatically.
 - A24 Keyword Research and A28 Search Performance on the Google Search Console API (service account; migration 0019): daily clicks/impressions, sitemap kept submitted, page-two and low-CTR queries.
+- Daily product video (owner: one vidIQ video a day): A30 reads content/videos.json and makes Facebook video + Instagram Reel posts ("Video made with AI"); A33 publishes Reels once Meta has processed them. YouTube (A32) and LinkedIn (A35) off by owner decision.
 - 52 of 61 agents now have real handlers.
 
 ## 0.7.0 — 14 Dec 2026 — Growth Agent and marketing agents (owner request)

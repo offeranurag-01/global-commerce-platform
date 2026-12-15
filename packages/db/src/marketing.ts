@@ -45,6 +45,23 @@ export async function publishInstagram(env: Env, p: { caption: string; imageUrl:
   const r = await graph(env, env.META_PAGE_ACCESS_TOKEN!, 'POST', `${env.META_IG_USER_ID}/media_publish`, { creation_id: c.id });
   return String(r.id);
 }
+/** Facebook Page video from a public video URL (Meta downloads it). */
+export async function publishFacebookVideo(env: Env, p: { description: string; videoUrl: string }) {
+  const r = await graph(env, env.META_PAGE_ACCESS_TOKEN!, 'POST', `${env.META_PAGE_ID}/videos`, { file_url: p.videoUrl, description: p.description });
+  return String(r.id);
+}
+/** Instagram Reel: create the container, then publish once Meta has processed it. Returns null while still processing. */
+export async function startInstagramReel(env: Env, p: { caption: string; videoUrl: string }) {
+  const c = await graph(env, env.META_PAGE_ACCESS_TOKEN!, 'POST', `${env.META_IG_USER_ID}/media`, { media_type: 'REELS', video_url: p.videoUrl, caption: p.caption, share_to_feed: 'true' });
+  return String(c.id);
+}
+export async function finishInstagramReel(env: Env, containerId: string): Promise<string | null> {
+  const st = await graph(env, env.META_PAGE_ACCESS_TOKEN!, 'GET', containerId, { fields: 'status_code' });
+  if (st.status_code === 'ERROR' || st.status_code === 'EXPIRED') throw new PlatformError(`Instagram could not process the video (${st.status_code})`);
+  if (st.status_code !== 'FINISHED') return null;
+  const r = await graph(env, env.META_PAGE_ACCESS_TOKEN!, 'POST', `${env.META_IG_USER_ID}/media_publish`, { creation_id: containerId });
+  return String(r.id);
+}
 export async function publishPinterest(env: Env, p: { title: string; description: string; link: string; imageUrl: string }) {
   const res = await fetchImpl(`${env.PINTEREST_API_BASE ?? 'https://api.pinterest.com'}/v5/pins`, {
     method: 'POST', signal: AbortSignal.timeout(20_000),

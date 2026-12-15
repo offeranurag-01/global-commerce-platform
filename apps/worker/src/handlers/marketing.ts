@@ -9,7 +9,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import {
-  socialConfig, adsConfigured, publishFacebook, publishInstagram, publishPinterest, adAccountInfo, adSpendToday, setAdStatus, createTrafficAd, sendMail,
+  socialConfig, adsConfigured, publishFacebook, publishInstagram, publishPinterest, publishFacebookVideo, startInstagramReel, finishInstagramReel, adAccountInfo, adSpendToday, setAdStatus, createTrafficAd, sendMail,
 } from '@gacp/db';
 import { allowedAdSpend, screenProduct } from '@gacp/core';
 import type { AgentContext, AgentHandler } from '../context.js';
@@ -62,14 +62,52 @@ export const socialManager: AgentHandler = async (ctx) => {
       drafted++; if (auto) autoApproved++;
     }
   }
+  const videos = await ingestVideos(ctx, auto);
+  drafted += videos; if (auto) autoApproved += videos;
   if (autoApproved) { await ctx.enqueueTask('A33', 'run_now', {}, `a33-auto-${day(ctx.now)}`); await ctx.enqueueTask('A34', 'run_now', {}, `a34-auto-${day(ctx.now)}`); }
   const waiting = Number((await ctx.db.query(`SELECT count(*) n FROM social_posts WHERE status='draft'`)).rows[0].n);
   if (drafted && !auto) await ctx.ownerAction({ kind: 'authorisation', service: 'marketing', urgency: 'normal', title: `${waiting} social posts are waiting for your approval`,
     reason: `New drafts for ${products.map((p) => p.title).join(', ')}. Nothing is posted until you approve it.`,
     recommendedResponse: 'Admin → Marketing: approve, edit or reject each post. Without platform tokens you can copy the text and post it yourself, then press "I posted it".',
     dedupeKey: `a30-drafts:${day(ctx.now)}` });
-  return { drafted, autoApproved, autoPublish: auto, products: products.length, waiting, expired: expired.rowCount ?? 0, platformsConnected: socialConfig(ctx.env) };
+  return { drafted, autoApproved, videoPosts: videos, autoPublish: auto, products: products.length, waiting, expired: expired.rowCount ?? 0, platformsConnected: socialConfig(ctx.env) };
 };
+
+/**
+ * Daily product videos (owner decision 15 Dec 2026: one vidIQ video a day). The video is made outside the site and listed in a
+ * JSON feed (VIDEO_FEED_URL, default content/videos.json in the repo): [{ id, product_slug, video_url }]. Each entry becomes a
+ * Facebook video and an Instagram Reel for that product, under the same rules as other posts. The feed is untrusted: only
+ * https video URLs, only live products that pass the screen, our own caption (never text from the feed).
+ */
+async function ingestVideos(ctx: AgentContext, auto: boolean): Promise<number> {
+  const url = ctx.env.VIDEO_FEED_URL ?? 'https://raw.githubusercontent.com/offeranurag-01/global-commerce-platform/main/content/videos.json';
+  if (url === 'off') return 0;
+  let list: { id?: unknown; product_slug?: unknown; video_url?: unknown }[] = [];
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(15_000), headers: ctx.env.VIDEO_FEED_TOKEN ? { Authorization: `Bearer ${ctx.env.VIDEO_FEED_TOKEN}` } : {} });
+    if (!res.ok) return 0;
+    const j = await res.json();
+    list = Array.isArray(j) ? j.slice(-30) : [];
+  } catch { return 0; }
+  let made = 0;
+  for (const v of list) {
+    const id = String(v.id ?? ''), slug = String(v.product_slug ?? ''), video = String(v.video_url ?? '');
+    if (!/^[\w-]{4,80}$/.test(id) || !/^https:\/\/[^\s]+\.mp4(\?[^\s]*)?$/.test(video) || !slug) continue;
+    if ((await ctx.db.query(`SELECT 1 FROM social_posts WHERE content->>'videoId'=$1 LIMIT 1`, [id])).rowCount) continue;
+    const p = (await ctx.db.query(`SELECT p.id, p.slug, p.title, p.deal_pct::float deal, o.price::float price, o.currency_code cur, o.model, coalesce(m.name, o.source_merchant) merchant,
+          (coalesce(p.compliance->>'legal','true') = 'true' AND coalesce(p.compliance->>'safety','true') = 'true') legal_ok
+        FROM products p JOIN LATERAL (SELECT * FROM offers o WHERE o.product_id=p.id AND o.status='active' AND o.price > 0 ORDER BY o.price LIMIT 1) o ON true
+        LEFT JOIN merchants m ON m.id=o.merchant_id WHERE p.slug=$1 AND p.status='active' AND NOT p.is_synthetic`, [slug])).rows[0];
+    if (!p || !p.legal_ok || screenProduct(p.title).flagged) continue;
+    for (const platform of ['facebook', 'instagram'] as const) {
+      const c = copy(ctx, p, platform);
+      await ctx.db.query(`INSERT INTO social_posts (platform, product_id, content, disclosure_included, created_by, status, approved_at) VALUES ($1,$2,$3,$4,'A30',$5,$6)`,
+        [platform, p.id, JSON.stringify({ text: `${c.text}\nVideo made with AI.`, link: c.link, title: p.title, videoUrl: video, videoId: id }), affiliate(p.model), auto ? 'approved' : 'draft', auto ? ctx.now : null]);
+      made++;
+    }
+  }
+  return made;
+}
 
 async function publishApproved(ctx: AgentContext, platforms: string[]) {
   const cfg = socialConfig(ctx.env) as Record<string, boolean>;
@@ -81,9 +119,17 @@ async function publishApproved(ctx: AgentContext, platforms: string[]) {
     const today = Number((await ctx.db.query(`SELECT count(*) n FROM social_posts WHERE platform=$1 AND status='published' AND published_at > now() - interval '24 hours'`, [platform])).rows[0].n);
     const rows = (await ctx.db.query(`SELECT id, content FROM social_posts WHERE platform=$1 AND status='approved' AND (scheduled_for IS NULL OR scheduled_for <= now()) ORDER BY approved_at LIMIT $2`, [platform, Math.max(0, Number(ctx.env.SOCIAL_DAILY_POST_CAP ?? CAPS[platform] ?? 2) - today)])).rows;
     for (const r of rows) {
-      const c = r.content as { text: string; link: string; title: string; imageUrl?: string };
+      const c = r.content as { text: string; link: string; title: string; imageUrl?: string; videoUrl?: string; igContainer?: string };
       try {
-        const id = platform === 'facebook' ? await publishFacebook(ctx.env, { message: c.text, link: c.link })
+        let id: string | null;
+        if (c.videoUrl && platform === 'facebook') id = await publishFacebookVideo(ctx.env, { description: c.text, videoUrl: c.videoUrl });
+        else if (c.videoUrl && platform === 'instagram') {
+          // Reels are processed by Meta first: start once, then publish on a later run when ready.
+          const container = c.igContainer ?? await startInstagramReel(ctx.env, { caption: `${c.text.replace(c.link, '')}\nLink: ${site(ctx)}`, videoUrl: c.videoUrl });
+          if (!c.igContainer) await ctx.db.query(`UPDATE social_posts SET content = content || $2::jsonb WHERE id=$1`, [r.id, JSON.stringify({ igContainer: container })]);
+          id = await finishInstagramReel(ctx.env, container);
+          if (!id) { out.skipped!++; await ctx.enqueueTask('A33', 'run_now', {}, `a33-reel-${container}-${Math.floor(ctx.now.getTime() / 600_000)}`); continue; }
+        } else id = platform === 'facebook' ? await publishFacebook(ctx.env, { message: c.text, link: c.link })
           : platform === 'instagram' ? await publishInstagram(ctx.env, { caption: `${c.text.replace(c.link, '')}\nLink: ${site(ctx)}`, imageUrl: c.imageUrl! })
           : await publishPinterest(ctx.env, { title: c.title, description: c.text, link: c.link, imageUrl: c.imageUrl! });
         await ctx.db.query(`UPDATE social_posts SET status='published', published_at=now(), platform_post_id=$2, error=NULL WHERE id=$1`, [r.id, id]);
