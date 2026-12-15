@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.4 — 15 Dec 2026 — Visitor counting and click quality
+### Fixed
+- The site never counted visits: the first-party tracker endpoint existed but no page called it. Now the server counts every browser page request by day, page, source (utm, Google, Facebook, Pinterest, direct…) and country, cookie-free and without IP or identifier, bots and assets excluded (page_views_daily, migration 0025). Admin → Overview shows visits, page views and top sources; A61 weekly visits and product views and A07 signals use these counts.
+- Opt-in analytics banner (Allow / No thanks); detailed page views are sent only after "Allow".
+- Clicks to shops: /go now records bot/link-checker user agents and our own admin sessions (migration 0026) and metrics count only shopper clicks (browser, not admin, from a BuySense page). Admin endpoint /api/admin/clicks/quality breaks down all clicks by reason, hour, referrer and user agent.
+
 ## 0.7.3 — 15 Dec 2026 — $5,000 December revenue target, agents around the clock
 ### Added
 - Owner target (15 Dec): USD 5,000 revenue in December. business_targets.monthly_revenue_usd = 5000 and table monthly_targets (migration 0022). A61 now runs hourly and records revenue = affiliate commission (pending + approved, not reversed) + gross margin on paid direct orders; merchant GMV is never counted. It shows the daily pace needed, the last-7-day run rate and a projection in Admin → Growth, and puts the honest pace first in the owner's daily suggestions.

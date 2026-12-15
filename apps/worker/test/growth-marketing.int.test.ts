@@ -41,7 +41,7 @@ afterAll(async () => { setMarketingFetchForTests(null); await db?.end(); });
 
 describe('A61 Growth Agent', () => {
   it('sets targets from real data, features deals first, flags weak listings and gives suggestions', async () => {
-    await db.query(`INSERT INTO analytics_events (event, session_id, path) VALUES ('page_view','s1','/p/kettle'),('page_view','s2','/')`);
+    await db.query(`INSERT INTO page_views_daily (day, path, source, views) VALUES (current_date,'/p/kettle','google',1),(current_date,'/','direct',1),(current_date,'/p/kettle','internal',4)`);
     const r = await run('A61');
     expect(r.targets.sessions).toMatchObject({ actual: 2, target: 100, basis: expect.stringMatching(/first milestone/) });
     expect(r.targets.live_products.actual).toBe(3);
@@ -58,7 +58,7 @@ describe('A61 Growth Agent', () => {
     expect(r.suggestions.join(' ')).toMatch(/needs your OK to post/);
     expect((await db.query(`SELECT count(*)::int n FROM owner_actions WHERE dedupe_key LIKE 'a61-daily:%'`)).rows[0].n).toBe(1);
     // Second run the same week keeps the target and refreshes the actual.
-    await db.query(`INSERT INTO analytics_events (event, session_id, path) VALUES ('page_view','s3','/')`);
+    await db.query(`UPDATE page_views_daily SET views = views + 1 WHERE path='/' AND source='direct'`);
     expect((await run('A61')).targets.sessions).toMatchObject({ actual: 3, target: 100 });
   });
 

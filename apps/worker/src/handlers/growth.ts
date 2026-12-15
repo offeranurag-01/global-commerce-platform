@@ -15,8 +15,9 @@ export const growth: AgentHandler = async (ctx) => {
   const db = ctx.db;
   const q = async (sql: string, args: unknown[] = []) => Number((await db.query(sql, args)).rows[0]?.n ?? 0);
   const measure = async (from: string, to: string) => ({
-    sessions: await q(`SELECT count(DISTINCT session_id) n FROM analytics_events WHERE occurred_at >= $1 AND occurred_at < $2`, [from, to]),
-    product_views: await q(`SELECT count(*) n FROM analytics_events WHERE event='page_view' AND path LIKE '/p/%' AND occurred_at >= $1 AND occurred_at < $2`, [from, to]),
+    // Cookie-free server counts since 15 Dec (page_views_daily); opt-in analytics sessions add nothing new on top.
+    sessions: await q(`SELECT coalesce(sum(views),0) n FROM page_views_daily WHERE source <> 'internal' AND day >= $1::date AND day < $2::date`, [from, to]),
+    product_views: await q(`SELECT coalesce(sum(views),0) n FROM page_views_daily WHERE path LIKE '/p/%' AND day >= $1::date AND day < $2::date`, [from, to]),
     outbound_clicks: await q(`SELECT count(*) n FROM affiliate_clicks WHERE clicked_at >= $1 AND clicked_at < $2`, [from, to]),
     paid_orders: await q(`SELECT count(*) n FROM orders WHERE paid_at >= $1 AND paid_at < $2 AND NOT is_synthetic`, [from, to]),
   });
@@ -60,7 +61,7 @@ export const growth: AgentHandler = async (ctx) => {
   // 3. Featured products for the homepage: value, availability, listing quality, shopper interest; max 4 per category
   const cands = (await db.query(`SELECT p.id, p.category_id, coalesce(p.deal_pct,0)::float deal,
         (length(coalesce(p.description,'')) >= 200)::int + (EXISTS (SELECT 1 FROM product_images i WHERE i.product_id=p.id))::int AS quality,
-        (SELECT count(*) FROM analytics_events e WHERE e.event='page_view' AND e.path = '/p/' || p.slug AND e.occurred_at > now() - interval '14 days')::int views,
+        (SELECT coalesce(sum(v.views),0) FROM page_views_daily v WHERE v.path = '/p/' || p.slug AND v.day > current_date - 14)::int views,
         (SELECT count(*) FROM affiliate_clicks c JOIN offers o ON o.id=c.offer_id WHERE o.product_id=p.id AND c.clicked_at > now() - interval '14 days')::int clicks,
         extract(epoch FROM now() - coalesce(p.published_at, p.created_at)) / 86400 AS age_days
       FROM products p WHERE p.status='active' AND p.merged_into IS NULL AND NOT p.is_synthetic

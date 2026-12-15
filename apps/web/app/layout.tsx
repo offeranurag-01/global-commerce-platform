@@ -9,6 +9,7 @@ import { SITE_URL, BRAND } from '@/lib/api';
 import { SearchBox } from '@/components/SearchBox';
 import { MarketSelector } from '@/components/MarketSelector';
 import { ReferralCapture } from '@/components/ReferralCapture';
+import { AnalyticsConsent } from '@/components/AnalyticsConsent';
 import { christmasActive, CHRISTMAS_YEAR, newYearActive, NEW_YEAR } from '@/lib/christmas';
 
 const sora = Sora({ subsets: ['latin'], weight: ['600'], variable: '--font-sora', display: 'swap' });
@@ -75,6 +76,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         </header>
         <main id="main" className="flex-1">{children}</main>
         <ReferralCapture />
+        <AnalyticsConsent />
         <footer className="mt-16 bg-ink-900 text-ink-200">
           <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:grid-cols-2 md:grid-cols-4 text-sm">
             <div>

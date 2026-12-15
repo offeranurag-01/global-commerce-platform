@@ -27,8 +27,8 @@ export async function computeSignals(db: pg.Pool | pg.PoolClient, market: string
   const cats = (await db.query(`
     WITH clicks AS (SELECT p.category_id id, count(*)::int n FROM affiliate_clicks k JOIN offers o ON o.id=k.offer_id JOIN products p ON p.id=o.product_id
                      WHERE k.clicked_at >= $1 AND (k.country_code=$2 OR o.country_code=$2) GROUP BY 1),
-         views AS (SELECT p.category_id id, count(*)::int n FROM analytics_events e JOIN products p ON e.path = '/p/' || p.slug
-                     WHERE e.event='page_view' AND e.occurred_at >= $1 GROUP BY 1),
+         views AS (SELECT p.category_id id, sum(v.views)::int n FROM page_views_daily v JOIN products p ON v.path = '/p/' || p.slug
+                     WHERE v.day >= $1::date GROUP BY 1),
          deals AS (SELECT p.category_id id, count(DISTINCT p.id)::int n FROM products p JOIN offers o ON o.product_id=p.id AND o.status='active' AND o.country_code=$2
                      WHERE p.status='active' AND p.deal_pct >= 10 GROUP BY 1),
          fresh AS (SELECT p.category_id id, count(DISTINCT p.id)::int n FROM products p JOIN offers o ON o.product_id=p.id AND o.status='active' AND o.country_code=$2

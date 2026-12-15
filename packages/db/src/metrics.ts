@@ -80,13 +80,23 @@ export async function trafficSummary(db: Q, p: Period) {
            count(DISTINCT session_id) FILTER (WHERE event='page_view' AND medium='social') social,
            count(DISTINCT session_id) FILTER (WHERE event='page_view' AND (props->>'returning')::boolean) returning_visitors
       FROM analytics_events WHERE occurred_at >= $1 AND occurred_at < $2`, [p.from, p.to])).rows[0];
-  const clicks = n((await db.query(`SELECT count(*) c FROM affiliate_clicks WHERE clicked_at >= $1 AND clicked_at < $2`, [p.from, p.to])).rows[0].c);
+  // Shopper clicks only: no bots or link checkers, not our own admin sessions, and from a BuySense page (a click on our
+  // site always sends its page as referrer; a bare hit on /go/ with no referrer is a crawler or a copied link).
+  const cq = (await db.query(`SELECT count(*) FILTER (WHERE NOT is_bot AND NOT internal AND referrer IS NOT NULL) shopper, count(*) total
+      FROM affiliate_clicks WHERE clicked_at >= $1 AND clicked_at < $2`, [p.from, p.to])).rows[0];
+  const clicks = n(cq.shopper);
   const conversions = n((await db.query(`SELECT count(*) c FROM commissions WHERE event_at >= $1 AND event_at < $2 AND status <> 'reversed'`, [p.from, p.to])).rows[0].c);
   const sources = (await db.query(`SELECT coalesce(source,'direct') source, count(DISTINCT session_id) visitors FROM analytics_events WHERE event='page_view' AND occurred_at >= $1 AND occurred_at < $2 GROUP BY 1 ORDER BY 2 DESC LIMIT 5`, [p.from, p.to])).rows;
   const visitors = n(r.visitors);
+  // Cookie-free server counts (every browser page request, bots excluded). A visit = a page view arriving from outside the site.
+  const pv = (await db.query(`SELECT coalesce(sum(views),0) views, coalesce(sum(views) FILTER (WHERE source <> 'internal'),0) visits
+      FROM page_views_daily WHERE day >= $1::date AND day <= $2::date`, [p.from, p.to])).rows[0];
+  const pvSources = (await db.query(`SELECT source, sum(views)::int visits FROM page_views_daily WHERE day >= $1::date AND day <= $2::date AND source <> 'internal'
+      GROUP BY 1 ORDER BY 2 DESC LIMIT 6`, [p.from, p.to])).rows;
   return {
+    pageViews: n(pv.views), visits: n(pv.visits), visitSources: pvSources.map((s) => ({ source: s.source, visits: n(s.visits) })),
     visitors, organic: n(r.organic), social: n(r.social), returning: n(r.returning_visitors),
-    affiliateClicks: clicks, affiliateConversions: conversions,
+    affiliateClicks: clicks, affiliateClicksAll: n(cq.total), affiliateConversions: conversions,
     affiliateConversionRate: clicks ? conversions / clicks : null,
     bestSources: sources.map((s) => ({ source: s.source, visitors: n(s.visitors) })),
   };

@@ -368,6 +368,22 @@ export class AdminController {
     return r;
   }
 
+  /** Click quality (owner, 15 Dec): how many clicks to shops look like real shoppers, and why the rest do not. */
+  @Get('clicks/quality')
+  async clickQuality() {
+    const by = (await this.db.query(`SELECT
+        CASE WHEN is_bot THEN 'bot or link checker' WHEN internal THEN 'our own admin session'
+             WHEN referrer IS NULL THEN 'no referrer (crawler, app or copied link)'
+             WHEN referrer ~* '^https?://(www\.)?buysense\.online' THEN 'from a BuySense page' ELSE 'other referrer' END reason,
+        count(*)::int n, count(DISTINCT session_id)::int sessions, min(clicked_at) first, max(clicked_at) last
+      FROM affiliate_clicks GROUP BY 1 ORDER BY 2 DESC`)).rows;
+    const byHour = (await this.db.query(`SELECT date_trunc('hour', clicked_at) hour, count(*)::int n, count(*) FILTER (WHERE referrer IS NULL)::int no_ref
+      FROM affiliate_clicks GROUP BY 1 ORDER BY 1`)).rows;
+    const referrers = (await this.db.query(`SELECT regexp_replace(coalesce(referrer,'(none)'), '\?.*$', '') ref, count(*)::int n FROM affiliate_clicks GROUP BY 1 ORDER BY 2 DESC LIMIT 15`)).rows;
+    const ua = (await this.db.query(`SELECT coalesce(ua_class,'(not recorded before 15 Dec)') ua, count(*)::int n FROM affiliate_clicks GROUP BY 1 ORDER BY 2 DESC`)).rows;
+    return { byReason: by, byHour, referrers, userAgents: ua };
+  }
+
   /** A61 Growth: this week's targets (from real data) and the agent's latest picks and suggestions. */
   @Get('growth')
   async growth() {

@@ -71,3 +71,6 @@ _Run: 13 Dec 2026, build session 1, Node 22, PostgreSQL 16 + pgvector, Redis 7. 
 - Live check pending after deploy: self-tick running (agents' last_run_at moving), Facebook post published, A39 draft visible in Admin → Marketing.
 - Team signals: A07 writes team_signals (site-search keyword, gap 'air fryer'), queues A30 and raises the gap owner action; A30 shares /guides/best-gifts-for-dad once with its own title and og:image, not again within 30 days. Worker 107/107.
 - Live: budget paid_ads_daily_inr set to 150 in Admin (PATCH 200, 11:24 UTC) on the owner's instruction.
+
+## 15 Dec 2026 — 0.7.4 visitor counting, click quality (local)
+- server 7/7 (page views: utm/google counted, Googlebot, assets and /api skipped), api 37/37 (supertest click flagged bot; mobile browser click from a BuySense page counted), worker 107/107.

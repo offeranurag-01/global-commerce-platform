@@ -36,6 +36,24 @@ describe('single-process server', () => {
     const r = await request(app).get('/categories').expect(200);
     expect(r.text).toBe('next');
   });
+  it('counts browser page views by day, page and source without cookies; skips bots, assets and the API', async () => {
+    const { pageViewCounter, sourceOf } = await import('../pageviews.mjs');
+    expect(sourceOf(new URL('https://x/?utm_source=Facebook'), undefined, 'buysense.online')).toBe('facebook');
+    expect(sourceOf(new URL('https://x/'), 'https://www.google.com/', 'buysense.online')).toBe('google');
+    expect(sourceOf(new URL('https://x/'), 'https://buysense.online/p/a', 'buysense.online')).toBe('internal');
+    expect(sourceOf(new URL('https://x/'), undefined, 'buysense.online')).toBe('direct');
+    const express = (await import('express')).default;
+    const pv = pageViewCounter(db, { flushMs: 3_600_000 }); const a = express(); a.use(pv.middleware); a.use((req, res) => res.send('ok'));
+    const html = { accept: 'text/html', 'user-agent': 'Mozilla/5.0 Chrome/131' };
+    await request(a).get('/p/kettle?utm_source=pinterest').set(html);
+    await request(a).get('/p/kettle').set({ ...html, referer: 'https://www.google.com/' });
+    await request(a).get('/p/kettle').set({ accept: 'text/html', 'user-agent': 'Googlebot/2.1' });
+    await request(a).get('/logo.png').set(html);
+    await request(a).get('/api/health').set(html);
+    await pv.flush(); pv.stop();
+    const rows = (await db.query(`SELECT path, source, views FROM page_views_daily ORDER BY source`)).rows;
+    expect(rows).toEqual([{ path: '/p/kettle', source: 'google', views: 1 }, { path: '/p/kettle', source: 'pinterest', views: 1 }]);
+  });
   it('rejects tick calls without the cron secret', async () => {
     await request(app).post('/internal/tick').expect(401);
     await request(app).post('/internal/tick').set('x-cron-secret', 'wrong').expect(401);

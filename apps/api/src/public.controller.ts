@@ -5,6 +5,7 @@ import type pg from 'pg';
 import { z } from 'zod';
 import { randomBytes } from 'node:crypto';
 import { InjectPool } from './db.js';
+import { loadSession } from './auth.js';
 
 const Country = z.string().regex(/^[A-Z]{2}$/);
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -151,8 +152,13 @@ export class PublicController {
     const o = (await this.db.query(`SELECT id, tracked_url, model, country_code FROM offers WHERE id=$1 AND status='active' AND model IN ('affiliate','software_affiliate','lead_gen')`, [offerId])).rows[0];
     if (!o || !o.tracked_url) throw new NotFoundException('offer unavailable');
     const subId = randomBytes(9).toString('base64url');
-    await this.db.query(`INSERT INTO affiliate_clicks (offer_id, sub_id, session_id, country_code, referrer) VALUES ($1,$2,$3,$4,$5)`,
-      [o.id, subId, (req.cookies?.vid as string | undefined) ?? null, o.country_code, (req.headers.referer ?? '').slice(0, 500) || null]);
+    // Click quality: bots and link checkers (by user agent) and our own admin sessions are recorded but never counted as shoppers.
+    const ua = String(req.headers['user-agent'] ?? '');
+    const isBot = !ua || /bot|crawl|spider|slurp|preview|facebookexternalhit|embedly|whatsapp|telegram|curl|wget|python|node-fetch|axios|undici|go-http|java\/|headless|lighthouse|monitor|scan|check/i.test(ua);
+    const uaClass = isBot ? (ua.match(/[a-z]*bot|crawler|spider|facebookexternalhit|curl|python|node|axios|undici|headless|lighthouse/i)?.[0]?.toLowerCase() ?? 'unknown') : /mobile/i.test(ua) ? 'mobile' : 'desktop';
+    const internal = !!req.cookies?.sid && !!(await loadSession(this.db, req).catch(() => null))?.isAdmin;
+    await this.db.query(`INSERT INTO affiliate_clicks (offer_id, sub_id, session_id, country_code, referrer, is_bot, ua_class, internal) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+      [o.id, subId, (req.cookies?.vid as string | undefined) ?? null, o.country_code, (req.headers.referer ?? '').slice(0, 500) || null, isBot, uaClass, internal]);
     const url = new URL(o.tracked_url);
     if (url.protocol !== 'https:') throw new NotFoundException();
     const subParam = process.env.AFFILIATE_SUBID_PARAM;

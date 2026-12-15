@@ -138,6 +138,10 @@ describe('public catalogue and affiliate redirect', () => {
     const r = await request(http).get(`/go/${offerId}`).expect(302);
     expect(r.headers.location).toContain('tag=store-21');
     expect((await db.query(`SELECT 1 FROM affiliate_clicks WHERE offer_id=$1`, [offerId])).rowCount).toBe(1);
+    // supertest sends no browser user agent: recorded, but flagged so it never counts as a shopper click.
+    expect((await db.query(`SELECT is_bot FROM affiliate_clicks WHERE offer_id=$1`, [offerId])).rows[0].is_bot).toBe(true);
+    await request(http).get(`/go/${offerId}`).set('user-agent', 'Mozilla/5.0 (iPhone) Mobile Safari').set('referer', 'https://buysense.online/p/test-laptop').expect(302);
+    expect((await db.query(`SELECT is_bot, ua_class, internal FROM affiliate_clicks WHERE offer_id=$1 AND referrer IS NOT NULL`, [offerId])).rows[0]).toEqual({ is_bot: false, ua_class: 'mobile', internal: false });
   });
   it('product page lists related products from internal linking, only live ones', async () => {
     const cat = (await db.query(`SELECT id FROM categories WHERE slug='electronics--laptops'`)).rows[0].id;

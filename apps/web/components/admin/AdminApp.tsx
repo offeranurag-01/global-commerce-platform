@@ -49,7 +49,7 @@ function Overview({ d }: { d: Json }) {
   const c = d.catalogue, t = d.finance.today, m = d.finance.monthToDate;
   const tiles: [string, string | number][] = [
     ['Unique products', c.unique_products], ['Active offers', c.active_offers], ['New products today', c.new_products_today], ['Pending approvals', d.partners.pendingApprovals],
-    ['Registered networks', d.partners.networksRegistered], ['Active merchants', d.partners.activeMerchants], ['Visitors today', d.traffic.today.visitors], ['Visitors this month', d.traffic.monthToDate.visitors],
+    ['Registered networks', d.partners.networksRegistered], ['Active merchants', d.partners.activeMerchants], ['Visits today', d.traffic.today.visits ?? 0], ['Visits this month', d.traffic.monthToDate.visits ?? 0], ['Page views this month', d.traffic.monthToDate.pageViews ?? 0], ['Top sources (month)', (d.traffic.monthToDate.visitSources ?? []).map((x: Json) => `${x.source} ${x.visits}`).join(' · ') || '—'],
     ['Affiliate clicks (month)', d.traffic.monthToDate.affiliateClicks], ['Affiliate conversion', d.traffic.monthToDate.affiliateConversionRate == null ? '—' : `${(d.traffic.monthToDate.affiliateConversionRate * 100).toFixed(1)}%`],
     ['Pending commissions (month)', fmtMap(m.commissionsPending)], ['Approved commissions (month)', fmtMap(m.commissionsApproved)], ['Received (verified)', fmtMap(m.verifiedCashReceived)],
     ['Direct sales (month)', fmtMap(m.directRevenue)], ['Digital sales (month)', fmtMap(m.digitalRevenue)], ['Expenses (month)', fmtMap(m.totalExpenses)], ['Refunds (month)', fmtMap(m.refunds)],
@@ -454,7 +454,7 @@ function Support() {
   </div>);
 }
 
-const METRIC_LABEL: Record<string, string> = { sessions: 'Visitors (sessions)', product_views: 'Product page views', outbound_clicks: 'Clicks to shops', paid_orders: 'Paid orders', live_products: 'Live products' };
+const METRIC_LABEL: Record<string, string> = { sessions: 'Visits (cookie-free count)', product_views: 'Product page views', outbound_clicks: 'Clicks to shops', paid_orders: 'Paid orders', live_products: 'Live products' };
 /** A61 Growth Agent: weekly targets set from real data (never typed in), progress, homepage picks and today's suggestions. */
 function Growth() {
   const [d, setD] = useState<Json>(null); const [msg, setMsg] = useState('');
