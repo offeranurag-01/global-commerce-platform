@@ -11,6 +11,8 @@
 - A30 posts the newest guide, Christmas/New Year collection or article page once a day (from the sitemap and articles table, title and og:image from the page itself). Approved posts the cap could not fit within 36 hours expire so fresher ones go out.
 
 ### Fixed
+- Bogus "−99%" deals: A61 ignores price history in another currency and drops above 80% (unit mix-ups such as cents vs dollars); migration 0024 clears stored ones, so A30 and the homepage can't promote them.
+- A30 picks products with an offer in DEFAULT_MARKET (US) first; other markets only when none are left (Portuguese-language items were being posted to the US audience).
 - Facebook Page posts failed with Meta (#200) because the system-user token was used directly. Posts now use the Page token from GET /{page}?fields=access_token (cached 1 h); recent posts that failed for this reason are retried once. If Meta returns no Page token, an urgent owner action explains which permissions to add.
 - A39 Christmas ad: drafted even when no US partner gift with an image exists yet, using the brand image and the /christmas/gifts-under-50 page.
 - Tick concurrency now uses a lease row instead of a session advisory lock (Neon's PgBouncer transaction mode can leak session locks).

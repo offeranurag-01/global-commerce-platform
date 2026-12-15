@@ -126,7 +126,12 @@ export const socialManager: AgentHandler = async (ctx) => {
   const xmas = christmasPromo(ctx);
   const gifts = already || !xmas ? [] : await christmasPicks(ctx, perDay * 3);
   const products = already ? [] : gifts.length ? gifts.slice(0, perDay)
-    : (await promotable(ctx, perDay * 3)).filter((p) => p.legal_ok && !screenProduct(p.title).flagged).slice(0, perDay);
+    // Market first (owner: first sale in the US): products with an offer in DEFAULT_MARKET; other markets only if none are left.
+    : await (async () => {
+      const ok = (rows: Awaited<ReturnType<typeof promotable>>) => rows.filter((p) => p.legal_ok && !screenProduct(p.title).flagged);
+      const local = ok(await promotable(ctx, perDay * 3, (ctx.env.DEFAULT_MARKET ?? 'US').toUpperCase()));
+      return (local.length ? local : ok(await promotable(ctx, perDay * 3))).slice(0, perDay);
+    })();
   let drafted = 0, autoApproved = 0, collectionPosts = 0;
   // One collection post a day while the Christmas push runs: links to the /christmas page, image from its top pick.
   if (gifts.length) {

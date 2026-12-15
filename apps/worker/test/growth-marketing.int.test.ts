@@ -48,6 +48,11 @@ describe('A61 Growth Agent', () => {
     expect(r.featured).toBe(3);
     const top = (await db.query(`SELECT slug, deal_pct::float FROM products WHERE featured_rank=1`)).rows[0];
     expect(top).toEqual({ slug: 'kettle', deal_pct: 28.57 });
+    // A "drop" above 80% (feed history in cents) is a unit mix-up, never a deal.
+    const lampOffer = (await db.query(`SELECT o.id FROM offers o JOIN products p ON p.id=o.product_id WHERE p.slug='lamp'`)).rows[0].id;
+    await db.query(`INSERT INTO price_history (offer_id, price, currency_code, observed_at, source) VALUES ($1,100100,'INR', now() - interval '2 days','feed')`, [lampOffer]);
+    await run('A61');
+    expect((await db.query(`SELECT deal_pct FROM products WHERE slug='lamp'`)).rows[0].deal_pct).toBeNull();
     expect(r.weakListings).toBe(1); // mug: short description, no image
     expect(r.queued).toContain('A27 internal links');
     expect(r.suggestions.join(' ')).toMatch(/needs your OK to post/);

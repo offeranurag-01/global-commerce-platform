@@ -48,11 +48,14 @@ export const growth: AgentHandler = async (ctx) => {
   // 2. Deals: drop from the highest price we observed in 30 days (real price history only)
   await db.query(`UPDATE products p SET deal_pct = d.pct FROM (
       SELECT o.product_id, max(round(100 * (h.max_price - o.price) / h.max_price, 2)) pct
-        FROM offers o JOIN LATERAL (SELECT max(price) max_price FROM price_history ph WHERE ph.offer_id=o.id AND ph.observed_at > now() - interval '30 days') h ON true
-       WHERE o.status='active' AND o.price > 0 AND h.max_price > o.price GROUP BY o.product_id) d
+        FROM offers o JOIN LATERAL (SELECT max(price) max_price FROM price_history ph WHERE ph.offer_id=o.id AND ph.currency_code=o.currency_code
+                                     AND ph.observed_at > now() - interval '30 days') h ON true
+       -- A drop above 80% is almost always a unit or currency mix-up in a feed (e.g. cents vs dollars), not a deal: ignore it.
+       WHERE o.status='active' AND o.price > 0 AND h.max_price > o.price AND h.max_price <= o.price * 5 GROUP BY o.product_id) d
      WHERE p.id=d.product_id AND p.deal_pct IS DISTINCT FROM d.pct`).catch(async (e) => ctx.log('warn', 'deal calc failed', { error: (e as Error).message }));
-  await db.query(`UPDATE products SET deal_pct=NULL WHERE deal_pct IS NOT NULL AND NOT EXISTS (
-      SELECT 1 FROM offers o JOIN price_history ph ON ph.offer_id=o.id WHERE o.product_id=products.id AND o.status='active' AND ph.observed_at > now() - interval '30 days' AND ph.price > o.price)`);
+  await db.query(`UPDATE products SET deal_pct=NULL WHERE deal_pct IS NOT NULL AND (deal_pct > 80 OR NOT EXISTS (
+      SELECT 1 FROM offers o JOIN price_history ph ON ph.offer_id=o.id AND ph.currency_code=o.currency_code WHERE o.product_id=products.id AND o.status='active'
+        AND ph.observed_at > now() - interval '30 days' AND ph.price > o.price AND ph.price <= o.price * 5))`);
 
   // 3. Featured products for the homepage: value, availability, listing quality, shopper interest; max 4 per category
   const cands = (await db.query(`SELECT p.id, p.category_id, coalesce(p.deal_pct,0)::float deal,
