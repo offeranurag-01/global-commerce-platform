@@ -1,0 +1,70 @@
+/** AI agents (A25, A20, A37, A40) with a stubbed Anthropic client. Requires TEST_DATABASE_URL. */
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import pg from 'pg';
+import { migrate, seed, setLlmClientForTests, llmComplete, LlmBudgetError, parseJsonFromText } from '@gacp/db';
+import { processJob } from '../src/orchestrator.js';
+
+const DB = process.env.TEST_DATABASE_URL!;
+const env = { DATABASE_URL: DB, LLM_API_KEY: 'sk-test', LLM_PROVIDER: 'anthropic', DEFAULT_MARKET: 'US' };
+let db: pg.Pool; const requests: any[] = []; let reply: any;
+const run = (code: string) => processJob(db, env, { id: `ai-${Math.random()}`, data: { agentCode: code, trigger: 'manual' }, attemptsMade: 0, opts: { attempts: 1 } } as never) as Promise<any>;
+const words = (n: number) => Array.from({ length: n }, (_, i) => `word${i % 50}`).join(' ');
+
+beforeAll(async () => {
+  db = new pg.Pool({ connectionString: DB });
+  await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
+  await migrate(db); await seed(db);
+  setLlmClientForTests(() => ({ beta: { messages: { create: async (r: any) => { requests.push(r); return reply; } } } }) as never);
+  const cat = (await db.query(`SELECT id FROM categories WHERE parent_id IS NULL ORDER BY slug LIMIT 1`)).rows[0].id;
+  for (const s of ['kettle-a', 'kettle-b', 'kettle-c']) {
+    const p = (await db.query(`INSERT INTO products (slug, title, product_type, status, category_id) VALUES ($1,$1,'physical','active',$2) RETURNING id`, [s, cat])).rows[0].id;
+    await db.query(`INSERT INTO offers (product_id, model, country_code, currency_code, price, status, source_merchant, source_product_id) VALUES ($1,'affiliate','US','USD',20,'active','Shop',$2)`, [p, s]);
+  }
+});
+afterAll(async () => { setLlmClientForTests(null); await db?.end(); });
+
+const msg = (text: string, extra: any = {}) => ({ model: 'claude-opus-5-5', stop_reason: 'end_turn', content: [{ type: 'text', text }, ...(extra.content ?? [])],
+  usage: { input_tokens: 2000, output_tokens: 1000, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, server_tool_use: extra.searches ? { web_search_requests: extra.searches, web_fetch_requests: 0 } : null } });
+
+describe('AI agents', () => {
+  it('A25 writes a guide from catalogue facts only, strips foreign links, adds disclosure, and A26/A25 publish it', async () => {
+    reply = msg(`# Choosing a kettle\n\n## What matters\n${words(420)} See [kettle-a](/p/kettle-a) and [evil](https://evil.example) and [kettle-b](/p/kettle-b).`);
+    const r = await run('A25');
+    expect(r).toMatchObject({ written: 1, title: 'Choosing a kettle', products: 3 });
+    expect(requests[0].system).toMatch(/Never write prices/);
+    expect(requests[0].messages[0].content).toContain('<product path="/p/kettle-a">');
+    expect(requests[0].fallbacks).toBe('default');
+    const a = (await db.query(`SELECT status, body_md FROM articles`)).rows[0];
+    expect(a.status).toBe('verifying');
+    expect(a.body_md).toContain('[kettle-a](/p/kettle-a)');
+    expect(a.body_md).not.toContain('evil.example');
+    expect(a.body_md).toMatch(/affiliate links/);
+    expect((await db.query(`SELECT cost_usd::float FROM agent_costs WHERE agent_code='A25'`)).rows[0].cost_usd).toBeCloseTo((2000 * 4 + 1000 * 20) / 1e6, 6);
+    await run('A26');
+    expect((await db.query(`SELECT status FROM articles`)).rows[0].status).toBe('approved');
+    expect((await run('A25')).published).toBe(1); // no second category: only publishes
+    expect((await db.query(`SELECT status FROM articles`)).rows[0].status).toBe('published');
+  });
+
+  it('A20 keeps only suppliers whose site appeared in the search results and lists them for the owner', async () => {
+    reply = msg('```json\n{"items":[{"name":"RealSupplier","url":"https://www.realsupplier.com/api","what":"Wholesale with API","fit":"Ships US","howToJoin":"Sign up form"},{"name":"Made Up","url":"https://invented.example","what":"x","fit":"y","howToJoin":"z"}]}\n```',
+      { searches: 3, content: [{ type: 'web_search_tool_result', content: [{ type: 'web_search_result', url: 'https://realsupplier.com/', title: 'RealSupplier' }] }] });
+    const r = await run('A20');
+    expect(r).toMatchObject({ found: 1, dropped: 1, webSearches: 3 });
+    expect(requests.at(-1).tools[0]).toMatchObject({ type: 'web_search_20260318', max_uses: 5 });
+    const oa = (await db.query(`SELECT reason FROM owner_actions WHERE title LIKE 'Supplier ideas%'`)).rows[0];
+    expect(oa.reason).toContain('RealSupplier'); expect(oa.reason).not.toContain('Made Up');
+  });
+
+  it('stops at the daily AI budget', async () => {
+    await db.query(`UPDATE budgets SET amount=0.01 WHERE key='ai_daily_usd'`);
+    await expect(llmComplete(db, env, 'A37', { system: 's', prompt: 'p' })).rejects.toBeInstanceOf(LlmBudgetError);
+    await db.query(`UPDATE budgets SET amount=1.5 WHERE key='ai_daily_usd'`);
+    expect((await run('A40'))).toMatchObject({ aiEnabled: true });
+  });
+
+  it('parses JSON wrapped in text', () => {
+    expect(parseJsonFromText<{ a: number }>('Here:\n```json\n{"a":1}\n```')).toEqual({ a: 1 });
+    expect(parseJsonFromText('no json')).toBeNull();
+  });
+});

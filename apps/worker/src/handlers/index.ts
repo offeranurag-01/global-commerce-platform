@@ -10,6 +10,7 @@ import * as growthMod from './growth.js';
 import * as mkt from './marketing.js';
 import * as idle from './idle.js';
 import * as search from './search.js';
+import * as ai from './ai.js';
 
 /**
  * Agent code → implemented handler. An agent with no entry here is NOT faked:
@@ -34,6 +35,10 @@ export const HANDLERS: Record<string, AgentHandler> = {
   A16: idle.affiliateDiscovery,
   A18: idle.approvalMonitor,
   A24: search.keywordResearch,
+  A20: ai.supplierDiscovery,
+  A25: ai.contentWriting,
+  A37: ai.partnershipMarketing,
+  A40: ai.shoppingAssistant,
   A28: search.searchPerformance,
   A33: mkt.metaPublisher,
   A34: mkt.pinterestPublisher,

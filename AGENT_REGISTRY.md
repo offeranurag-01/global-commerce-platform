@@ -2,7 +2,7 @@
 
 Generated from `packages/core/src/agents.ts` by `scripts/gen-agent-registry.mjs`. Do not edit by hand.
 
-**52 of 61 agents have implemented handlers.** The rest run as `disabled` with the reason "handler not implemented yet" — they are never faked.
+**56 of 61 agents have implemented handlers.** The rest run as `disabled` with the reason "handler not implemented yet" — they are never faked.
 
 Schedules below are defaults (UTC unless noted). The live schedule is in `agent_definitions.schedule` and can be edited from the dashboard.
 
@@ -27,12 +27,12 @@ Schedules below are defaults (UTC unless noted). The live schedule is in `agent_
 | A17 | Affiliate Registration | partnership | `0 6 * * *` | flag `AUTOMATIC_APPLICATIONS_ENABLED`; verified owner business details | no | no | ⏳ not yet |
 | A18 | Affiliate Approval Monitor | partnership | `20 */3 * * *` | env `SMTP_PASSWORD` | no | no | ✅ implemented |
 | A19 | Affiliate Link Management | partnership | `0 */6 * * *` | flag `AFFILIATE_ENABLED` | no | no | ✅ implemented |
-| A20 | Supplier Discovery | partnership | `0 7 * * *` | — | yes | no | ⏳ not yet |
+| A20 | Supplier Discovery | partnership | `0 7 * * 1` | env `LLM_API_KEY` | yes | no | ✅ implemented |
 | A21 | Supplier Performance | partnership | `0 */6 * * *` | flag `DROPSHIPPING_ENABLED` | no | no | ✅ implemented |
 | A22 | Commission Optimisation | partnership | `0 8 * * 1` | — | no | no | ✅ implemented |
 | A23 | Technical SEO | seo | `0 9 * * *` | — | no | no | ✅ implemented |
 | A24 | Keyword Research | seo | `0 10 * * *` | env `GOOGLE_SEARCH_CONSOLE_CREDENTIALS` | no | no | ✅ implemented |
-| A25 | Content Writing | seo | `0 11 * * *` | env `LLM_API_KEY` | yes | no | ⏳ not yet |
+| A25 | Content Writing | seo | `0 11 * * *` | env `LLM_API_KEY` | yes | no | ✅ implemented |
 | A26 | Content Verification | seo | `30 11 * * *` | — | no | no | ✅ implemented |
 | A27 | Internal Linking | seo | `0 12 * * *` | — | no | no | ✅ implemented |
 | A28 | Search Performance | seo | `30 2 * * *` | env `GOOGLE_SEARCH_CONSOLE_CREDENTIALS` | no | no | ✅ implemented |
@@ -44,10 +44,10 @@ Schedules below are defaults (UTC unless noted). The live schedule is in `agent_
 | A34 | Pinterest Marketing | marketing | `35 * * * *` | flag `SOCIAL_PUBLISHING_ENABLED`; env `PINTEREST_ACCESS_TOKEN`; env `PINTEREST_BOARD_ID` | no | no | ✅ implemented |
 | A35 | LinkedIn Marketing | marketing | `0 19 * * 1-5` | flag `SOCIAL_PUBLISHING_ENABLED`; env `LINKEDIN_ACCESS_TOKEN` | no | no | ⏳ not yet |
 | A36 | Email Marketing | marketing | `45 * * * *` | flag `EMAIL_MARKETING_ENABLED`; env `SMTP_PASSWORD` | no | no | ✅ implemented |
-| A37 | Partnership Marketing | marketing | `0 21 * * 2` | — | yes | no | ⏳ not yet |
+| A37 | Partnership Marketing | marketing | `0 21 * * 2` | env `LLM_API_KEY` | yes | no | ✅ implemented |
 | A38 | Referral Management | marketing | `0 22 * * *` | — | no | no | ⏳ not yet |
 | A39 | Advertising Management | marketing | `20 * * * *` | flag `PAID_ADVERTISING_ENABLED`; env `META_ADS_ACCESS_TOKEN`; env `META_AD_ACCOUNT_ID`; env `META_PAGE_ID` | no | no | ✅ implemented |
-| A40 | AI Shopping Assistant | customer_ops | `event` | — | yes | no | ⏳ not yet |
+| A40 | AI Shopping Assistant | customer_ops | `15 3 * * *` | env `LLM_API_KEY` | yes | no | ✅ implemented |
 | A41 | Customer Support | customer_ops | `event` | — | no | no | ✅ implemented |
 | A42 | Order Management | customer_ops | `event` | flag `DROPSHIPPING_ENABLED`; env `PAYPAL_CLIENT_ID` | no | yes | ✅ implemented |
 | A43 | Shipping Management | customer_ops | `0 * * * *` | flag `DROPSHIPPING_ENABLED` | no | no | ✅ implemented |

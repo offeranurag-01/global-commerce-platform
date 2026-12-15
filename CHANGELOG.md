@@ -8,7 +8,8 @@
 - A18 Affiliate Approval Monitor: reads sender/subject of new emails in info@buysense.online over Hostinger IMAP (same login as SMTP) and raises owner actions for partner approvals, declines and requests. Nothing changes automatically.
 - A24 Keyword Research and A28 Search Performance on the Google Search Console API (service account; migration 0019): daily clicks/impressions, sitemap kept submitted, page-two and low-CTR queries.
 - Daily product video (owner: one vidIQ video a day): A30 reads content/videos.json and makes Facebook video + Instagram Reel posts ("Video made with AI"); A33 publishes Reels once Meta has processed them. YouTube (A32) and LinkedIn (A35) off by owner decision.
-- 52 of 61 agents now have real handlers.
+- AI layer on the owner's Anthropic key (packages/db llm.ts: Claude Opus 5.5 with server-side refusal fallback, hard daily cap budgets.ai_daily_usd, cost per call in agent_costs). A25 daily buying guide from catalogue facts only → A26 check → published at /articles/<slug> and in the sitemap; A40 assistant answers on /assistant from retrieved products only (daily cap); A20 suppliers and A37 partners weekly web research with sources, owner action only. Migration 0020.
+- 56 of 61 agents now have real handlers; A17, A38 wait on owner decisions; A31/A32/A35 off by owner decision.
 
 ## 0.7.0 — 14 Dec 2026 — Growth Agent and marketing agents (owner request)
 ### Added

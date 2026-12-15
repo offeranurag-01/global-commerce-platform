@@ -19,6 +19,9 @@ export default async function Assistant({ searchParams }: { searchParams: Promis
     if (parsed.currency) results = results.filter((r) => r.currency_code === parsed.currency);
     if (parsed.intent === 'alternative') results.sort((a, b) => a.price - b.price);
   }
+  const ai = parsed && results.length
+    ? await api<{ answer: string }>(`/assistant/answer?${new URLSearchParams({ q: parsed.raw, slugs: results.slice(0, 6).map((r) => r.slug).join(',') })}`, { revalidate: 3600 })
+    : null;
   const tool = parsed?.intent === 'build' ? TOOLS.find((t) => t.slug === 'gaming-pc-budget') : /crm|software|saas/.test(parsed?.terms ?? '') ? TOOLS.find((t) => t.slug === 'business-software-cost') : null;
   return (
     <div className="mx-auto max-w-5xl px-4 py-10">
@@ -37,6 +40,7 @@ export default async function Assistant({ searchParams }: { searchParams: Promis
             {!parsed.maxPrice && <p className="mt-1 text-ink-600">Tip: add a budget, e.g. “under $500”, to narrow results.</p>}
             {parsed.intent === 'compare' && <p className="mt-1 text-ink-600">Open each product to compare specifications and offers side by side.</p>}
           </div>
+          {ai?.answer && <div className="card text-sm"><p className="whitespace-pre-line">{ai.answer}</p><p className="mt-2 text-xs text-ink-500">Written by AI from the product details below only. Check each product page for live prices.</p></div>}
           <ProductGrid items={results} empty={<>I couldn’t find approved products that match. Our catalogue only includes products from authorised partners, so it is still growing. Try fewer words or a higher budget.</>} />
           {tool && toolHref(tool) && <p className="text-sm">Related free tool: <Link className="text-teal-700 underline" href={toolHref(tool)!}>{tool.name}</Link></p>}
         </div>

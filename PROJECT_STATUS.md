@@ -3,7 +3,7 @@
 _Last updated: 13 Dec 2026 (end of build session 1). Update this file at the end of every session; the next session starts here._
 
 ## ▶ 14 Dec 2026 ~5 PM IST — Growth + marketing (0.7.0)
-**15 Dec:** A08, A13, A16, A18, A24, A28 built (0.7.1), so 52 of 61 agents have handlers (A24/A28 run once the Search Console key is in env). The other 9 need: LLM_API_KEY (A20, A25, A37, A40), VIDEO_PROVIDER_KEY (A31), YouTube token (A32), LinkedIn token (A35), owner decisions (A17 automatic applications, A38 referral reward).
+**15 Dec:** 0.7.1: A08, A13, A16, A18, A24, A28, A20, A25, A37, A40 built → 56 of 61 agents have handlers. A24/A28 need the Search Console key in env. Off by owner decision: A31 (vidIQ video made by Claude daily instead), A32 YouTube, A35 LinkedIn. Waiting on owner decision: A17 automatic applications (suggest no), A38 referral reward.
 
 61 agents (A61 Growth added on the owner's request). Working without new keys: A61, A30 (drafts). After keys/flags (OWNER_ACTIONS 6a): A33, A34, A36, A39. Paid ads budget Rs 100/day (owner, 14 Dec). Every post/email/ad needs owner approval in Admin → Marketing.
 
