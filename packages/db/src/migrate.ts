@@ -2,7 +2,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import type pg from 'pg';
+import pg from 'pg';
 
 const MIGRATIONS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../migrations');
 
@@ -11,8 +11,45 @@ const MIGRATIONS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url))
  * An advisory lock stops two processes (e.g. api + worker on restart) migrating at once.
  * Already-applied migrations are verified by checksum so edited history is detected.
  */
+/**
+ * Neon's pooled endpoint (host "...-pooler...") runs PgBouncer in transaction mode, where a session advisory lock
+ * can stay behind on a server connection after we "unlock" on another one (15 Dec 2026: the site sat in
+ * "migrations" because of that). Migrations therefore use the direct endpoint: DATABASE_URL_UNPOOLED, or the
+ * pooled URL with "-pooler" removed.
+ */
+export function directDatabaseUrl(env: Record<string, string | undefined> = process.env): string | null {
+  if (env.DATABASE_URL_UNPOOLED) return env.DATABASE_URL_UNPOOLED;
+  if (!env.DATABASE_URL) return null;
+  try { const u = new URL(env.DATABASE_URL); if (!u.hostname.includes('-pooler.')) return null; u.hostname = u.hostname.replace('-pooler.', '.'); return u.toString(); } catch { return null; }
+}
+
+type MigrateClient = Pick<pg.PoolClient, 'query'> & { done(): Promise<void> };
+async function migrationClient(pool: pg.Pool): Promise<MigrateClient> {
+  const direct = directDatabaseUrl();
+  if (direct) {
+    const c = new pg.Client({ connectionString: direct, connectionTimeoutMillis: 20_000 });
+    try { await c.connect(); return Object.assign(c, { done: () => c.end() }); }
+    catch (e) { console.warn(`[migrate] direct connection failed (${(e as Error).message}); using the pool`); await c.end().catch(() => {}); }
+  }
+  const c = await pool.connect();
+  return Object.assign(c, { done: async () => c.release() });
+}
+
+/** A lock left by a connection that sits idle (not migrating) for a minute is stale: end that connection. */
+async function clearStaleLock(client: MigrateClient): Promise<number | null> {
+  const r = await client.query(`SELECT l.pid FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
+      WHERE l.locktype = 'advisory' AND l.objid = 727001 AND l.granted AND a.pid <> pg_backend_pid()
+        AND a.state = 'idle' AND a.state_change < now() - interval '60 seconds'`).catch(() => ({ rows: [] as { pid: number }[] }));
+  for (const { pid } of r.rows) {
+    const t = await client.query('SELECT pg_terminate_backend($1) AS ok', [pid]).catch(() => ({ rows: [{ ok: false }] }));
+    console.warn(`[migrate] stale migration lock held by idle backend ${pid}; terminated: ${t.rows[0]?.ok}`);
+    if (t.rows[0]?.ok) return pid;
+  }
+  return null;
+}
+
 export async function migrate(pool: pg.Pool, dir = MIGRATIONS_DIR): Promise<string[]> {
-  const client = await pool.connect();
+  const client = await migrationClient(pool);
   const applied: string[] = [];
   try {
     // Migrations may legitimately wait for a lock or run longer than app queries.
@@ -22,6 +59,7 @@ export async function migrate(pool: pg.Pool, dir = MIGRATIONS_DIR): Promise<stri
     for (let i = 0; ; i++) {
       if ((await client.query('SELECT pg_try_advisory_lock(727001) AS ok')).rows[0].ok) break;
       if (i >= 60) throw new Error('another process holds the migration lock (waited 2 minutes)');
+      if (i % 10 === 5) await clearStaleLock(client);
       await new Promise((r) => setTimeout(r, 2000));
     }
     await client.query(`CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -60,7 +98,7 @@ export async function migrate(pool: pg.Pool, dir = MIGRATIONS_DIR): Promise<stri
     }
   } finally {
     await client.query('SELECT pg_advisory_unlock(727001)').catch(() => {});
-    client.release();
+    await client.done().catch(() => {});
   }
   return applied;
 }
