@@ -100,7 +100,11 @@ const SIGNAL: [RegExp, string][] = [[/declin|reject|unfortunately|not been appro
   [/action required|verify|verification|tax|w-8|payment details|bank|kyc|document/i, 'needs action']];
 
 export const approvalMonitor: AgentHandler = async (ctx) => {
-  const { ImapFlow } = await import('imapflow');
+  // Interop differs by host (CJS named export missing on Hostinger, 15 Dec): accept every shape.
+  const im = (await import('imapflow')) as any;
+  const pick = () => { if (typeof im.ImapFlow === 'function') return im.ImapFlow; const d = im.default; return [d?.ImapFlow, d, d?.default?.ImapFlow, d?.default].find((f) => typeof f === 'function'); };
+  const ImapFlow = pick() as typeof import('imapflow').ImapFlow;
+  if (!ImapFlow) throw new Error('imapflow module could not be loaded on this host');
   const st = await ctx.getState<{ lastUid?: number }>();
   const client = new ImapFlow({ host: ctx.env.IMAP_HOST ?? 'imap.hostinger.com', port: Number(ctx.env.IMAP_PORT ?? 993), secure: true,
     auth: { user: ctx.env.IMAP_USER ?? ctx.env.SMTP_USER!, pass: ctx.env.IMAP_PASSWORD ?? ctx.env.SMTP_PASSWORD! }, logger: false, socketTimeout: 30_000 });
