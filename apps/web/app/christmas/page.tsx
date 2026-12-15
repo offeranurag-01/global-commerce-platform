@@ -4,6 +4,7 @@ import { collectionProducts } from '@/lib/christmas-data';
 import { ProductGrid } from '@/components/ProductGrid';
 import { ChristmasDelivery } from '@/components/ChristmasDelivery';
 import { breadcrumbLd, ldJson } from '@/lib/seo';
+import { OwnProductsStrip } from '@/components/OwnProductsStrip';
 
 export const revalidate = 900;
 export const metadata = {
@@ -29,6 +30,7 @@ export default async function Christmas() {
         <div className="flex items-end justify-between"><h2 className="text-2xl">Stocking stuffers under $25</h2><Link href="/christmas/stocking-stuffers-under-25" className="text-sm text-teal-700">See all</Link></div>
         <div className="mt-4"><ProductGrid items={under25} empty={<>Gift picks appear here as partner stores confirm prices for the US. Meanwhile, try the <Link href="/tools/gift-finder" className="underline">gift finder</Link>.</>} /></div>
       </section>
+      <OwnProductsStrip title="In India? Living gifts: bonsai and terrariums" />
       <section className="mt-12 card bg-ink-50 max-w-3xl">
         <h2 className="text-xl">Before you buy</h2>
         <ul className="mt-3 list-disc space-y-1 pl-6 text-sm text-ink-700">

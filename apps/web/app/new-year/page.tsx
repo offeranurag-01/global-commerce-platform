@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { NEW_YEAR_COLLECTIONS, NEW_YEAR } from '@/lib/christmas';
 import { breadcrumbLd, ldJson } from '@/lib/seo';
+import { OwnProductsStrip } from '@/components/OwnProductsStrip';
 
 export const metadata = {
   title: `New Year ${NEW_YEAR}: resolutions, organising and party ideas`,
@@ -16,6 +17,7 @@ export default function NewYear() {
       <ul className="mt-8 grid gap-3 sm:grid-cols-2">
         {NEW_YEAR_COLLECTIONS.map((g) => <li key={g.slug}><Link href={`/new-year/${g.slug}`} className="card block h-full hover:border-teal-500"><h2 className="text-base">{g.title}</h2><p className="mt-1 text-sm text-ink-600">{g.description}</p></Link></li>)}
       </ul>
+      <OwnProductsStrip title="New Year gifts in India: bonsai and terrariums" />
       <p className="mt-8 text-sm">Still shopping for Christmas? See the <Link href="/christmas" className="text-teal-700 underline">Christmas gift guide</Link>.</p>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(breadcrumbLd([{ name: 'Home', path: '/' }, { name: 'New Year guide', path: '/new-year' }])) }} />
     </div>

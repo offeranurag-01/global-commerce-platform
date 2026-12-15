@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { OwnProductsStrip } from '@/components/OwnProductsStrip';
 import { Suspense } from 'react';
 import { api, market, type Markets, type SearchResult, BRAND } from '@/lib/api';
 import { SearchBox } from '@/components/SearchBox';
@@ -28,6 +29,8 @@ export default async function Home() {
           <p className="mt-3 text-sm text-ink-300">Or <Link href="/assistant" className="text-teal-400 underline">ask the {BRAND} assistant</Link> in plain words.</p>
         </div>
       </section>
+
+      <div className="mx-auto max-w-7xl px-4"><OwnProductsStrip title="New arrivals: our own bonsai and terrariums" note={country === 'IN' ? undefined : 'Available in India only (sold and delivered by Amazon.in). Price and delivery date are shown on Amazon.in.'} /></div>
 
       {christmasActive() && (
         <section className="mx-auto max-w-7xl px-4 pt-12">
