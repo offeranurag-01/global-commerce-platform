@@ -35,6 +35,40 @@ async function promotable(ctx: AgentContext, limit: number, country?: string) {
         AND NOT EXISTS (SELECT 1 FROM campaigns c WHERE c.payload->>'productId' = p.id::text AND c.created_at > now() - interval '30 days')
       ORDER BY p.featured_rank NULLS LAST, p.deal_pct DESC NULLS LAST, p.published_at DESC NULLS LAST LIMIT $1`, [limit, country ?? null])).rows;
 }
+/**
+ * Christmas push (15 Dec 2026, goal: first US sale). Until CHRISTMAS_PROMO_UNTIL (default 23 Dec, 'off' disables),
+ * A30 and A39 prefer US partner offers under $50 (Amazon US first, then Awin), because the partner store shows a
+ * delivery date at checkout. Dropship/POD items are left out: we hold no warehouse or delivery-date data for them,
+ * so we can't promise arrival before Christmas. With no such candidates the normal selection runs.
+ */
+export const XMAS_COLLECTIONS = [
+  { slug: 'gifts-under-50', title: 'Christmas gifts under $50', max: 50 },
+  { slug: 'stocking-stuffers-under-25', title: 'Stocking stuffers under $25', max: 25 },
+];
+export function christmasPromo(ctx: AgentContext): boolean {
+  const until = ctx.env.CHRISTMAS_PROMO_UNTIL ?? '2026-12-23T00:00:00Z';
+  if (until === 'off') return false;
+  const d = new Date(until); return !Number.isNaN(d.getTime()) && ctx.now < d;
+}
+async function christmasPicks(ctx: AgentContext, limit: number, maxPrice = 50, skipRecentlyPosted = true) {
+  return (await ctx.db.query(`SELECT p.id, p.slug, p.title, p.deal_pct::float deal,
+        (SELECT url FROM product_images i WHERE i.product_id=p.id ORDER BY sort_order LIMIT 1) image,
+        o.price::float price, o.currency_code cur, o.model, o.country_code, coalesce(m.name, o.source_merchant) merchant, o.network_rank,
+        (coalesce(p.compliance->>'legal','true') = 'true' AND coalesce(p.compliance->>'safety','true') = 'true') legal_ok
+      FROM products p
+      JOIN LATERAL (SELECT o.*, CASE WHEN ap.name ILIKE '%amazon%' OR o.source_merchant ILIKE '%amazon%' THEN 0
+                                     WHEN ap.name ILIKE '%awin%' OR o.source_merchant ILIKE '%awin%' THEN 1 ELSE 2 END network_rank
+                     FROM offers o LEFT JOIN affiliate_programmes ap ON ap.id=o.programme_id
+                     WHERE o.product_id=p.id AND o.status='active' AND o.availability='in_stock' AND o.price > 0 AND o.price <= $2
+                       AND o.country_code='US' AND o.currency_code='USD' AND o.model IN ('affiliate','software_affiliate')
+                     ORDER BY network_rank, o.price LIMIT 1) o ON true
+      LEFT JOIN merchants m ON m.id=o.merchant_id
+      WHERE p.status='active' AND NOT p.is_synthetic AND p.merged_into IS NULL
+        AND EXISTS (SELECT 1 FROM product_images i WHERE i.product_id=p.id)
+        AND (NOT $3 OR NOT EXISTS (SELECT 1 FROM social_posts s WHERE s.product_id=p.id AND s.created_at > now() - interval '30 days'))
+      ORDER BY o.network_rank, p.featured_rank NULLS LAST, p.deal_pct DESC NULLS LAST, o.price LIMIT $1`, [limit, maxPrice, skipRecentlyPosted])).rows
+    .filter((p) => p.legal_ok && !screenProduct(p.title).flagged);
+}
 const affiliate = (model: string) => model === 'affiliate' || model === 'software_affiliate';
 function copy(ctx: AgentContext, p: Record<string, any>, platform: string) {
   const link = utm(`${site(ctx)}/p/${p.slug}`, platform, 'social', 'a30');
@@ -51,8 +85,24 @@ export const socialManager: AgentHandler = async (ctx) => {
   // Owner decision 14 Dec 2026: auto-publish social posts (setting social_auto_publish, Admin → Marketing). Ads and email still need approval.
   const auto = (await ctx.db.query(`SELECT value FROM system_settings WHERE key='social_auto_publish'`)).rows[0]?.value === true;
   // Safety for automatic posts: only products that passed the keyword screen (or the owner's review), re-screened now, with disclosure.
-  const products = already ? [] : (await promotable(ctx, perDay * 3)).filter((p) => p.legal_ok && !screenProduct(p.title).flagged).slice(0, perDay);
-  let drafted = 0, autoApproved = 0;
+  const xmas = christmasPromo(ctx);
+  const gifts = already || !xmas ? [] : await christmasPicks(ctx, perDay * 3);
+  const products = already ? [] : gifts.length ? gifts.slice(0, perDay)
+    : (await promotable(ctx, perDay * 3)).filter((p) => p.legal_ok && !screenProduct(p.title).flagged).slice(0, perDay);
+  let drafted = 0, autoApproved = 0, collectionPosts = 0;
+  // One collection post a day while the Christmas push runs: links to the /christmas page, image from its top pick.
+  if (gifts.length) {
+    const col = XMAS_COLLECTIONS[Math.floor(ctx.now.getTime() / 86400_000) % XMAS_COLLECTIONS.length]!;
+    const pick = gifts.find((g) => g.price <= col.max && g.image) ?? (await christmasPicks(ctx, 1, col.max, false))[0];
+    const done = Number((await ctx.db.query(`SELECT count(*) n FROM social_posts WHERE created_by='A30' AND content->>'collection' IS NOT NULL AND created_at > now() - interval '20 hours'`)).rows[0].n);
+    if (pick?.image && !done) for (const platform of ['facebook', 'instagram', 'pinterest'] as const) {
+      const link = utm(`${site(ctx)}/christmas/${col.slug}`, platform, 'social', 'a30-christmas');
+      const text = `${col.title}: picks from US stores we compare every day, prices checked.\nEach store shows its delivery date before you pay, so you can be sure it arrives for Christmas.\n${DISCLOSURE}`;
+      await ctx.db.query(`INSERT INTO social_posts (platform, product_id, content, disclosure_included, created_by, status, approved_at) VALUES ($1,NULL,$2,true,'A30',$3,$4)`,
+        [platform, JSON.stringify({ text, link, title: col.title, imageUrl: pick.image, collection: col.slug }), auto ? 'approved' : 'draft', auto ? ctx.now : null]);
+      drafted++; collectionPosts++; if (auto) autoApproved++;
+    }
+  }
   for (const p of products) {
     for (const platform of ['facebook', 'instagram', 'pinterest'] as const) {
       if (platform !== 'facebook' && !p.image) continue;
@@ -70,7 +120,7 @@ export const socialManager: AgentHandler = async (ctx) => {
     reason: `New drafts for ${products.map((p) => p.title).join(', ')}. Nothing is posted until you approve it.`,
     recommendedResponse: 'Admin → Marketing: approve, edit or reject each post. Without platform tokens you can copy the text and post it yourself, then press "I posted it".',
     dedupeKey: `a30-drafts:${day(ctx.now)}` });
-  return { drafted, autoApproved, videoPosts: videos, autoPublish: auto, products: products.length, waiting, expired: expired.rowCount ?? 0, platformsConnected: socialConfig(ctx.env) };
+  return { drafted, autoApproved, videoPosts: videos, collectionPosts, christmas: !!gifts.length, autoPublish: auto, products: products.length, waiting, expired: expired.rowCount ?? 0, platformsConnected: socialConfig(ctx.env) };
 };
 
 /**
@@ -235,6 +285,27 @@ export const advertising: AgentHandler = async (ctx) => {
       c.status = 'active'; c.budget = budget; launched++;
     } catch (e) {
       await ctx.db.query(`UPDATE campaigns SET status='failed', error=$2, updated_at=now() WHERE id=$1`, [c.id, String((e as Error).message).slice(0, 400)]);
+    }
+  }
+  // Christmas push: one US traffic ad to a /christmas collection replaces an older, unapproved product draft.
+  const xmasAd = christmasPromo(ctx) ? (await christmasPicks(ctx, 1, XMAS_COLLECTIONS[0]!.max, false))[0] : undefined;
+  if (xmasAd && !ours.some((x) => x.payload?.christmas && ['draft', 'approved', 'active'].includes(x.status))) {
+    for (const old of ours.filter((x) => x.status === 'draft')) {
+      await ctx.db.query(`UPDATE campaigns SET status='cancelled', error='replaced by the Christmas US ad', updated_at=now() WHERE id=$1`, [old.id]);
+      old.status = 'cancelled';
+    }
+    if (!ours.some((x) => ['approved', 'active'].includes(x.status))) {
+      const col = XMAS_COLLECTIONS[0]!;
+      const link = utm(`${site(ctx)}/christmas/${col.slug}`, 'meta', 'paid', 'a39-christmas');
+      const payload = { christmas: true, collection: col.slug, title: col.title, link, countries: ['US'], imageUrl: xmasAd.image, dailyBudgetInr: cap, headline: col.title.slice(0, 40),
+        message: `${col.title} from US stores, prices checked daily on BuySense. Each store shows its delivery date before you pay. ${DISCLOSURE}` };
+      await ctx.db.query(`INSERT INTO campaigns (name, channel, kind, status, payload, daily_budget, currency_code, created_by) VALUES ($1,'meta','meta_ads','draft',$2,$3,'INR','A39')`,
+        [`Meta ad: ${col.title} (US)`, JSON.stringify(payload), cap]);
+      drafted++;
+      ours.push({ status: 'draft', payload } as never);
+      await ctx.ownerAction({ kind: 'financial_limit', service: 'meta_ads', urgency: 'urgent', title: `Christmas ad ready for approval (US, up to Rs ${cap}/day)`,
+        reason: `Traffic ad to ${site(ctx)}/christmas/${col.slug} shown in the US. Nothing is spent until you approve it. The ad account also needs a payment method in Meta Billing before Meta will deliver it.`,
+        recommendedResponse: 'Add a payment method in Meta Ads Manager → Billing, then Admin → Marketing → Ads: approve. The agent pauses every ad at the daily cap.', dedupeKey: `a39-xmas:${col.slug}` });
     }
   }
   // Keep one proposal waiting when nothing is running: the best featured product in a market Meta can reach.

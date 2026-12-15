@@ -1,0 +1,60 @@
+/** Christmas push (15 Dec 2026, first US sale): A30 favours US partner gifts under $50 and posts a /christmas collection; A39 drafts a US ad. */
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import pg from 'pg';
+import { migrate, seed, setMarketingFetchForTests } from '@gacp/db';
+import { processJob } from '../src/orchestrator.js';
+
+const DB = process.env.TEST_DATABASE_URL!;
+let db: pg.Pool;
+const base = { DATABASE_URL: DB, SITE_URL: 'https://buysense.test', CHRISTMAS_PROMO_UNTIL: '2099-01-01T00:00:00Z' };
+const run = (code: string, env: Record<string, string> = base) => processJob(db, env, { id: `x-${Math.random()}`, data: { agentCode: code, trigger: 'manual' }, attemptsMade: 0, opts: { attempts: 1 } } as never).then((r: any) => r.result ?? r);
+const fakeFetch = (async (url: string) => {
+  const json = (d: unknown) => new Response(JSON.stringify(d), { status: 200, headers: { 'content-type': 'application/json' } });
+  if (String(url).includes('/insights')) return json({ data: [{ spend: '0' }] });
+  if (/act_123\?/.test(String(url))) return json({ name: 'BuySense', currency: 'INR', account_status: 1 });
+  return json({ id: 'x' });
+}) as typeof fetch;
+
+beforeAll(async () => {
+  db = new pg.Pool({ connectionString: DB });
+  await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
+  await migrate(db); await seed(db);
+  setMarketingFetchForTests(fakeFetch);
+  const amazon = (await db.query(`INSERT INTO affiliate_programmes (name, kind, status) VALUES ('Amazon Associates US','network','approved') RETURNING id`)).rows[0].id;
+  const add = async (slug: string, model: string, country: string, cur: string, price: number, prog: string | null) => {
+    const p = (await db.query(`INSERT INTO products (slug, title, product_type, status, compliance, published_at) VALUES ($1,$1,'physical','active','{}',now()) RETURNING id`, [slug])).rows[0].id;
+    await db.query(`INSERT INTO product_images (product_id, url, usage_rights) VALUES ($1,$2,'merchant feed')`, [p, `https://img.test/${slug}.jpg`]);
+    await db.query(`INSERT INTO offers (product_id, model, country_code, currency_code, price, status, availability, source_merchant, source_product_id, tracked_url, programme_id)
+      VALUES ($1,$2,$3,$4,$5,'active','in_stock',$6,$8,'https://t.test/x',$7)`, [p, model, country, cur, price, prog ? 'Amazon' : 'Shop', prog, slug]);
+  };
+  await add('cj-shower-curtain', 'dropship', 'US', 'USD', 20, null);
+  await add('other-us-mug', 'affiliate', 'US', 'USD', 15, null);
+  await add('amazon-us-gift', 'affiliate', 'US', 'USD', 30, amazon);
+  await add('expensive-us', 'affiliate', 'US', 'USD', 80, amazon);
+  await add('india-kettle', 'affiliate', 'IN', 'INR', 900, null);
+});
+afterAll(async () => { setMarketingFetchForTests(null); await db?.end(); });
+
+describe('Christmas push', () => {
+  it('A30 posts Amazon US gifts under $50 first, never dropship, plus one /christmas collection post', async () => {
+    await db.query(`UPDATE system_settings SET value='false' WHERE key='social_auto_publish'`);
+    const r = await run('A30');
+    expect(r).toMatchObject({ christmas: true, collectionPosts: 3, products: 2 });
+    const slugs = (await db.query(`SELECT DISTINCT p.slug FROM social_posts s JOIN products p ON p.id=s.product_id`)).rows.map((x) => x.slug).sort();
+    expect(slugs).toEqual(['amazon-us-gift', 'other-us-mug']);
+    const col = (await db.query(`SELECT content FROM social_posts WHERE content->>'collection' IS NOT NULL AND platform='instagram'`)).rows[0].content;
+    expect(col.link).toMatch(/^https:\/\/buysense\.test\/christmas\/(gifts-under-50|stocking-stuffers-under-25)\?utm_source=instagram&utm_medium=social&utm_campaign=a30-christmas$/);
+    expect(col.text).toMatch(/#ad/);
+  });
+  it('A39 replaces an old product draft with one US Christmas ad for approval', async () => {
+    const env = { ...base, PAID_ADVERTISING_ENABLED: 'true', META_ADS_ACCESS_TOKEN: 't', META_AD_ACCOUNT_ID: '123', META_PAGE_ID: '42' };
+    await db.query(`INSERT INTO campaigns (name, channel, kind, status, payload, daily_budget, currency_code, created_by) VALUES ('old','meta','meta_ads','draft','{"title":"old"}',100,'INR','A39')`);
+    const r = await run('A39', env);
+    expect(r).toMatchObject({ drafted: 1, launched: 0 });
+    const rows = (await db.query(`SELECT status, payload FROM campaigns WHERE kind='meta_ads' ORDER BY created_at`)).rows;
+    expect(rows[0].status).toBe('cancelled');
+    expect(rows[1].status).toBe('draft');
+    expect(rows[1].payload).toMatchObject({ christmas: true, countries: ['US'], link: 'https://buysense.test/christmas/gifts-under-50?utm_source=meta&utm_medium=paid&utm_campaign=a39-christmas' });
+    expect((await run('A39', env)).drafted).toBe(0); // one ad only
+  });
+});
