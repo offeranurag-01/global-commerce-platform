@@ -383,7 +383,7 @@ export const advertising: AgentHandler = async (ctx) => {
       if (!host) { await ctx.db.query(`UPDATE campaigns SET error='waiting: its campaign is not running', updated_at=now() WHERE id=$1`, [c.id]); continue; }
       try {
         const ids = await createTrafficAd(ctx.env, { name: `BuySense ${c.payload.title}`.slice(0, 200), dailyBudgetMinor: 0, countries: c.payload.countries, link: c.payload.link,
-          message: c.payload.message, headline: c.payload.headline, imageUrl: c.payload.imageUrl ?? undefined,
+          message: c.payload.message, headline: c.payload.headline, imageUrl: c.payload.cards?.length ? undefined : c.payload.imageUrl ?? undefined, cards: c.payload.cards,
           existing: { ...(c.platform_ids ?? {}), campaign: host.platform_ids.campaign, adset: host.platform_ids.adset } });
         await setAdStatus(ctx.env, ids.ad, 'ACTIVE');
         await ctx.db.query(`UPDATE campaigns SET status='active', platform_ids=$2, daily_budget=0, currency_code='INR', budget=0, starts_at=now(), error=NULL, updated_at=now() WHERE id=$1`, [c.id, JSON.stringify(ids)]);
@@ -454,7 +454,26 @@ export const advertising: AgentHandler = async (ctx) => {
   // campaign. Same campaign budget, so the total stays within the cap. Waits for the owner's approval like every ad.
   const host = ours.find((x) => x.status === 'active' && x.platform_ids?.campaign && x.platform_ids?.adset && !x.payload?.sharesCampaign);
   const hostCountry = String(host?.payload?.countries?.[0] ?? 'US');
-  if (host && selectPaymentProvider(hostCountry, ctx.flags, ctx.env).mode === 'live' && !ours.some((x) => x.payload?.sharesCampaign && ['draft', 'approved', 'active'].includes(x.status))) {
+  // Christmas A/B creative (traffic thread, 16 Dec: CTR fell to 0.3%): a carousel of 3-4 real US partner gifts with their real prices,
+  // as a second ad in the running Christmas campaign. Meta splits the same budget between the two ads; owner approval needed.
+  if (host?.payload?.christmas && christmasPromo(ctx) && !ours.some((x) => x.payload?.abTest && ['draft', 'approved', 'active'].includes(x.status))) {
+    const col = XMAS_COLLECTIONS[0]!;
+    const picks = (await christmasPicks(ctx, 8, col.max, false)).filter((g) => g.image && g.legal_ok && !screenProduct(g.title).flagged).slice(0, 4);
+    if (picks.length >= 3) {
+      const link = utm(`${site(ctx)}/christmas/${col.slug}`, 'meta', 'paid', 'a39-christmas-b');
+      const cards = picks.map((g) => ({ link: utm(`${site(ctx)}/p/${g.slug}`, 'meta', 'paid', 'a39-christmas-b'), name: g.title, description: g.cur === 'USD' ? `$${g.price.toFixed(2)}` : money(g.price, g.cur), imageUrl: g.image! }));
+      const payload = { sharesCampaign: true, abTest: true, hostId: host.id, title: `${col.title} (carousel B)`, link, countries: host.payload.countries, cards, dailyBudgetInr: 0, headline: col.title.slice(0, 40),
+        message: `Last US shipping days for Christmas are Dec 17-23, depending on the store. ${col.title}, real prices checked today. Each store shows its delivery date before you pay. ${DISCLOSURE}` };
+      await ctx.db.query(`INSERT INTO campaigns (name, channel, kind, status, payload, daily_budget, currency_code, created_by) VALUES ($1,'meta','meta_ads','draft',$2,0,'INR','A39')`,
+        [`Meta ad B (carousel, same campaign): ${col.title}`, JSON.stringify(payload)]);
+      ours.push({ status: 'draft', payload } as never);
+      drafted++;
+      await ctx.ownerAction({ kind: 'financial_limit', service: 'meta_ads', urgency: 'urgent', title: 'Christmas ad B (carousel) ready for approval (no extra budget)',
+        reason: `A/B test: ${picks.length} real US gifts with their prices (${picks.map((g) => `${g.title.slice(0, 30)} ${money(g.price, g.cur)}`).join('; ')}) as a second ad in the running Christmas campaign. Same Rs ${cap}/day in total; Meta shows the better ad more.`,
+        recommendedResponse: 'Admin → Marketing → Ads: approve or reject.', dedupeKey: `a39-xmas-b:${day(ctx.now)}` });
+    }
+  }
+  if (host && selectPaymentProvider(hostCountry, ctx.flags, ctx.env).mode === 'live' && !ours.some((x) => x.payload?.sharesCampaign && !x.payload?.abTest && ['draft', 'approved', 'active'].includes(x.status))) {
     const own = (await promotable(ctx, 20, hostCountry)).find((x) => x.image && (x.model === 'dropship' || x.model === 'print_on_demand') && x.legal_ok && !screenProduct(x.title).flagged);
     if (own) {
       const link = utm(`${site(ctx)}/p/${own.slug}`, 'meta', 'paid', 'a39-own');

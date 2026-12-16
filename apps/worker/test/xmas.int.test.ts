@@ -8,11 +8,14 @@ const DB = process.env.TEST_DATABASE_URL!;
 let db: pg.Pool;
 const base = { DATABASE_URL: DB, SITE_URL: 'https://buysense.test', CHRISTMAS_PROMO_UNTIL: '2099-01-01T00:00:00Z' };
 const run = (code: string, env: Record<string, string> = base) => processJob(db, env, { id: `x-${Math.random()}`, data: { agentCode: code, trigger: 'manual' }, attemptsMade: 0, opts: { attempts: 1 } } as never).then((r: any) => r.result ?? r);
-const fakeFetch = (async (url: string) => {
+const adCalls: { url: string; body: string }[] = [];
+const fakeFetch = (async (url: string, init?: RequestInit) => {
+  adCalls.push({ url: String(url), body: init?.body ? String(init.body) : '' });
+  if (String(url).endsWith('/adimages')) return new Response(JSON.stringify({ images: { 'a.png': { hash: `h${adCalls.length}` } } }), { status: 200 });
   const json = (d: unknown) => new Response(JSON.stringify(d), { status: 200, headers: { 'content-type': 'application/json' } });
   if (String(url).includes('/insights')) return json({ data: [{ spend: '0' }] });
   if (/act_123\?/.test(String(url))) return json({ name: 'BuySense', currency: 'INR', account_status: 1 });
-  return json({ id: 'x' });
+  return json({ id: `x${adCalls.length}` });
 }) as typeof fetch;
 
 beforeAll(async () => {
@@ -67,5 +70,33 @@ describe('Christmas push', () => {
     expect(rows[1].status).toBe('draft');
     expect(rows[1].payload).toMatchObject({ christmas: true, countries: ['US'], link: 'https://buysense.test/christmas/gifts-under-50?utm_source=meta&utm_medium=paid&utm_campaign=a39-christmas' });
     expect((await run('A39', env)).drafted).toBe(0); // one ad only
+  });
+  it('A39 drafts a carousel B ad of 3-4 real US gifts inside the running Christmas campaign, launched only after approval with no extra budget', async () => {
+    const env = { ...base, PAID_ADVERTISING_ENABLED: 'true', META_ADS_ACCESS_TOKEN: 't', META_AD_ACCOUNT_ID: '123', META_PAGE_ID: '42' };
+    for (const [slug, price] of [['amazon-us-socks', 12], ['amazon-us-candle', 22]] as const) {
+      const p = (await db.query(`INSERT INTO products (slug, title, product_type, status, compliance, published_at) VALUES ($1,$1,'physical','active','{}',now()) RETURNING id`, [slug])).rows[0].id;
+      await db.query(`INSERT INTO product_images (product_id, url, usage_rights) VALUES ($1,$2,'merchant feed')`, [p, `https://img.test/${slug}.jpg`]);
+      await db.query(`INSERT INTO offers (product_id, model, country_code, currency_code, price, status, availability, source_merchant, source_product_id, tracked_url)
+        VALUES ($1,'affiliate','US','USD',$2,'active','in_stock','Amazon',$3,'https://t.test/x')`, [p, price, slug]);
+    }
+    await db.query(`UPDATE campaigns SET status='active', budget=150, platform_ids='{"campaign":"c1","adset":"s1","ad":"a1","creative":"cr1"}' WHERE payload->>'christmas'='true' AND status='draft'`);
+    const r = await run('A39', env);
+    expect(r.drafted).toBe(1);
+    const b = (await db.query(`SELECT id, status, payload FROM campaigns WHERE payload->>'abTest'='true'`)).rows;
+    expect(b).toHaveLength(1);
+    expect(b[0].status).toBe('draft');
+    expect(b[0].payload.cards.length).toBeGreaterThanOrEqual(3);
+    expect(b[0].payload.cards.every((c: { description: string; imageUrl: string }) => /^\$\d/.test(c.description) && c.imageUrl.startsWith('https://img.test/'))).toBe(true);
+    expect(b[0].payload.message).toMatch(/delivery date before you pay/);
+    expect(b[0].payload.dailyBudgetInr).toBe(0);
+    expect((await run('A39', env)).drafted).toBe(0); // one B ad only
+    adCalls.length = 0;
+    await db.query(`UPDATE campaigns SET status='approved' WHERE id=$1`, [b[0].id]);
+    const l = await run('A39', env);
+    expect(l.launched).toBe(1);
+    expect(adCalls.some((c) => c.url.endsWith('/campaigns') || c.url.endsWith('/adsets'))).toBe(false); // reuses the running campaign and ad set
+    const creative = adCalls.find((c) => c.url.endsWith('/adcreatives'))!;
+    expect(creative.body).toMatch(/child_attachments/);
+    expect((await db.query(`SELECT status, budget::float b FROM campaigns WHERE id=$1`, [b[0].id])).rows[0]).toEqual({ status: 'active', b: 0 });
   });
 });

@@ -136,7 +136,8 @@ async function uploadAdImage(env: Env, token: string, acct: string, imageUrl: st
   return first.hash;
 }
 
-export async function createTrafficAd(env: Env, p: { name: string; dailyBudgetMinor: number; countries: string[]; link: string; message: string; headline: string; imageUrl?: string; existing?: AdIds }) {
+export type CarouselCard = { link: string; name: string; description: string; imageUrl: string };
+export async function createTrafficAd(env: Env, p: { name: string; dailyBudgetMinor: number; countries: string[]; link: string; message: string; headline: string; imageUrl?: string; existing?: AdIds; cards?: CarouselCard[] }) {
   const t = env.META_ADS_ACCESS_TOKEN!; const acct = adAccount(env);
   const ids: AdIds = { ...(p.existing ?? {}) };
   let step = 'campaign';
@@ -150,8 +151,13 @@ export async function createTrafficAd(env: Env, p: { name: string; dailyBudgetMi
     step = 'image';
     if (p.imageUrl && !ids.imageHash) ids.imageHash = await uploadAdImage(env, t, acct, p.imageUrl);
     step = 'creative';
+    // Carousel (A/B test creative, 16 Dec): one card per real product, each with its own photo, title, price and link.
+    const children = !ids.creative && p.cards?.length ? await Promise.all(p.cards.slice(0, 10).map(async (c) => ({ link: c.link, name: c.name.slice(0, 45), description: c.description.slice(0, 20),
+      image_hash: await uploadAdImage(env, t, acct, c.imageUrl), call_to_action: { type: 'SHOP_NOW', value: { link: c.link } } }))) : null;
     if (!ids.creative) ids.creative = String((await graph(env, t, 'POST', `${acct}/adcreatives`, { name: `${p.name} – creative`,
-      object_story_spec: { page_id: env.META_PAGE_ID, link_data: { link: p.link, message: p.message, name: p.headline, ...(ids.imageHash ? { image_hash: ids.imageHash } : {}), call_to_action: { type: 'SHOP_NOW', value: { link: p.link } } } } })).id);
+      object_story_spec: { page_id: env.META_PAGE_ID, link_data: children
+        ? { link: p.link, message: p.message, child_attachments: children, multi_share_optimized: true, multi_share_end_card: true }
+        : { link: p.link, message: p.message, name: p.headline, ...(ids.imageHash ? { image_hash: ids.imageHash } : {}), call_to_action: { type: 'SHOP_NOW', value: { link: p.link } } } } })).id);
     step = 'ad';
     if (!ids.ad) ids.ad = String((await graph(env, t, 'POST', `${acct}/ads`, { name: p.name, adset_id: ids.adset, creative: { creative_id: ids.creative }, status: 'PAUSED' })).id);
   } catch (e) {
