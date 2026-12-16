@@ -103,7 +103,7 @@ async function pagePost(ctx: AgentContext, auto: boolean): Promise<number> {
     const og = html.match(/<meta[^>]+property="og:image"[^>]+content="([^"]+)"/i)?.[1]; if (og && /^https:\/\//.test(og)) image = og.replace(/&amp;/g, '&');
   } catch { /* keep the fallbacks */ }
   let n = 0;
-  for (const platform of ['facebook', 'instagram', 'pinterest'] as const) {
+  for (const platform of await draftPlatforms(ctx)) {
     const link = utm(`${base}${path}`, platform, 'social', 'a30-page');
     const text = `${title}\nOur latest guide on BuySense: real prices from stores we compare every day.\n${link}\n${DISCLOSURE}`;
     await ctx.db.query(`INSERT INTO social_posts (platform, product_id, content, disclosure_included, created_by, status, approved_at) VALUES ($1,NULL,$2,true,'A30',$3,$4)`,
@@ -111,6 +111,11 @@ async function pagePost(ctx: AgentContext, auto: boolean): Promise<number> {
     n++;
   }
   return n;
+}
+/** Platforms A30 drafts for. A paused publisher gets no drafts (16 Dec: Pinterest app still on Trial access, no write scopes, so pins only failed). */
+async function draftPlatforms(ctx: AgentContext): Promise<('facebook' | 'instagram' | 'pinterest')[]> {
+  const paused = new Set((await ctx.db.query(`SELECT code FROM agent_definitions WHERE code IN ('A33','A34') AND paused`)).rows.map((r) => r.code));
+  return [...(paused.has('A33') ? [] : ['facebook', 'instagram'] as const), ...(paused.has('A34') ? [] : ['pinterest'] as const)];
 }
 const affiliate = (model: string) => model === 'affiliate' || model === 'software_affiliate';
 function copy(ctx: AgentContext, p: Record<string, any>, platform: string) {
@@ -144,7 +149,7 @@ export const socialManager: AgentHandler = async (ctx) => {
     const col = XMAS_COLLECTIONS[Math.floor(ctx.now.getTime() / 86400_000) % XMAS_COLLECTIONS.length]!;
     const pick = gifts.find((g) => g.price <= col.max && g.image) ?? (await christmasPicks(ctx, 1, col.max, false))[0];
     const done = Number((await ctx.db.query(`SELECT count(*) n FROM social_posts WHERE created_by='A30' AND content->>'collection' IS NOT NULL AND created_at > now() - interval '20 hours'`)).rows[0].n);
-    if (pick?.image && !done) for (const platform of ['facebook', 'instagram', 'pinterest'] as const) {
+    if (pick?.image && !done) for (const platform of await draftPlatforms(ctx)) {
       const link = utm(`${site(ctx)}/christmas/${col.slug}`, platform, 'social', 'a30-christmas');
       const text = `${col.title}: picks from US stores we compare every day, prices checked.\nEach store shows its delivery date before you pay, so you can be sure it arrives for Christmas.\n${DISCLOSURE}`;
       await ctx.db.query(`INSERT INTO social_posts (platform, product_id, content, disclosure_included, created_by, status, approved_at) VALUES ($1,NULL,$2,true,'A30',$3,$4)`,
@@ -153,7 +158,7 @@ export const socialManager: AgentHandler = async (ctx) => {
     }
   }
   for (const p of products) {
-    for (const platform of ['facebook', 'instagram', 'pinterest'] as const) {
+    for (const platform of await draftPlatforms(ctx)) {
       if (platform !== 'facebook' && !p.image) continue;
       const c = copy(ctx, p, platform);
       await ctx.db.query(`INSERT INTO social_posts (platform, product_id, content, disclosure_included, created_by, status, approved_at) VALUES ($1,$2,$3,$4,'A30',$5,$6)`,

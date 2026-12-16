@@ -209,6 +209,11 @@ describe('A30 page posts', () => {
       await db.query(`UPDATE social_posts SET created_at = now() - interval '1 day'`);
       expect((await run('A30')).pagePosts).toBe(3); // next day: the older guide, never the same page again
       expect((await db.query(`SELECT count(DISTINCT content->>'page')::int n, count(*)::int c FROM social_posts WHERE content ? 'page'`)).rows[0]).toEqual({ n: 2, c: 6 });
-    } finally { vi.unstubAllGlobals(); }
+      // Pinterest publisher paused (app on Trial access, 16 Dec): no Pinterest drafts until it is resumed.
+      await db.query(`UPDATE agent_definitions SET paused=true WHERE code='A34'`);
+      await db.query(`DELETE FROM social_posts`);
+      expect((await run('A30')).pagePosts).toBe(2);
+      expect((await db.query(`SELECT count(*)::int n FROM social_posts WHERE platform='pinterest'`)).rows[0].n).toBe(0);
+    } finally { vi.unstubAllGlobals(); await db.query(`UPDATE agent_definitions SET paused=false WHERE code='A34'`); }
   });
 });
