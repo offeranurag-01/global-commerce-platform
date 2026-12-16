@@ -15,6 +15,7 @@ Legend: 🔴 blocks revenue · 🟠 blocks a module · 🟢 improves operations
 | 1.3 🔴 | Create the Hostinger **Web App** from the GitHub repo with the build command, entry file and environment variables in `HOSTING_HOSTINGER.md` §B | Puts buysense.online live | Hostinger → Websites → Create site → Web App | Secrets you generate |
 | 1.4 🔴 | Add the 15-minute agent cron (Hostinger Cron Jobs and/or GitHub secrets `TICK_URL`, `CRON_SECRET`) | Agents run on a schedule without a background worker | §C | `CRON_SECRET` |
 | 1.5 🟠 | Add GitHub secrets `DATABASE_URL` and `BACKUP_PASSPHRASE`, run the Backup workflow once | Daily verified, encrypted backups | Repo → Settings → Secrets | Passphrase (keep it safe) |
+| 1.5b 🟠 | **Group CEO report (16 Dec)**: in Hostinger env add `GROUP_API_SECRET` (24+ random characters, same value given to the Group CEO report), redeploy | The daily group report can read agent health and KPIs and assign tasks; without it /api/group answers 404 | Hostinger → Environment | The secret (type it only in Hostinger and the report's settings) |
 | 1.6 🟢 | Choose a notification channel for the daily 08:00 IST report and critical alerts (Telegram bot, Slack or Discord webhook) | S22, S33 | — | `OWNER_NOTIFY_WEBHOOK_URL` |
 | 1.7 🟢 | Later, when traffic or catalogue size outgrows the free limits: buy a VPS and follow `DEPLOYMENT.md` | Continuous agents, bigger imports | hostinger.com → VPS | — |
 

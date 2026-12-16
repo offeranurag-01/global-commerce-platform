@@ -2,6 +2,9 @@
 
 _Last updated: 13 Dec 2026 (end of build session 1). Update this file at the end of every session; the next session starts here._
 
+## 16 Dec 2026 — 0.7.7 Group CEO status endpoint
+/api/group/status and a task inbox for the group-level daily report (CHANGELOG 0.7.7). Off until the owner sets GROUP_API_SECRET on Hostinger and redeploys; migration 0029 adds group_tasks.
+
 ## 15 Dec 2026 — 0.7.5 security hardening
 Site shield, login/2FA lockouts, form/email ceilings, consent opt-out only, hourly A55 threat watch with click-burst exclusion, Dependabot + weekly audit (SECURITY.md). After deploy, check Admin `/api/admin/security/summary` → `visitorsToldApart` must be true (shield limits are per visitor address). Owner options: make the repo private; Cloudflare free plan in front of Hostinger.
 
