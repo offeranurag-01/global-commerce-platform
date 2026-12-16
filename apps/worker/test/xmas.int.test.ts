@@ -46,6 +46,17 @@ describe('Christmas push', () => {
     expect(col.link).toMatch(/^https:\/\/buysense\.test\/christmas\/(gifts-under-50|stocking-stuffers-under-25)\?utm_source=instagram&utm_medium=social&utm_campaign=a30-christmas$/);
     expect(col.text).toMatch(/#ad/);
   });
+  it('with live PayPal, one own product under $25 leads, with honest delivery copy and never "Christmas"', async () => {
+    await db.query(`DELETE FROM social_posts`);
+    const live = { ...base, DROPSHIPPING_ENABLED: 'true', PAYPAL_CLIENT_ID: 'id', PAYPAL_CLIENT_SECRET: 'secret', PAYPAL_ENV: 'live', PAYPAL_LIVE_ENABLED: 'true' };
+    const r = await run('A30', live);
+    expect(r.products).toBeGreaterThanOrEqual(2);
+    const own = (await db.query(`SELECT s.content FROM social_posts s JOIN products p ON p.id=s.product_id WHERE p.slug='cj-shower-curtain' AND s.platform='facebook'`)).rows[0]?.content;
+    expect(own.text).toMatch(/^(A New Year gift|Treat yourself): cj-shower-curtain/);
+    expect(own.text).toMatch(/sold and shipped by BuySense\. Delivery: estimate shown on the product page before you pay\./);
+    expect(own.text).not.toMatch(/christmas/i);
+    await db.query(`DELETE FROM social_posts`);
+  });
   it('A39 replaces an old product draft with one US Christmas ad for approval', async () => {
     const env = { ...base, PAID_ADVERTISING_ENABLED: 'true', META_ADS_ACCESS_TOKEN: 't', META_AD_ACCOUNT_ID: '123', META_PAGE_ID: '42' };
     await db.query(`INSERT INTO campaigns (name, channel, kind, status, payload, daily_budget, currency_code, created_by) VALUES ('old','meta','meta_ads','draft','{"title":"old"}',100,'INR','A39')`);

@@ -35,7 +35,8 @@ async function promotable(ctx: AgentContext, limit: number, country?: string) {
         AND NOT EXISTS (SELECT 1 FROM social_posts s WHERE s.product_id=p.id AND s.created_at > now() - interval '30 days')
         AND NOT EXISTS (SELECT 1 FROM campaigns c WHERE c.payload->>'productId' = p.id::text AND c.created_at > now() - interval '30 days')
       -- Own products (we sell and ship them) first once shoppers can pay for real (traffic thread 16 Dec, $5k push); then hot categories.
-      ORDER BY ($4 AND o.model IN ('dropship','print_on_demand')) DESC, (p.category_id = ANY($3::uuid[])) DESC, p.featured_rank NULLS LAST, p.deal_pct DESC NULLS LAST, p.published_at DESC NULLS LAST LIMIT $1`, [limit, country ?? null, (await readSignals(ctx.db)).hotCategoryIds,
+      ORDER BY ($4 AND o.model IN ('dropship','print_on_demand')) DESC,
+        ($4 AND o.model IN ('dropship','print_on_demand') AND o.currency_code='USD' AND o.price <= 25) DESC, (p.category_id = ANY($3::uuid[])) DESC, p.featured_rank NULLS LAST, p.deal_pct DESC NULLS LAST, p.published_at DESC NULLS LAST LIMIT $1`, [limit, country ?? null, (await readSignals(ctx.db)).hotCategoryIds,
         selectPaymentProvider((country ?? ctx.env.DEFAULT_MARKET ?? 'US').toUpperCase(), ctx.flags, ctx.env).mode === 'live'])).rows;
 }
 /**
@@ -124,8 +125,10 @@ function copy(ctx: AgentContext, p: Record<string, any>, platform: string) {
   const link = utm(`${site(ctx)}/p/${p.slug}`, platform, 'social', 'a30');
   const deal = p.deal && p.deal >= 5 ? ` Now ${Math.round(p.deal)}% below its highest price in the last 30 days.` : '';
   const own = p.model === 'dropship' || p.model === 'print_on_demand';
-  const ship = own && p.delivery_info ? ` ${String(p.delivery_info).slice(0, 120)}.` : '';
-  const text = own ? `${p.title}\n${money(p.price, p.cur)}, sold and shipped by BuySense.${ship} Order on BuySense.`
+  // Own (dropship/POD) items: honest timing, never "by Christmas" (supplier delivery is usually 7-15 days). Traffic thread 16 Dec.
+  const ship = own ? ` Delivery: ${p.delivery_info ? String(p.delivery_info).replace(/\.$/, '').slice(0, 120) : 'estimate shown on the product page before you pay'}.` : '';
+  const angle = own ? (Math.floor(ctx.now.getTime() / 86400_000) % 2 ? 'A New Year gift' : 'Treat yourself') : '';
+  const text = own ? `${angle}: ${p.title}\n${money(p.price, p.cur)}, sold and shipped by BuySense.${ship} Order on BuySense.`
     : `${p.title}\n${money(p.price, p.cur)} at ${p.merchant ?? 'the seller'}.${deal} Compare offers and price history on BuySense.`;
   return { link, text: affiliate(p.model) ? `${text}\n${DISCLOSURE}` : text };
 }
@@ -140,7 +143,12 @@ export const socialManager: AgentHandler = async (ctx) => {
   // Safety for automatic posts: only products that passed the keyword screen (or the owner's review), re-screened now, with disclosure.
   const xmas = christmasPromo(ctx);
   const gifts = already || !xmas ? [] : await christmasPicks(ctx, perDay * 3);
-  const products = already ? [] : gifts.length ? gifts.slice(0, perDay)
+  // Once shoppers can pay for real, one own product under $25 leads each day, also during the Christmas push
+  // (Christmas-deadline slots stay with fast-shipping partner items). Traffic thread 16 Dec.
+  const ownLead = already || !gifts.length ? [] : (await promotable(ctx, 4, 'US'))
+    .filter((p) => (p.model === 'dropship' || p.model === 'print_on_demand') && p.cur === 'USD' && p.price <= 25 && p.image && p.legal_ok && !screenProduct(p.title).flagged
+      && selectPaymentProvider('US', ctx.flags, ctx.env).mode === 'live').slice(0, 1);
+  const products = already ? [] : gifts.length ? [...ownLead, ...gifts].slice(0, perDay)
     // Market first (owner: first sale in the US): products with an offer in DEFAULT_MARKET; other markets only if none are left.
     : await (async () => {
       const ok = (rows: Awaited<ReturnType<typeof promotable>>) => rows.filter((p) => p.legal_ok && !screenProduct(p.title).flagged);
