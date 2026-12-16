@@ -250,9 +250,21 @@ async function publishApproved(ctx: AgentContext, platforms: string[]) {
           : platform === 'instagram' ? await publishInstagram(ctx.env, { caption: `${c.text.replace(c.link, '')}\nLink: ${site(ctx)}`, imageUrl: c.imageUrl! })
           : await publishPinterest(ctx.env, { title: c.title, description: c.text, link: c.link, imageUrl: c.imageUrl! });
         await ctx.db.query(`UPDATE social_posts SET status='published', published_at=now(), platform_post_id=$2, error=NULL WHERE id=$1`, [r.id, id]);
+        if (platform === 'pinterest') await ctx.db.query(`DELETE FROM system_settings WHERE key='pinterest_blocked'`);
         out.published!++;
       } catch (e) {
         const msg = String((e as Error).message);
+        // Pinterest access not granted yet (Trial app / token without pins:write): keep the pin queued, note it once a day
+        // and stop for this run. A34 keeps checking every hour (owner 16 Dec: no agent sleeps without the owner's OK).
+        if (platform === 'pinterest' && /Pinterest (401|403)/.test(msg)) {
+          await ctx.db.query(`INSERT INTO system_settings (key, value) VALUES ('pinterest_blocked', $1::jsonb)
+            ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value`, [JSON.stringify({ at: ctx.now.toISOString(), error: msg.slice(0, 300) })]);
+          await ctx.ownerAction({ kind: 'credentials', service: 'pinterest', urgency: 'normal', title: 'Pinterest pins wait for write access',
+            reason: msg.slice(0, 600), recommendedResponse: 'developers.pinterest.com → your app → request Standard access, then generate a token with boards:read, boards:write, pins:read and pins:write and replace PINTEREST_ACCESS_TOKEN in Hostinger. A34 checks every hour and starts posting by itself.',
+            dedupeKey: `a34-access:${day(ctx.now)}` });
+          out.blocked = (out.blocked ?? 0) + 1;
+          break;
+        }
         await ctx.db.query(`UPDATE social_posts SET status='failed', error=$2 WHERE id=$1`, [r.id, msg.slice(0, 400)]);
         out.failed!++;
         if (platform === 'facebook' && /Page token|pages_manage_posts/.test(msg))

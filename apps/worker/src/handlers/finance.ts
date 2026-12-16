@@ -97,7 +97,7 @@ export const ownerReporting: AgentHandler = async (ctx) => {
 
   // Agent watchdog (owner 16 Dec: "handle all agents to do their work and report"): every enabled agent whose latest run
   // failed is queued once more today (the tick's own retries were already used), and listed in the email.
-  const status = (await ctx.db.query(`SELECT d.code, d.name, d.state, d.paused, d.enabled,
+  const status = (await ctx.db.query(`SELECT d.code, d.name, d.state, d.paused, d.enabled, d.unmet_requirements,
         (SELECT r.status FROM agent_runs r WHERE r.agent_code=d.code ORDER BY r.started_at DESC LIMIT 1) last_status,
         (SELECT left(r.error, 160) FROM agent_runs r WHERE r.agent_code=d.code ORDER BY r.started_at DESC LIMIT 1) last_error,
         (SELECT count(*)::int FROM agent_runs r WHERE r.agent_code=d.code AND r.started_at > now() - interval '24 hours') runs24,
@@ -140,6 +140,10 @@ export const ownerReporting: AgentHandler = async (ctx) => {
       ...(rerun.length ? [`Re-run now because their last run failed: ${rerun.join(', ')}.`] : []),
       ...status.filter((a) => active(a) && a.last_status === 'failed').map((a) => `  ${a.code} ${a.name}: ${a.last_error ?? 'failed'}`),
       ...(idle.length ? [`Did not run in 24 h: ${idle.join(', ')}.`] : []),
+      // Owner 16 Dec: "No sleep for anyone without asking me" - every agent that is not running is listed with its reason.
+      ...status.filter((a) => !active(a)).map((a) => `  OFF ${a.code} ${a.name}: ${a.paused ? 'paused: needs owner OK (Admin → Agents → Resume to restart)'
+        : a.state === 'waiting_dependency' ? `waiting on ${(a.unmet_requirements ?? []).join(', ') || 'a requirement'}`
+        : `disabled: ${(a.unmet_requirements ?? []).includes('handler not implemented yet') ? 'no handler' : 'switched off'}`}`),
       gaps.length ? `AGENT PAUSES over 30 min (host asleep or server down): ${gaps.map((g: { from: string; minutes: number }) => `${g.minutes} min from ${new Date(g.from).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', day: '2-digit', month: 'short' })} IST`).join('; ')}.` : 'Agents ran without any pause over 30 min.',
       '',
       `YOUR OPEN ACTIONS: ${actions.outstanding}. ${actions.items.slice(0, 8).map((a) => `[${a.urgency}] ${a.title}`).join(' | ')}`,

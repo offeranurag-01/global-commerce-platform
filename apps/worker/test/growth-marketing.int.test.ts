@@ -113,6 +113,25 @@ describe('marketing agents', () => {
     await db.query(`DELETE FROM social_posts`);
   });
 
+  it('A34 keeps pins queued while Pinterest refuses access, tells the owner, and posts once access works', async () => {
+    await db.query(`DELETE FROM social_posts`);
+    await db.query(`INSERT INTO social_posts (platform, status, content, approved_at, disclosure_included) VALUES ('pinterest','approved',$1, now(), true)`,
+      [JSON.stringify({ title: 'Kettle', text: 'A kettle', link: 'https://buysense.test/p/kettle', imageUrl: 'https://img.test/kettle.jpg' })]);
+    const env = { ...base, SOCIAL_PUBLISHING_ENABLED: 'true', PINTEREST_ACCESS_TOKEN: 'pin-token', PINTEREST_BOARD_ID: 'b1' };
+    setMarketingFetchForTests((async () => new Response(JSON.stringify({ message: 'Missing boards:write, pins:write' }), { status: 401 })) as typeof fetch);
+    try {
+      const r = await run('A34', env);
+      expect(r).toMatchObject({ blocked: 1, failed: 0 });
+      expect((await db.query(`SELECT status FROM social_posts WHERE platform='pinterest'`)).rows[0].status).toBe('approved');
+      expect((await db.query(`SELECT count(*)::int n FROM system_settings WHERE key='pinterest_blocked'`)).rows[0].n).toBe(1);
+      expect((await db.query(`SELECT count(*)::int n FROM owner_actions WHERE title LIKE 'Pinterest pins wait%'`)).rows[0].n).toBe(1);
+    } finally { setMarketingFetchForTests(fakeFetch); }
+    const ok = await run('A34', env);
+    expect(ok.published).toBe(1);
+    expect((await db.query(`SELECT count(*)::int n FROM system_settings WHERE key='pinterest_blocked'`)).rows[0].n).toBe(0);
+    await db.query(`DELETE FROM social_posts`);
+  });
+
   it('A36 mails only confirmed subscribers, after approval, with unsubscribe', async () => {
     const env = { ...base, EMAIL_MARKETING_ENABLED: 'true', SMTP_USER: 'info@buysense.test', SMTP_PASSWORD: 'x' };
     expect((await run('A36', env)).drafted).toBe(false); // no subscribers yet
