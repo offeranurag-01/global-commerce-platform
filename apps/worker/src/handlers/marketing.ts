@@ -82,10 +82,15 @@ async function pagePost(ctx: AgentContext, auto: boolean): Promise<number> {
   const paths: string[] = (await ctx.db.query(`SELECT '/articles/' || slug p FROM articles WHERE status='published' AND published_at > now() - interval '30 days' ORDER BY published_at DESC LIMIT 10`)).rows.map((r) => r.p);
   try {
     const xml = await (await fetch(`${base}/sitemap.xml`, { signal: AbortSignal.timeout(10_000) })).text();
-    for (const m of xml.matchAll(/<loc>([^<]+)<\/loc>/g)) {
-      const u = m[1]!.replace(base, '');
-      if (/^\/(guides|christmas|new-year)\/[a-z0-9-]+$/.test(u) && !paths.includes(u)) paths.push(u);
+    // Newest first: pages with the latest <lastmod> (a new guide's review date) are shared before older ones.
+    const found: { u: string; t: number }[] = [];
+    for (const m of xml.matchAll(/<url>([\s\S]*?)<\/url>/g)) {
+      const loc = m[1]!.match(/<loc>([^<]+)<\/loc>/)?.[1]; if (!loc) continue;
+      const u = loc.replace(base, '');
+      const t = Date.parse(m[1]!.match(/<lastmod>([^<]+)<\/lastmod>/)?.[1] ?? '') || 0;
+      if (/^\/(guides|christmas|new-year)\/[a-z0-9-]+$/.test(u) && !paths.includes(u)) found.push({ u, t });
     }
+    paths.push(...found.sort((a, b) => b.t - a.t).map((f) => f.u));
   } catch { /* the sitemap is best-effort; articles still work */ }
   const posted = new Set((await ctx.db.query(`SELECT content->>'page' p FROM social_posts WHERE content ? 'page' AND created_at > now() - interval '30 days'`)).rows.map((r) => r.p));
   const path = paths.find((x) => !posted.has(x));
@@ -129,8 +134,9 @@ export const socialManager: AgentHandler = async (ctx) => {
     // Market first (owner: first sale in the US): products with an offer in DEFAULT_MARKET; other markets only if none are left.
     : await (async () => {
       const ok = (rows: Awaited<ReturnType<typeof promotable>>) => rows.filter((p) => p.legal_ok && !screenProduct(p.title).flagged);
-      const local = ok(await promotable(ctx, perDay * 3, (ctx.env.DEFAULT_MARKET ?? 'US').toUpperCase()));
-      return (local.length ? local : ok(await promotable(ctx, perDay * 3))).slice(0, perDay);
+      // US channel: US offers only (no EUR prices to a US audience, 16 Dec); products with a photo first so Instagram/Pinterest get them too.
+      const local = ok(await promotable(ctx, perDay * 4, (ctx.env.DEFAULT_MARKET ?? 'US').toUpperCase()));
+      return [...local.filter((p) => p.image), ...local.filter((p) => !p.image)].slice(0, perDay);
     })();
   let drafted = 0, autoApproved = 0, collectionPosts = 0;
   // One collection post a day while the Christmas push runs: links to the /christmas page, image from its top pick.

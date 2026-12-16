@@ -6,7 +6,7 @@ import { processJob } from '../src/orchestrator.js';
 
 const DB = process.env.TEST_DATABASE_URL!;
 let db: pg.Pool;
-const base = { DATABASE_URL: DB, SITE_URL: 'https://buysense.test' };
+const base = { DATABASE_URL: DB, SITE_URL: 'https://buysense.test', DEFAULT_MARKET: 'IN' };
 const run = (code: string, env: Record<string, string> = base) => processJob(db, env, { id: `g-${Math.random()}`, data: { agentCode: code, trigger: 'manual' }, attemptsMade: 0, opts: { attempts: 1 } } as never) as Promise<any>;
 const calls: { url: string; body: string }[] = [];
 let spendToday = '0';
@@ -195,7 +195,7 @@ describe('A30 page posts', () => {
   it('shares the newest guide page from the sitemap once, with its own title and image', async () => {
     await db.query(`DELETE FROM social_posts`);
     vi.stubGlobal('fetch', async (u: string) => {
-      if (String(u).endsWith('/sitemap.xml')) return new Response('<urlset><url><loc>https://buysense.test/guides/best-gifts-for-dad</loc></url><url><loc>https://buysense.test/p/kettle</loc></url></urlset>');
+      if (String(u).endsWith('/sitemap.xml')) return new Response('<urlset><url><loc>https://buysense.test/guides/old-guide</loc><lastmod>2026-12-01</lastmod></url><url><loc>https://buysense.test/guides/best-gifts-for-dad</loc><lastmod>2026-12-15</lastmod></url><url><loc>https://buysense.test/p/kettle</loc></url></urlset>');
       if (String(u).endsWith('/guides/best-gifts-for-dad')) return new Response('<html><head><title>Best gifts for Dad under $50 | BuySense</title><meta property="og:image" content="https://buysense.test/og/dad.png"></head></html>');
       return new Response('', { status: 404 });
     });
@@ -207,7 +207,8 @@ describe('A30 page posts', () => {
       expect(p.link).toMatch(/utm_campaign=a30-page/);
       expect(p.text).toMatch(/#ad/);
       await db.query(`UPDATE social_posts SET created_at = now() - interval '1 day'`);
-      expect((await run('A30')).pagePosts ?? 0).toBe(0); // already shared this month
+      expect((await run('A30')).pagePosts).toBe(3); // next day: the older guide, never the same page again
+      expect((await db.query(`SELECT count(DISTINCT content->>'page')::int n, count(*)::int c FROM social_posts WHERE content ? 'page'`)).rows[0]).toEqual({ n: 2, c: 6 });
     } finally { vi.unstubAllGlobals(); }
   });
 });
