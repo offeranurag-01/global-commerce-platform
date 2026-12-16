@@ -8,9 +8,9 @@ const esc = (s: string) => s.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g
 const plain = (s: string) => s.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 
 export async function GET() {
-  // Only list items a US shopper can actually buy here: if US checkout is not open, the feed is empty rather than misleading.
-  const gate = await api<{ available: boolean }>('/checkout/availability/US', { revalidate: 3600 });
-  const items = gate?.available ? (await api<{ items: Item[] }>('/catalog/merchant-feed', { revalidate: 3600 }))?.items ?? [] : [];
+  // Only list items a US shopper can actually buy here: if US checkout is closed or still on PayPal sandbox, the feed is empty rather than misleading.
+  const gate = await api<{ available: boolean; mode: string | null }>('/checkout/availability/US', { revalidate: 3600 });
+  const items = gate?.available && gate.mode === 'live' ? (await api<{ items: Item[] }>('/catalog/merchant-feed', { revalidate: 3600 }))?.items ?? [] : [];
   const body = items.map((p) => {
     const desc = plain(p.description || p.title).slice(0, 4900);
     return `<item>
