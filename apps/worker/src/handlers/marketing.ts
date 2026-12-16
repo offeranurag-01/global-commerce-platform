@@ -356,12 +356,16 @@ export const advertising: AgentHandler = async (ctx) => {
     if (budget < 1) { await ctx.db.query(`UPDATE campaigns SET error=$2, updated_at=now() WHERE id=$1`, [c.id, `waiting: the Rs ${cap}/day cap is already used by running ads`]); continue; }
     try {
       const ids = await createTrafficAd(ctx.env, { name: `BuySense ${c.payload.title}`.slice(0, 200), dailyBudgetMinor: Math.round(budget * 100), countries: c.payload.countries,
-        link: c.payload.link, message: c.payload.message, headline: c.payload.headline, imageUrl: c.payload.imageUrl ?? undefined });
+        link: c.payload.link, message: c.payload.message, headline: c.payload.headline, imageUrl: c.payload.imageUrl ?? undefined, existing: c.platform_ids ?? undefined });
       for (const id of [ids.ad, ids.adset, ids.campaign]) await setAdStatus(ctx.env, id, 'ACTIVE');
       await ctx.db.query(`UPDATE campaigns SET status='active', platform_ids=$2, daily_budget=$3, currency_code='INR', budget=$3, starts_at=now(), error=NULL, updated_at=now() WHERE id=$1`, [c.id, JSON.stringify(ids), budget]);
       c.status = 'active'; c.budget = budget; launched++;
     } catch (e) {
-      await ctx.db.query(`UPDATE campaigns SET status='failed', error=$2, updated_at=now() WHERE id=$1`, [c.id, String((e as Error).message).slice(0, 400)]);
+      // Objects already created stay PAUSED in Meta and are reused next time (no duplicate campaigns); the owner's approval stands for 3 tries.
+      const partial = (e as { ids?: Record<string, string> }).ids;
+      const tries = Number(c.payload.launchTries ?? 0) + 1;
+      await ctx.db.query(`UPDATE campaigns SET status=$3, error=$2, platform_ids=coalesce($4::jsonb, platform_ids), payload = payload || jsonb_build_object('launchTries', $5::int), updated_at=now() WHERE id=$1`,
+        [c.id, String((e as Error).message).slice(0, 400), tries >= 3 ? 'failed' : 'approved', partial ? JSON.stringify(partial) : null, tries]);
     }
   }
   // Christmas push: one US traffic ad to a /christmas collection replaces an older, unapproved product draft.

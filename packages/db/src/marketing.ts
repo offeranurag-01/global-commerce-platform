@@ -24,7 +24,12 @@ async function graph(env: Env, token: string, method: 'GET' | 'POST', path: stri
   const res = method === 'GET' ? await fetchImpl(`${url}?${body}`, { signal: AbortSignal.timeout(20_000) })
     : await fetchImpl(url, { method: 'POST', body, headers: { 'content-type': 'application/x-www-form-urlencoded' }, signal: AbortSignal.timeout(20_000) });
   const data = (await res.json().catch(() => ({}))) as Record<string, any>;
-  if (!res.ok || data.error) throw new PlatformError(scrub(`Meta ${res.status}: ${data.error?.message ?? JSON.stringify(data).slice(0, 200)}`, env));
+  if (!res.ok || data.error) {
+    const e = data.error ?? {};
+    // Meta's generic "Invalid parameter" says nothing; its user title/message and subcode say which field and why.
+    const detail = [e.error_user_title, e.error_user_msg, e.error_subcode ? `subcode ${e.error_subcode}` : ''].filter(Boolean).join(' – ');
+    throw new PlatformError(scrub(`Meta ${res.status}: ${e.message ?? JSON.stringify(data).slice(0, 200)}${detail ? ` (${detail})` : ''}`, env));
+  }
   return data;
 }
 
@@ -109,15 +114,41 @@ export async function setAdStatus(env: Env, id: string, status: 'ACTIVE' | 'PAUS
   await graph(env, env.META_ADS_ACCESS_TOKEN!, 'POST', id, { status });
 }
 /** Creates a traffic campaign (campaign budget = the daily cap), one ad set and one ad, all PAUSED; the caller activates it. */
-export async function createTrafficAd(env: Env, p: { name: string; dailyBudgetMinor: number; countries: string[]; link: string; message: string; headline: string; imageUrl?: string }) {
+export type AdIds = { campaign?: string; adset?: string; creative?: string; imageHash?: string; ad?: string };
+/** Thrown when a later step fails: carries the objects already created (all PAUSED), so the next attempt continues instead of duplicating them. */
+export class PartialAdError extends PlatformError { constructor(message: string, public ids: AdIds, public step: string) { super(message); } }
+
+/** Uploads the ad picture to the ad account (link ads use the image hash; overriding a link's picture by URL is often refused). */
+async function uploadAdImage(env: Env, token: string, acct: string, imageUrl: string) {
+  const img = await fetchImpl(imageUrl, { signal: AbortSignal.timeout(20_000) });
+  if (!img.ok) throw new PlatformError(`ad image ${img.status}: ${imageUrl}`);
+  const bytes = Buffer.from(await img.arrayBuffer()).toString('base64');
+  const r = await graph(env, token, 'POST', `${acct}/adimages`, { bytes });
+  const first = Object.values((r.images ?? {}) as Record<string, { hash?: string }>)[0];
+  if (!first?.hash) throw new PlatformError('Meta adimages: no image hash returned');
+  return first.hash;
+}
+
+export async function createTrafficAd(env: Env, p: { name: string; dailyBudgetMinor: number; countries: string[]; link: string; message: string; headline: string; imageUrl?: string; existing?: AdIds }) {
   const t = env.META_ADS_ACCESS_TOKEN!; const acct = adAccount(env);
-  const camp = await graph(env, t, 'POST', `${acct}/campaigns`, { name: p.name, objective: 'OUTCOME_TRAFFIC', status: 'PAUSED', special_ad_categories: [],
-    daily_budget: String(Math.floor(p.dailyBudgetMinor)), bid_strategy: 'LOWEST_COST_WITHOUT_CAP' });
-  const adset = await graph(env, t, 'POST', `${acct}/adsets`, { name: `${p.name} – people`, campaign_id: camp.id, status: 'PAUSED',
-    optimization_goal: 'LINK_CLICKS', billing_event: 'IMPRESSIONS', destination_type: 'WEBSITE',
-    targeting: { geo_locations: { countries: p.countries }, age_min: 18 } });
-  const creative = await graph(env, t, 'POST', `${acct}/adcreatives`, { name: `${p.name} – creative`,
-    object_story_spec: { page_id: env.META_PAGE_ID, link_data: { link: p.link, message: p.message, name: p.headline, ...(p.imageUrl ? { picture: p.imageUrl } : {}), call_to_action: { type: 'SHOP_NOW', value: { link: p.link } } } } });
-  const ad = await graph(env, t, 'POST', `${acct}/ads`, { name: p.name, adset_id: adset.id, creative: { creative_id: creative.id }, status: 'PAUSED' });
-  return { campaign: String(camp.id), adset: String(adset.id), creative: String(creative.id), ad: String(ad.id) };
+  const ids: AdIds = { ...(p.existing ?? {}) };
+  let step = 'campaign';
+  try {
+    if (!ids.campaign) ids.campaign = String((await graph(env, t, 'POST', `${acct}/campaigns`, { name: p.name, objective: 'OUTCOME_TRAFFIC', status: 'PAUSED', special_ad_categories: [],
+      daily_budget: String(Math.floor(p.dailyBudgetMinor)), bid_strategy: 'LOWEST_COST_WITHOUT_CAP' })).id);
+    step = 'adset';
+    if (!ids.adset) ids.adset = String((await graph(env, t, 'POST', `${acct}/adsets`, { name: `${p.name} – people`, campaign_id: ids.campaign, status: 'PAUSED',
+      optimization_goal: 'LINK_CLICKS', billing_event: 'IMPRESSIONS', destination_type: 'WEBSITE',
+      targeting: { geo_locations: { countries: p.countries }, age_min: 18, targeting_automation: { advantage_audience: 0 } } })).id);
+    step = 'image';
+    if (p.imageUrl && !ids.imageHash) ids.imageHash = await uploadAdImage(env, t, acct, p.imageUrl);
+    step = 'creative';
+    if (!ids.creative) ids.creative = String((await graph(env, t, 'POST', `${acct}/adcreatives`, { name: `${p.name} – creative`,
+      object_story_spec: { page_id: env.META_PAGE_ID, link_data: { link: p.link, message: p.message, name: p.headline, ...(ids.imageHash ? { image_hash: ids.imageHash } : {}), call_to_action: { type: 'SHOP_NOW', value: { link: p.link } } } } })).id);
+    step = 'ad';
+    if (!ids.ad) ids.ad = String((await graph(env, t, 'POST', `${acct}/ads`, { name: p.name, adset_id: ids.adset, creative: { creative_id: ids.creative }, status: 'PAUSED' })).id);
+  } catch (e) {
+    throw new PartialAdError(`${step} step: ${(e as Error).message}`.slice(0, 400), ids, step);
+  }
+  return ids as Required<Omit<AdIds, 'imageHash'>> & { imageHash?: string };
 }

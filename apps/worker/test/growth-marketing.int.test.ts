@@ -9,6 +9,7 @@ let db: pg.Pool;
 const base = { DATABASE_URL: DB, SITE_URL: 'https://buysense.test', DEFAULT_MARKET: 'IN' };
 const run = (code: string, env: Record<string, string> = base) => processJob(db, env, { id: `g-${Math.random()}`, data: { agentCode: code, trigger: 'manual' }, attemptsMade: 0, opts: { attempts: 1 } } as never) as Promise<any>;
 const calls: { url: string; body: string }[] = [];
+let failCreative = false;
 let spendToday = '0';
 let n = 0;
 const fakeFetch = (async (url: string, init?: RequestInit) => {
@@ -17,6 +18,8 @@ const fakeFetch = (async (url: string, init?: RequestInit) => {
   if (String(url).includes('/insights')) return json({ data: [{ spend: spendToday, clicks: '42', inline_link_clicks: '30', impressions: '1000', cpc: '2.38' }] });
   if (String(url).includes('fields=access_token')) return json({ access_token: 'page-token-xyz', id: 'pg1' });
   if (/act_123\?/.test(String(url))) return json({ name: 'BuySense', currency: 'INR', account_status: 1, timezone_name: 'Asia/Kolkata' });
+  if (String(url).endsWith('/adimages')) return json({ images: { 'ad.png': { hash: 'hash123' } } });
+  if (String(url).endsWith('/adcreatives') && failCreative) { failCreative = false; return new Response(JSON.stringify({ error: { message: 'Invalid parameter', error_subcode: 1487390, error_user_msg: 'Page not allowed' } }), { status: 400 }); }
   return json({ id: `id${++n}` });
 }) as typeof fetch;
 
@@ -138,6 +141,18 @@ describe('marketing agents', () => {
     const create = calls.find((c) => c.url.endsWith('act_123/campaigns'))!;
     expect(new URLSearchParams(create.body).get('daily_budget')).toBe('10000'); // Rs 100 in paise
     expect(calls.every((c) => !c.url.includes('ads-token-secret') || c.url.includes('access_token='))).toBe(true);
+    // A failure part-way keeps the approval and reuses what Meta already has, with Meta's real reason in the error.
+    await db.query(`UPDATE campaigns SET status='approved', platform_ids='{}' WHERE kind='meta_ads'`);
+    failCreative = true; calls.length = 0;
+    expect((await run('A39', env)).launched).toBe(0);
+    const failed = (await db.query(`SELECT status, error, platform_ids FROM campaigns WHERE kind='meta_ads'`)).rows[0];
+    expect(failed.status).toBe('approved');
+    expect(failed.error).toMatch(/creative step: Meta 400: Invalid parameter \(Page not allowed – subcode 1487390\)/);
+    expect(failed.platform_ids).toMatchObject({ imageHash: 'hash123' });
+    calls.length = 0;
+    expect((await run('A39', env)).launched).toBe(1);
+    expect(calls.filter((c) => c.url.endsWith('act_123/campaigns') || c.url.endsWith('act_123/adsets')).length).toBe(0); // reused, not duplicated
+    expect(new URLSearchParams(calls.find((c) => c.url.endsWith('/adcreatives'))!.body).get('object_story_spec')).toContain('"image_hash":"hash123"');
     spendToday = '96.5';
     const r3 = await run('A39', env);
     expect(r3.paused).toBe(1);
