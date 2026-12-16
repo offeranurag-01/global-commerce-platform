@@ -357,6 +357,23 @@ export const advertising: AgentHandler = async (ctx) => {
   }
   const committed = () => ours.filter((x) => x.status === 'active').reduce((s, x) => s + (x.budget ?? 0), 0);
   for (const c of ours.filter((x) => x.status === 'approved')) {
+    // A second ad inside a running campaign adds no budget: the campaign's daily budget (within the cap) is the total.
+    if (c.payload.sharesCampaign) {
+      const host = ours.find((x) => x.id === c.payload.hostId && x.status === 'active');
+      if (!host) { await ctx.db.query(`UPDATE campaigns SET error='waiting: its campaign is not running', updated_at=now() WHERE id=$1`, [c.id]); continue; }
+      try {
+        const ids = await createTrafficAd(ctx.env, { name: `BuySense ${c.payload.title}`.slice(0, 200), dailyBudgetMinor: 0, countries: c.payload.countries, link: c.payload.link,
+          message: c.payload.message, headline: c.payload.headline, imageUrl: c.payload.imageUrl ?? undefined,
+          existing: { ...(c.platform_ids ?? {}), campaign: host.platform_ids.campaign, adset: host.platform_ids.adset } });
+        await setAdStatus(ctx.env, ids.ad, 'ACTIVE');
+        await ctx.db.query(`UPDATE campaigns SET status='active', platform_ids=$2, daily_budget=0, currency_code='INR', budget=0, starts_at=now(), error=NULL, updated_at=now() WHERE id=$1`, [c.id, JSON.stringify(ids)]);
+        c.status = 'active'; c.budget = 0; launched++;
+      } catch (e) {
+        const partial = (e as { ids?: Record<string, string> }).ids;
+        await ctx.db.query(`UPDATE campaigns SET error=$2, platform_ids=coalesce($3::jsonb, platform_ids), updated_at=now() WHERE id=$1`, [c.id, String((e as Error).message).slice(0, 400), partial ? JSON.stringify(partial) : null]);
+      }
+      continue;
+    }
     const budget = Math.min(Number(c.payload.dailyBudgetInr ?? cap), allowedAdSpend(ctx.flags, cap, committed()));
     if (budget < 1) { await ctx.db.query(`UPDATE campaigns SET error=$2, updated_at=now() WHERE id=$1`, [c.id, `waiting: the Rs ${cap}/day cap is already used by running ads`]); continue; }
     try {
@@ -411,6 +428,24 @@ export const advertising: AgentHandler = async (ctx) => {
       drafted++;
       await ctx.ownerAction({ kind: 'financial_limit', service: 'meta_ads', title: `Ad ready for approval (up to Rs ${cap}/day)`, reason: `Traffic ad for "${p.title}" shown in ${market}. Nothing is spent until you approve it.`,
         recommendedResponse: 'Admin → Marketing → Ads: approve or reject. The agent pauses every ad when today\'s spend reaches the cap.', dedupeKey: `a39-draft:${p.id}` });
+    }
+  }
+  // Own-product ad (traffic thread, 16 Dec): once shoppers can pay for real, propose our best own product as a second ad in the running
+  // campaign. Same campaign budget, so the total stays within the cap. Waits for the owner's approval like every ad.
+  const host = ours.find((x) => x.status === 'active' && x.platform_ids?.campaign && x.platform_ids?.adset && !x.payload?.sharesCampaign);
+  const hostCountry = String(host?.payload?.countries?.[0] ?? 'US');
+  if (host && selectPaymentProvider(hostCountry, ctx.flags, ctx.env).mode === 'live' && !ours.some((x) => x.payload?.sharesCampaign && ['draft', 'approved', 'active'].includes(x.status))) {
+    const own = (await promotable(ctx, 20, hostCountry)).find((x) => x.image && (x.model === 'dropship' || x.model === 'print_on_demand') && x.legal_ok && !screenProduct(x.title).flagged);
+    if (own) {
+      const link = utm(`${site(ctx)}/p/${own.slug}`, 'meta', 'paid', 'a39-own');
+      const payload = { sharesCampaign: true, hostId: host.id, productId: own.id, title: own.title, link, countries: host.payload.countries, imageUrl: own.image, dailyBudgetInr: 0,
+        headline: own.title.slice(0, 40), message: `${own.title}: ${money(own.price, own.cur)}, sold and shipped by BuySense.${own.delivery_info ? ` ${String(own.delivery_info).slice(0, 120)}.` : ''}` };
+      await ctx.db.query(`INSERT INTO campaigns (name, channel, kind, status, payload, daily_budget, currency_code, created_by) VALUES ($1,'meta','meta_ads','draft',$2,0,'INR','A39')`,
+        [`Meta ad (2nd in running campaign): ${own.title}`.slice(0, 200), JSON.stringify(payload)]);
+      drafted++;
+      await ctx.ownerAction({ kind: 'financial_limit', service: 'meta_ads', urgency: 'urgent', title: 'Own-product ad ready for approval (no extra budget)',
+        reason: `Second ad for "${own.title}" (${money(own.price, own.cur)}, sold by BuySense) inside the running campaign. It shares that campaign's Rs ${cap}/day, so total spend does not rise.`,
+        recommendedResponse: 'Admin → Marketing → Ads: approve or reject.', dedupeKey: `a39-own:${own.id}` });
     }
   }
   return { cap, spend, ...report, resumed, launched, drafted, running: ours.filter((x) => x.status === 'active').length, account: acct.name };

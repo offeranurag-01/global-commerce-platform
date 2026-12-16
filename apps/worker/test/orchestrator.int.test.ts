@@ -83,6 +83,16 @@ describe('agent runs do real work against the database', () => {
     expect(rep.rows[0].report.ownerActions.outstanding).toBeGreaterThan(0);
   });
 
+  it('A60 watchdog re-runs an agent whose last run failed, once a day', async () => {
+    await db.query(`INSERT INTO agent_runs (agent_code, trigger, status, attempt, started_at, finished_at, error) VALUES ('A58','schedule','failed',1, now(), now(), 'boom')`);
+    const r: any = await runAgent('A60');
+    expect(r.rerun).toContain('A58');
+    expect(r.emailed).toMatch(/no recipient|skipped/);
+    expect((await db.query(`SELECT count(*)::int n FROM agent_tasks WHERE agent_code='A58' AND dedupe_key LIKE 'a60-rerun-A58-%'`)).rows[0].n).toBe(1);
+    await runAgent('A60');
+    expect((await db.query(`SELECT count(*)::int n FROM agent_tasks WHERE agent_code='A58' AND dedupe_key LIKE 'a60-rerun-A58-%'`)).rows[0].n).toBe(1);
+  });
+
   it('emergency pause stops agents except health (S21.4)', async () => {
     await db.query(`UPDATE system_settings SET value='true' WHERE key='emergency_pause'`);
     expect(await runAgent('A58')).toEqual({ skipped: 'emergency pause active' });

@@ -67,7 +67,7 @@ Schedules below are defaults (UTC unless noted). The live schedule is in `agent_
 | A57 | Cost Control | tech_governance | `*/15 * * * *` | — | no | no | ✅ implemented |
 | A58 | Data Quality | tech_governance | `0 */6 * * *` | — | no | no | ✅ implemented |
 | A59 | Automation Supervisor | tech_governance | `*/10 * * * *` | — | no | no | ✅ implemented |
-| A60 | Owner Reporting | tech_governance | `0 8 * * *` Asia/Kolkata | — | no | no | ✅ implemented |
+| A60 | Owner Reporting | tech_governance | `30 8 * * *` Asia/Kolkata | — | no | no | ✅ implemented |
 | A61 | Growth Agent | executive | `15 * * * *` | — | no | no | ✅ implemented |
 
 ## Common properties (S19)

@@ -108,6 +108,14 @@ const selfTimer = env.SELF_TICK === 'false' ? null : setInterval(async () => {
   finally { selfTickBusy = false; }
 }, selfTickMs);
 selfTimer?.unref?.();
-const shutdown = () => { if (selfTimer) clearInterval(selfTimer); internal.close(); server.close(async () => { await db.end(); process.exit(0); }); };
+// Keep-awake (owner 16 Dec, agents 24x7): shared hosting puts an app to sleep when no request comes in, and a sleeping app
+// runs no agents. Every KEEPALIVE_MINUTES (default 4) the app requests its own public health URL, which arrives through the
+// host's front door like a visitor and keeps it awake. KEEPALIVE=false turns it off. Not counted as a visit (/api is skipped).
+const keepAliveUrl = `${(env.SITE_URL ?? '').replace(/\/$/, '')}/api/health`;
+const keepTimer = env.KEEPALIVE === 'false' || !/^https:\/\//.test(keepAliveUrl) ? null : setInterval(() => {
+  fetch(keepAliveUrl, { headers: { 'user-agent': 'BuySense-keepalive' }, signal: AbortSignal.timeout(20_000) }).catch(() => undefined);
+}, Math.max(1, Number(env.KEEPALIVE_MINUTES ?? 4)) * 60_000);
+keepTimer?.unref?.();
+const shutdown = () => { if (selfTimer) clearInterval(selfTimer); if (keepTimer) clearInterval(keepTimer); internal.close(); server.close(async () => { await db.end(); process.exit(0); }); };
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);

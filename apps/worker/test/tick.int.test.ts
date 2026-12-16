@@ -85,6 +85,14 @@ describe('tick mode', () => {
     expect(r2.ran.some((x) => x.agent === 'A58' && x.trigger === 'retry')).toBe(false);
   });
 
+  it('records a pause of over 30 minutes between ticks for the daily report (owner: agents 24x7)', async () => {
+    await db.query(`INSERT INTO system_settings (key, value) VALUES ('last_tick', $1::jsonb) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value`, [JSON.stringify({ at: new Date(Date.now() - 2 * 3600_000).toISOString() })]);
+    const r = await runTick(db, env as any, { budgetMs: 5_000 });
+    expect(r.gapMinutes).toBeGreaterThanOrEqual(119);
+    const gaps = (await db.query(`SELECT value FROM system_settings WHERE key='tick_gaps'`)).rows[0].value;
+    expect(gaps.at(-1).minutes).toBeGreaterThanOrEqual(119);
+  });
+
   it('emergency pause: only health monitoring runs', async () => {
     await db.query(`UPDATE system_settings SET value='true' WHERE key='emergency_pause'`);
     const r = await runTick(db, env, { now: new Date(Date.now() + 3 * 86_400_000) });

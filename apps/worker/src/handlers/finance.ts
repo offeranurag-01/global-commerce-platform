@@ -1,4 +1,4 @@
-import { financeSummary, catalogueCounts, trafficSummary, agentSummary, ownerActionSummary } from '@gacp/db';
+import { financeSummary, catalogueCounts, trafficSummary, agentSummary, ownerActionSummary, sendMail, smtpConfig } from '@gacp/db';
 import type { AgentHandler } from '../context.js';
 
 function yesterdayIST(now: Date) {
@@ -94,7 +94,64 @@ export const ownerReporting: AgentHandler = async (ctx) => {
     delivered = res.ok ? 'dashboard+webhook' : `dashboard (webhook HTTP ${res.status})`;
   }
   await ctx.db.query(`UPDATE owner_actions SET notified_at=now() WHERE status='open' AND notified_at IS NULL AND urgency='normal'`);
-  return { reportDate: p.label, delivered, outstandingOwnerActions: actions.outstanding };
+
+  // Agent watchdog (owner 16 Dec: "handle all agents to do their work and report"): every enabled agent whose latest run
+  // failed is queued once more today (the tick's own retries were already used), and listed in the email.
+  const status = (await ctx.db.query(`SELECT d.code, d.name, d.state, d.paused, d.enabled,
+        (SELECT r.status FROM agent_runs r WHERE r.agent_code=d.code ORDER BY r.started_at DESC LIMIT 1) last_status,
+        (SELECT left(r.error, 160) FROM agent_runs r WHERE r.agent_code=d.code ORDER BY r.started_at DESC LIMIT 1) last_error,
+        (SELECT count(*)::int FROM agent_runs r WHERE r.agent_code=d.code AND r.started_at > now() - interval '24 hours') runs24,
+        (SELECT count(*)::int FROM agent_runs r WHERE r.agent_code=d.code AND r.status='failed' AND r.started_at > now() - interval '24 hours') fails24
+      FROM agent_definitions d ORDER BY d.code`)).rows;
+  const active = (a: Record<string, any>) => a.enabled && !a.paused && a.state !== 'waiting_dependency' && a.state !== 'disabled';
+  const rerun: string[] = [];
+  for (const a of status) {
+    if (!active(a) || a.last_status !== 'failed' || a.code === 'A60') continue;
+    await ctx.enqueueTask(a.code, 'run_now', { reason: 'A60 watchdog: last run failed' }, `a60-rerun-${a.code}-${p.label}`);
+    rerun.push(a.code);
+  }
+
+  // Daily email to the owner (08:30 IST), so the numbers reach them without opening Admin.
+  const to = (ctx.env.OWNER_REPORT_EMAIL ?? ctx.env.ADMIN_BOOTSTRAP_EMAIL ?? '').trim();
+  let emailed = 'no recipient (set OWNER_REPORT_EMAIL)';
+  if (to && smtpConfig(ctx.env)) {
+    const monthIso = new Date(Date.UTC(ctx.now.getUTCFullYear(), ctx.now.getUTCMonth(), 1)).toISOString().slice(0, 10);
+    const rev = (await ctx.db.query(`SELECT target::float target, actual::float actual, detail FROM monthly_targets WHERE month=$1 AND metric='revenue_usd'`, [monthIso])).rows[0];
+    const ads = (await ctx.db.query(`SELECT to_char(day,'YYYY-MM-DD') d, spend::float spend, clicks, link_clicks, impressions, cpc::float cpc FROM ad_spend_daily WHERE day >= $1::date - 1 ORDER BY day`, [ctx.now.toISOString().slice(0, 10)])).rows;
+    const paidOrders = await q(`SELECT count(*) n FROM orders WHERE status IN ('paid','fulfilling','shipped','delivered') AND created_at >= $1 AND created_at < $2`);
+    const fmt = (o: Record<string, number>) => Object.entries(o ?? {}).map(([c, v]) => `${c} ${Number(v).toFixed(2)}`).join(', ') || '0';
+    const t = traffic as Record<string, any>;
+    const idle = status.filter((a) => active(a) && a.runs24 === 0).map((a) => a.code);
+    const gaps = ((await ctx.db.query(`SELECT value FROM system_settings WHERE key='tick_gaps'`)).rows[0]?.value ?? [] as { from: string; to: string; minutes: number }[])
+      .filter((g: { to: string }) => new Date(g.to).getTime() > ctx.now.getTime() - 86_400_000);
+    const lines = [
+      `BuySense daily report for ${p.label} (IST). All figures are recorded data; 0 means nothing was recorded.`,
+      '',
+      `REVENUE ${monthIso.slice(0, 7)}: ${rev ? `$${rev.actual.toFixed(2)} of $${rev.target.toFixed(0)}; $${Number(rev.detail?.neededPerDay ?? 0).toFixed(0)}/day needed for the remaining ${rev.detail?.daysLeft ?? '?'} days; projection $${Number(rev.detail?.projectedUsd ?? 0).toFixed(0)}` : 'not computed yet'}.`,
+      `Commissions yesterday: approved ${fmt(fin.commissionsApproved)}; pending ${fmt(fin.commissionsPending)}. Month to date: approved ${fmt(mtd.commissionsApproved)}; pending ${fmt(mtd.commissionsPending)}; reversed ${fmt(mtd.commissionsReversed)}.`,
+      `Paid orders yesterday: ${paidOrders}. Direct revenue: ${fmt(fin.directRevenue)}.`,
+      '',
+      `TRAFFIC yesterday: ${t.visits ?? 0} visits, ${t.pageViews ?? 0} page views. By source: ${(t.visitSources ?? []).map((x: { source: string; visits: number }) => `${x.source} ${x.visits}`).join(', ') || 'none'}.`,
+      `Shopper clicks to partner stores: ${t.affiliateClicks ?? 0} (bots and our own clicks excluded).`,
+      `ADS (Meta): ${ads.map((a) => `${a.d}: Rs ${Number(a.spend ?? 0).toFixed(2)}, ${a.impressions ?? 0} impressions, ${a.link_clicks ?? a.clicks ?? 0} link clicks${a.cpc ? `, CPC Rs ${Number(a.cpc).toFixed(2)}` : ''}`).join(' | ') || 'no spend recorded'}.`,
+      `Social posts published yesterday: ${report.marketing.socialPosts}. Products published yesterday: ${report.product.newProductsPublished}; live products: ${report.product.totalActiveProducts}.`,
+      '',
+      `AGENTS (last 24 h): ${status.filter((a) => a.runs24 > 0).length} ran, ${status.filter((a) => a.fails24 > 0).length} had failures, ${status.filter((a) => a.state === 'waiting_dependency').length} wait on you, ${status.filter((a) => a.paused).length} paused.`,
+      ...(rerun.length ? [`Re-run now because their last run failed: ${rerun.join(', ')}.`] : []),
+      ...status.filter((a) => active(a) && a.last_status === 'failed').map((a) => `  ${a.code} ${a.name}: ${a.last_error ?? 'failed'}`),
+      ...(idle.length ? [`Did not run in 24 h: ${idle.join(', ')}.`] : []),
+      gaps.length ? `AGENT PAUSES over 30 min (host asleep or server down): ${gaps.map((g: { from: string; minutes: number }) => `${g.minutes} min from ${new Date(g.from).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', day: '2-digit', month: 'short' })} IST`).join('; ')}.` : 'Agents ran without any pause over 30 min.',
+      '',
+      `YOUR OPEN ACTIONS: ${actions.outstanding}. ${actions.items.slice(0, 8).map((a) => `[${a.urgency}] ${a.title}`).join(' | ')}`,
+      '',
+      'Full detail: Admin → Overview and Growth.',
+    ];
+    const r = await sendMail(ctx.db, ctx.env, { kind: 'owner_report', to,
+      subject: `BuySense daily ${p.label}: ${rev ? `$${rev.actual.toFixed(2)} of $${rev.target.toFixed(0)}, ` : ''}${t.visits ?? 0} visits, ${paidOrders} orders`, text: lines.join('\n') });
+    emailed = r.status;
+  }
+  return { reportDate: p.label, delivered, emailed, rerun, outstandingOwnerActions: actions.outstanding };
+
 };
 
 // ─── A01 CEO: deterministic prioritisation of what other agents found ───

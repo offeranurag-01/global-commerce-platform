@@ -20,6 +20,7 @@ import { processJob, refreshAgentStates, type RunJobData } from './orchestrator.
 
 
 export interface TickResult {
+  gapMinutes?: number;
   skipped?: string;
   ran: { agent: string; trigger: string; ok: boolean; error?: string }[];
   deferred: string[];
@@ -43,6 +44,16 @@ export async function runTick(db: pg.Pool, env: Record<string, string | undefine
     if (!lease.rowCount) return { ...result, skipped: 'another tick is running' };
     try {
       const flags = flagsFromEnv(env);
+      // Owner 16 Dec: agents must run 24x7. A gap of over 30 minutes since the last tick means the host put the app to sleep or
+      // the server was down; record it so A60's daily email reports every gap (it can only be seen once ticks resume).
+      const last = (await db.query(`SELECT value->>'at' AS last_at FROM system_settings WHERE key='last_tick'`)).rows[0]?.last_at;
+      const gapMin = last ? Math.round((now.getTime() - new Date(last).getTime()) / 60_000) : 0;
+      if (gapMin > 30) {
+        await db.query(`INSERT INTO system_settings (key, value) VALUES ('tick_gaps', jsonb_build_array($1::jsonb))
+            ON CONFLICT (key) DO UPDATE SET value = (SELECT coalesce(jsonb_agg(x), '[]'::jsonb) FROM (SELECT x FROM jsonb_array_elements(system_settings.value || jsonb_build_array($1::jsonb)) x OFFSET greatest(0, jsonb_array_length(system_settings.value) + 1 - 50)) t), updated_at = now()`,
+          [JSON.stringify({ from: last, to: now.toISOString(), minutes: gapMin })]);
+        result.gapMinutes = gapMin;
+      }
       // Runs cut off by a restart or redeploy (agents run inside the web process) would otherwise stay "running" forever and
       // block that agent's schedule. Ticks hold an advisory lock, so nothing legitimately runs longer than the tick budget.
       const stale = await db.query(`UPDATE agent_runs SET status='failed', finished_at=now(), error='interrupted: the server restarted or the run exceeded 15 minutes'
