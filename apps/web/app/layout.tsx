@@ -10,6 +10,7 @@ import { SearchBox } from '@/components/SearchBox';
 import { MarketSelector } from '@/components/MarketSelector';
 import { ReferralCapture } from '@/components/ReferralCapture';
 import { AnalyticsConsent } from '@/components/AnalyticsConsent';
+import { CategoryBar } from '@/components/CategoryBar';
 import { christmasActive, CHRISTMAS_YEAR, newYearActive, NEW_YEAR } from '@/lib/christmas';
 
 const sora = Sora({ subsets: ['latin'], weight: ['600'], variable: '--font-sora', display: 'swap' });
@@ -61,6 +62,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <MarketSelector />
             </nav>
           </div>
+          <Suspense><CategoryBar /></Suspense>
           {christmasActive() ? (
             <p className="bg-teal-700 py-1.5 text-center text-sm text-white">
               <Link href="/christmas" className="underline-offset-2 hover:underline">Christmas gift guide {CHRISTMAS_YEAR}: ideas by budget, plus digital gifts that arrive instantly →</Link>

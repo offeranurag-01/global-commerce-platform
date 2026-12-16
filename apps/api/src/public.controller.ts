@@ -65,6 +65,22 @@ export class PublicController {
     return { total: Number(r.rows[0]?.total ?? 0), page, results: r.rows.map(({ total, rank, ...x }) => x) };
   }
 
+  /** Product counts per top-level category (all markets, and for one market), so menus only lead to categories with products. */
+  @Get('catalog/categories')
+  async categoryCounts(@Query() q: Record<string, string>) {
+    const p = z.object({ country: Country.optional() }).safeParse(q);
+    if (!p.success) throw new BadRequestException('invalid query');
+    const includeSynthetic = process.env.NODE_ENV !== 'production' && process.env.SHOW_SYNTHETIC === 'true';
+    const r = await this.db.query(`
+      SELECT split_part(c.slug, '--', 1) AS slug, count(DISTINCT p.id)::int AS total,
+             count(DISTINCT p.id) FILTER (WHERE o.country_code = $1)::int AS local
+        FROM products p JOIN categories c ON c.id = p.category_id
+        JOIN offers o ON o.product_id = p.id AND o.status = 'active'
+       WHERE p.status = 'active' AND p.merged_into IS NULL AND ($2 OR NOT p.is_synthetic)
+       GROUP BY 1 ORDER BY 2 DESC`, [p.data.country ?? null, includeSynthetic]);
+    return { categories: r.rows };
+  }
+
   /** Buying guides written by A25 and approved by A26. */
   @Get('catalog/articles')
   async articles() {

@@ -135,6 +135,14 @@ describe('public catalogue and affiliate redirect', () => {
     expect(r.body.results[0].slug).toBe('test-laptop');
     expect((await db.query(`SELECT 1 FROM search_history WHERE query='video editing'`)).rowCount).toBe(1);
   });
+  it('category counts list only categories with active products, per market (owner 16 Dec: no empty category pages)', async () => {
+    const r = await request(http).get('/catalog/categories?country=US').expect(200);
+    const top = r.body.categories.find((c: { slug: string }) => c.slug === 'electronics');
+    expect(top).toMatchObject({ total: 1, local: 1 });
+    expect(r.body.categories.every((c: { total: number }) => c.total > 0)).toBe(true);
+    expect((await request(http).get('/catalog/categories?country=GB').expect(200)).body.categories.find((c: { slug: string }) => c.slug === 'electronics').local).toBe(0);
+    await request(http).get('/catalog/categories?country=usa').expect(400);
+  });
   it('affiliate offers redirect via /go with attribution intact and a logged click (AC6, AC7)', async () => {
     const pr = await request(http).get('/catalog/products/test-laptop').expect(200);
     expect(pr.body.offers[0].action).toEqual({ type: 'redirect', url: `/go/${offerId}` });

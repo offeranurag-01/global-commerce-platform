@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.6 — 16 Dec 2026 — Products first, categories in one line (S4/S5 storefront)
+Owner: "when we click at any category no products are showing"; "make categories in dropdown in one liner"; "customers can see the products in front page ... like in amazon or flipkart".
+- Found live: 12 of 18 categories had no products (sports, auto, pet, office, industrial, AI, SaaS, digital, education, travel, services, garden, hobbies).
+- New GET /catalog/categories: active-product counts per top-level category (all markets and the visitor's market).
+- Site-wide one-line category bar under the header: only categories with products, scrolls sideways on phones, plus an "All categories" dropdown with counts.
+- Home: slim hero, 16 top picks first (2 per row on phones), then other-country offers, Christmas, own products; the big category grid is gone.
+- Category page with no products: short note, links to stocked categories and "Popular right now" products instead of an empty box. /categories sorted by product count, empty ones marked "coming soon".
+
 ## 0.7.5 — 15 Dec 2026 — Security hardening (S27)
 Owner: "check for this type of threats in future and secure the website" (after the 134-click automated burst of 14 Dec).
 ### Added

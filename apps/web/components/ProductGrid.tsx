@@ -4,7 +4,7 @@ import { money, ago, type SearchResult } from '@/lib/api';
 export function ProductGrid({ items, empty, market }: { items: SearchResult[]; empty: React.ReactNode; market?: string }) {
   if (!items.length) return <div className="card text-ink-600">{empty}</div>;
   return (
-    <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <ul className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">
       {items.map((p) => (
         <li key={p.id} className="card flex flex-col">
           <Link href={`/p/${p.slug}`} className="mb-3 block aspect-square overflow-hidden rounded-lg bg-ink-50" tabIndex={-1} aria-hidden="true">
