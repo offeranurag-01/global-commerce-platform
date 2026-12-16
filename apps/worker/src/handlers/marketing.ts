@@ -11,7 +11,7 @@ import { randomUUID } from 'node:crypto';
 import {
   socialConfig, adsConfigured, publishFacebook, publishInstagram, publishPinterest, publishFacebookVideo, startInstagramReel, finishInstagramReel, adAccountInfo, adInsightsToday, setAdStatus, createTrafficAd, sendMail,
 } from '@gacp/db';
-import { allowedAdSpend, screenProduct } from '@gacp/core';
+import { allowedAdSpend, screenProduct, selectPaymentProvider } from '@gacp/core';
 import type { AgentContext, AgentHandler } from '../context.js';
 import { readSignals } from './signals.js';
 
@@ -25,7 +25,7 @@ const DISCLOSURE = 'Affiliate link: BuySense may earn a commission at no extra c
 async function promotable(ctx: AgentContext, limit: number, country?: string) {
   return (await ctx.db.query(`SELECT p.id, p.slug, p.title, p.deal_pct::float deal,
         (SELECT url FROM product_images i WHERE i.product_id=p.id ORDER BY sort_order LIMIT 1) image,
-        o.price::float price, o.currency_code cur, o.model, o.country_code, coalesce(m.name, o.source_merchant) merchant,
+        o.price::float price, o.currency_code cur, o.model, o.country_code, o.delivery_info, coalesce(m.name, o.source_merchant) merchant,
         (coalesce(p.compliance->>'legal','true') = 'true' AND coalesce(p.compliance->>'safety','true') = 'true') legal_ok
       FROM products p
       JOIN LATERAL (SELECT * FROM offers o WHERE o.product_id=p.id AND o.status='active' AND o.availability='in_stock' AND o.price > 0
@@ -34,7 +34,9 @@ async function promotable(ctx: AgentContext, limit: number, country?: string) {
       WHERE p.status='active' AND NOT p.is_synthetic AND p.merged_into IS NULL
         AND NOT EXISTS (SELECT 1 FROM social_posts s WHERE s.product_id=p.id AND s.created_at > now() - interval '30 days')
         AND NOT EXISTS (SELECT 1 FROM campaigns c WHERE c.payload->>'productId' = p.id::text AND c.created_at > now() - interval '30 days')
-      ORDER BY (p.category_id = ANY($3::uuid[])) DESC, p.featured_rank NULLS LAST, p.deal_pct DESC NULLS LAST, p.published_at DESC NULLS LAST LIMIT $1`, [limit, country ?? null, (await readSignals(ctx.db)).hotCategoryIds])).rows;
+      -- Own products (we sell and ship them) first once shoppers can pay for real (traffic thread 16 Dec, $5k push); then hot categories.
+      ORDER BY ($4 AND o.model IN ('dropship','print_on_demand')) DESC, (p.category_id = ANY($3::uuid[])) DESC, p.featured_rank NULLS LAST, p.deal_pct DESC NULLS LAST, p.published_at DESC NULLS LAST LIMIT $1`, [limit, country ?? null, (await readSignals(ctx.db)).hotCategoryIds,
+        selectPaymentProvider((country ?? ctx.env.DEFAULT_MARKET ?? 'US').toUpperCase(), ctx.flags, ctx.env).mode === 'live'])).rows;
 }
 /**
  * Christmas push (15 Dec 2026, goal: first US sale). Until CHRISTMAS_PROMO_UNTIL (default 23 Dec, 'off' disables),
@@ -121,7 +123,10 @@ const affiliate = (model: string) => model === 'affiliate' || model === 'softwar
 function copy(ctx: AgentContext, p: Record<string, any>, platform: string) {
   const link = utm(`${site(ctx)}/p/${p.slug}`, platform, 'social', 'a30');
   const deal = p.deal && p.deal >= 5 ? ` Now ${Math.round(p.deal)}% below its highest price in the last 30 days.` : '';
-  const text = `${p.title}\n${money(p.price, p.cur)} at ${p.merchant ?? 'the seller'}.${deal} Compare offers and price history on BuySense.`;
+  const own = p.model === 'dropship' || p.model === 'print_on_demand';
+  const ship = own && p.delivery_info ? ` ${String(p.delivery_info).slice(0, 120)}.` : '';
+  const text = own ? `${p.title}\n${money(p.price, p.cur)}, sold and shipped by BuySense.${ship} Order on BuySense.`
+    : `${p.title}\n${money(p.price, p.cur)} at ${p.merchant ?? 'the seller'}.${deal} Compare offers and price history on BuySense.`;
   return { link, text: affiliate(p.model) ? `${text}\n${DISCLOSURE}` : text };
 }
 
