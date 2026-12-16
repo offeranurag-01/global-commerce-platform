@@ -65,6 +65,13 @@ export async function publishFacebook(env: Env, p: { message: string; link: stri
 }
 export async function publishInstagram(env: Env, p: { caption: string; imageUrl: string }) {
   const c = await graph(env, env.META_PAGE_ACCESS_TOKEN!, 'POST', `${env.META_IG_USER_ID}/media`, { image_url: p.imageUrl, caption: p.caption });
+  // Publishing before Meta has fetched the image fails with "Media ID is not available" (16 Dec): wait for the container, up to ~30 s.
+  for (let i = 0; i < 10; i++) {
+    const st = String((await graph(env, env.META_PAGE_ACCESS_TOKEN!, 'GET', String(c.id), { fields: 'status_code' })).status_code ?? 'FINISHED');
+    if (st === 'FINISHED') break;
+    if (st === 'ERROR' || st === 'EXPIRED') throw new PlatformError(`Meta: Instagram could not process the image (${st}): ${p.imageUrl}`.slice(0, 400));
+    await new Promise((r) => setTimeout(r, 3000));
+  }
   const r = await graph(env, env.META_PAGE_ACCESS_TOKEN!, 'POST', `${env.META_IG_USER_ID}/media_publish`, { creation_id: c.id });
   return String(r.id);
 }
