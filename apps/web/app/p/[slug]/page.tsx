@@ -1,10 +1,11 @@
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { api, money, ago, SITE_URL, type SearchResult } from '@/lib/api';
 import { ProductGrid } from '@/components/ProductGrid';
 import { PriceAlertForm } from '@/components/PriceAlertForm';
 import { breadcrumbLd, ldJson } from '@/lib/seo';
 
-interface Offer { id: string; model: string; price: number; currency_code: string; availability: string; delivery_info: string | null; price_observed_at: string; merchant: string | null; merchant_rating: number | null; action: { type: 'redirect'; url: string } | { type: 'add_to_cart'; offerId: string } }
+interface Offer { id: string; model: string; price: number; currency_code: string; availability: string; delivery_info: string | null; shipping_price: number | null; country_code: string; price_observed_at: string; merchant: string | null; merchant_rating: number | null; action: { type: 'redirect'; url: string } | { type: 'add_to_cart'; offerId: string } }
 interface ProductResp { product: { id: string; slug: string; title: string; description: string | null; brand: string | null; category_name: string | null; benefits: string[] | null; limitations: string[] | null; indexable: boolean; status: string }; specs: { key: string; value: string; unit: string | null }[]; images: { url: string; alt_text: string | null }[]; offers: Offer[]; related?: SearchResult[]; seo?: { title: string | null; description: string | null } | null }
 
 async function load(slug: string) { return /^[a-z0-9-]{1,200}$/.test(slug) ? api<ProductResp>(`/catalog/products/${slug}`, { revalidate: 300 }) : null; }
@@ -56,6 +57,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
                   <div className="flex items-baseline justify-between"><span className="text-xl font-semibold tabular">{money(o.price, o.currency_code)}</span><span className="text-xs text-ink-500">checked {ago(o.price_observed_at)}</span></div>
                   <p className="text-sm text-ink-600">{o.merchant ?? 'Seller'}{o.merchant_rating ? ` · rated ${o.merchant_rating}/5` : ''} · {o.availability.replace('_', ' ')}</p>
                   {o.delivery_info && <p className="text-xs text-ink-500">{o.delivery_info}</p>}
+                  {o.action.type !== 'redirect' && o.model !== 'digital' && <p className="text-xs text-ink-600">{o.shipping_price != null ? (o.shipping_price > 0 ? `Shipping to ${o.country_code}: ${money(o.shipping_price, o.currency_code)}` : `Free shipping to ${o.country_code}`) : 'Shipping cost shown at checkout'} · <Link href="/legal/shipping" className="underline">Shipping</Link> · <Link href="/legal/returns" className="underline">Returns</Link></p>}
                   {o.action.type === 'redirect'
                     ? <a href={o.action.url} rel="sponsored nofollow noopener" target="_blank" className="btn-primary mt-3 w-full">Buy from {o.merchant ?? 'seller'} ↗</a>
                     : <a href={`/checkout?offer=${o.action.offerId}`} className="btn-primary mt-3 w-full">Buy now</a>}

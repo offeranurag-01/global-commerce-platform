@@ -143,6 +143,20 @@ describe('public catalogue and affiliate redirect', () => {
     expect((await request(http).get('/catalog/categories?country=GB').expect(200)).body.categories.find((c: { slug: string }) => c.slug === 'electronics').local).toBe(0);
     await request(http).get('/catalog/categories?country=usa').expect(400);
   });
+  it('Merchant feed lists only US direct-sale items in stock with a photo and a known shipping cost, never affiliate offers', async () => {
+    expect((await request(http).get('/catalog/merchant-feed').expect(200)).body.items).toEqual([]); // the laptop is an affiliate offer
+    const cat = (await db.query(`SELECT id FROM categories WHERE slug='electronics--laptops'`)).rows[0].id;
+    const mk = async (slug: string, ship: number | null, img: boolean) => {
+      const id = (await db.query(`INSERT INTO products (slug, title, product_type, category_id, status) VALUES ($1,$1,'physical',$2,'active') RETURNING id`, [slug, cat])).rows[0].id;
+      await db.query(`INSERT INTO offers (product_id, model, country_code, currency_code, price, shipping_price, status, availability, source_merchant, source_product_id) VALUES ($1,'dropship','US','USD',20,$2,'active','in_stock','cj',$3)`, [id, ship, slug]);
+      if (img) await db.query(`INSERT INTO product_images (product_id, url, sort_order, usage_rights) VALUES ($1,'https://img.example/x.jpg',0,'supplier feed')`, [id]);
+    };
+    await mk('feed-ok', 4.5, true); await mk('feed-no-ship', null, true); await mk('feed-no-img', 3, false);
+    const items = (await request(http).get('/catalog/merchant-feed').expect(200)).body.items;
+    expect(items.map((x: { slug: string }) => x.slug)).toEqual(['feed-ok']);
+    expect(items[0]).toMatchObject({ price: 20, shipping: 4.5, currency_code: 'USD', image: 'https://img.example/x.jpg' });
+    await db.query(`DELETE FROM products WHERE slug LIKE 'feed-%'`);
+  });
   it('affiliate offers redirect via /go with attribution intact and a logged click (AC6, AC7)', async () => {
     const pr = await request(http).get('/catalog/products/test-laptop').expect(200);
     expect(pr.body.offers[0].action).toEqual({ type: 'redirect', url: `/go/${offerId}` });
