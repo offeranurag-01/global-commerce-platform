@@ -363,7 +363,8 @@ export const advertising: AgentHandler = async (ctx) => {
     } catch (e) {
       // Objects already created stay PAUSED in Meta and are reused next time (no duplicate campaigns); the owner's approval stands for 3 tries.
       const partial = (e as { ids?: Record<string, string> }).ids;
-      const tries = Number(c.payload.launchTries ?? 0) + 1;
+      // An app still in Development mode is an owner setting, not a bad ad: keep waiting without using up the tries.
+      const tries = Number(c.payload.launchTries ?? 0) + (/development mode/i.test(String((e as Error).message)) ? 0 : 1);
       await ctx.db.query(`UPDATE campaigns SET status=$3, error=$2, platform_ids=coalesce($4::jsonb, platform_ids), payload = payload || jsonb_build_object('launchTries', $5::int), updated_at=now() WHERE id=$1`,
         [c.id, String((e as Error).message).slice(0, 400), tries >= 3 ? 'failed' : 'approved', partial ? JSON.stringify(partial) : null, tries]);
     }
