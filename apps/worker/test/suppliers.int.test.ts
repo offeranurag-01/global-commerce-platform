@@ -126,10 +126,6 @@ describe('Supplier APIs', () => {
     await job({ ...base, DROPSHIPPING_ENABLED: 'true' });
     expect((await db.query(`SELECT count(*)::int n FROM offers WHERE status='active'`)).rows[0].n).toBe(0);
     await db.query(`UPDATE system_settings SET value='{"supplierOrderingVerified":true,"returnResponsibilityEstablished":true,"taxRequirementsAddressed":true,"fundingLimitsConfigured":true,"maxOrderValueUsd":200}' WHERE key='direct_sale_readiness'`);
-    // Readiness ticked but PayPal still in sandbox: shoppers could not pay, so nothing goes live (16 Dec).
-    const sandbox = await job({ ...base, DROPSHIPPING_ENABLED: 'true', PAYPAL_CLIENT_ID: 'id', PAYPAL_CLIENT_SECRET: 'secret' });
-    expect(sandbox.supplierOffersGate).toMatch(/closed/);
-    expect((await db.query(`SELECT count(*)::int n FROM offers WHERE status='active'`)).rows[0].n).toBe(0);
     // A published product that A14 marked out_of_stock while its offers waited still comes back once the gate opens.
     await db.query(`UPDATE products SET status='out_of_stock', published_at=now() WHERE id IN (SELECT product_id FROM offers WHERE cost_breakdown IS NOT NULL LIMIT 1)`);
     await job(liveEnv());

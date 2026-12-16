@@ -6,6 +6,7 @@ import type pg from 'pg';
 import { z } from 'zod';
 import { randomBytes } from 'node:crypto';
 import { InjectPool } from './db.js';
+import { flagsFromEnv, selectPaymentProvider } from '@gacp/core';
 import { loadSession } from './auth.js';
 
 const Country = z.string().regex(/^[A-Z]{2}$/);
@@ -19,6 +20,9 @@ async function mailCeilingReached(db: pg.Pool): Promise<boolean> {
 }
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const page = (title: string, msg: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(title)}</title></head><body style="font-family:system-ui,sans-serif;max-width:520px;margin:15vh auto;padding:0 16px;color:#0B2033"><h1 style="font-size:1.5rem">${esc(title)}</h1><p>${esc(msg)}</p><p><a href="/" style="color:#0B7D72">Back to ${esc(process.env.BRAND_NAME ?? 'BuySense')}</a></p></body></html>`;
+
+const paymentsLive = (country: string) => process.env.NODE_ENV !== 'production' || process.env.ALLOW_SANDBOX_CHECKOUT === 'true'
+  || selectPaymentProvider(country, flagsFromEnv(process.env), process.env).mode === 'live';
 
 @Controller()
 export class PublicController {
@@ -169,7 +173,9 @@ export class PublicController {
     // Affiliate offers are shown with a redirect URL; direct offers go to cart. Never mixed (S3.I).
     return {
       product, specs, images, related, seo,
-      offers: offers.map((o) => ({ ...o, action: ['affiliate', 'software_affiliate', 'lead_gen'].includes(o.model) ? { type: 'redirect', url: `/go/${o.id}` } : { type: 'add_to_cart', offerId: o.id } })),
+      offers: offers.map((o) => ({ ...o, action: ['affiliate', 'software_affiliate', 'lead_gen'].includes(o.model) ? { type: 'redirect', url: `/go/${o.id}` }
+        // Buy now only when a real payment can be taken in that country; on PayPal sandbox in production the product still shows, without a checkout.
+        : paymentsLive(o.country_code) ? { type: 'add_to_cart', offerId: o.id } : { type: 'unavailable', reason: 'Checkout for this item opens soon' } })),
     };
   }
 

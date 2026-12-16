@@ -157,6 +157,18 @@ describe('public catalogue and affiliate redirect', () => {
     expect(items[0]).toMatchObject({ price: 20, shipping: 4.5, currency_code: 'USD', image: 'https://img.example/x.jpg' });
     await db.query(`DELETE FROM products WHERE slug LIKE 'feed-%'`);
   });
+  it('direct offers show in production but offer Buy now only with live PayPal (owner 16 Dec: all products live)', async () => {
+    const cat = (await db.query(`SELECT id FROM categories WHERE slug='electronics--laptops'`)).rows[0].id;
+    const id = (await db.query(`INSERT INTO products (slug, title, product_type, category_id, status) VALUES ('pp-mode','PP mode','physical',$1,'active') RETURNING id`, [cat])).rows[0].id;
+    await db.query(`INSERT INTO offers (product_id, model, country_code, currency_code, price, shipping_price, status, availability, source_merchant, source_product_id) VALUES ($1,'dropship','US','USD',20,4,'active','in_stock','cj','pp-mode')`, [id]);
+    const saved = { ...process.env };
+    try {
+      Object.assign(process.env, { NODE_ENV: 'production', PAYPAL_CLIENT_ID: 'x', PAYPAL_CLIENT_SECRET: 'y', PAYPAL_ENV: 'sandbox' });
+      expect((await request(http).get('/catalog/products/pp-mode').expect(200)).body.offers[0].action).toEqual({ type: 'unavailable', reason: 'Checkout for this item opens soon' });
+      Object.assign(process.env, { PAYPAL_ENV: 'live', PAYPAL_LIVE_ENABLED: 'true' });
+      expect((await request(http).get('/catalog/products/pp-mode').expect(200)).body.offers[0].action.type).toBe('add_to_cart');
+    } finally { process.env = saved; await db.query(`DELETE FROM products WHERE slug='pp-mode'`); }
+  });
   it('affiliate offers redirect via /go with attribution intact and a logged click (AC6, AC7)', async () => {
     const pr = await request(http).get('/catalog/products/test-laptop').expect(200);
     expect(pr.body.offers[0].action).toEqual({ type: 'redirect', url: `/go/${offerId}` });

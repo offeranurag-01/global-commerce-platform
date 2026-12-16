@@ -65,6 +65,9 @@ export class CheckoutController {
       profitabilityPositive: offerChecks?.profitabilityPositive ?? true,
       countryDirectSalesEnabled: !!c?.direct_sales_enabled,
     });
+    // Production shoppers cannot pay on PayPal sandbox: say so instead of opening a test checkout (16 Dec).
+    if (paymentConfigured && process.env.NODE_ENV === 'production' && process.env.ALLOW_SANDBOX_CHECKOUT !== 'true'
+      && selectPaymentProvider(country, flags, this.env()).mode !== 'live') b.push('payments are in PayPal sandbox (test) mode: set PAYPAL_ENV=live and PAYPAL_LIVE_ENABLED=true with live keys');
     return b;
   }
 

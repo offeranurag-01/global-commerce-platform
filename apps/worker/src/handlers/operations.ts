@@ -12,7 +12,7 @@ import {
   scoreProduct, SCORING_PROFILES, DEFAULT_PUBLISH_THRESHOLD, DEFAULT_TARGET_MARGINS, decideDirectSale, sumFixed, sumVariable,
   normaliseText, type ScoringProfileName, type FixedCosts, type VariableRates,
 } from '@gacp/core';
-import { CATEGORY_KEYWORDS, screenProduct, SCREEN_VERSION, selectPaymentProvider } from '@gacp/core';
+import { CATEGORY_KEYWORDS, screenProduct, SCREEN_VERSION } from '@gacp/core';
 import type { AgentHandler } from '../context.js';
 
 // ─── A52 Website health ───
@@ -283,9 +283,9 @@ export const productValidation: AgentHandler = async (ctx) => {
   // shows a product the checkout would refuse.
   const rd = (await ctx.db.query(`SELECT value FROM system_settings WHERE key='direct_sale_readiness'`)).rows[0]?.value ?? {};
   const supplierGateOpen = !!ctx.flags.DROPSHIPPING_ENABLED && !!rd.supplierOrderingVerified && !!rd.returnResponsibilityEstablished
-    && !!rd.taxRequirementsAddressed && !!rd.fundingLimitsConfigured && Number(rd.maxOrderValueUsd) > 0
-    // Real money only: a "Buy now" button on PayPal sandbox would take shoppers to a test checkout they cannot pay in (16 Dec).
-    && selectPaymentProvider((ctx.env.DEFAULT_MARKET ?? 'US').toUpperCase(), ctx.flags, ctx.env).mode === 'live';
+    && !!rd.taxRequirementsAddressed && !!rd.fundingLimitsConfigured && Number(rd.maxOrderValueUsd) > 0;
+  // Owner 16 Dec: "make all products live". Products show whatever the PayPal mode; the product page offers Buy now only
+  // when real (live) payment works for that country, otherwise it says checkout is opening soon (public.controller).
   const withheld = supplierGateOpen ? { rowCount: 0 }
     : await ctx.db.query(`UPDATE offers SET status='pending' WHERE status='active' AND model IN ('dropship','print_on_demand') RETURNING id`);
   const directModels = supplierGateOpen ? ['dropship', 'print_on_demand', 'digital'] : ['digital'];
@@ -295,7 +295,7 @@ export const productValidation: AgentHandler = async (ctx) => {
   // New live products go into the sitemap on the next tick, not at tomorrow's scheduled SEO run.
   if (published > 0) await ctx.enqueueTask('A23', 'run_now', {}, `a23-after-a09-${ctx.now.toISOString().slice(0, 15)}`);
   return { evaluated: rows.length, published, needsReview: review, keptInResearch: research, threshold, rescreened, clearedByRescreen: cleared,
-    offersActivated: { affiliate: aff.rowCount, direct: direct.rowCount }, supplierOffersGate: supplierGateOpen ? 'open' : 'closed (DROPSHIPPING_ENABLED + Admin → Settings readiness + live PayPal)', supplierOffersWithdrawn: withheld.rowCount, affiliateOffersWaitingForAFFILIATE_ENABLED: waitingAffiliate };
+    offersActivated: { affiliate: aff.rowCount, direct: direct.rowCount }, supplierOffersGate: supplierGateOpen ? 'open' : 'closed (DROPSHIPPING_ENABLED + Admin → Settings readiness)', supplierOffersWithdrawn: withheld.rowCount, affiliateOffersWaitingForAFFILIATE_ENABLED: waitingAffiliate };
 };
 
 // ─── A10 Categorisation (rule-based keyword match on subcategory names) ───
