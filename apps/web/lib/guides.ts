@@ -247,6 +247,48 @@ export const GUIDES: Guide[] = [
       { q: 'Does anyone deliver on Christmas Day?', a: 'USPS, UPS and FedEx are closed on 25 December. A digital gift or gift card is the safest option if you are late.' },
     ],
   },
+  {
+    slug: 'secret-santa-and-white-elephant-rules',
+    title: 'Secret Santa vs White Elephant: rules, budgets and gift ideas',
+    description: 'How Secret Santa and White Elephant gift exchanges work, how to set a fair budget, and gift ideas that suit a group, with last-minute digital options.',
+    answer: 'In Secret Santa each person secretly draws one name and buys a gift for that person. In White Elephant (also called Yankee Swap) everyone brings one wrapped gift to a shared pile, and players take turns either opening a new gift or stealing one already opened. Agree a spending limit before anyone shops, and choose gifts that suit almost anyone in the group.',
+    category: 'gifts-personalised',
+    tools: ['gift-finder', 'shopping-budget', 'price-history'],
+    reviewed: '2026-12-16',
+    sections: [
+      { h: 'Secret Santa in five steps', p: [], list: [
+        'Agree the budget, the date and whether gifts are opened together or handed over privately.',
+        'Draw names: paper slips in a hat, or a free online name-drawing tool so remote players can join.',
+        'Allow a short wish list or a “no thanks” list (allergies, no alcohol, no clutter) so the buyer has something to go on.',
+        'Keep the draw secret until the gifts are opened; the reveal is part of the fun.',
+        'Set a back-up plan for anyone who cannot shop in time: a gift card or digital gift at the same value.',
+      ] },
+      { h: 'White Elephant rules', p: [
+        'Everyone brings one wrapped gift within the agreed budget. Players draw numbers to set the order. Player one opens a gift from the pile. Each next player either opens a new gift or steals an opened one; whoever is stolen from opens a new gift or steals from someone else.',
+        'Common house rules keep it moving: a gift can only be stolen two or three times, you cannot steal back the gift just taken from you, and the first player gets a final chance to swap at the end.',
+      ] },
+      { h: 'How to set the budget', p: [
+        'Pick one number everyone can afford without explaining why, and treat it as a limit rather than a target. Office groups usually keep it lower than family groups. State whether tax and shipping are included, and whether handmade or second-hand gifts are welcome.',
+        'Our shopping budget calculator helps split one total across several gifts if you are buying for more than one exchange.',
+      ] },
+      { h: 'Gifts that suit a group', p: ['Ideas that work for most people, whatever the budget:'], list: [
+        'Consumables: good coffee, tea, hot chocolate or snacks (check allergies).',
+        'Cosy basics: socks, a throw blanket, a mug.',
+        'Small tech: a charging cable, a power bank, a phone stand.',
+        'Games: a card or party game the group can play on the day.',
+        'For White Elephant, something everyone wants to steal beats a joke gift nobody keeps.',
+      ] },
+      { h: 'Running late?', p: [
+        'Check the carrier cut-offs in our Christmas shipping deadlines guide. If a parcel will not arrive in time, an e-gift card or digital subscription at the agreed value is fair and arrives instantly. Our Christmas guides group ideas under $25, under $50 and under $100.',
+        'Some links on BuySense are affiliate links: we may earn a commission at no extra cost to you, and it never changes our rankings.',
+      ] },
+    ],
+    faq: [
+      { q: 'What is the difference between Secret Santa and White Elephant?', a: 'Secret Santa pairs each giver with one named recipient. White Elephant pools all gifts and lets players open or steal, so you do not know who will end up with your gift.' },
+      { q: 'Is a gift card acceptable for Secret Santa?', a: 'Usually yes, especially if it is for a shop the person likes. Agree it in advance if your group prefers physical gifts.' },
+      { q: 'How many times can a gift be stolen in White Elephant?', a: 'There is no official rule. Many groups allow two or three steals per gift so the game ends in reasonable time.' },
+    ],
+  },
 ];
 
 export const guideBySlug = (slug: string) => GUIDES.find((g) => g.slug === slug);
