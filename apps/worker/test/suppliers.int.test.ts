@@ -89,6 +89,8 @@ describe('Supplier APIs', () => {
     expect((await supplierItems('printify', { ...base, PRINTIFY_SHOP_ID: '9' }, 'US').catch((e) => e.message))).toMatch(/404/);
   });
 
+  // Direct sales go live only with real payments: PayPal live keys and the live switch.
+  const liveEnv = (): Record<string, string> => ({ ...base, DROPSHIPPING_ENABLED: 'true', PAYPAL_CLIENT_ID: 'id', PAYPAL_CLIENT_SECRET: 'secret', PAYPAL_ENV: 'live', PAYPAL_LIVE_ENABLED: 'true' });
   it('A06 imports supplier feeds only while DROPSHIPPING_ENABLED=true; offers carry cost, price waits for A15', async () => {
     const cj = await ensureSupplierFeed(db, 'cj', 'US');
     expect(cj.created).toBe(true);
@@ -124,14 +126,20 @@ describe('Supplier APIs', () => {
     await job({ ...base, DROPSHIPPING_ENABLED: 'true' });
     expect((await db.query(`SELECT count(*)::int n FROM offers WHERE status='active'`)).rows[0].n).toBe(0);
     await db.query(`UPDATE system_settings SET value='{"supplierOrderingVerified":true,"returnResponsibilityEstablished":true,"taxRequirementsAddressed":true,"fundingLimitsConfigured":true,"maxOrderValueUsd":200}' WHERE key='direct_sale_readiness'`);
-    await job({ ...base, DROPSHIPPING_ENABLED: 'true' });
+    // Readiness ticked but PayPal still in sandbox: shoppers could not pay, so nothing goes live (16 Dec).
+    const sandbox = await job({ ...base, DROPSHIPPING_ENABLED: 'true', PAYPAL_CLIENT_ID: 'id', PAYPAL_CLIENT_SECRET: 'secret' });
+    expect(sandbox.supplierOffersGate).toMatch(/closed/);
+    expect((await db.query(`SELECT count(*)::int n FROM offers WHERE status='active'`)).rows[0].n).toBe(0);
+    // A published product that A14 marked out_of_stock while its offers waited still comes back once the gate opens.
+    await db.query(`UPDATE products SET status='out_of_stock', published_at=now() WHERE id IN (SELECT product_id FROM offers WHERE cost_breakdown IS NOT NULL LIMIT 1)`);
+    await job(liveEnv());
     expect((await db.query(`SELECT count(*)::int n FROM offers WHERE status='active'`)).rows[0].n).toBe(2);
   });
 
   it('pipeline: imported supplier products get a category (A10), a price (A15) and go live (A09) once the gate is open', async () => {
     await db.query(`UPDATE offers SET price=0, min_price=NULL, status='pending'`);
     await db.query(`UPDATE products SET status='research', category_id=NULL`);
-    const job = (code: string) => processJob(db, { ...base, DROPSHIPPING_ENABLED: 'true' }, { id: `p-${Math.random()}`, data: { agentCode: code, trigger: 'manual' }, attemptsMade: 0, opts: { attempts: 1 } } as never) as Promise<any>;
+    const job = (code: string) => processJob(db, liveEnv(), { id: `p-${Math.random()}`, data: { agentCode: code, trigger: 'manual' }, attemptsMade: 0, opts: { attempts: 1 } } as never) as Promise<any>;
     const a10 = await job('A10');
     expect(a10.assigned).toBe(3);
     const cats = (await db.query(`SELECT p.title, c.name FROM products p JOIN categories c ON c.id=p.category_id ORDER BY p.title`)).rows;

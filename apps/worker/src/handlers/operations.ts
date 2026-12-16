@@ -12,7 +12,7 @@ import {
   scoreProduct, SCORING_PROFILES, DEFAULT_PUBLISH_THRESHOLD, DEFAULT_TARGET_MARGINS, decideDirectSale, sumFixed, sumVariable,
   normaliseText, type ScoringProfileName, type FixedCosts, type VariableRates,
 } from '@gacp/core';
-import { CATEGORY_KEYWORDS, screenProduct, SCREEN_VERSION } from '@gacp/core';
+import { CATEGORY_KEYWORDS, screenProduct, SCREEN_VERSION, selectPaymentProvider } from '@gacp/core';
 import type { AgentHandler } from '../context.js';
 
 // ─── A52 Website health ───
@@ -272,8 +272,10 @@ export const productValidation: AgentHandler = async (ctx) => {
     await ctx.log('info', 'validated', { productId: p.id, score: r.score, status });
   }
   // Offer activation: an offer goes live only when it can actually be acted on.
+  // A published product whose only offers were still pending gets marked out_of_stock by A14; it must stay eligible, or it never comes back.
+  const live = `(p.status='active' OR (p.status='out_of_stock' AND p.published_at IS NOT NULL))`;
   const aff = ctx.flags.AFFILIATE_ENABLED
-    ? await ctx.db.query(`UPDATE offers o SET status='active' FROM products p WHERE p.id=o.product_id AND p.status='active' AND o.status='pending'
+    ? await ctx.db.query(`UPDATE offers o SET status='active' FROM products p WHERE p.id=o.product_id AND ${live} AND o.status='pending'
         AND o.model IN ('affiliate','software_affiliate','lead_gen') AND o.tracked_url LIKE 'https://%' AND o.price >= 0 RETURNING o.id`)
     : { rowCount: 0 };
   // Supplier-fulfilled offers go live only when direct selling is fully switched on (S7.6): the flag AND every readiness
@@ -281,17 +283,19 @@ export const productValidation: AgentHandler = async (ctx) => {
   // shows a product the checkout would refuse.
   const rd = (await ctx.db.query(`SELECT value FROM system_settings WHERE key='direct_sale_readiness'`)).rows[0]?.value ?? {};
   const supplierGateOpen = !!ctx.flags.DROPSHIPPING_ENABLED && !!rd.supplierOrderingVerified && !!rd.returnResponsibilityEstablished
-    && !!rd.taxRequirementsAddressed && !!rd.fundingLimitsConfigured && Number(rd.maxOrderValueUsd) > 0;
+    && !!rd.taxRequirementsAddressed && !!rd.fundingLimitsConfigured && Number(rd.maxOrderValueUsd) > 0
+    // Real money only: a "Buy now" button on PayPal sandbox would take shoppers to a test checkout they cannot pay in (16 Dec).
+    && selectPaymentProvider((ctx.env.DEFAULT_MARKET ?? 'US').toUpperCase(), ctx.flags, ctx.env).mode === 'live';
   const withheld = supplierGateOpen ? { rowCount: 0 }
     : await ctx.db.query(`UPDATE offers SET status='pending' WHERE status='active' AND model IN ('dropship','print_on_demand') RETURNING id`);
   const directModels = supplierGateOpen ? ['dropship', 'print_on_demand', 'digital'] : ['digital'];
-  const direct = await ctx.db.query(`UPDATE offers o SET status='active' FROM products p WHERE p.id=o.product_id AND p.status='active' AND o.status='pending'
+  const direct = await ctx.db.query(`UPDATE offers o SET status='active' FROM products p WHERE p.id=o.product_id AND ${live} AND o.status='pending'
       AND o.model = ANY($1::text[]) AND o.cost_breakdown IS NOT NULL AND o.price > 0 AND o.min_price IS NOT NULL AND o.price >= o.min_price RETURNING o.id`, [directModels]);
   const waitingAffiliate = ctx.flags.AFFILIATE_ENABLED ? 0 : Number((await ctx.db.query(`SELECT count(*) n FROM offers WHERE status='pending' AND model IN ('affiliate','software_affiliate','lead_gen')`)).rows[0].n);
   // New live products go into the sitemap on the next tick, not at tomorrow's scheduled SEO run.
   if (published > 0) await ctx.enqueueTask('A23', 'run_now', {}, `a23-after-a09-${ctx.now.toISOString().slice(0, 15)}`);
   return { evaluated: rows.length, published, needsReview: review, keptInResearch: research, threshold, rescreened, clearedByRescreen: cleared,
-    offersActivated: { affiliate: aff.rowCount, direct: direct.rowCount }, supplierOffersGate: supplierGateOpen ? 'open' : 'closed (DROPSHIPPING_ENABLED + Admin → Settings readiness)', supplierOffersWithdrawn: withheld.rowCount, affiliateOffersWaitingForAFFILIATE_ENABLED: waitingAffiliate };
+    offersActivated: { affiliate: aff.rowCount, direct: direct.rowCount }, supplierOffersGate: supplierGateOpen ? 'open' : 'closed (DROPSHIPPING_ENABLED + Admin → Settings readiness + live PayPal)', supplierOffersWithdrawn: withheld.rowCount, affiliateOffersWaitingForAFFILIATE_ENABLED: waitingAffiliate };
 };
 
 // ─── A10 Categorisation (rule-based keyword match on subcategory names) ───
