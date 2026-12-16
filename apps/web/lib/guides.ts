@@ -289,6 +289,47 @@ export const GUIDES: Guide[] = [
       { q: 'How many times can a gift be stolen in White Elephant?', a: 'There is no official rule. Many groups allow two or three steals per gift so the game ends in reasonable time.' },
     ],
   },
+  {
+    slug: 'christmas-gifts-for-coworkers-under-25',
+    title: 'Christmas gifts for coworkers under $25: ideas and office etiquette',
+    description: 'Office-safe Christmas gift ideas for coworkers under $25, how much to spend on a boss or team, and quick options that still arrive before December 25.',
+    answer: 'For coworkers, $10 to $25 is the usual range in US offices. Pick something useful or consumable that suits almost anyone: a good mug, quality coffee or tea, a desk plant, a notebook, or a warm pair of socks. Avoid anything personal (perfume, clothing sizes, alcohol unless you know the office allows it), and keep gifts to a boss modest or give one from the whole team.',
+    category: 'gifts-personalised',
+    tools: ['gift-finder', 'shopping-budget', 'price-history'],
+    reviewed: '2026-12-16',
+    sections: [
+      { h: 'How much to spend', p: [
+        'Most offices settle on a shared limit, often $15, $20 or $25. If there is no rule, stay near the low end so nobody feels pressure to match you.',
+        'Gifts usually flow down or across, not up. If you want to thank a manager, a card or a small group gift from the team is the safer choice than a personal present.',
+        'Use the shopping budget planner to split a fixed amount across several coworkers before you start buying.',
+      ] },
+      { h: 'Gift ideas that suit almost anyone', p: ['Things people use up or keep on their desk work best:'], list: [
+        'A good ceramic mug, alone or with a bag of coffee or tea.',
+        'A small desk plant, a terrarium or a succulent in a neat pot.',
+        'A hardcover notebook or a planner for the new year.',
+        'Warm, fun socks or a soft beanie (no sizing worries).',
+        'A phone stand, a cable organiser or a spare charging cable.',
+        'Hot chocolate, quality chocolate or a small snack box.',
+        'A tote bag for lunches and errands.',
+      ] },
+      { h: 'Things to avoid at work', p: [
+        'Skip anything personal or that needs a size: perfume, jewellery, clothing other than socks or hats. Check before giving alcohol, since many workplaces discourage it.',
+        'Avoid joke gifts that could embarrass someone in front of colleagues. Save those for a White Elephant game where everyone knows the rules.',
+      ] },
+      { h: 'If you are running out of time', p: [
+        'For physical gifts in the US, USPS Ground Advantage needs to ship by about December 17 and Priority Mail by December 18 to arrive before Christmas. Faster services run to December 21 to 23 at a higher price. See our Christmas 2026 shipping deadlines guide for the full list.',
+        'After that, a digital gift card, an app or streaming subscription, or an online class arrives instantly. Print a nice card to hand over in person.',
+      ] },
+      { h: 'Where to look on BuySense', p: [
+        'Our stocking stuffers under $25 and gifts under $50 collections list items with prices and delivery estimates, and the gift finder narrows ideas by budget and interest. Some links are affiliate links, and we may earn a commission at no extra cost to you. BuySense-branded items such as our mug and tote ship from our print partners; their pages show the US delivery estimate before you buy.',
+      ] },
+    ],
+    faq: [
+      { q: 'How much should I spend on a coworker for Christmas?', a: 'Between $10 and $25 is typical in US offices. Follow any limit your team has set, and stay near the low end if there is none.' },
+      { q: 'Should I buy my boss a Christmas gift?', a: 'It is not expected. A card, or a small gift from the whole team, is the usual choice.' },
+      { q: 'What is a good gift for a coworker I do not know well?', a: 'Something consumable or useful for a desk: coffee or tea, chocolate, a mug, a notebook or a small plant.' },
+    ],
+  },
 ];
 
 export const guideBySlug = (slug: string) => GUIDES.find((g) => g.slug === slug);
