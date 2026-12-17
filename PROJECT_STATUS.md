@@ -2,6 +2,9 @@
 
 _Last updated: 13 Dec 2026 (end of build session 1). Update this file at the end of every session; the next session starts here._
 
+## 17 Dec 2026 — 0.8.0 AI shopping agents
+AI shopping agent with store price comparison (/assistant), "Find it for me" requests worked hourly by A40 (never buys), /sell page (AI listing writer + seller applications), and new agent A62 Product Finder (unmatched searches → CJ US warehouse → My Products → A06 → shopper emailed). 59 of 62 agents have handlers. A62 needs CJ_API_KEY (already in Hostinger) and DROPSHIPPING_ENABLED=true for A06 to import. Login/buyer dashboard is a separate thread.
+
 ## 15 Dec 2026 — 0.7.5 security hardening
 Site shield, login/2FA lockouts, form/email ceilings, consent opt-out only, hourly A55 threat watch with click-burst exclusion, Dependabot + weekly audit (SECURITY.md). After deploy, check Admin `/api/admin/security/summary` → `visitorsToldApart` must be true (shield limits are per visitor address). Owner options: make the repo private; Cloudflare free plan in front of Hostinger.
 

@@ -60,14 +60,14 @@ describe('admin auth with mandatory MFA', () => {
   });
   it('overview returns real DB values (AC2)', async () => {
     const r = await request(http).get('/admin/overview').set('Authorization', `Bearer ${token}`).expect(200);
-    expect(r.body.agents.totalAgents).toBe(61);
+    expect(r.body.agents.totalAgents).toBe(62);
     expect(r.body.catalogue.unique_products).toBe(0);
     expect(r.body.finance.today.commissionsApproved).toEqual({});
   });
-  it('lists 61 agents; run-now, pause, resume, schedule edit work and are audited', async () => {
+  it('lists 62 agents; run-now, pause, resume, schedule edit work and are audited', async () => {
     const auth = { Authorization: `Bearer ${token}` };
     const list = await request(http).get('/admin/agents').set(auth).expect(200);
-    expect(list.body).toHaveLength(61);
+    expect(list.body).toHaveLength(62);
     await request(http).post('/admin/agents/A52/run').set(auth).expect(202);
     expect((await db.query(`SELECT 1 FROM agent_tasks WHERE agent_code='A52' AND kind='run_now'`)).rowCount).toBe(1);
     await request(http).post('/admin/agents/A58/pause').set(auth).expect(200);
@@ -226,6 +226,49 @@ describe('public catalogue and affiliate redirect', () => {
       expect(sent.at(-1)).toMatchObject({ to: 'q@example.test', subject: 'Re: Order', replyTo: 'info@example.test' });
       expect((await db.query(`SELECT status FROM customer_enquiries WHERE id=$1`, [e])).rows[0].status).toBe('answered');
     } finally { delete process.env.SMTP_USER; delete process.env.SMTP_PASSWORD; }
+  });
+
+  it('AI shopping agent compares real store offers for found products (owner 17 Dec 2026)', async () => {
+    await request(http).get('/assistant/compare').expect(400);
+    const r = await request(http).get('/assistant/compare?slugs=test-laptop,not-a-product').expect(200);
+    const offers = r.body.offers['test-laptop'];
+    expect(offers.length).toBeGreaterThan(0);
+    expect(offers[0]).toHaveProperty('store'); expect(offers[0]).toHaveProperty('price');
+    for (let i = 1; i < offers.length; i++) expect(offers[i].price + (offers[i].shipping ?? 0)).toBeGreaterThanOrEqual(offers[i - 1].price + (offers[i - 1].shipping ?? 0));
+    expect(r.body.offers['not-a-product']).toBeUndefined();
+  });
+
+  it('find-it-for-me requests: honest without email, double opt-in, one-click stop, A40 queued on confirm', async () => {
+    const body = { email: 'buyer@example.test', request: 'I need a standing desk under $300', maxPrice: 300, currency: 'USD' };
+    await request(http).post('/requests').send({ ...body, maxPrice: -1 }).expect(400);
+    await request(http).post('/requests').send(body).expect(503);
+    const sent: any[] = [];
+    setMailTransportForTests(() => ({ sendMail: async (m: any) => { sent.push(m); return { messageId: `m${sent.length}` }; }, verify: async () => true }));
+    process.env.SMTP_USER = 'info@example.test'; process.env.SMTP_PASSWORD = 'not-a-real-password';
+    try {
+      await request(http).post('/requests').send({ ...body, request: 'please find me' }).expect(400); // no product words
+      const r = await request(http).post('/requests').send(body).expect(201);
+      const q = (await db.query(`SELECT terms, active, confirm_token, stop_token FROM shopping_requests WHERE id=$1`, [r.body.id])).rows[0];
+      expect(q.terms).toBe('standing desk'); expect(q.active).toBe(false);
+      expect(sent[0].text).toContain(`/api/requests/confirm?token=${q.confirm_token}`);
+      expect(sent[0].text).toMatch(/never buy anything/);
+      await request(http).get(`/requests/confirm?token=${q.confirm_token}`).expect(200);
+      expect((await db.query(`SELECT active FROM shopping_requests WHERE id=$1`, [r.body.id])).rows[0].active).toBe(true);
+      expect((await db.query(`SELECT count(*)::int n FROM agent_tasks WHERE agent_code='A40' AND created_by='api'`)).rows[0].n).toBe(1);
+      await request(http).get(`/requests/stop?token=${q.stop_token}`).expect(200);
+      expect((await db.query(`SELECT active FROM shopping_requests WHERE id=$1`, [r.body.id])).rows[0].active).toBe(false);
+    } finally { delete process.env.SMTP_USER; delete process.env.SMTP_PASSWORD; }
+  });
+
+  it('seller applications reach the support inbox for A41; the AI listing writer refuses honestly without AI set up', async () => {
+    await request(http).post('/sellers/apply').send({ email: 'shop@example.test', business: 'Green Pots', products: 'short' }).expect(400);
+    await request(http).post('/sellers/apply').send({ email: 'shop@example.test', business: 'Green Pots', products: 'Handmade ceramic planters, $15-40', company: 'bot' }).expect(400);
+    await request(http).post('/sellers/apply').send({ email: 'shop@example.test', business: 'Green Pots', products: 'Handmade ceramic planters, $15-40' }).expect(201);
+    const e = (await db.query(`SELECT subject, body FROM customer_enquiries WHERE email='shop@example.test'`)).rows[0];
+    expect(e.subject).toBe('Seller application: Green Pots'); expect(e.body).toContain('Handmade ceramic planters');
+    const saved = process.env.LLM_API_KEY; delete process.env.LLM_API_KEY;
+    try { await request(http).post('/sellers/listing-draft').send({ product: 'Planter', notes: 'Ceramic, 12 cm, drainage hole' }).expect(503); }
+    finally { if (saved) process.env.LLM_API_KEY = saved; }
   });
   it('Cuelinks self-test makes real-shaped API calls and marks the programme integrated only on success', async () => {
     const auth = { Authorization: `Bearer ${adminToken}` };

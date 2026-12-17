@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.0 — 17 Dec 2026 — AI shopping agents for shoppers and sellers (S12, S8, S19)
+Owner: "Add these in our website to interact more users" (universal AI shopping agent, AI sales agent for every seller, AI purchasing agent) and "if we don't have that product which users search, one agent should search the product and give them to product agent to add that and also inform customer".
+- /assistant is now the AI shopping agent: table of real store-by-store prices (cheapest incl. delivery first) for the top matches via GET /assistant/compare, plus "Find it for me".
+- "Find it for me" (AI purchasing agent): need + budget + email, double opt-in (POST /requests, /requests/confirm, /requests/stop). A40 runs hourly and emails only new real catalogue matches under budget, max once a day, for 30 days. It never buys or pays; every email says so. Migration 0031 (shopping_requests, email kinds request_confirm/request_match, A40 schedule hourly).
+- A62 Product Finder (new agent, 62 in total): demand from searches with no results and unmatched requests → CJdropshipping catalogue search (listV2, US warehouse) → items whose name has every wanted word, max 2 per keyword and 20 a day, added to My Products → A06 imports them through the usual quality/pricing gates → A40 emails the shoppers who asked. product_gaps table; gives up after 3 tries (then the owner's daily list from A07 still names it).
+- /sell "AI sales assistant for every seller": free AI listing writer (POST /sellers/listing-draft, seller's facts only, shared A40 daily cap) and seller application (POST /sellers/apply → support inbox, A41). Seller catalogue and seller support chat are shown as "In development".
+- Site-wide "Ask AI" button, homepage "Let AI do the shopping legwork" strip, "Find it for me" on empty search results, Sell links in header and footer, /sell in sitemap.
+
 ## 0.7.6 — 16 Dec 2026 — Products first, categories in one line (S4/S5 storefront)
 Owner: "when we click at any category no products are showing"; "make categories in dropdown in one liner"; "customers can see the products in front page ... like in amazon or flipkart".
 - Found live: 12 of 18 categories had no products (sports, auto, pet, office, industrial, AI, SaaS, digital, education, travel, services, garden, hobbies).

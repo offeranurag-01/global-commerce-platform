@@ -35,10 +35,10 @@ beforeAll(async () => {
 afterAll(async () => { await db?.end(); });
 
 describe('agents and scheduling', () => {
-  it('registers 61 agents; unimplemented ones are honestly disabled, not faked', async () => {
+  it('registers 62 agents; unimplemented ones are honestly disabled, not faked', async () => {
     await refreshAgentStates(db, env, flagsFromEnv(env));
     const r = await db.query(`SELECT code, state, unmet_requirements FROM agent_definitions ORDER BY code`);
-    expect(r.rowCount).toBe(61);
+    expect(r.rowCount).toBe(62);
     for (const row of r.rows) {
       if (!HANDLERS[row.code]) {
         expect(row.state).toBe('disabled');

@@ -50,6 +50,15 @@ export default async function Home() {
       <div className="mx-auto max-w-7xl px-4"><OwnProductsStrip title="New arrivals: our own bonsai and terrariums" note={country === 'IN' ? undefined : 'Available in India only (sold and delivered by Amazon.in). Price and delivery date are shown on Amazon.in.'} /></div>
 
 
+      <section className="mx-auto max-w-7xl px-4 py-6" aria-labelledby="ai-agents">
+        <h2 id="ai-agents" className="text-2xl">Let AI do the shopping legwork</h2>
+        <div className="mt-4 grid gap-4 md:grid-cols-3">
+          <Link href="/assistant" className="card hover:border-teal-500"><p className="font-semibold">AI shopping agent</p><p className="mt-1 text-sm text-ink-600">Say what you need and your budget. It searches our partner stores and compares their actual prices.</p><p className="mt-2 text-sm text-teal-700">Ask now →</p></Link>
+          <Link href="/assistant#find-it" className="card hover:border-teal-500"><p className="font-semibold">Find it for me</p><p className="mt-1 text-sm text-ink-600">Can’t find it? Our agents keep looking and email you real matches under your budget. You decide; nothing is bought for you.</p><p className="mt-2 text-sm text-teal-700">Start a request →</p></Link>
+          <Link href="/sell" className="card hover:border-teal-500"><p className="font-semibold">AI sales assistant for sellers</p><p className="mt-1 text-sm text-ink-600">Small business? Write better listings with our free AI writer and apply to sell to {BRAND} shoppers.</p><p className="mt-2 text-sm text-teal-700">For sellers →</p></Link>
+        </div>
+      </section>
+
       <section className="mx-auto max-w-7xl px-4 py-12">
         <div className="flex items-end justify-between"><h2 className="text-2xl">Free shopping tools</h2><Link href="/tools" className="text-sm text-teal-700">All tools</Link></div>
         <ul className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
