@@ -46,6 +46,7 @@ export const DEFAULT_MAPPING: Required<Record<keyof FeedItem, string[]>> = {
   availability: ['availability', 'g:availability', 'in_stock', 'stock_status'],
   category: ['product_type', 'g:product_type', 'google_product_category', 'g:google_product_category', 'category', 'merchant_category', 'category_name'],
   shipping: ['delivery_cost', 'shipping_cost', 'shipping', 'g:shipping'],
+  deliveryInfo: ['delivery_time', 'shipping_time', 'delivery_period', 'g:shipping_time'],
 };
 
 // ─── CSV ───
@@ -177,6 +178,7 @@ export function normaliseFeed(records: Record<string, unknown>[], opts: { mappin
       availability: availability(pick(rec, map.availability)),
       category: pick(rec, map.category)?.slice(0, 300),
       shipping: ship ? ship.value : undefined,
+      deliveryInfo: pick(rec, map.deliveryInfo)?.replace(/\s+/g, ' ').trim().slice(0, 120) || undefined,
     });
   });
   return { items, rejected };
