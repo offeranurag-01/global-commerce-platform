@@ -626,7 +626,8 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 - [ ] D15 Supplier outreach by A37 (owner OK'd 20/day; awaiting owner OK of the email template)
 - [x] D16 Supplier accounts, verification, CSV catalogue, supplier quotes on RFQs, buyer comparison + proceed — 0.9.2, apps/api/test/supplier.int.test.ts
 - [ ] D16b New-RFQ alerts to verified suppliers, supplier catalogue → shop import, written supplier commission terms (owner)
-- [ ] D17 API keys, rate limits, metering, MCP server (Phase C)
+- [x] D17 API keys, rate limits, metering, REST API v1, MCP server, docs — 0.9.3, apps/api/test/developer.int.test.ts
+- [ ] D17b Usage-based API pricing and billing (awaiting owner price decision)
 
 ## Frontend redesign (owner 17 Dec 2026)
 - [x] R1 Design system (navy/teal, Manrope + Inter, shared components) — 0.10.0

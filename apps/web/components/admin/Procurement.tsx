@@ -14,12 +14,13 @@ async function call(path: string, init?: RequestInit): Promise<{ ok: boolean; st
 
 export function Procurement() {
   const [quotes, setQuotes] = useState<Json[]>([]); const [prospects, setProspects] = useState<Json[]>([]); const [exps, setExps] = useState<Json[]>([]);
-  const [demand, setDemand] = useState<Json>(null); const [suppliers, setSuppliers] = useState<Json[]>([]); const [pStatus, setPStatus] = useState(''); const [msg, setMsg] = useState('');
+  const [demand, setDemand] = useState<Json>(null); const [suppliers, setSuppliers] = useState<Json[]>([]); const [apiUse, setApiUse] = useState<Json>(null); const [pStatus, setPStatus] = useState(''); const [msg, setMsg] = useState('');
   const load = useCallback(() => {
     void call('/admin/procurement/quotes').then((r) => r.ok && setQuotes(r.data));
     void call(`/admin/procurement/prospects${pStatus ? `?status=${pStatus}` : ''}`).then((r) => r.ok && setProspects(r.data));
     void call('/admin/procurement/experiments').then((r) => r.ok && setExps(r.data));
     void call('/admin/procurement/suppliers').then((r) => r.ok && setSuppliers(r.data));
+    void call('/admin/developer/usage').then((r) => r.ok && setApiUse(r.data));
     void call('/admin/divisions/summary').then((r) => r.ok && setDemand(r.data));
   }, [pStatus]);
   useEffect(load, [load]);
@@ -36,6 +37,13 @@ export function Procurement() {
           <p>Price {q.unit_price.toFixed(2)}/unit · total {q.total.toFixed(2)} {q.currency_code} · our cost {q.unit_cost.toFixed(2)}/unit · margin {q.margin.toFixed(2)} · valid until {String(q.valid_until).slice(0, 10)}</p>
           {q.status === 'draft' && <div className="mt-2 flex gap-2"><button className="btn-primary" onClick={() => void post(`/admin/procurement/quotes/${q.id}/approve`)}>Approve and email buyer</button><button className="btn-ghost" onClick={() => void post(`/admin/procurement/quotes/${q.id}/decline`)}>Decline</button></div>}
         </li>))}</ul>}
+    </section>
+    <section className="card">
+      <h3 className="text-base">API and MCP usage (free beta)</h3>
+      <p className="mt-1 text-xs text-ink-500">Keys created at /developers/keys. Calls are metered per key for future usage pricing (your decision).</p>
+      {!apiUse?.keys?.length ? <p className="mt-3 text-ink-600">No API keys yet.</p> : <ul className="mt-3 space-y-1">{apiUse.keys.map((k: Json) => (
+        <li key={k.prefix}>{k.prefix}… “{k.name}” · {k.email} · {k.status} · today {k.today} · 30 days {k.last30}</li>))}</ul>}
+      {apiUse?.endpoints?.length > 0 && <p className="mt-2 text-xs text-ink-600">Last 30 days: {apiUse.endpoints.map((e: Json) => `${e.endpoint} ${e.calls}${e.errors ? ` (${e.errors} errors)` : ''}`).join(' · ')}</p>}
     </section>
     <section className="card">
       <h3 className="text-base">Registered suppliers</h3>

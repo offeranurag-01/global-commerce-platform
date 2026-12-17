@@ -3,6 +3,8 @@
 
 ## 17 Dec 2026 — 0.10.0 frontend redesign
 New look site-wide from the owner's concept (design system, homepage, nav, assistant, product pages, checkout, business/RFQ). Audit script: `node scripts/audit-site.mjs <base> [--submit-checkout] [--skip-images]`. Rollback point = main before the redesign merge (revert the squash commit). Next: real-photo staging preview check by the owner, then merge; re-run the audit against the live site after deploy (without --submit-checkout, since PayPal is live).
+## 17 Dec 2026 — 0.9.3 BuySense API + MCP (free beta)
+Self-serve keys at /developers/keys, REST API v1 and MCP server at /api/mcp (search, offers, quote comparison, RFQ with email confirmation), limits 1,000/day and 60/min per key, usage metered. Migration 0044. Docs /developers/docs. Next: supplier outreach by A37 (owner: 50-75/day from info@buysense.online, ramp 25→50→75), API pricing (owner).
 
 ## 17 Dec 2026 — 0.9.2 supplier portal
 /supplier (register → owner verifies → CSV catalogue, open RFQs, quotes) and /account/rfqs (buyer compares supplier quotes by total cost; "Proceed" creates an owner action, nothing is charged). Migration 0041. Admin → Procurement → Registered suppliers. Next: RFQ alerts to verified suppliers, supplier catalogue import, A37 outreach once the owner OKs the email template, then Phase C (API keys/MCP).
