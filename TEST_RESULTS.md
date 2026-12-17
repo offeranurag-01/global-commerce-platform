@@ -1,5 +1,30 @@
 # Test results
 
+## 17 Dec 2026 — 0.9.11 supplier terms + buyer outreach (owner items 8, 6)
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/core` unit | **83 / 83 pass** | supplier-terms.test.ts: approved rates inside ranges, published text carries the approved decisions, no commission before acceptance of the current version, agreed rate overrides with reference, out-of-range rate refused |
+| `@gacp/api` integration | **93 / 93 pass** | quoting blocked until terms accepted; acceptance checks version and tick, audited; commission 1% of goods value stored on the accepted quote and in the owner action; shop listing needs terms; admin agreed rates only inside ranges with a written-agreement note |
+| `@gacp/worker` integration | **147 / 147 pass** (26 files) | buyer-outreach.int.test.ts: settings (25/day, 1 follow-up, 8 countries, no EU), honest email with opt-out and postal address, only allowed countries, cap, separate from supplier counts, one follow-up only, reply/stop suppresses, pause |
+| `@gacp/web` | **20 / 20 pass**; root build pass | |
+
+## 17 Dec 2026 — 0.9.10 RFQ alerts for verified suppliers (owner item 4)
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/worker` integration | **141 / 141 pass** (25 files) | matching by ships-to and category/catalogue words; one digest a day; only verified suppliers with alerts on; unconfirmed RFQs left out; no buyer email, company or budget |
+| `@gacp/api` integration | **92 / 92 pass** | PUT /supplier/alerts on/off |
+| `@gacp/web` | **20 / 20 pass**; root build pass | |
+
+
+## 17 Dec 2026 — 0.9.9 pricing plan step 1
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/core` unit | **79 / 79 pass** | owner prices; paid plans never live without approval; one fee per transaction (RFQ vs Business, savings replaces commission); out-of-range rates and missing agreements refused; 30-day review |
+| `@gacp/api` divisions | **8 / 8 pass** | GET /pricing statuses before and after pricing_live |
+| `@gacp/worker` procurement | **4 / 4 pass** | A61 pricing review once per 30 days, real numbers, no price change |
+| `@gacp/web` | **20 / 20 pass**; root build pass | /pricing renders per request |
+
+
 ## 17 Dec 2026 — 0.9.8 US supplier items in the shop (owner item 10)
 | Suite | Result | Covers |
 |---|---|---|

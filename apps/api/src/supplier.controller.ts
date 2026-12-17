@@ -18,7 +18,7 @@ import type { Request, Response } from 'express';
 import type pg from 'pg';
 import { z } from 'zod';
 import { sendMail, smtpConfig, outreachStopValid, syncSupplierShop } from '@gacp/db';
-import { compareQuotes, type ParsedQuote } from '@gacp/core';
+import { compareQuotes, type ParsedQuote, SUPPLIER_TERMS_VERSION, SUPPLIER_DEFAULT_RATES, termsAccepted, supplierFeeAgreement, transactionFee } from '@gacp/core';
 import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
 import { loadBuyer, type BuyerUser } from './account.controller.js';
@@ -127,11 +127,27 @@ export class SupplierController {
   @Get('supplier/me')
   async me(@Req() req: Request) {
     const u = await this.user(req);
-    const s = (await this.db.query(`SELECT id, company, website, country_code, contact_name, phone, kind, categories, ships_to, description, status, status_note, shop_listing, shop_synced_at, shop_sync_result, created_at
+    const s = (await this.db.query(`SELECT id, company, website, country_code, contact_name, phone, kind, categories, ships_to, description, status, status_note, shop_listing, shop_synced_at, shop_sync_result, rfq_alerts, created_at,
+      terms_version, terms_accepted_at, rfq_rate::float, business_rate::float
       FROM supplier_accounts WHERE user_id=$1`, [u.id])).rows[0] ?? null;
     const counts = s ? (await this.db.query(`SELECT (SELECT count(*)::int FROM supplier_catalog_items WHERE supplier_id=$1) items,
       (SELECT count(*)::int FROM rfq_quotes WHERE supplier_id=$1) quotes`, [s.id])).rows[0] : null;
-    return { email: u.email, supplier: s, counts };
+    const terms = s ? { current: SUPPLIER_TERMS_VERSION, accepted: termsAccepted(s), acceptedAt: s.terms_accepted_at,
+      rates: { rfq: s.rfq_rate ?? SUPPLIER_DEFAULT_RATES.rfq, business: s.business_rate ?? SUPPLIER_DEFAULT_RATES.business } } : null;
+    return { email: u.email, supplier: s, counts, terms };
+  }
+
+  /** Supplier accepts the published supplier terms (owner item 8). Stored with the version accepted; audited. */
+  @Post('supplier/terms/accept') @HttpCode(200) @Throttle(FORM_LIMIT)
+  async acceptTerms(@Body() body: unknown, @Req() req: Request) {
+    const { u, s } = await this.supplier(req);
+    const p = z.object({ version: z.string(), accept: z.literal(true) }).safeParse(body);
+    if (!p.success) throw new BadRequestException('Tick the box to accept the supplier terms.');
+    if (p.data.version !== SUPPLIER_TERMS_VERSION) throw new BadRequestException('The terms have changed. Please reload the page and read the current version.');
+    if (s.status === 'rejected' || s.status === 'suspended') throw new ForbiddenException('This supplier account cannot accept terms.');
+    await this.db.query(`UPDATE supplier_accounts SET terms_version=$2, terms_accepted_at=now(), terms_accepted_by=$3, updated_at=now() WHERE id=$1`, [s.id, SUPPLIER_TERMS_VERSION, u.id]);
+    await audit(this.db, u.id, 'supplier_terms_accepted', 'supplier_account', s.id, { version: SUPPLIER_TERMS_VERSION }, req.ip);
+    return { ok: true, version: SUPPLIER_TERMS_VERSION };
   }
 
   @Post('supplier/register') @HttpCode(201) @Throttle(FORM_LIMIT)
@@ -185,6 +201,16 @@ export class SupplierController {
     return { saved: rows.length, errors: [], shop };
   }
 
+  /** Daily RFQ alert emails on/off (owner item 4). */
+  @Put('supplier/alerts') @HttpCode(200)
+  async setAlerts(@Body() body: unknown, @Req() req: Request) {
+    const { s } = await this.supplier(req);
+    const p = z.object({ on: z.boolean() }).safeParse(body);
+    if (!p.success) throw new BadRequestException();
+    await this.db.query(`UPDATE supplier_accounts SET rfq_alerts=$2, updated_at=now() WHERE id=$1`, [s.id, p.data.on]);
+    return { ok: true, rfqAlerts: p.data.on };
+  }
+
   @Get('supplier/catalog')
   async catalog(@Req() req: Request) {
     const { s } = await this.supplier(req);
@@ -208,6 +234,7 @@ export class SupplierController {
   async quote(@Param('id') id: string, @Body() body: unknown, @Req() req: Request) {
     if (!Uuid.safeParse(id).success) throw new BadRequestException();
     const { s } = await this.supplier(req, true);
+    if (!termsAccepted(s)) throw new ForbiddenException('Please accept the supplier terms (at the top of the portal) before you quote.');
     const p = Quote.safeParse(body);
     if (!p.success) throw new BadRequestException(p.error.issues[0]?.message ?? 'Please check the quote.');
     const d = p.data;
@@ -279,18 +306,25 @@ export class SupplierController {
   async proceed(@Param('rid') rid: string, @Param('qid') qid: string, @Req() req: Request) {
     if (!Uuid.safeParse(rid).success || !Uuid.safeParse(qid).success) throw new BadRequestException();
     const u = await this.user(req);
-    const q = (await this.db.query(`SELECT q.*, s.company, s.status supplier_status, su.email supplier_email, r.request_text, r.email buyer_email
+    const q = (await this.db.query(`SELECT q.*, s.company, s.status supplier_status, s.terms_version, s.terms_accepted_at, s.rfq_rate, s.business_rate, s.rate_agreement_ref,
+      su.email supplier_email, r.request_text, r.email buyer_email
       FROM rfq_quotes q JOIN supplier_accounts s ON s.id=q.supplier_id JOIN users su ON su.id=s.user_id JOIN shopping_requests r ON r.id=q.request_id
       WHERE q.id=$1 AND q.request_id=$2 AND r.kind='business' AND lower(r.email::text)=lower($3)`, [qid, rid, u.email])).rows[0];
     if (!q || q.supplier_status !== 'verified') throw new NotFoundException();
     if (q.status !== 'submitted') throw new BadRequestException(`This quote is ${q.status}.`);
     if (new Date(q.valid_until).getTime() + 86400_000 < Date.now()) throw new BadRequestException('This quote has expired.');
     const total = Number(q.unit_price) * q.quantity + Number(q.shipping) + Number(q.tax) + Number(q.fees);
-    await this.db.query(`UPDATE rfq_quotes SET status='accepted', decided_at=now(), updated_at=now() WHERE id=$1`, [qid]);
+    // The one commission this order would carry under the supplier's accepted terms (basis excludes tax and shipping).
+    // Recorded as expected only: not revenue until paid, delivered and past the 30-day return window.
+    const agreement = supplierFeeAgreement(q, 'rfq');
+    const fee = transactionFee({ amount: Number(q.unit_price) * q.quantity + Number(q.fees), currency: q.currency_code, origin: 'rfq', agreements: agreement ? [agreement] : [] });
+    await this.db.query(`UPDATE rfq_quotes SET status='accepted', decided_at=now(), updated_at=now(),
+      commission_kind=$2, commission_rate=$3, commission_amount=$4, commission_ref=$5 WHERE id=$1`,
+      [qid, fee.kind, fee.kind ? fee.rate : null, fee.kind ? fee.fee : null, agreement?.agreementRef ?? null]);
     await this.db.query(`UPDATE shopping_requests SET active=false WHERE id=$1`, [rid]);
     await ownerAction(this.db, { kind: 'agreement', service: 'rfq', dedupeKey: `rfq-proceed-${qid}`,
       title: `Buyer wants to proceed: ${q.quantity} × ${String(q.request_text).slice(0, 60)} from ${q.company} (${total.toFixed(2)} ${q.currency_code})`,
-      reason: `Buyer ${u.email} chose ${q.company}'s quote (unit ${Number(q.unit_price).toFixed(2)}, total ${total.toFixed(2)} ${q.currency_code}, lead ${q.lead_days} days). Nothing has been charged or ordered.`,
+      reason: `Buyer ${u.email} chose ${q.company}'s quote (unit ${Number(q.unit_price).toFixed(2)}, total ${total.toFixed(2)} ${q.currency_code}, lead ${q.lead_days} days). Expected commission: ${fee.kind ? `${(fee.rate * 100).toFixed(2)}% of ${fee.basis.toFixed(2)} = ${fee.fee.toFixed(2)} ${q.currency_code} (${fee.reason}), due 30 days after delivery` : `none (${fee.reason})`}. Nothing has been charged or ordered.`,
       recommended: `Confirm stock, terms and your commission with ${q.company} (${q.supplier_email}), then send the buyer a PayPal payment request. Pay the supplier only after the buyer has paid.` });
     if (smtpConfig(process.env)) {
       await sendMail(this.db, process.env, { kind: 'supplier_notice', to: q.supplier_email, relatedId: qid,
@@ -309,7 +343,7 @@ export class SupplierAdminController {
   @Get('procurement/suppliers')
   async list() {
     return (await this.db.query(`SELECT s.id, s.company, s.website, s.country_code, s.contact_name, s.phone, s.kind, s.categories, s.ships_to, s.description, s.status, s.status_note,
-        s.created_at, s.decided_at, u.email, s.shop_listing, s.shop_agreement_note, s.shop_agreement_at, s.shop_synced_at, s.shop_sync_result,
+        s.created_at, s.decided_at, u.email, s.terms_version, s.terms_accepted_at, s.rfq_rate::float, s.business_rate::float, s.rate_agreement_ref, s.shop_listing, s.shop_agreement_note, s.shop_agreement_at, s.shop_synced_at, s.shop_sync_result,
         (SELECT count(*)::int FROM supplier_catalog_items c WHERE c.supplier_id=s.id) items,
         (SELECT count(*)::int FROM supplier_catalog_items c WHERE c.supplier_id=s.id AND c.ships_from='US' AND c.currency_code='USD' AND c.us_shipping IS NOT NULL AND c.moq=1) us_items,
         (SELECT count(*)::int FROM offers o JOIN product_feeds f ON f.id=s.shop_feed_id WHERE o.source_merchant=f.merchant_name AND o.status='active') shop_live,
@@ -323,12 +357,22 @@ export class SupplierAdminController {
     const settings = (await this.db.query(`SELECT value FROM system_settings WHERE key='supplier_outreach'`)).rows[0]?.value ?? null;
     const n = async (sql: string) => Number((await this.db.query(sql)).rows[0].n);
     return { settings,
-      sentToday: await n(`SELECT count(*) n FROM outreach_log WHERE direction='out' AND status='sent' AND sent_at >= date_trunc('day', now())`),
-      sent7d: await n(`SELECT count(*) n FROM outreach_log WHERE direction='out' AND status='sent' AND sent_at > now() - interval '7 days'`),
-      replies7d: await n(`SELECT count(*) n FROM outreach_log WHERE direction='in' AND created_at > now() - interval '7 days'`),
+      sentToday: await n(`SELECT count(*) n FROM outreach_log WHERE direction='out' AND status='sent' AND buyer_prospect_id IS NULL AND sent_at >= date_trunc('day', now())`),
+      sent7d: await n(`SELECT count(*) n FROM outreach_log WHERE direction='out' AND status='sent' AND buyer_prospect_id IS NULL AND sent_at > now() - interval '7 days'`),
+      replies7d: await n(`SELECT count(*) n FROM outreach_log WHERE direction='in' AND buyer_prospect_id IS NULL AND created_at > now() - interval '7 days'`),
       suppressed: await n(`SELECT count(*) n FROM outreach_suppressions`),
       withEmail: await n(`SELECT count(*) n FROM partner_prospects WHERE contact_email IS NOT NULL AND status='prospect'`),
-      recent: (await this.db.query(`SELECT l.direction, l.to_email, l.subject, l.status, l.step, coalesce(l.sent_at, l.created_at) at, p.name FROM outreach_log l LEFT JOIN partner_prospects p ON p.id=l.prospect_id ORDER BY coalesce(l.sent_at, l.created_at) DESC LIMIT 30`)).rows };
+      recent: (await this.db.query(`SELECT l.direction, l.to_email, l.subject, l.status, l.step, coalesce(l.sent_at, l.created_at) at, coalesce(p.name, b.name) as name,
+          CASE WHEN l.buyer_prospect_id IS NOT NULL THEN 'buyer' ELSE 'supplier' END audience
+        FROM outreach_log l LEFT JOIN partner_prospects p ON p.id=l.prospect_id LEFT JOIN buyer_prospects b ON b.id=l.buyer_prospect_id ORDER BY coalesce(l.sent_at, l.created_at) DESC LIMIT 30`)).rows,
+      buyers: {
+        settings: (await this.db.query(`SELECT value FROM system_settings WHERE key='buyer_outreach'`)).rows[0]?.value ?? null,
+        sentToday: await n(`SELECT count(*) n FROM outreach_log WHERE direction='out' AND status='sent' AND buyer_prospect_id IS NOT NULL AND sent_at >= date_trunc('day', now())`),
+        sent7d: await n(`SELECT count(*) n FROM outreach_log WHERE direction='out' AND status='sent' AND buyer_prospect_id IS NOT NULL AND sent_at > now() - interval '7 days'`),
+        replies7d: await n(`SELECT count(*) n FROM outreach_log WHERE direction='in' AND buyer_prospect_id IS NOT NULL AND created_at > now() - interval '7 days'`),
+        waiting: await n(`SELECT count(*) n FROM buyer_prospects WHERE status='prospect' AND contact_email IS NOT NULL`),
+        byCountry: (await this.db.query(`SELECT country_code, count(*)::int prospects, count(*) FILTER (WHERE status<>'prospect')::int contacted FROM buyer_prospects GROUP BY 1 ORDER BY 2 DESC`)).rows,
+      } };
   }
 
   @Post('procurement/outreach/:state') @HttpCode(200)
@@ -336,6 +380,15 @@ export class SupplierAdminController {
     if (!['on', 'off'].includes(state)) throw new BadRequestException();
     await this.db.query(`UPDATE system_settings SET value = value || jsonb_build_object('enabled', $1::boolean), updated_at=now(), updated_by=$2 WHERE key='supplier_outreach'`, [state === 'on', req.user.id]);
     await audit(this.db, req.user.id, `supplier_outreach_${state}`, 'system_settings', 'supplier_outreach', undefined, req.ip);
+    return { ok: true, enabled: state === 'on' };
+  }
+
+  /** Buyer outreach (owner item 6) pause/resume, separate from supplier outreach. */
+  @Post('procurement/buyer-outreach/:state') @HttpCode(200)
+  async setBuyerOutreach(@Param('state') state: string, @Req() req: { user: SessionUser; ip?: string }) {
+    if (!['on', 'off'].includes(state)) throw new BadRequestException();
+    await this.db.query(`UPDATE system_settings SET value = value || jsonb_build_object('enabled', $1::boolean), updated_at=now(), updated_by=$2 WHERE key='buyer_outreach'`, [state === 'on', req.user.id]);
+    await audit(this.db, req.user.id, `buyer_outreach_${state}`, 'system_settings', 'buyer_outreach', undefined, req.ip);
     return { ok: true, enabled: state === 'on' };
   }
 
@@ -347,15 +400,39 @@ export class SupplierAdminController {
   async shopListing(@Param('id') id: string, @Param('state') state: string, @Body() body: unknown, @Req() req: { user: SessionUser; ip?: string }) {
     if (!Uuid.safeParse(id).success || !['on', 'off'].includes(state)) throw new BadRequestException();
     const note = z.object({ agreement: z.string().trim().max(1000).optional() }).parse(body ?? {}).agreement ?? '';
-    const s = (await this.db.query(`SELECT id, status FROM supplier_accounts WHERE id=$1`, [id])).rows[0];
+    const s = (await this.db.query(`SELECT id, status, terms_version, terms_accepted_at FROM supplier_accounts WHERE id=$1`, [id])).rows[0];
     if (!s) throw new NotFoundException();
     if (state === 'on') {
       if (s.status !== 'verified') throw new BadRequestException('Verify the supplier first.');
+      if (!termsAccepted(s)) throw new BadRequestException('The supplier has not accepted the current supplier terms yet.');
       if (note.length < 10) throw new BadRequestException('Say where the supplier\'s written dropship agreement is (e.g. "email 18 Dec: blind ship to US customers, prices held 30 days, returns accepted 30 days").');
       await this.db.query(`UPDATE supplier_accounts SET shop_listing='on', shop_agreement_note=$2, shop_agreement_at=now(), shop_agreement_by=$3, updated_at=now() WHERE id=$1`, [id, note, req.user.id]);
     } else await this.db.query(`UPDATE supplier_accounts SET shop_listing='off', updated_at=now() WHERE id=$1`, [id]);
     await audit(this.db, req.user.id, `supplier_shop_${state}`, 'supplier_account', id, state === 'on' ? { agreement: note } : undefined, req.ip);
     return { ok: true, shop: await syncSupplierShop(this.db, id) };
+  }
+
+  /**
+   * A supplier-specific commission rate (percent, inside the owner's ranges), agreed in writing. Empty values go back to the
+   * standard rate. Binding, so admin only, audited, and the note must say where the written agreement is.
+   */
+  @Post('procurement/suppliers/:id/rates') @HttpCode(200)
+  async setRates(@Param('id') id: string, @Body() body: unknown, @Req() req: { user: SessionUser; ip?: string }) {
+    if (!Uuid.safeParse(id).success) throw new BadRequestException();
+    const pct = z.union([z.number(), z.null()]).optional();
+    const p = z.object({ rfqPercent: pct, businessPercent: pct, agreement: z.string().trim().max(500).optional() }).safeParse(body ?? {});
+    if (!p.success) throw new BadRequestException('Give rates as percentages, e.g. 0.75.');
+    const rfq = p.data.rfqPercent == null ? null : p.data.rfqPercent / 100;
+    const business = p.data.businessPercent == null ? null : p.data.businessPercent / 100;
+    if (rfq != null && !(rfq >= 0.005 && rfq <= 0.01)) throw new BadRequestException('RFQ commission must be between 0.5% and 1%.');
+    if (business != null && !(business >= 0.01 && business <= 0.02)) throw new BadRequestException('Business commission must be between 1% and 2%.');
+    const note = p.data.agreement ?? '';
+    if ((rfq != null || business != null) && note.length < 10) throw new BadRequestException('Say where the written rate agreement is (e.g. "email 19 Dec, 0.75% RFQ for 12 months").');
+    const r = await this.db.query(`UPDATE supplier_accounts SET rfq_rate=$2, business_rate=$3, rate_agreement_ref=$4, updated_at=now() WHERE id=$1 RETURNING id`,
+      [id, rfq, business, rfq != null || business != null ? note : null]);
+    if (!r.rowCount) throw new NotFoundException();
+    await audit(this.db, req.user.id, 'supplier_rates_set', 'supplier_account', id, { rfq, business, agreement: note || null }, req.ip);
+    return { ok: true, rfqRate: rfq ?? SUPPLIER_DEFAULT_RATES.rfq, businessRate: business ?? SUPPLIER_DEFAULT_RATES.business };
   }
 
   @Post('procurement/suppliers/:id/:decision') @HttpCode(200)

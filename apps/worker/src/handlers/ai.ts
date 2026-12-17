@@ -12,7 +12,9 @@ import { llmComplete, llmConfigured, parseJsonFromText, sendMail, smtpConfig } f
 import type { AgentContext, AgentHandler } from '../context.js';
 import { readSignals } from './signals.js';
 import { saveProspects, draftBusinessQuotes, type ProspectKind } from './procurement.js';
+import { rfqSupplierAlerts } from './rfq-alerts.js';
 import { supplierOutreach, acceptableContactEmail } from './outreach.js';
+import { buyerOutreach } from './buyer-outreach.js';
 
 const day = (d: Date) => d.toISOString().slice(0, 10);
 const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80);
@@ -134,21 +136,24 @@ export const supplierDiscovery: AgentHandler = async (ctx) => {
 export const partnershipMarketing: AgentHandler = async (ctx) => {
   // Supplier outreach every run (hourly, US business hours); the weekly creator/blog research once a week (Tuesday from 21:00 UTC).
   const outreach = await supplierOutreach(ctx);
+  // Buyer outreach (owner item 6, approved 17 Dec 2026: 25 a day worldwide, no EU). A failure here never stops supplier outreach.
+  const buyers = await buyerOutreach(ctx).catch(async (e) => { await ctx.log('warn', 'buyer outreach failed', { error: (e as Error).message }); return { error: (e as Error).message }; });
   const st = await ctx.getState<{ lastResearchAt?: string }>();
   const due = ctx.now.getUTCDay() === 2 && ctx.now.getUTCHours() >= 21 && (!st.lastResearchAt || ctx.now.getTime() - new Date(st.lastResearchAt).getTime() > 6 * 86_400_000);
-  if (!due) return { outreach };
+  if (!due) return { outreach, buyers };
   const cats = (await ctx.db.query(`SELECT c.name FROM categories c JOIN products p ON p.category_id=c.id AND p.status='active' WHERE c.parent_id IS NULL GROUP BY c.name ORDER BY count(*) DESC LIMIT 3`)).rows.map((r) => r.name as string);
   const research_ = await research(ctx, 'A37', `Find up to 8 US-focused blogs, newsletters or independent creators (not YouTube or LinkedIn) about ${cats.join(', ') || 'shopping deals'} that publicly invite product submissions, guest posts or partnerships, so a new deals and comparison site could work with them.`,
     'Partner ideas from web research', 'Look at each one. If you want to work with one, tell me and I will draft a short, honest first message for you to send yourself. Nothing is sent automatically.');
   await ctx.setState({ lastResearchAt: ctx.now.toISOString() });
-  return { outreach, research: research_ };
+  return { outreach, buyers, research: research_ };
 };
 
 export const shoppingAssistant: AgentHandler = async (ctx) => {
   const r = (await ctx.db.query(`SELECT count(*)::int answers, coalesce(sum(cost_usd),0)::float cost FROM agent_costs WHERE agent_code='A40' AND incurred_at > now() - interval '24 hours'`)).rows[0];
   const requests = await workShoppingRequests(ctx);
   const quotes = await draftBusinessQuotes(ctx);
-  return { businessQuotesDrafted: quotes.drafted, businessRfqsChecked: quotes.rfqsChecked, aiEnabled: llmConfigured(ctx.env), answers24h: r.answers, costUsd24h: Math.round(r.cost * 10000) / 10000, dailyAnswerCap: Number(ctx.env.ASSISTANT_DAILY_ANSWERS ?? 200), ...requests };
+  const alerts = await rfqSupplierAlerts(ctx).catch(async (e) => { await ctx.log('warn', 'RFQ supplier alerts failed', { error: (e as Error).message }); return null; });
+  return { supplierRfqAlerts: alerts, businessQuotesDrafted: quotes.drafted, businessRfqsChecked: quotes.rfqsChecked, aiEnabled: llmConfigured(ctx.env), answers24h: r.answers, costUsd24h: Math.round(r.cost * 10000) / 10000, dailyAnswerCap: Number(ctx.env.ASSISTANT_DAILY_ANSWERS ?? 200), ...requests };
 };
 
 /** Shopping requests: at most one email a day per request, only products not sent before, only real active offers at or under budget. */

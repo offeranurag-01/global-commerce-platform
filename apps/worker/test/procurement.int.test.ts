@@ -64,4 +64,16 @@ describe('procurement Phase A', () => {
     expect(lines.join('\n')).toContain('prospects, not partners');
     expect(lines.join('\n')).toContain('0 paid orders');
   });
+
+  it('A61 raises the 30-day pricing review once, with real numbers, and changes no price (owner pricing plan)', async () => {
+    await db.query(`DELETE FROM system_settings WHERE key='pricing_review'`);
+    const r = await run('A61');
+    expect(r.pricing).toEqual({ due: true });
+    const a = (await db.query(`SELECT title, reason FROM owner_actions WHERE service='pricing'`)).rows;
+    expect(a).toHaveLength(1);
+    expect(a[0].reason).toMatch(/Paid plans live: none \(all paid plans still planned, nothing charged\)/);
+    expect(a[0].reason).toMatch(/API calls last 30 days: 0/);
+    expect((await run('A61')).pricing).toEqual({ due: false });
+    expect((await db.query(`SELECT count(*)::int n FROM system_settings WHERE key='pricing_live'`)).rows[0].n).toBe(0);
+  });
 });

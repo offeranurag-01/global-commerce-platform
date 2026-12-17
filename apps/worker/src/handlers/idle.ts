@@ -12,6 +12,7 @@ import { awinConfig, admitadConfig, admitadToken, admitadWebsite } from '@gacp/d
 import type { AgentHandler } from '../context.js';
 import { saveProspects } from './procurement.js';
 import { recordOutreachReply } from './outreach.js';
+import { recordBuyerReply } from './buyer-outreach.js';
 
 export const competitorResearch: AgentHandler = async (ctx) => {
   // Spread between partner offers for the same product in the same market + real drop vs its own 30-day high.
@@ -125,7 +126,7 @@ export const approvalMonitor: AgentHandler = async (ctx) => {
         seen++; lastUid = Math.max(lastUid, m.uid);
         const from = m.envelope?.from?.[0]; const addr = `${from?.address ?? ''}`; const subject = String(m.envelope?.subject ?? '').slice(0, 200);
         // Supplier outreach replies (A37): log them, mark the prospect replied, stop follow-ups.
-        if (addr.includes('@') && await recordOutreachReply(ctx.db, addr, subject)) { outreachReplies++; continue; }
+        if (addr.includes('@') && (await recordOutreachReply(ctx.db, addr, subject) || await recordBuyerReply(ctx.db, addr, subject))) { outreachReplies++; continue; }
         const net = NETWORKS.find(([re]) => re.test(addr) || re.test(from?.name ?? ''))?.[1];
         if (!net) continue;
         const sig = SIGNAL.find(([re]) => re.test(subject))?.[1];

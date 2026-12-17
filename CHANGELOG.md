@@ -6,6 +6,26 @@ On phones the hero is shorter (no badge, lead or trust row; two example chips), 
 ## 0.10.2 — 17 Dec 2026 — Categorisation rules v3 (R10)
 The v2 re-check moved football shirts into Home entertainment because the feed category "Sports & Entertainment" matched the word "entertainment". v3: broad feed words (sports, entertainment) never decide; Sports equipment (jersey, soccer, football…) and Home entertainment (tv, projector…) get their own words; the re-check moves a product only on evidence in its own title and ignores feed text when judging its current category, so the jerseys move to Sports equipment on the next A10 run. Examples now show "from → to".
 
+## 0.9.11 — 17 Dec 2026 — Supplier terms (owner item 8) and buyer outreach (owner item 6)
+Migrations 0049, 0050.
+- Supplier terms approved by the founder on 17 Dec ("Approve with defaults"): published at /supplier/terms (text in `packages/core/src/supplier-terms.ts`, version 2026-12-17). RFQ 1.0% and Business 1.5% standard commission, only on completed orders, one fee per order, invoiced monthly after the 30-day return window, due in 15 days; dropship terms (price hold, 2-day dispatch, 30-day returns, payment within 7 days of delivery); 12-month non-circumvention; 30 days' notice; Indian law, Lucknow courts.
+- Suppliers accept the current version in the portal (stored with version, time and user; audited). Quoting and shop listing need it. A new terms version means accepting again.
+- Admin → Procurement → Registered suppliers: terms status, and an agreed rate per supplier (RFQ 0.5–1%, Business 1–2%) that needs a note saying where the written agreement is (audited).
+- When a buyer proceeds with a quote, the expected commission (rate, amount, agreement reference) is stored on the quote and shown in the owner action. It is not revenue until the order is paid, delivered and past the return window.
+- Buyer outreach (owner card 17 Dec 11:21 UTC, "Yes, 25 a day"): A37 finds businesses (offices, shops, clinics, schools, hotels, restaurants, workshops, gyms) in US, CA, GB, AU, NZ, IN, AE, SG (no EU) with a contact email on their own website (one web search per hour at most, only sites that appeared in the search results), and emails up to 25 a day about the free RFQ and quote tools. One follow-up after 7 days; any reply, opt-out or bounce stops it; shared suppression list; postal address and List-Unsubscribe in every email. Separate cap, counts and Pause button in Admin → Procurement.
+
+## 0.9.10 — 17 Dec 2026 — RFQ alerts for verified suppliers (owner item 4)
+Migration 0048.
+- A40 now emails each verified portal supplier at most one digest a day of new confirmed business RFQs (last 7 days) that match what it sells (categories or catalogue words) and where it ships. Never includes the buyer's email, company or budget; suppliers quote through /supplier. RFQs they already quoted on are left out.
+- Suppliers switch alerts on or off in the portal (PUT /api/supplier/alerts).
+
+## 0.9.9 — 17 Dec 2026 — Pricing plan, step 1 (owner monetization plan, 17 Dec 11:07 UTC)
+- `packages/core/src/monetization.ts`: every plan and price from the owner's plan (AI free/Pro $2.99/Premium $5.99/Business AI $9.99; Business tools $9.99; RFQ supplier dashboard $4.99 and analysis $2.99; API Free 1,000/month, Starter $4.99/10k, Professional $14.99/50k, Business $49.99/200k, Enterprise custom), commission ranges (Business 1–2%, RFQ 0.5–1%, savings 5%) and `transactionFee()`: at most one fee per transaction (savings fee replaces commission; RFQ before Business; never both), only with a written agreement and only inside the approved ranges.
+- Paid plans are `planned` (not charged) until the founder approves each one; approved ids go in system_settings.pricing_live. Nothing in this release takes a payment.
+- Public `/pricing` page (GET /api/pricing): free plans, planned paid plans clearly marked "Planned, not charged yet", commission rules, affiliate disclosure, "tell me when it opens" list. Linked in the footer and sitemap.
+- API beta allowance (1,000 calls a day per key) is unchanged until a change is announced.
+- A61 raises a pricing review every 30 days with real numbers (AI cost, API calls, plan waiting list, RFQs, verified suppliers); it never changes a price.
+
 ## 0.9.8 — 17 Dec 2026 — US domestic fulfilment suppliers in the shop (owner item 10)
 Migration 0047.
 - A verified portal supplier's US-stocked items can be sold in the shop as dropship offers. The owner switches it on per supplier in Admin → Procurement → Registered suppliers and must say where the supplier's written dropship agreement is (binding: owner only; audited).

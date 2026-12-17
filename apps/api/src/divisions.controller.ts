@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Param, Post, Query, Req, UseGuards, BadRequestException, NotFoundException, ServiceUnavailableException, HttpCode } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { sendMail, smtpConfig, llmComplete, llmConfigured, LlmBudgetError } from '@gacp/db';
-import { DIVISION_CODES, compareQuotes, normaliseQuote, planBudget, type BudgetOption } from '@gacp/core';
+import { DIVISION_CODES, compareQuotes, normaliseQuote, planBudget, PLANS, planStatus, COMMISSION_RANGES, API_BETA, type BudgetOption } from '@gacp/core';
 import type pg from 'pg';
 import { z } from 'zod';
 import { randomBytes } from 'node:crypto';
@@ -23,6 +23,17 @@ const clean = (t: string, n: number) => t.replace(/[<>]/g, '').replace(/[ \t]+/g
 @Controller()
 export class DivisionsController {
   constructor(@InjectPool() private db: pg.Pool) {}
+
+  /**
+   * Public price list (owner plan 17 Dec 2026). Paid plans show as 'planned' (not charged) until the founder approves each one
+   * going live: their ids are added to system_settings.pricing_live by an admin. No payment is taken anywhere from this.
+   */
+  @Get('pricing')
+  async pricing() {
+    const live = ((await this.db.query(`SELECT value FROM system_settings WHERE key='pricing_live'`)).rows[0]?.value ?? []) as string[];
+    return { currency: 'USD', apiBeta: API_BETA, commissionRanges: COMMISSION_RANGES,
+      plans: PLANS.map((p) => ({ ...p, status: planStatus(p, Array.isArray(live) ? live : []) })) };
+  }
 
   /** Early access sign-up for a feature that is not built yet. Stored only; nothing is charged or promised. */
   @Post('divisions/early-access') @HttpCode(201) @Throttle(FORM_LIMIT)

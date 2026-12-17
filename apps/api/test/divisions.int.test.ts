@@ -96,6 +96,20 @@ describe('divisions Phase 1', () => {
     await request(http).post('/rfq/extract-pdf').set('content-type', 'application/pdf').send(Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(5 * 1024 * 1024 + 10)])).expect(413);
   });
 
+  it('public pricing: owner prices, paid plans planned until the founder approves each one (owner plan 17 Dec)', async () => {
+    const r = (await request(http).get('/pricing').expect(200)).body;
+    const by = Object.fromEntries(r.plans.map((p: any) => [p.id, p]));
+    expect(by['ai-pro']).toMatchObject({ priceUsd: 2.99, status: 'planned' });
+    expect(by['api-business']).toMatchObject({ priceUsd: 49.99, monthlyCalls: 200000, status: 'planned' });
+    expect(by['ai-free'].status).toBe('free');
+    expect(r.apiBeta.dailyCalls).toBe(1000);
+    await db.query(`INSERT INTO system_settings (key, value) VALUES ('pricing_live', '["ai-pro"]'::jsonb)`);
+    const r2 = (await request(http).get('/pricing').expect(200)).body;
+    expect(r2.plans.find((p: any) => p.id === 'ai-pro').status).toBe('live');
+    expect(r2.plans.find((p: any) => p.id === 'ai-premium').status).toBe('planned');
+    await db.query(`DELETE FROM system_settings WHERE key='pricing_live'`);
+  });
+
   it('quote analysis refuses honestly without AI set up', async () => {
     const saved = process.env.LLM_API_KEY; delete process.env.LLM_API_KEY;
     try {
