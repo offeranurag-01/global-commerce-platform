@@ -122,7 +122,28 @@ export const ownerReporting: AgentHandler = async (ctx) => {
     const monthIso = new Date(Date.UTC(ctx.now.getUTCFullYear(), ctx.now.getUTCMonth(), 1)).toISOString().slice(0, 10);
     const rev = (await ctx.db.query(`SELECT target::float target, actual::float actual, detail FROM monthly_targets WHERE month=$1 AND metric='revenue_usd'`, [monthIso])).rows[0];
     const ads = (await ctx.db.query(`SELECT to_char(day,'YYYY-MM-DD') d, spend::float spend, clicks, link_clicks, impressions, cpc::float cpc FROM ad_spend_daily WHERE day >= $1::date - 1 ORDER BY day`, [ctx.now.toISOString().slice(0, 10)])).rows;
-    const paidOrders = await q(`SELECT count(*) n FROM orders WHERE status IN ('paid','fulfilling','shipped','delivered') AND NOT is_synthetic AND created_at >= $1 AND created_at < $2`);
+    const paidOrders = await q(`SELECT count(*) n FROM orders WHERE paid_at >= $1 AND paid_at < $2 AND NOT is_synthetic AND status NOT IN ('cancelled')`);
+    // Owner item 15: actual orders, revenue and contribution margin per order, yesterday and month to date. Margin = what the
+    // buyer paid for the goods (after discounts) minus each line's recorded unit cost (supplier, delivery, fees, provisions).
+    const marginRows = async (from: string | Date) => (await ctx.db.query(`SELECT o.id, o.currency_code c, o.status, o.total::float total, o.discount::float discount,
+        sum(i.unit_price * i.quantity)::float goods, sum(i.unit_cost * i.quantity)::float cost, bool_or(i.unit_cost IS NULL) missing
+      FROM orders o JOIN order_items i ON i.order_id=o.id WHERE o.paid_at >= $1 AND o.paid_at < $2 AND NOT o.is_synthetic
+      GROUP BY o.id ORDER BY o.paid_at`, [from, p.to])).rows as { id: string; c: string; status: string; total: number; discount: number; goods: number; cost: number | null; missing: boolean }[];
+    const orderMargin = (o: Awaited<ReturnType<typeof marginRows>>[number]) => o.missing || o.cost == null ? null : Math.round((o.goods - o.discount - o.cost) * 100) / 100;
+    const dayOrders = await marginRows(p.from);
+    const mtdOrders = await marginRows(new Date(Date.UTC(ctx.now.getUTCFullYear(), ctx.now.getUTCMonth(), 1)));
+    const marginSum = (rows: typeof dayOrders) => {
+      const by: Record<string, { n: number; revenue: number; margin: number; unknown: number }> = {};
+      for (const o of rows) {
+        const b = (by[o.c.trim()] ??= { n: 0, revenue: 0, margin: 0, unknown: 0 }); b.n++; b.revenue += o.total;
+        const m = orderMargin(o); if (m == null) b.unknown++; else b.margin += m;
+      }
+      return Object.entries(by).map(([c, b]) => `${b.n} order(s), revenue ${c} ${b.revenue.toFixed(2)}, contribution margin ${c} ${b.margin.toFixed(2)}${b.revenue ? ` (${Math.round((b.margin / b.revenue) * 100)}%)` : ''}${b.unknown ? `; ${b.unknown} without a recorded cost` : ''}`).join(' | ') || 'none';
+    };
+    const orderLines = dayOrders.slice(0, 20).map((o) => {
+      const m = orderMargin(o);
+      return `    ${o.id.slice(0, 8).toUpperCase()} ${o.status}: paid ${o.c.trim()} ${o.total.toFixed(2)}, est. cost ${o.cost == null ? 'not recorded' : `${o.c.trim()} ${o.cost.toFixed(2)}`}, margin ${m == null ? 'unknown' : `${o.c.trim()} ${m.toFixed(2)} (${o.goods ? Math.round((m / o.goods) * 100) : 0}%)`}`;
+    });
     const fmt = (o: Record<string, number>) => Object.entries(o ?? {}).map(([c, v]) => `${c} ${Number(v).toFixed(2)}`).join(', ') || '0';
     const t = traffic as Record<string, any>;
     const idle = status.filter((a) => active(a) && a.runs24 === 0).map((a) => a.code);
@@ -168,7 +189,9 @@ export const ownerReporting: AgentHandler = async (ctx) => {
       `  Affiliate clicks ${t.affiliateClicks ?? 0}; affiliate conversions ${conv}; approved commissions ${fmt(fin.commissionsApproved)}.`,
       `  Direct sales ${paidOrders} (${fmt(fin.directRevenue)}).`,
       `  Ad spend Rs ${adInr.toFixed(2)}; AI cost $${aiUsd.toFixed(2)}; CAC ${paidOrders + conv ? `Rs ${(adInr / (paidOrders + conv)).toFixed(2)} per sale` : na}.`,
-      `  Operating profit (recorded income minus recorded costs) ${fmt(fin.operatingProfit)}; contribution margin per order ${paidOrders ? 'see Admin, Orders (supplier cost per line)' : na}.`,
+      `  Operating profit (recorded income minus recorded costs) ${fmt(fin.operatingProfit)}; contribution margin per order below.`,
+      `  ORDERS yesterday: ${marginSum(dayOrders)}. Month to date: ${marginSum(mtdOrders)}.`,
+      ...orderLines,
       `  Agent tasks completed: ${done.map((d) => `${d.agent_code} ${d.n}`).join(', ') || 'none recorded'}.`,
     ];
     const lines = [

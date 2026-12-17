@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.0 — 17 Dec 2026 — Purchasing intelligence step 1: "Buy now or wait?" (owner direction 17 Dec)
+- New deterministic `buyTiming` in `packages/core/src/buy-timing.ts`: compares today's lowest live price with the daily lows we recorded over the last 90 days (price history stores changes only, so each offer's price is carried forward; delisted offers stop counting after they were last seen). Verdicts: good price (at or within 2% of the low), typical, high (10%+ above the median), or "still learning" under 14 days of data. Never a forecast, never uses commission.
+- Product page: verdict chip under the price and a "Buy now or wait?" box above the price history, with a price-alert path for "high".
+- API v1 `GET /v1/products/:slug` and MCP `get_product` return `buyTiming`, so AI assistants can answer "should I buy now?" from real data.
+- Tests: 9 core unit tests; developer integration test checks `buyTiming` on the API.
 ## 0.10.5 — 17 Dec 2026 — Category pages show every product (owner: "612 products but only a few")
 - Cause: category pages showed only the first 24 products with no next page, and in a market with no local offers (India) only one page of 24 from other countries. The categories list also counted every size and colour as a separate product, while the shop shows them as one card.
 - Fix: category and search pages page through everything (Previous / Next, "Showing 25–48 of N"); subcategory chips (Bags, Watches, Jewellery…) now filter the list; in a market with no local offers the page pages through other countries' offers. Category counts now count cards (product families), so the number matches what shoppers can page through. Audit 160/160 on staging.

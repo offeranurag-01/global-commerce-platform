@@ -11,7 +11,7 @@ import type { Request } from 'express';
 import { loadSession } from './auth.js';
 import type pg from 'pg';
 import { z } from 'zod';
-import { CURRENCY_MINOR_UNITS, directSaleBlockers, flagsFromEnv, selectPaymentProvider } from '@gacp/core';
+import { sumFixed, sumVariable, CURRENCY_MINOR_UNITS, directSaleBlockers, flagsFromEnv, selectPaymentProvider } from '@gacp/core';
 import { InjectPool } from './db.js';
 import { encrypt } from './security.js';
 import { sendOrderConfirmation, computeOrderDiscount, referralOnPaid } from '@gacp/db';
@@ -38,6 +38,19 @@ async function ownerAction(db: pg.Pool | pg.PoolClient, a: { kind: string; title
   await db.query(`INSERT INTO owner_actions (kind, title, reason, service, urgency, created_by, dedupe_key, recommended_response)
                   VALUES ($1,$2,$3,'payments',$4,'checkout',$5,$6) ON CONFLICT (dedupe_key) DO NOTHING`,
     [a.kind, a.title, a.reason, a.urgency ?? 'normal', a.dedupeKey, a.recommended ?? null]);
+}
+
+/**
+ * Owner item 15 (17 Dec): contribution margin per order. Each line keeps its estimated variable cost per unit at the moment of
+ * sale: supplier cost + delivery + packaging + fixed payment fee + duties, plus the percentage costs (payment processing, FX,
+ * return/replacement provision, risk reserve) of the price paid. From the offer's own cost breakdown; null when it has none.
+ */
+export function unitCost(cb: { fixed?: Record<string, number>; rates?: Record<string, number> } | null, price: number): number | null {
+  if (!cb?.fixed || !cb.rates) return null;
+  try {
+    const v = sumFixed(cb.fixed as never) + price * sumVariable(cb.rates as never);
+    return Number.isFinite(v) ? Math.round(v * 100) / 100 : null;
+  } catch { return null; }
 }
 
 @Controller()
@@ -135,7 +148,7 @@ export class CheckoutController {
       SELECT o.id, o.model, o.price::float price,
              -- Our own (supplier/POD) prices already include delivery (A15 prices over supplier cost + shipping): never charge it twice.
              (CASE WHEN o.model IN ('dropship','print_on_demand') AND o.cost_breakdown IS NOT NULL THEN 0 ELSE o.shipping_price END)::float shipping, o.min_price::float min_price, o.currency_code, o.country_code,
-             o.availability, o.status, o.is_synthetic, o.location_eligibility
+             o.availability, o.status, o.is_synthetic, o.location_eligibility, o.cost_breakdown
         FROM offers o WHERE o.id = ANY($1::uuid[])`, [o.items.map((i) => i.offerId)])).rows;
     if (offers.length !== new Set(o.items.map((i) => i.offerId)).size) throw new NotFoundException('offer not found');
     const problems: string[] = [];
@@ -185,7 +198,7 @@ export class CheckoutController {
         [o.email, o.country, currency, subtotal, shipping, tax, total, o.idempotencyKey, o.shippingAddress ? encrypt(JSON.stringify(o.shippingAddress)) : null, route.mode,
           discount, disc.referralDiscount, disc.voucherDiscount, disc.referralCode, disc.voucherCode, test])).rows[0].id;
       for (const x of offers)
-        await client.query(`INSERT INTO order_items (order_id, offer_id, quantity, unit_price) VALUES ($1,$2,$3,$4)`, [orderId, x.id, qty.get(x.id), x.price]);
+        await client.query(`INSERT INTO order_items (order_id, offer_id, quantity, unit_price, unit_cost) VALUES ($1,$2,$3,$4,$5)`, [orderId, x.id, qty.get(x.id), x.price, unitCost(x.cost_breakdown, x.price)]);
       await client.query('COMMIT');
     } catch (e) {
       await client.query('ROLLBACK');

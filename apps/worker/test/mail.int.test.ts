@@ -69,6 +69,15 @@ describe('A60 daily owner email scorecard (rectification checklist 11)', () => {
     sent.length = 0;
     await db.query(`INSERT INTO search_history (query, results, searched_at) VALUES ('Mini Projector', 0, now() - interval '24 hours'), ('mini projector', 0, now() - interval '24 hours'), ('gift for her', 0, now() - interval '24 hours')`);
     await db.query(`INSERT INTO product_gaps (keyword, searches, status, attempts) VALUES ('mini projector', 2, 'not_found', 3)`);
+    // A paid order yesterday with a recorded line cost, and a test order that must never count.
+    const prod = (await db.query(`INSERT INTO products (slug, title, product_type, status, compliance) VALUES ('cm-mug','Margin mug','physical','active','{}') RETURNING id`)).rows[0].id;
+    const off = (await db.query(`INSERT INTO offers (product_id, model, country_code, currency_code, price, status, availability, source_merchant, source_product_id)
+      VALUES ($1,'dropship','US','USD',20,'active','in_stock','s','cm1') RETURNING id`, [prod])).rows[0].id;
+    for (const synthetic of [false, true]) {
+      const o = (await db.query(`INSERT INTO orders (email, country_code, currency_code, subtotal, total, status, idempotency_key, is_synthetic, paid_at)
+        VALUES ('b@example.test','US','USD',40,40,'paid',$1,$2, now() - interval '24 hours') RETURNING id`, [`cm-${synthetic}`, synthetic])).rows[0].id;
+      await db.query(`INSERT INTO order_items (order_id, offer_id, quantity, unit_price, unit_cost) VALUES ($1,$2,2,20,13.28)`, [o, off]);
+    }
     const r = await run('A60', { SMTP_USER: 'info@example.test', SMTP_PASSWORD: 'x', MAIL_DAILY_LIMIT: '50', OWNER_REPORT_EMAIL: 'owner@example.test' });
     expect(r.emailed).toBe('sent');
     const text = sent.find((m) => m.to === 'owner@example.test')?.text as string;
@@ -76,6 +85,8 @@ describe('A60 daily owner email scorecard (rectification checklist 11)', () => {
     for (const k of ['Genuine visits', 'zero results', 'Purchase-ready products', 'checkout completion', 'Affiliate clicks', 'Direct sales', 'AI cost', 'CAC', 'Operating profit', 'Agent tasks completed'])
       expect(text).toContain(k);
     expect(text).toContain('n/a until tracked');
+    expect(text).toContain('ORDERS yesterday: 1 order(s), revenue USD 40.00, contribution margin USD 13.44 (34%)');
+    expect(text).toMatch(/paid USD 40\.00, est\. cost USD 26\.56, margin USD 13\.44/);
     expect(text).toContain('Unsuccessful searches (top 10)');
     expect(text).toContain('"mini projector" x2: no US supplier match after 3 tries');
     expect(text).toContain('"gift for her" x1: not picked up yet');

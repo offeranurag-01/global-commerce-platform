@@ -193,7 +193,12 @@ describe('buyer dashboard', () => {
     const mine = await mk(BUYER.toUpperCase(), 'paid'); await mk(BUYER, 'created'); await mk(BUYER, 'paid', true); await mk('other@example.test', 'paid');
     const r = await request(http).get('/account/orders').set('Cookie', cookie).expect(200);
     expect(r.body.map((o: any) => o.id)).toEqual([mine]);
-    expect(r.body[0]).toMatchObject({ status: 'paid', total: 25, currency_code: 'USD', items: [{ title: 'Mini bonsai', quantity: 1 }] });
+    expect(r.body[0]).toMatchObject({ status: 'paid', total: 25, currency_code: 'USD', items: [{ title: 'Mini bonsai', quantity: 1, buy_again_offer: off, current_price: 20 }] });
+    // Repeat purchasing (owner item 11): no live offer, no "Buy again".
+    await db.query(`UPDATE offers SET availability='out_of_stock' WHERE id=$1`, [off]);
+    const r2 = await request(http).get('/account/orders').set('Cookie', cookie).expect(200);
+    expect(r2.body[0].items[0].buy_again_offer).toBeNull();
+    await db.query(`UPDATE offers SET availability='in_stock' WHERE id=$1`, [off]);
   });
 
   it('addresses: encrypted, default handling, owner-only delete', async () => {

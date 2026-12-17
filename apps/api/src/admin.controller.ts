@@ -533,7 +533,7 @@ export class AdminController {
       { item: `Countries open for direct sales: ${countries.rows.map((c) => c.code).join(', ') || 'none'}`, ok: countries.rowCount! > 0 },
       { item: 'Email (SMTP_USER, SMTP_PASSWORD)', ok: has('SMTP_USER') && has('SMTP_PASSWORD') },
       { item: 'SHIPPING_TIME_TEXT (shown at checkout)', ok: has('SHIPPING_TIME_TEXT') },
-      { item: 'RETURN_WINDOW_DAYS (returns policy)', ok: has('RETURN_WINDOW_DAYS') },
+      { item: 'Returns policy (30 days, owner-approved 17 Dec)', ok: true },
       { item: 'Imports running (FEEDS_PAUSED not set)', ok: !flags_paused(env) },
     ];
     return { checks, offers: counts.rows[0], feeds: feeds.rows[0], flags: Object.fromEntries(MODULE_FLAGS.map((f) => [f, flags[f]])) };
