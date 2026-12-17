@@ -1,43 +1,86 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { COUNTRIES } from '@gacp/core';
+import { Icon } from '@/components/ui/Icon';
 
 const CURRENCIES = ['USD', 'INR', 'GBP', 'EUR', 'CAD', 'AUD', 'SGD', 'AED'];
 
-/** BuySense RFQ: post a request for quotation. Agents match it against the catalogue; the team may invite suppliers to quote. */
-export function RfqForm() {
-  const [state, setState] = useState<'idle' | 'sending' | 'ok' | 'err'>('idle'); const [msg, setMsg] = useState('');
+/** What happens after posting. Every step is something the system really does; nothing here is simulated. */
+function Progress({ confirmed }: { confirmed: boolean }) {
+  const steps: [string, string, boolean][] = [
+    ['Request received', 'Saved and copied to our purchasing desk.', true],
+    ['Confirm by email', confirmed ? 'We sent you a link. The request starts when you click it.' : 'The confirmation email could not be sent right now. Please try again later.', false],
+    ['Agents search', 'Approved stores are checked every hour for matches at or under your price.', false],
+    ['Quotes and matches', 'Real matches are emailed (at most once a day, 30 days). Approved suppliers may quote.', false],
+  ];
   return (
-    <form className="card space-y-3" onSubmit={async (e) => {
+    <ol className="mt-2 space-y-3">
+      {steps.map(([t, x, done], i) => (
+        <li key={t} className="flex gap-3">
+          <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${done ? 'bg-teal-700 text-white' : i === 1 ? 'bg-amber-100 text-ink-900 ring-1 ring-amber-500' : 'bg-ink-100 text-ink-500'}`}>{done ? <Icon name="check" size={14} /> : i + 1}</span>
+          <span><strong className="block text-sm text-ink-900">{t}</strong><span className="text-sm text-ink-600">{x}</span></span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/**
+ * BuySense RFQ: post a request for quotation in four required fields; everything else is optional and folded away.
+ * Payload is unchanged (POST /api/rfq: email, company, product, details, quantity, maxUnitPrice, currency, neededBy, country, website).
+ */
+export function RfqForm() {
+  const [state, setState] = useState<'idle' | 'sending' | 'ok' | 'err'>('idle'); const [msg, setMsg] = useState(''); const [sent, setSent] = useState(false);
+  const [country, setCountry] = useState('');
+  useEffect(() => { const m = document.cookie.match(/(?:^|; )market=([A-Z]{2})/); setCountry(m?.[1] ?? ''); }, []);
+  if (state === 'ok') return (
+    <div className="card" role="status">
+      <h2 className="flex items-center gap-2 text-xl"><Icon name="checkCircle" className="text-teal-700" />Request posted</h2>
+      <Progress confirmed={sent} />
+      <button type="button" className="btn-ghost mt-6" onClick={() => setState('idle')}>Post another request</button>
+    </div>
+  );
+  return (
+    <form className="card space-y-5 p-6" onSubmit={async (e) => {
       e.preventDefault(); setState('sending');
       const f = new FormData(e.currentTarget); const s = (k: string) => String(f.get(k) ?? '').trim() || undefined;
       const res = await fetch('/api/rfq', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
         email: s('email'), company: s('company'), product: s('product'), details: s('details'), quantity: Number(f.get('quantity')),
         maxUnitPrice: Number(f.get('maxUnitPrice')), currency: s('currency'), neededBy: s('neededBy'), country: s('country')?.toUpperCase(), website: s('website') }) });
       const d = await res.json().catch(() => null);
-      if (res.ok) { setState('ok'); setMsg(d?.status === 'confirmation_sent' ? 'Check your inbox and confirm the request. Then our agents start looking.' : 'Saved, but the confirmation email could not be sent right now. Please try again later.'); (e.target as HTMLFormElement).reset(); }
+      if (res.ok) { setSent(d?.status === 'confirmation_sent'); setState('ok'); }
       else { setState('err'); setMsg(d?.message ?? 'Please check the form and try again.'); }
     }}>
-      <h2 className="text-lg">Post a request for quotation</h2>
-      <label className="label" htmlFor="rfq-product">What do you need?</label>
-      <input id="rfq-product" name="product" required minLength={3} maxLength={300} className="input" placeholder="e.g. ergonomic office chair with lumbar support" />
-      <label className="label" htmlFor="rfq-details">Specifications, brand preferences, delivery address city (optional)</label>
-      <textarea id="rfq-details" name="details" maxLength={3000} rows={3} className="input" />
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <div><label className="label" htmlFor="rfq-qty">Quantity</label><input id="rfq-qty" name="quantity" type="number" min={1} step={1} required className="input" /></div>
-        <div><label className="label" htmlFor="rfq-max">Max price per unit</label><input id="rfq-max" name="maxUnitPrice" type="number" min={0.01} step="any" required className="input" /></div>
-        <div><label className="label" htmlFor="rfq-cur">Currency</label><select id="rfq-cur" name="currency" defaultValue="USD" className="input">{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select></div>
-        <div><label className="label" htmlFor="rfq-by">Needed by (optional)</label><input id="rfq-by" name="neededBy" type="date" className="input" /></div>
+      <div>
+        <label className="label" htmlFor="rfq-product">What do you need?</label>
+        <input id="rfq-product" name="product" required minLength={3} maxLength={300} className="input py-3 text-base" placeholder="e.g. Ergonomic office chair with lumbar support" />
       </div>
-      <div className="grid gap-2 sm:grid-cols-2">
-        <div><label className="label" htmlFor="rfq-country">Deliver to country code (optional)</label><input id="rfq-country" name="country" maxLength={2} pattern="[A-Za-z]{2}" placeholder="US" className="input" /></div>
-        <div><label className="label" htmlFor="rfq-company">Company (optional)</label><input id="rfq-company" name="company" maxLength={200} className="input" /></div>
+      <div className="grid gap-4 sm:grid-cols-[1fr_1.4fr]">
+        <div><label className="label" htmlFor="rfq-qty">Quantity</label><input id="rfq-qty" name="quantity" type="number" inputMode="numeric" min={1} step={1} required className="input" placeholder="100" /></div>
+        <div>
+          <label className="label" htmlFor="rfq-max">Most you would pay per unit</label>
+          <div className="flex">
+            <input id="rfq-max" name="maxUnitPrice" type="number" inputMode="decimal" min={0.01} step="any" required className="input rounded-r-none" placeholder="45" />
+            <label htmlFor="rfq-cur" className="sr-only">Currency</label>
+            <select id="rfq-cur" name="currency" defaultValue={country === 'IN' ? 'INR' : 'USD'} key={country} className="input w-28 rounded-l-none border-l-0">{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select>
+          </div>
+        </div>
       </div>
-      <label className="label" htmlFor="rfq-email">Email</label>
-      <input id="rfq-email" name="email" type="email" required maxLength={254} className="input" />
+      <div><label className="label" htmlFor="rfq-email">Work email</label><input id="rfq-email" name="email" type="email" autoComplete="email" required maxLength={254} className="input" placeholder="you@company.com" /><p className="hint">We send one confirmation link. Matches and quotes go here.</p></div>
+      <details className="group rounded-xl border border-line bg-mist/60 px-4 py-3">
+        <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-semibold text-ink-800 [&::-webkit-details-marker]:hidden">More details (optional)<Icon name="plus" size={16} className="group-open:hidden" /><Icon name="minus" size={16} className="hidden group-open:block" /></summary>
+        <div className="mt-4 space-y-4">
+          <div><label className="label" htmlFor="rfq-details">Specifications, brands, certifications, delivery city</label><textarea id="rfq-details" name="details" maxLength={3000} rows={3} className="input" /></div>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div><label className="label" htmlFor="rfq-by">Needed by</label><input id="rfq-by" name="neededBy" type="date" className="input" /></div>
+            <div><label className="label" htmlFor="rfq-country">Deliver to</label><select id="rfq-country" name="country" key={country} defaultValue={country} className="input"><option value="">Not decided</option>{COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}</select></div>
+            <div><label className="label" htmlFor="rfq-company">Company</label><input id="rfq-company" name="company" maxLength={200} autoComplete="organization" className="input" /></div>
+          </div>
+        </div>
+      </details>
       <div aria-hidden="true" className="hidden"><label htmlFor="rfq-web">Leave empty</label><input id="rfq-web" name="website" tabIndex={-1} autoComplete="off" /></div>
-      <button className="btn-primary" disabled={state === 'sending'}>{state === 'sending' ? 'Sending…' : 'Post request'}</button>
-      <p className="text-xs text-ink-500">Free for buyers. We email at most once a day for 30 days, only with real matches. We never buy or accept a quote for you.</p>
-      {state === 'ok' && <p className="text-sm text-success" role="status">{msg}</p>}
+      <button className="btn-primary btn-lg w-full" disabled={state === 'sending'}>{state === 'sending' ? 'Posting…' : 'Post request for quotation'}</button>
+      <p className="text-center text-xs text-ink-500">Free for buyers. We never buy, pay or accept a quote for you.</p>
       {state === 'err' && <p className="text-sm text-danger" role="alert">{msg}</p>}
     </form>
   );

@@ -64,6 +64,7 @@ export function Dashboard() {
           <button key={k} onClick={() => go(k)} aria-current={tab === k ? 'page' : undefined}
             className={`whitespace-nowrap rounded-lg px-3 py-2 text-left text-sm font-medium ${tab === k ? 'bg-teal-700 text-white' : 'hover:bg-ink-50'}`}>{label}</button>
         ))}
+        <Link href="/account/rfqs" className="whitespace-nowrap rounded-lg px-3 py-2 text-left text-sm font-medium hover:bg-ink-50">My RFQs</Link>
         <button onClick={async () => { await post('logout', {}).catch(() => null); document.cookie = 'bs_in=; path=/; max-age=0'; router.replace('/'); router.refresh(); }}
           className="whitespace-nowrap rounded-lg px-3 py-2 text-left text-sm text-ink-600 hover:bg-ink-50">Sign out</button>
       </nav>

@@ -113,3 +113,8 @@ _Run: 13 Dec 2026, build session 1, Node 22, PostgreSQL 16 + pgvector, Redis 7. 
 ## 17 Dec 2026 — 0.9.2 supplier portal
 - apps/api: 79 passed (new supplier.int.test.ts 2/2: CSV parsing with quoted cells and row errors; register needs terms, creates owner action and moves the prospect to applied; pending suppliers can upload but not see RFQs; verify needs a note and emails the supplier; supplier view hides buyer email/company/budget; one quote per supplier, buyer emailed once; buyer sees only own RFQs, anonymised, best total 1740 vs 1900; proceed is idempotent, emails the supplier "not an order yet", creates an agreement owner action, creates no order; closed RFQ refuses new quotes).
 - apps/worker 130 passed (procurement report with supplier lines); apps/web 19 tests, typecheck, next build OK (/supplier, /account/rfqs).
+
+## 17 Dec 2026 — 0.10.0 frontend redesign
+- packages/core 67 passed (new listing-text.test.ts 10/10: title cleanup, HTML/logistics stripping, spec extraction, synonym tsquery).
+- apps/api 79 passed against Postgres 16 + pgvector (search SQL changed: synonyms, any-word fallback, recommended order). apps/web 19 passed; all typechecks and builds OK.
+- scripts/audit-site.mjs against a local staging copy (16 real products copied from the live site, stored is_synthetic=true): 160 passed, 0 failed, 150 pages on desktop and phone. Checkout created an order (HTTP 201) and handed off to a local PayPal test double; no real money and no PayPal account touched.

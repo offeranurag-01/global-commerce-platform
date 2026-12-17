@@ -3,18 +3,56 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * BuySense design system (redesign, 17 Dec 2026).
+ * Colours: navy (ink-900/950) for structure and hero bands, teal-700 for actions, teal-400 accents on navy, white surfaces,
+ * soft grey (mist) page bands. Spacing: 4px grid; sections py-10/py-14; cards p-5; radius 12px (cards) / 10px (controls).
+ * Type: Manrope 700/800 headings, Inter 400–600 text. Icons: components/ui/Icon.tsx (1.75px stroke, 24px grid).
+ */
 @layer base {
-  html { @apply text-ink-900 bg-white antialiased; }
-  h1, h2, h3 { @apply font-display font-semibold tracking-tight; }
+  html { @apply text-ink-900 bg-white antialiased; text-rendering: optimizeLegibility; }
+  body { @apply text-[15px] leading-relaxed; }
+  h1, h2, h3, h4 { @apply font-display font-bold tracking-tight text-ink-900; }
   .tabular { font-variant-numeric: tabular-nums; }
   :focus-visible { @apply outline-2 outline-offset-2 outline-teal-700; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
 }
 @layer components {
-  .btn { @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition; }
+  /* Layout */
+  .container-page { @apply mx-auto w-full max-w-page px-4 sm:px-6; }
+  .section { @apply py-10 md:py-14; }
+  .band { @apply bg-mist; }
+  .eyebrow { @apply text-xs font-semibold uppercase tracking-[.12em] text-teal-700; }
+  .section-title { @apply text-2xl md:text-[28px] leading-tight; }
+  .section-lead { @apply mt-2 max-w-2xl text-ink-600; }
+
+  /* Buttons */
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-[10px] px-4 py-2.5 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60; }
+  .btn-lg { @apply px-5 py-3 text-base; }
+  .btn-sm { @apply px-3 py-1.5 text-xs; }
   .btn-primary { @apply btn bg-teal-700 text-white hover:bg-teal-800; }
-  .btn-ghost { @apply btn border border-ink-200 text-ink-900 hover:bg-ink-50; }
-  .card { @apply rounded-xl border border-ink-100 bg-white p-5 shadow-sm; }
-  .input { @apply w-full rounded-lg border border-ink-200 px-3 py-2 text-sm focus:border-teal-700 focus:outline-none; }
+  .btn-navy { @apply btn bg-ink-900 text-white hover:bg-ink-800; }
+  .btn-ghost { @apply btn border border-ink-200 bg-white text-ink-900 hover:border-ink-300 hover:bg-ink-50; }
+  .btn-on-dark { @apply btn border border-white/25 text-white hover:bg-white/10; }
+  .link { @apply font-medium text-teal-700 underline-offset-2 hover:underline; }
+
+  /* Surfaces */
+  .card { @apply relative rounded-xl border border-line bg-white p-5 shadow-card; }
+  .card-link { @apply card block transition hover:-translate-y-0.5 hover:border-teal-500/60 hover:shadow-lift; }
+  .panel { @apply rounded-xl bg-mist p-5; }
+
+  /* Forms */
+  .input { @apply w-full rounded-[10px] border border-ink-200 bg-white px-3 py-2.5 text-sm text-ink-900 placeholder:text-ink-400 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/15; }
   .label { @apply mb-1 block text-sm font-medium text-ink-700; }
+  .hint { @apply mt-1 text-xs text-ink-500; }
+
+  /* Small parts */
+  .chip { @apply inline-flex items-center gap-1 rounded-full border border-line bg-white px-3 py-1 text-sm text-ink-700 hover:border-teal-500 hover:text-teal-800; }
+  .chip-dark { @apply inline-flex items-center gap-1 rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-white ring-1 ring-white/15 hover:bg-white/20; }
+  .badge { @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium; }
   .deal { @apply rounded-md bg-amber-500 px-2 py-0.5 text-xs font-semibold text-ink-900; }
+  .icon-tile { @apply flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-teal-50 text-teal-700; }
+  .table-clean { @apply w-full text-sm; }
+  .table-clean th { @apply border-b border-line py-2 pr-4 text-left text-xs font-semibold uppercase tracking-wide text-ink-500; }
+  .table-clean td { @apply border-b border-line py-2.5 pr-4 align-top; }
 }
