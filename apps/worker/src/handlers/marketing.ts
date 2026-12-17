@@ -98,6 +98,7 @@ async function christmasPicks(ctx: AgentContext, limit: number, maxPrice = 50, s
  * (traffic thread, 15 Dec: "posts should also link to new guide pages"). Pages come from our own sitemap and articles table;
  * the title and image come from the page's own <title> and og:image, falling back to the brand image.
  */
+const RFQ_PAGE = '/rfq/analyse';
 async function pagePost(ctx: AgentContext, auto: boolean): Promise<number> {
   const done = Number((await ctx.db.query(`SELECT count(*) n FROM social_posts WHERE created_by='A30' AND content ? 'page' AND created_at > now() - interval '20 hours'`)).rows[0].n);
   if (done) return 0;
@@ -115,8 +116,21 @@ async function pagePost(ctx: AgentContext, auto: boolean): Promise<number> {
     }
     paths.push(...found.sort((a, b) => b.t - a.t).map((f) => f.u));
   } catch { /* the sitemap is best-effort; articles still work */ }
+  // Owner item 7 (17 Dec, traffic thread): the free quote comparison tool leads the page post once every 3 days, framed for B2B buyers.
+  const rfqDue = !Number((await ctx.db.query(`SELECT count(*) n FROM social_posts WHERE created_by='A30' AND content->>'page'='${RFQ_PAGE}' AND created_at > now() - interval '70 hours'`)).rows[0].n);
+  if (rfqDue) {
+    let n = 0;
+    for (const platform of await draftPlatforms(ctx)) {
+      const link = utm(`${base}${RFQ_PAGE}`, platform, 'social', 'a30-rfq');
+      const text = `Buying for your business? Paste 2-5 supplier quotes and see the total-cost maths (unit price, shipping, duties, fees) and the best offer.\nFree, and your quotes are not stored.\n${link}`;
+      await ctx.db.query(`INSERT INTO social_posts (platform, product_id, content, disclosure_included, created_by, status, approved_at) VALUES ($1,NULL,$2,false,'A30',$3,$4)`,
+        [platform, JSON.stringify({ text, link, title: 'Compare supplier quotes for free', imageUrl: `${base}/og-image-1200x630.png`, page: RFQ_PAGE }), auto ? 'approved' : 'draft', auto ? ctx.now : null]);
+      n++;
+    }
+    if (n) return n;
+  }
   const posted = new Set((await ctx.db.query(`SELECT content->>'page' p FROM social_posts WHERE content ? 'page' AND created_at > now() - interval '30 days'`)).rows.map((r) => r.p));
-  const path = paths.find((x) => !posted.has(x));
+  const path = paths.find((x) => !posted.has(x) && x !== RFQ_PAGE);
   if (!path) return 0;
   let title = path.split('/').pop()!.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase());
   let image = `${base}/og-image-1200x630.png`;
@@ -342,7 +356,7 @@ export const emailMarketing: AgentHandler = async (ctx) => {
     if (items.length) {
       const lines = items.map((p) => `• ${p.title}: ${money(p.price, p.cur)} at ${p.merchant ?? 'the seller'}${p.deal >= 5 ? ` (${Math.round(p.deal)}% below its 30-day high)` : ''}\n  ${utm(`${site(ctx)}/p/${p.slug}`, 'newsletter', 'email', 'weekly')}`);
       const anyAff = items.some((p) => affiliate(p.model));
-      const text = `This week's picks from BuySense, chosen on price, availability and listing quality.\n\n${lines.join('\n\n')}\n\nPrices change often; the product page shows the latest price and its history.${anyAff ? `\n\n${DISCLOSURE}` : ''}`;
+      const text = `This week's picks from BuySense, chosen on price, availability and listing quality.\n\n${lines.join('\n\n')}\n\nPrices change often; the product page shows the latest price and its history.\n\nBuying for a business? Compare supplier quotes free: ${site(ctx)}/rfq/analyse?utm_source=email&utm_medium=email&utm_campaign=a36-rfq${anyAff ? `\n\n${DISCLOSURE}` : ''}`;
       await ctx.db.query(`INSERT INTO campaigns (name, channel, kind, status, payload, created_by) VALUES ($1,'email','email','draft',$2,'A36')`,
         [`Weekly picks ${day(ctx.now)}`, JSON.stringify({ subject: `This week's picks: ${items[0]!.title.slice(0, 60)} and more`, text })]);
       drafted = true;
