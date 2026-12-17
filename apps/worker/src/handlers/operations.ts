@@ -271,6 +271,17 @@ export const productValidation: AgentHandler = async (ctx) => {
     );
     await ctx.log('info', 'validated', { productId: p.id, score: r.score, status });
   }
+  // Owner 16 Dec: "Make all products live". Our own products (supplier or print-on-demand, priced at or above their margin
+  // floor, with a photo, not flagged by the safety/legal screen) are published even when their score is below the threshold:
+  // the score is our own ranking, and the owner overrode it for own products. Flagged ones stay in review.
+  const ownLive = await ctx.db.query(`UPDATE products p SET status='active', published_at=coalesce(p.published_at, now()), updated_at=now()
+      WHERE p.status IN ('research','pending') AND p.merged_into IS NULL AND NOT p.is_synthetic
+        AND coalesce(p.compliance->>'legal','true') <> 'false' AND coalesce(p.compliance->>'safety','true') <> 'false'
+        AND EXISTS (SELECT 1 FROM product_images i WHERE i.product_id=p.id)
+        AND EXISTS (SELECT 1 FROM offers o WHERE o.product_id=p.id AND o.model IN ('dropship','print_on_demand')
+                      AND o.price > 0 AND o.min_price IS NOT NULL AND o.price >= o.min_price AND o.status IN ('pending','active'))
+      RETURNING p.id`);
+  published += ownLive.rowCount ?? 0;
   // Offer activation: an offer goes live only when it can actually be acted on.
   // A published product whose only offers were still pending gets marked out_of_stock by A14; it must stay eligible, or it never comes back.
   const live = `(p.status='active' OR (p.status='out_of_stock' AND p.published_at IS NOT NULL))`;
@@ -294,7 +305,7 @@ export const productValidation: AgentHandler = async (ctx) => {
   const waitingAffiliate = ctx.flags.AFFILIATE_ENABLED ? 0 : Number((await ctx.db.query(`SELECT count(*) n FROM offers WHERE status='pending' AND model IN ('affiliate','software_affiliate','lead_gen')`)).rows[0].n);
   // New live products go into the sitemap on the next tick, not at tomorrow's scheduled SEO run.
   if (published > 0) await ctx.enqueueTask('A23', 'run_now', {}, `a23-after-a09-${ctx.now.toISOString().slice(0, 15)}`);
-  return { evaluated: rows.length, published, needsReview: review, keptInResearch: research, threshold, rescreened, clearedByRescreen: cleared,
+  return { evaluated: rows.length, published, ownProductsPublishedByOwnerDecision: ownLive.rowCount, needsReview: review, keptInResearch: research, threshold, rescreened, clearedByRescreen: cleared,
     offersActivated: { affiliate: aff.rowCount, direct: direct.rowCount }, supplierOffersGate: supplierGateOpen ? 'open' : 'closed (DROPSHIPPING_ENABLED + Admin → Settings readiness)', supplierOffersWithdrawn: withheld.rowCount, affiliateOffersWaitingForAFFILIATE_ENABLED: waitingAffiliate };
 };
 

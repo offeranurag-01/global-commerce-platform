@@ -152,6 +152,20 @@ describe('Supplier APIs', () => {
     expect(live).toEqual(['LED desk lamp P1', 'Mug']);
   });
 
+  it('owner "make all products live": own products priced above their floor go live even below the score threshold; unpriced ones do not', async () => {
+    await db.query(`UPDATE business_targets SET value='99' WHERE key='publish_threshold'`);
+    try {
+      await db.query(`UPDATE products SET status='research'`);
+      await db.query(`UPDATE offers SET status='pending'`);
+      await db.query(`INSERT INTO product_images (product_id, url, usage_rights) SELECT id, 'https://img.test/' || id || '.jpg', 'supplier' FROM products p
+        WHERE NOT EXISTS (SELECT 1 FROM product_images i WHERE i.product_id=p.id)`);
+      const r = await processJob(db, liveEnv(), { id: `o-${Math.random()}`, data: { agentCode: 'A09', trigger: 'manual' }, attemptsMade: 0, opts: { attempts: 1 } } as never) as any;
+      expect(r.ownProductsPublishedByOwnerDecision).toBe(2);
+      const live = (await db.query(`SELECT p.title FROM products p JOIN offers o ON o.product_id=p.id AND o.status='active' WHERE p.status='active' ORDER BY 1`)).rows.map((x) => x.title);
+      expect(live).toEqual(['LED desk lamp P1', 'Mug']);
+    } finally { await db.query(`UPDATE business_targets SET value='40' WHERE key='publish_threshold'`); }
+  });
+
   it('a feed marks stale only offers it imported itself, not another feed of the same merchant', async () => {
     const { markUnseenOffersStale } = await import('@gacp/db');
     const f = (await db.query(`SELECT * FROM product_feeds WHERE name='Printify API → US'`)).rows[0];
