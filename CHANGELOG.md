@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.7 — 16 Dec 2026 — Group CEO status and task inbox
+Owner chose a read-only, secret-protected status endpoint per business so one daily Group CEO report can cover VideoAdda, BuySense, GameHub and APNAYAN.
+- GET /api/group/status (contract group-status/1): health (last agent run, emergency pause, open owner actions), every agent with state, 24 h runs, failures, last error and AI cost, and aggregate KPIs for today, yesterday and month to date from the existing metrics helpers (finance, catalogue, traffic with shopper-only clicks, paid orders excluding synthetic). No customer data.
+- Task inbox: GET/POST /api/group/tasks and POST /api/group/tasks/:id. Statuses assigned, accepted, rejected (needs a reason), in_progress, done (needs evidence), failed, cancelled; finished tasks can't change; history kept. Table group_tasks (migration 0029).
+- Every /api/group route answers 404 unless GROUP_API_SECRET (24+ chars) is set and sent as a Bearer token.
+
 ## 0.7.6 — 16 Dec 2026 — Products first, categories in one line (S4/S5 storefront)
 Owner: "when we click at any category no products are showing"; "make categories in dropdown in one liner"; "customers can see the products in front page ... like in amazon or flipkart".
 - Found live: 12 of 18 categories had no products (sports, auto, pet, office, industrial, AI, SaaS, digital, education, travel, services, garden, hobbies).
