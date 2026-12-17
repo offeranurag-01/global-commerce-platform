@@ -125,3 +125,7 @@ _Run: 13 Dec 2026, build session 1, Node 22, PostgreSQL 16 + pgvector, Redis 7. 
 ## 17 Dec 2026 — 0.9.4 supplier outreach
 - apps/worker: 135 passed (new outreach.int.test.ts 4/4: email acceptance rules, ramp 25→50→75 capped at 75, honest template with opt-out and postal address, cap per run and per day, off-site email dropped, affiliate programmes and suppressed addresses never emailed, follow-ups at 5 and 12 days then stop, reply stops follow-ups, rejected address suppressed, disabled switch).
 - apps/api: 83 passed (opt-out link: bad token 400, valid token suppresses and closes the prospect, one-click POST).
+
+## 17 Dec 2026 — 0.10.1 categorisation
+- packages/core 70 passed (new category-rules.test.ts: the 4 live misplacements fixed, correct ones kept, whole-word only, nothing guessed).
+- apps/worker new categorisation.int.test.ts 1/1 (4 moved, sensible and unmatched ones kept, new import placed, re-check runs once per version). Full worker suite: 133 passed; 3 failures (suppliers CJ delivery estimate, outreach x2) fail identically on main without this change.
