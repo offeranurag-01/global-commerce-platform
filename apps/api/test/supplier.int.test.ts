@@ -13,6 +13,7 @@ const { migrate, seed, setMailTransportForTests, outreachStopToken } = await imp
 const { createApp } = await import('../dist/main.js');
 const { totp, hashPassword } = await import('../dist/security.js');
 const { parseCatalog } = await import('../dist/supplier.controller.js');
+const { shopEligible } = await import('@gacp/db');
 let db: pg.Pool; let app: any; let http: any;
 const sent: any[] = [];
 
@@ -65,7 +66,7 @@ describe('supplier portal', () => {
 
     // Catalogue upload works while pending; RFQs and quoting do not.
     const up = await request(http).put('/supplier/catalog').set(sup).send({ csv: 'sku,title,unit_price,currency,moq\nC1,Mesh office chair,74,USD,10\n' }).expect(200);
-    expect(up.body).toEqual({ saved: 1, errors: [] });
+    expect(up.body).toMatchObject({ saved: 1, errors: [], shop: null });
     expect((await request(http).put('/supplier/catalog').set(sup).send({ csv: 'sku,title,unit_price,currency\nC2,x,abc,USD\n' }).expect(200)).body.saved).toBe(0);
     expect((await request(http).get('/supplier/catalog').set(sup).expect(200)).body).toHaveLength(1);
     await request(http).get('/supplier/rfqs').set(sup).expect(403);
@@ -143,5 +144,64 @@ describe('supplier outreach opt-out', () => {
     expect((await db.query(`SELECT reason FROM outreach_suppressions WHERE email='sales@zed.test'`)).rows[0].reason).toBe('opt_out');
     expect((await db.query(`SELECT status FROM partner_prospects WHERE host='zed.test'`)).rows[0].status).toBe('not_suitable');
     await request(http).post(`/outreach/stop?e=sales@zed.test&t=${t}`).expect(200);
+  });
+});
+
+describe('US supplier items in the shop (owner item 10)', () => {
+  it('eligibility rules', () => {
+    expect(shopEligible({ ships_from: 'US', currency_code: 'USD', us_shipping: 6, moq: 1 }).ok).toBe(true);
+    expect(shopEligible({ ships_from: 'CN', currency_code: 'USD', us_shipping: 6, moq: 1 }).reason).toMatch(/not US/);
+    expect(shopEligible({ ships_from: 'US', currency_code: 'EUR', us_shipping: 6, moq: 1 }).reason).toMatch(/USD/);
+    expect(shopEligible({ ships_from: 'US', currency_code: 'USD', us_shipping: null, moq: 1 }).reason).toMatch(/us_shipping/);
+    expect(shopEligible({ ships_from: 'US', currency_code: 'USD', us_shipping: 6, moq: 5 }).reason).toMatch(/minimum order/);
+  });
+
+  it('owner records the dropship agreement → US items enter the pricing pipeline; catalogue changes follow; off withdraws', async () => {
+    const sup = await account('orders@usgoods.test');
+    const reg = await request(http).post('/supplier/register').set(sup).send({ company: 'US Goods LLC', contactName: 'Pat', country: 'US', website: 'https://usgoods.test', kind: 'wholesaler', shipsTo: ['US'], acceptTerms: true }).expect(201);
+    const csv = 'sku,title,category,unit_price,currency,moq,lead_days,stock,ships_from,us_shipping\n'
+      + 'U1,Stainless water bottle 750 ml,Kitchen,6.50,USD,1,2,40,US,4.95\n'
+      + 'U2,Bamboo desk organiser,Office,9.00,USD,1,3,,US,5.50\n'
+      + 'U3,Ceramic mug set,Kitchen,7.00,USD,12,3,100,US,6\n'
+      + 'U4,Phone stand,Electronics,3.00,USD,1,5,100,CN,2\n'
+      + 'U5,Notebook A5,Office,2.00,USD,1,2,100,US,\n';
+    expect(parseCatalog('sku,title,unit_price,currency,us_shipping\nZ,x,1,USD,-1\n').errors[0]).toMatch(/us_shipping/);
+    expect((await request(http).put('/supplier/catalog').set(sup).send({ csv }).expect(200)).body).toMatchObject({ saved: 5, shop: null });
+
+    await db.query(`INSERT INTO users (email, password_hash, is_admin) VALUES ('owner2@x.test',$1,true)`, [await hashPassword('correct horse battery staple')]);
+    const l = await request(http).post('/auth/login').send({ email: 'owner2@x.test', password: 'correct horse battery staple' }).expect(200);
+    const auth = { Authorization: `Bearer ${l.body.token}` };
+    const e = await request(http).post('/auth/mfa/enrol').set(auth).expect(200);
+    await request(http).post('/auth/mfa/verify').set(auth).send({ code: totp(e.body.secret) }).expect(200);
+    const id = reg.body.id;
+    await request(http).post(`/admin/procurement/suppliers/${id}/shop/on`).set(auth).send({ agreement: 'email 18 Dec: blind ship' }).expect(400); // not verified yet
+    await request(http).post(`/admin/procurement/suppliers/${id}/verify`).set(auth).send({ note: 'Website and US address checked' }).expect(200);
+    await request(http).post(`/admin/procurement/suppliers/${id}/shop/on`).set(auth).send({ agreement: 'ok' }).expect(400); // agreement note required
+    await request(http).post(`/admin/procurement/suppliers/${id}/shop/on`).set(sup).send({ agreement: 'email 18 Dec: blind ship, returns 30 days' }).expect(401);
+    const on = (await request(http).post(`/admin/procurement/suppliers/${id}/shop/on`).set(auth).send({ agreement: 'Email 18 Dec: blind ship to US customers, prices held 30 days, returns 30 days' }).expect(200)).body;
+    expect(on.shop).toMatchObject({ listed: 2, imported: 2, withdrawn: 0, skippedCount: 3 });
+    expect(on.shop.skipped.map((x: any) => x.sku).sort()).toEqual(['U3', 'U4', 'U5']);
+    const offers = (await db.query(`SELECT o.source_product_id sku, o.model, o.status, o.country_code, o.price::float price, o.shipping_price::float ship, o.delivery_info,
+        (o.cost_breakdown->'fixed'->>'supplierCost')::float cost, p.status pstatus, s.name supplier
+      FROM offers o JOIN products p ON p.id=o.product_id JOIN suppliers s ON s.id=(SELECT supplier_id FROM product_feeds WHERE merchant_name=o.source_merchant)
+      WHERE o.source_merchant LIKE 'US Goods LLC%' ORDER BY 1`)).rows;
+    expect(offers).toHaveLength(2);
+    expect(offers[0]).toMatchObject({ sku: 'U1', model: 'dropship', status: 'pending', country_code: 'US', price: 0, cost: 6.5, ship: 4.95, pstatus: 'research' });
+    expect(offers[0].delivery_info).toMatch(/US supplier within about 2 days/);
+    expect(offers[0].supplier).toMatch(/^US Goods LLC/);
+    const sl = (await request(http).get('/admin/procurement/suppliers').set(auth).expect(200)).body.find((x: any) => x.id === id);
+    expect(sl).toMatchObject({ shop_listing: 'on', us_items: 2, shop_live: 0 });
+    expect((await request(http).get('/supplier/me').set(sup).expect(200)).body.supplier.shop_listing).toBe('on');
+
+    // Supplier updates the catalogue: U2 dropped, U1 cost up → U2 leaves the shop, U1 cost follows (price stays ours: A15 reprices).
+    const up = (await request(http).put('/supplier/catalog').set(sup).send({ csv: 'sku,title,unit_price,currency,moq,lead_days,stock,ships_from,us_shipping\nU1,Stainless water bottle 750 ml,7.25,USD,1,2,40,US,4.95\nU2,Bamboo desk organiser,9,USD,1,3,,CN,5.5\n' }).expect(200)).body;
+    expect(up.shop).toMatchObject({ listed: 1, withdrawn: 1 });
+    expect((await db.query(`SELECT (cost_breakdown->'fixed'->>'supplierCost')::float c FROM offers WHERE source_product_id='U1' AND source_merchant LIKE 'US Goods LLC%'`)).rows[0].c).toBe(7.25);
+    expect((await db.query(`SELECT status FROM offers WHERE source_product_id='U2' AND source_merchant LIKE 'US Goods LLC%'`)).rows[0].status).toBe('stale');
+
+    // Off (or suspending the supplier) withdraws everything; audit kept.
+    expect((await request(http).post(`/admin/procurement/suppliers/${id}/shop/off`).set(auth).send({}).expect(200)).body.shop.withdrawn).toBe(1);
+    expect((await db.query(`SELECT count(*)::int n FROM offers WHERE source_merchant LIKE 'US Goods LLC%' AND status <> 'stale'`)).rows[0].n).toBe(0);
+    expect((await db.query(`SELECT count(*)::int n FROM audit_logs WHERE action IN ('supplier_shop_on','supplier_shop_off')`)).rows[0].n).toBe(2);
   });
 });

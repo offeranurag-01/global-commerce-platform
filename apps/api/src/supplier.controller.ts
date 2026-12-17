@@ -17,7 +17,7 @@ import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import type pg from 'pg';
 import { z } from 'zod';
-import { sendMail, smtpConfig, outreachStopValid } from '@gacp/db';
+import { sendMail, smtpConfig, outreachStopValid, syncSupplierShop } from '@gacp/db';
 import { compareQuotes, type ParsedQuote } from '@gacp/core';
 import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
@@ -67,8 +67,8 @@ export function parseCsv(text: string): string[][] {
   return rows;
 }
 
-const CSV_COLUMNS = ['sku', 'title', 'category', 'unit_price', 'currency', 'moq', 'lead_days', 'stock', 'ships_from', 'url'] as const;
-type CatalogRow = { sku: string; title: string; category: string | null; unitPrice: number; currency: string; moq: number; leadDays: number | null; stock: number | null; shipsFrom: string | null; url: string | null };
+const CSV_COLUMNS = ['sku', 'title', 'category', 'unit_price', 'currency', 'moq', 'lead_days', 'stock', 'ships_from', 'url', 'us_shipping'] as const;
+type CatalogRow = { sku: string; title: string; category: string | null; unitPrice: number; currency: string; moq: number; leadDays: number | null; stock: number | null; shipsFrom: string | null; url: string | null; usShipping: number | null };
 
 export function parseCatalog(text: string): { rows: CatalogRow[]; errors: string[] } {
   const all = parseCsv(text.replace(/^\uFEFF/, ''));
@@ -87,14 +87,16 @@ export function parseCatalog(text: string): { rows: CatalogRow[]; errors: string
     const price = Number(get(r, 'unit_price').replace(/[$,]/g, '')); const cur = get(r, 'currency').toUpperCase();
     const moq = int(get(r, 'moq')); const lead = int(get(r, 'lead_days')); const stock = int(get(r, 'stock'));
     const from = get(r, 'ships_from').toUpperCase(); const url = get(r, 'url');
+    const shipRaw = get(r, 'us_shipping').replace(/[$,]/g, ''); const usShip = shipRaw === '' ? null : Number(shipRaw);
     const bad = !sku ? 'sku is empty' : !title ? 'title is empty' : !(price > 0) ? 'unit_price must be a number above 0'
       : !/^[A-Z]{3}$/.test(cur) ? 'currency must be a 3-letter code like USD' : Number.isNaN(moq) || Number.isNaN(lead) || Number.isNaN(stock) ? 'moq, lead_days and stock must be whole numbers'
       : from && !/^[A-Z]{2}$/.test(from) ? 'ships_from must be a 2-letter country code' : url && !/^https?:\/\//.test(url) ? 'url must start with https://'
+      : usShip != null && !(usShip >= 0) ? 'us_shipping must be a number (0 or more), per unit, in the item currency'
       : seen.has(sku) ? 'sku appears twice' : null;
     if (bad) { if (errors.length < 20) errors.push(`Row ${line}: ${bad}.`); return; }
     seen.add(sku);
     rows.push({ sku, title, category: get(r, 'category').slice(0, 100) || null, unitPrice: Math.round(price * 100) / 100, currency: cur,
-      moq: moq ?? 1, leadDays: lead, stock, shipsFrom: from || null, url: url.slice(0, 500) || null });
+      moq: moq ?? 1, leadDays: lead, stock, shipsFrom: from || null, url: url.slice(0, 500) || null, usShipping: usShip == null ? null : Math.round(usShip * 100) / 100 });
   });
   return { rows, errors };
 }
@@ -125,7 +127,7 @@ export class SupplierController {
   @Get('supplier/me')
   async me(@Req() req: Request) {
     const u = await this.user(req);
-    const s = (await this.db.query(`SELECT id, company, website, country_code, contact_name, phone, kind, categories, ships_to, description, status, status_note, created_at
+    const s = (await this.db.query(`SELECT id, company, website, country_code, contact_name, phone, kind, categories, ships_to, description, status, status_note, shop_listing, shop_synced_at, shop_sync_result, created_at
       FROM supplier_accounts WHERE user_id=$1`, [u.id])).rows[0] ?? null;
     const counts = s ? (await this.db.query(`SELECT (SELECT count(*)::int FROM supplier_catalog_items WHERE supplier_id=$1) items,
       (SELECT count(*)::int FROM rfq_quotes WHERE supplier_id=$1) quotes`, [s.id])).rows[0] : null;
@@ -170,21 +172,23 @@ export class SupplierController {
     try {
       await client.query('BEGIN');
       for (const r of rows) {
-        await client.query(`INSERT INTO supplier_catalog_items (supplier_id, sku, title, category, unit_price, currency_code, moq, lead_days, stock, ships_from, url)
-          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+        await client.query(`INSERT INTO supplier_catalog_items (supplier_id, sku, title, category, unit_price, currency_code, moq, lead_days, stock, ships_from, url, us_shipping)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
           ON CONFLICT (supplier_id, sku) DO UPDATE SET title=EXCLUDED.title, category=EXCLUDED.category, unit_price=EXCLUDED.unit_price, currency_code=EXCLUDED.currency_code,
-            moq=EXCLUDED.moq, lead_days=EXCLUDED.lead_days, stock=EXCLUDED.stock, ships_from=EXCLUDED.ships_from, url=EXCLUDED.url, updated_at=now()`,
-          [s.id, r.sku, r.title, r.category, r.unitPrice, r.currency, r.moq, r.leadDays, r.stock, r.shipsFrom, r.url]);
+            moq=EXCLUDED.moq, lead_days=EXCLUDED.lead_days, stock=EXCLUDED.stock, ships_from=EXCLUDED.ships_from, url=EXCLUDED.url, us_shipping=EXCLUDED.us_shipping, updated_at=now()`,
+          [s.id, r.sku, r.title, r.category, r.unitPrice, r.currency, r.moq, r.leadDays, r.stock, r.shipsFrom, r.url, r.usShipping]);
       }
       await client.query('COMMIT');
     } catch (e) { await client.query('ROLLBACK'); throw e; } finally { client.release(); }
-    return { saved: rows.length, errors: [] };
+    // Item 10: if the owner switched shop listing on for this supplier, the shop follows the new catalogue (cost, stock, items).
+    const shop = s.shop_listing === 'on' ? await syncSupplierShop(this.db, s.id) : null;
+    return { saved: rows.length, errors: [], shop };
   }
 
   @Get('supplier/catalog')
   async catalog(@Req() req: Request) {
     const { s } = await this.supplier(req);
-    return (await this.db.query(`SELECT sku, title, category, unit_price::float unit_price, currency_code, moq, lead_days, stock, ships_from, url, updated_at
+    return (await this.db.query(`SELECT sku, title, category, unit_price::float unit_price, currency_code, moq, lead_days, stock, ships_from, url, us_shipping::float us_shipping, updated_at
       FROM supplier_catalog_items WHERE supplier_id=$1 ORDER BY updated_at DESC, sku LIMIT 500`, [s.id])).rows;
   }
 
@@ -305,8 +309,10 @@ export class SupplierAdminController {
   @Get('procurement/suppliers')
   async list() {
     return (await this.db.query(`SELECT s.id, s.company, s.website, s.country_code, s.contact_name, s.phone, s.kind, s.categories, s.ships_to, s.description, s.status, s.status_note,
-        s.created_at, s.decided_at, u.email,
+        s.created_at, s.decided_at, u.email, s.shop_listing, s.shop_agreement_note, s.shop_agreement_at, s.shop_synced_at, s.shop_sync_result,
         (SELECT count(*)::int FROM supplier_catalog_items c WHERE c.supplier_id=s.id) items,
+        (SELECT count(*)::int FROM supplier_catalog_items c WHERE c.supplier_id=s.id AND c.ships_from='US' AND c.currency_code='USD' AND c.us_shipping IS NOT NULL AND c.moq=1) us_items,
+        (SELECT count(*)::int FROM offers o JOIN product_feeds f ON f.id=s.shop_feed_id WHERE o.source_merchant=f.merchant_name AND o.status='active') shop_live,
         (SELECT count(*)::int FROM rfq_quotes q WHERE q.supplier_id=s.id) quotes
       FROM supplier_accounts s JOIN users u ON u.id=s.user_id ORDER BY (s.status='pending') DESC, s.created_at DESC LIMIT 200`)).rows;
   }
@@ -333,6 +339,25 @@ export class SupplierAdminController {
     return { ok: true, enabled: state === 'on' };
   }
 
+  /**
+   * Owner item 10: sell this verified supplier's US-stocked items in the shop. Switching on records the supplier's written dropship
+   * agreement (binding, so admin/owner only, with a note saying where it is). Off withdraws every item from the shop.
+   */
+  @Post('procurement/suppliers/:id/shop/:state') @HttpCode(200)
+  async shopListing(@Param('id') id: string, @Param('state') state: string, @Body() body: unknown, @Req() req: { user: SessionUser; ip?: string }) {
+    if (!Uuid.safeParse(id).success || !['on', 'off'].includes(state)) throw new BadRequestException();
+    const note = z.object({ agreement: z.string().trim().max(1000).optional() }).parse(body ?? {}).agreement ?? '';
+    const s = (await this.db.query(`SELECT id, status FROM supplier_accounts WHERE id=$1`, [id])).rows[0];
+    if (!s) throw new NotFoundException();
+    if (state === 'on') {
+      if (s.status !== 'verified') throw new BadRequestException('Verify the supplier first.');
+      if (note.length < 10) throw new BadRequestException('Say where the supplier\'s written dropship agreement is (e.g. "email 18 Dec: blind ship to US customers, prices held 30 days, returns accepted 30 days").');
+      await this.db.query(`UPDATE supplier_accounts SET shop_listing='on', shop_agreement_note=$2, shop_agreement_at=now(), shop_agreement_by=$3, updated_at=now() WHERE id=$1`, [id, note, req.user.id]);
+    } else await this.db.query(`UPDATE supplier_accounts SET shop_listing='off', updated_at=now() WHERE id=$1`, [id]);
+    await audit(this.db, req.user.id, `supplier_shop_${state}`, 'supplier_account', id, state === 'on' ? { agreement: note } : undefined, req.ip);
+    return { ok: true, shop: await syncSupplierShop(this.db, id) };
+  }
+
   @Post('procurement/suppliers/:id/:decision') @HttpCode(200)
   async decide(@Param('id') id: string, @Param('decision') decision: string, @Body() body: unknown, @Req() req: { user: SessionUser; ip?: string }) {
     const status = ({ verify: 'verified', reject: 'rejected', suspend: 'suspended' } as Record<string, string>)[decision];
@@ -344,6 +369,7 @@ export class SupplierAdminController {
     if (!s) throw new NotFoundException();
     await this.db.query(`UPDATE owner_actions SET status='done', resolved_at=now() WHERE dedupe_key=$1 AND status IN ('open','in_progress')`, [`supplier-verify-${id}`]);
     await audit(this.db, req.user.id, `supplier_${decision}`, 'supplier_account', id, { note }, req.ip);
+    if (status !== 'verified') await syncSupplierShop(this.db, id); // a rejected or suspended supplier's items leave the shop
     const email = (await this.db.query(`SELECT email FROM users WHERE id=$1`, [s.user_id])).rows[0]?.email;
     if (email && smtpConfig(process.env) && status !== 'suspended') {
       await sendMail(this.db, process.env, { kind: 'supplier_notice', to: email, relatedId: id,

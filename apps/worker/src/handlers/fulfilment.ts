@@ -13,13 +13,16 @@ export const orderManagement: AgentHandler = async (ctx) => {
   const moved = await ctx.db.query(`UPDATE orders SET status='fulfilment_pending' WHERE status='paid' AND NOT is_synthetic RETURNING id`);
   const open = (await ctx.db.query(`SELECT o.id, o.paid_at, o.total::float total, o.currency_code,
         (SELECT json_agg(json_build_object('title', p.title, 'qty', i.quantity, 'unit', i.unit_price, 'availability', f.availability,
-           'cost', (f.cost_breakdown->'fixed'->>'supplierCost')::float, 'ship', f.shipping_price::float, 'status', f.status))
+           'cost', (f.cost_breakdown->'fixed'->>'supplierCost')::float, 'ship', f.shipping_price::float, 'status', f.status,
+           'supplier', f.source_merchant, 'sku', f.source_product_id, 'contact', (SELECT u.email FROM supplier_accounts sa JOIN users u ON u.id=sa.user_id JOIN product_feeds pf ON pf.id=sa.shop_feed_id WHERE pf.merchant_name=f.source_merchant)))
            FROM order_items i JOIN offers f ON f.id=i.offer_id JOIN products p ON p.id=f.product_id WHERE i.order_id=o.id) items
       FROM orders o WHERE o.status='fulfilment_pending' AND NOT o.is_synthetic ORDER BY o.paid_at`)).rows;
   let escalated = 0, marginWarnings = 0, stockWarnings = 0;
   for (const o of open) {
     const age = hours(o.paid_at, ctx.now);
-    const items = (o.items ?? []) as { title: string; qty: number; unit: number; availability: string; cost: number | null; ship: number | null; status: string }[];
+    const items = (o.items ?? []) as { title: string; qty: number; unit: number; availability: string; cost: number | null; ship: number | null; status: string; supplier: string; sku: string; contact: string | null }[];
+    // Where to place it: supplier + SKU, and the email of portal suppliers (owner item 10: US suppliers from the BuySense portal).
+    const placeWith = items.map((i) => `${i.qty} × ${i.title} → ${i.supplier} (SKU ${i.sku}${i.contact ? `, order by email to ${i.contact}` : ''})`).join('; ');
     const outOfStock = items.filter((i) => i.availability !== 'in_stock');
     if (outOfStock.length) {
       stockWarnings++;
@@ -37,7 +40,7 @@ export const orderManagement: AgentHandler = async (ctx) => {
     if (age >= 24) {
       escalated++;
       await ctx.ownerAction({ kind: 'other', urgency: age >= 48 ? 'critical' : 'urgent', title: `Order ${ref(o.id)} paid ${Math.floor(age)} h ago and not yet placed with the supplier`, service: 'orders',
-        reason: 'Customers expect dispatch within 1–2 days; slow fulfilment leads to disputes', recommendedResponse: 'Place it with the supplier, then Admin → Orders → Record supplier order',
+        reason: `Customers expect dispatch within 1–2 days; slow fulfilment leads to disputes. Place with: ${placeWith}`.slice(0, 1900), recommendedResponse: 'Place it with the supplier, then Admin → Orders → Record supplier order',
         dedupeKey: `a42-late:${o.id}:${age >= 48 ? '48' : '24'}` });
     }
   }
