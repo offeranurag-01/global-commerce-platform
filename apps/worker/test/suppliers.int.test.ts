@@ -7,6 +7,7 @@ import { processJob } from '../src/orchestrator.js';
 const DB = process.env.TEST_DATABASE_URL!;
 const CJ = 'cj-key-not-real', PF = 'pf-token-not-real', PY = 'py-token-not-real';
 const base: Record<string, string> = { DATABASE_URL: DB, CJ_API_KEY: CJ, PRINTFUL_API_TOKEN: PF, PRINTIFY_API_TOKEN: PY };
+const cjFreightFrom: string[] = [];
 let db: pg.Pool;
 let cjLogins = 0;
 const run = (e: Record<string, string>) => processJob(db, e, { id: `t-${Date.now()}-${Math.random()}`, data: { agentCode: 'A06', trigger: 'manual' }, attemptsMade: 0, opts: { attempts: 1 } } as never) as Promise<any>;
@@ -30,8 +31,8 @@ beforeAll(async () => {
       }
       if (u.pathname.endsWith('/product/stock/queryByVid')) return json({ result: true, data: [{ countryCode: 'US', totalInventoryNum: 12 }] });
       if (u.pathname.endsWith('/logistic/freightCalculate')) {
-        const b = JSON.parse(String(init?.body));
-        return b.products[0].vid === 'P2-a' ? json({ result: false, message: 'no route' }, 500) : json({ result: true, data: [{ logisticName: 'CJPacket', logisticPrice: 4.1 }, { logisticName: 'USPS+', logisticPrice: '3.80' }] });
+        const b = JSON.parse(String(init?.body)); cjFreightFrom.push(`${b.products[0].vid}:${b.startCountryCode}`);
+        return b.products[0].vid === 'P2-a' ? json({ result: false, message: 'no route' }, 500) : json({ result: true, data: [{ logisticName: 'CJPacket', logisticPrice: 4.1 }, { logisticName: 'USPS+', logisticPrice: '3.80', logisticAging: '3-7' }] });
       }
     }
     if (u.hostname === 'api.printful.com') {
@@ -64,6 +65,9 @@ describe('Supplier APIs', () => {
     const p = await supplierItems('cj', base, 'US', 0, 5);
     expect(p.total).toBe(2);
     expect(p.items[0]).toMatchObject({ sourceProductId: 'cj:P1', price: 7.25, currency: 'USD', shipping: 3.8, availability: 'in_stock', description: 'Warm light', category: 'Home > Lighting' });
+    // Faster US delivery: the variant with US warehouse stock ships from the US, with the supplier's own estimate.
+    expect(p.items[0]!.deliveryInfo).toBe('Ships from a US warehouse, about 3-7 days (supplier estimate)');
+    expect(cjFreightFrom).toContain('P1-a:US');
     expect(p.items[1]).toMatchObject({ sourceProductId: 'cj:P2', availability: 'in_stock' }); // stock from /product/stock/queryByVid
     expect(p.items[1]!.shipping).toBeUndefined();
     const slice = await supplierItems('cj', base, 'US', 1, 1);

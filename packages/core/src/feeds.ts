@@ -25,6 +25,8 @@ export interface FeedItem {
   availability: 'in_stock' | 'out_of_stock' | 'preorder' | 'unknown';
   category?: string;
   shipping?: number;
+  /** Supplier's own delivery estimate, shown to shoppers as-is (e.g. "Ships from a US warehouse, about 3-7 days (supplier estimate)"). */
+  deliveryInfo?: string;
 }
 
 export type FieldMapping = Partial<Record<keyof FeedItem, string[]>>;

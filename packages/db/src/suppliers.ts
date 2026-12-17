@@ -96,7 +96,10 @@ async function cjItems(key: string, country: string, start: number, n: number): 
     const d = await cjGet<{ pid: string; productNameEn: string; productSku: string; bigImage?: string; description?: string; categoryName?: string;
       variants?: { vid: string; variantSellPrice: number | string; inventories?: { countryCode: string; totalInventory: number }[] }[] }>(key, '/product/query', { pid: p.productId });
     const vs = (d.variants ?? []).map((v) => ({ ...v, cost: Number(v.variantSellPrice) })).filter((v) => Number.isFinite(v.cost)).sort((a, b) => a.cost - b.cost);
-    const v = vs[0];
+    // Faster US delivery (owner checklist 4): prefer a variant with stock in CJ's US warehouse, then ship from there.
+    const usStock = (x: (typeof vs)[number]) => (x.inventories ?? []).filter((i) => i.countryCode === country).reduce((n, i) => n + (Number(i.totalInventory) || 0), 0);
+    const local = country === 'US' ? vs.find((x) => usStock(x) > 0) : undefined;
+    const v = local ?? vs[0];
     if (!v) continue;
     let stock = (v.inventories ?? []).reduce((n, i) => n + (Number(i.totalInventory) || 0), 0);
     if (stock <= 0) {
@@ -108,17 +111,23 @@ async function cjItems(key: string, country: string, start: number, n: number): 
       } catch { /* stock stays unknown: the offer is not sold until stock is confirmed */ }
     }
     let shipping: number | undefined;
+    let deliveryInfo: string | undefined;
     try {
       await sleep(Number(process.env.CJ_QPS_DELAY_MS ?? 1100));
       const token = await cjAccess(key);
-      const f = await call<{ data?: { logisticPrice: number | string; logisticName: string }[] }>(`${BASE.cj}/logistic/freightCalculate`,
-        { method: 'POST', headers: { 'Content-Type': 'application/json', 'CJ-Access-Token': token }, body: JSON.stringify({ startCountryCode: 'CN', endCountryCode: country, products: [{ quantity: 1, vid: v.vid }] }) }, [key, token]);
-      const prices = (f.data ?? []).map((x) => Number(x.logisticPrice)).filter((x) => Number.isFinite(x));
-      if (prices.length) shipping = Math.min(...prices);
+      const from = local ? country : 'CN';
+      const f = await call<{ data?: { logisticPrice: number | string; logisticName: string; logisticAging?: string }[] }>(`${BASE.cj}/logistic/freightCalculate`,
+        { method: 'POST', headers: { 'Content-Type': 'application/json', 'CJ-Access-Token': token }, body: JSON.stringify({ startCountryCode: from, endCountryCode: country, products: [{ quantity: 1, vid: v.vid }] }) }, [key, token]);
+      const opts = (f.data ?? []).map((x) => ({ price: Number(x.logisticPrice), aging: String(x.logisticAging ?? '').trim() })).filter((x) => Number.isFinite(x.price)).sort((a, b) => a.price - b.price);
+      if (opts.length) {
+        shipping = opts[0]!.price;
+        const days = /^\d{1,2}(\s*-\s*\d{1,2})?$/.test(opts[0]!.aging) ? opts[0]!.aging.replace(/\s+/g, '') : null;
+        deliveryInfo = `${local ? 'Ships from a US warehouse' : 'Ships from the supplier abroad'}${days ? `, about ${days} days (supplier estimate)` : ''}`;
+      }
     } catch { /* unknown shipping → not priced (S7.6) */ }
     out.push({ sourceProductId: `cj:${d.pid}`, title: d.productNameEn, description: d.description?.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 4000),
       price: v.cost, currency: 'USD', url: `https://cjdropshipping.com/product/-p-${d.pid}.html`, imageUrl: d.bigImage,
-      availability: stock > 0 ? 'in_stock' : 'unknown', category: d.categoryName?.replace(/ \/ /g, ' > '), shipping });
+      availability: stock > 0 ? 'in_stock' : 'unknown', category: d.categoryName?.replace(/ \/ /g, ' > '), shipping, deliveryInfo });
   }
   return { items: out, total };
 }

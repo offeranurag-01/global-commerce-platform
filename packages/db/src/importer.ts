@@ -131,6 +131,7 @@ export async function importFeedItems(db: pg.Pool, feed: FeedRow, items: FeedIte
             await client.query(`UPDATE offers SET cost_breakdown=$2, shipping_price=$3, availability=$4, destination_url=$5, currency_code=$6,
                 last_verified_at=now(), import_batch_id=$7, status=CASE WHEN status='stale' THEN 'pending' ELSE status END WHERE id=$1`,
               [existing.id, cb ? JSON.stringify(cb) : null, it.shipping ?? null, it.availability, it.url, it.currency, batchId]);
+            if (it.deliveryInfo) await client.query(`UPDATE offers SET delivery_info=$2 WHERE id=$1`, [existing.id, it.deliveryInfo.slice(0, 200)]);
           } else if (existing) {
             await client.query(`UPDATE offers SET price=$2, shipping_price=$3, availability=$4, destination_url=$5, tracked_url=COALESCE($6, tracked_url), currency_code=$7,
                 last_verified_at=now(), price_observed_at=now(), import_batch_id=$8, status=CASE WHEN status='stale' THEN 'pending' ELSE status END,
@@ -149,6 +150,7 @@ export async function importFeedItems(db: pg.Pool, feed: FeedRow, items: FeedIte
                it.availability, direct ? null : it.url, direct ? null : tracked, feed.merchant_name, it.sourceProductId, feed.usage_authorisation, batchId,
                cb ? JSON.stringify(cb) : null, direct ? null : commission]);
             if (!direct) await client.query(`INSERT INTO price_history (offer_id, price, currency_code, source) VALUES ($1,$2,$3,$4)`, [offerId, it.price, it.currency, `feed:${feed.name}`]);
+            if (it.deliveryInfo) await client.query(`UPDATE offers SET delivery_info=$2 WHERE id=$1`, [offerId, it.deliveryInfo.slice(0, 200)]);
           }
           await client.query(`UPDATE products SET description=COALESCE(description,$2), updated_at=now() WHERE id=$1`, [productId, it.description ?? null]);
           if (feed.image_usage_rights && it.imageUrl)
