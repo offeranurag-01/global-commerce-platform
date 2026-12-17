@@ -109,3 +109,7 @@ _Run: 13 Dec 2026, build session 1, Node 22, PostgreSQL 16 + pgvector, Redis 7. 
 - apps/api: 77 passed (new admin procurement test: approve emails the buyer once with the stored total, second approve 400, decline withdraws, prospect "approved" needs evidence, experiments keep/kill).
 - packages/core 57 passed; apps/web 19 tests, typecheck and next build OK.
 - Not yet proven live: A20 web search with the production key; first real business RFQ.
+
+## 17 Dec 2026 — 0.9.2 supplier portal
+- apps/api: 79 passed (new supplier.int.test.ts 2/2: CSV parsing with quoted cells and row errors; register needs terms, creates owner action and moves the prospect to applied; pending suppliers can upload but not see RFQs; verify needs a note and emails the supplier; supplier view hides buyer email/company/budget; one quote per supplier, buyer emailed once; buyer sees only own RFQs, anonymised, best total 1740 vs 1900; proceed is idempotent, emails the supplier "not an order yet", creates an agreement owner action, creates no order; closed RFQ refuses new quotes).
+- apps/worker 130 passed (procurement report with supplier lines); apps/web 19 tests, typecheck, next build OK (/supplier, /account/rfqs).

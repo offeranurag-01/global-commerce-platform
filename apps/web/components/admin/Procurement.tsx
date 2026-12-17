@@ -14,11 +14,12 @@ async function call(path: string, init?: RequestInit): Promise<{ ok: boolean; st
 
 export function Procurement() {
   const [quotes, setQuotes] = useState<Json[]>([]); const [prospects, setProspects] = useState<Json[]>([]); const [exps, setExps] = useState<Json[]>([]);
-  const [demand, setDemand] = useState<Json>(null); const [pStatus, setPStatus] = useState(''); const [msg, setMsg] = useState('');
+  const [demand, setDemand] = useState<Json>(null); const [suppliers, setSuppliers] = useState<Json[]>([]); const [pStatus, setPStatus] = useState(''); const [msg, setMsg] = useState('');
   const load = useCallback(() => {
     void call('/admin/procurement/quotes').then((r) => r.ok && setQuotes(r.data));
     void call(`/admin/procurement/prospects${pStatus ? `?status=${pStatus}` : ''}`).then((r) => r.ok && setProspects(r.data));
     void call('/admin/procurement/experiments').then((r) => r.ok && setExps(r.data));
+    void call('/admin/procurement/suppliers').then((r) => r.ok && setSuppliers(r.data));
     void call('/admin/divisions/summary').then((r) => r.ok && setDemand(r.data));
   }, [pStatus]);
   useEffect(load, [load]);
@@ -34,6 +35,22 @@ export function Procurement() {
           <p className="text-xs text-ink-600">For {q.company || q.email} · asked “{q.request_text}” (max {q.max_price} {q.currency_code}/unit){q.needed_by ? ` · needed by ${String(q.needed_by).slice(0, 10)}` : ''}</p>
           <p>Price {q.unit_price.toFixed(2)}/unit · total {q.total.toFixed(2)} {q.currency_code} · our cost {q.unit_cost.toFixed(2)}/unit · margin {q.margin.toFixed(2)} · valid until {String(q.valid_until).slice(0, 10)}</p>
           {q.status === 'draft' && <div className="mt-2 flex gap-2"><button className="btn-primary" onClick={() => void post(`/admin/procurement/quotes/${q.id}/approve`)}>Approve and email buyer</button><button className="btn-ghost" onClick={() => void post(`/admin/procurement/quotes/${q.id}/decline`)}>Decline</button></div>}
+        </li>))}</ul>}
+    </section>
+    <section className="card">
+      <h3 className="text-base">Registered suppliers</h3>
+      <p className="mt-1 text-xs text-ink-500">Companies that registered at /supplier. Only verified suppliers see RFQs and can quote. Verify only after checking the website, business address and contact; write what you checked.</p>
+      {!suppliers.length ? <p className="mt-3 text-ink-600">No supplier registrations yet.</p> : <ul className="mt-3 space-y-3">{suppliers.map((s) => (
+        <li key={s.id} className="border-t border-ink-100 pt-3">
+          <div className="flex flex-wrap justify-between gap-2"><b>{s.company} ({s.country_code})</b><span>{s.status}</span></div>
+          <p className="text-xs text-ink-600">{s.kind} · {s.contact_name} · {s.email}{s.phone ? ` · ${s.phone}` : ''}{s.website ? <> · <a className="underline" href={s.website} target="_blank" rel="noreferrer nofollow">{s.website}</a></> : null}</p>
+          <p className="text-xs text-ink-600">Categories: {s.categories?.join(', ') || '-'} · ships to: {s.ships_to?.join(', ') || 'any'} · {s.items} catalogue items · {s.quotes} quotes{s.status_note ? ` · note: ${s.status_note}` : ''}</p>
+          {s.description && <p className="text-xs text-ink-600">{s.description}</p>}
+          <form className="mt-1 flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); void post(`/admin/procurement/suppliers/${s.id}/${f.get('decision')}`, { note: String(f.get('note') || '') }); }}>
+            <select name="decision" className="input w-auto" defaultValue={s.status === 'verified' ? 'suspend' : 'verify'}><option value="verify">Verify</option><option value="reject">Reject</option><option value="suspend">Suspend</option></select>
+            <input name="note" className="input max-w-md" placeholder="What you checked / reason" />
+            <button className="btn-ghost">Save</button>
+          </form>
         </li>))}</ul>}
     </section>
     <section className="card">
