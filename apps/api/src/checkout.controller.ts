@@ -6,7 +6,9 @@
  * - Idempotency key on order creation and PayPal-Request-Id on create/capture (S27.8).
  * - Every precondition of the S7.6 gate is checked; failures return the reason (no fake checkout).
  */
-import { Body, Controller, Headers, HttpCode, Param, Post, BadRequestException, ConflictException, NotFoundException, Get } from '@nestjs/common';
+import { Body, Controller, Headers, HttpCode, Param, Post, Req, BadRequestException, ConflictException, NotFoundException, ForbiddenException, Get } from '@nestjs/common';
+import type { Request } from 'express';
+import { loadSession } from './auth.js';
 import type pg from 'pg';
 import { z } from 'zod';
 import { CURRENCY_MINOR_UNITS, directSaleBlockers, flagsFromEnv, selectPaymentProvider } from '@gacp/core';
@@ -23,6 +25,8 @@ const CreateBody = z.object({
   idempotencyKey: z.string().min(16).max(100),
   referralCode: z.string().trim().max(20).optional(),
   voucherCode: z.string().trim().max(20).optional(),
+  /** Owner's sandbox test purchase (checklist 1: verify payment, callbacks, confirmation). Admin + MFA session only; order is marked test data. */
+  testMode: z.boolean().optional(),
   items: z.array(z.object({ offerId: z.string().uuid(), quantity: z.number().int().min(1).max(20) })).min(1).max(20),
   shippingAddress: z.object({
     name: z.string().min(1).max(120), line1: z.string().min(1).max(200), line2: z.string().max(200).optional(),
@@ -51,7 +55,7 @@ export class CheckoutController {
     return { available: blockers.length === 0, provider: route.provider, mode: route.mode, reasons: blockers };
   }
 
-  private async gateBlockers(country: string, paymentConfigured: boolean, offerChecks?: { deliveryCostKnown: boolean; profitabilityPositive: boolean }) {
+  private async gateBlockers(country: string, paymentConfigured: boolean, offerChecks?: { deliveryCostKnown: boolean; profitabilityPositive: boolean }, adminSandboxTest = false) {
     const flags = flagsFromEnv(this.env());
     const c = (await this.db.query(`SELECT direct_sales_enabled FROM countries WHERE code=$1`, [country])).rows[0];
     const ready = (await this.db.query(`SELECT value FROM system_settings WHERE key='direct_sale_readiness'`)).rows[0]?.value ?? {};
@@ -66,23 +70,30 @@ export class CheckoutController {
       countryDirectSalesEnabled: !!c?.direct_sales_enabled,
     });
     // Production shoppers cannot pay on PayPal sandbox: say so instead of opening a test checkout (16 Dec).
-    if (paymentConfigured && process.env.NODE_ENV === 'production' && process.env.ALLOW_SANDBOX_CHECKOUT !== 'true'
+    if (paymentConfigured && !adminSandboxTest && process.env.NODE_ENV === 'production' && process.env.ALLOW_SANDBOX_CHECKOUT !== 'true'
       && selectPaymentProvider(country, flags, this.env()).mode !== 'live') b.push('payments are in PayPal sandbox (test) mode: set PAYPAL_ENV=live and PAYPAL_LIVE_ENABLED=true with live keys');
     return b;
   }
 
   @Post('checkout/orders')
-  async create(@Body() body: unknown): Promise<Record<string, unknown>> {
+  async create(@Body() body: unknown, @Req() req?: Request): Promise<Record<string, unknown>> {
     const p = CreateBody.safeParse(body);
     if (!p.success) throw new BadRequestException('invalid order');
     const o = p.data;
     const env = this.env();
+    let test = false;
+    if (o.testMode) {
+      const u = req ? await loadSession(this.db, req) : null;
+      if (!u?.isAdmin || !u.mfaEnabled || !u.mfaVerified) throw new ForbiddenException('test checkout is for the signed-in owner only');
+      test = true;
+    }
     const existing = (await this.db.query(`SELECT id, paypal_order_id, status FROM orders WHERE idempotency_key=$1`, [o.idempotencyKey])).rows[0];
     if (existing) return { orderId: existing.id, paypalOrderId: existing.paypal_order_id, status: existing.status, duplicate: true };
 
     const route = selectPaymentProvider(o.country, flagsFromEnv(env), env);
     if (!route.provider) throw new ConflictException({ reasons: [route.reason] });
     if (route.provider !== 'paypal') throw new ConflictException({ reasons: ['BillDesk checkout is not built yet: awaiting merchant approval and API documentation'] });
+    if (test && route.mode !== 'sandbox') throw new ConflictException({ reasons: ['payments are live: test with a real small order and refund it in PayPal'] });
 
     const offers = (await this.db.query(`
       SELECT o.id, o.model, o.price::float price,
@@ -102,7 +113,7 @@ export class CheckoutController {
     const currencies = new Set(offers.map((x) => x.currency_code));
     if (currencies.size !== 1) problems.push('items must share one currency');
     const deliveryCostKnown = offers.every((x) => x.model === 'digital' || x.shipping != null);
-    const blockers = await this.gateBlockers(o.country, true, { deliveryCostKnown, profitabilityPositive: !problems.some((x) => x.includes('minimum')) });
+    const blockers = await this.gateBlockers(o.country, true, { deliveryCostKnown, profitabilityPositive: !problems.some((x) => x.includes('minimum')) }, test);
     if (blockers.length || problems.length) throw new ConflictException({ reasons: [...blockers, ...problems] });
     if (offers.some((x) => x.model !== 'digital') && !o.shippingAddress) throw new BadRequestException('shipping address required');
 
@@ -133,10 +144,10 @@ export class CheckoutController {
     try {
       await client.query('BEGIN');
       orderId = (await client.query(`INSERT INTO orders (email, country_code, currency_code, subtotal, shipping, tax, total, status, idempotency_key, shipping_address_enc, payment_provider, payment_mode,
-          discount, referral_discount, voucher_discount, referral_code, voucher_code)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,'created',$8,$9,'paypal',$10,$11,$12,$13,$14,$15) RETURNING id`,
+          discount, referral_discount, voucher_discount, referral_code, voucher_code, is_synthetic)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,'created',$8,$9,'paypal',$10,$11,$12,$13,$14,$15,$16) RETURNING id`,
         [o.email, o.country, currency, subtotal, shipping, tax, total, o.idempotencyKey, o.shippingAddress ? encrypt(JSON.stringify(o.shippingAddress)) : null, route.mode,
-          discount, disc.referralDiscount, disc.voucherDiscount, disc.referralCode, disc.voucherCode])).rows[0].id;
+          discount, disc.referralDiscount, disc.voucherDiscount, disc.referralCode, disc.voucherCode, test])).rows[0].id;
       for (const x of offers)
         await client.query(`INSERT INTO order_items (order_id, offer_id, quantity, unit_price) VALUES ($1,$2,$3,$4)`, [orderId, x.id, qty.get(x.id), x.price]);
       await client.query('COMMIT');
@@ -153,7 +164,7 @@ export class CheckoutController {
     });
     await this.db.query(`UPDATE orders SET paypal_order_id=$2, status='payment_pending' WHERE id=$1`, [orderId, pp.id]);
     const approve = pp.links?.find((l) => l.rel === 'payer-action' || l.rel === 'approve')?.href ?? null;
-    return { orderId, paypalOrderId: pp.id, approveUrl: approve, total, discount, discountNotes: disc.notes, currency, mode: route.mode };
+    return { orderId, paypalOrderId: pp.id, approveUrl: approve, total, discount, discountNotes: disc.notes, currency, mode: route.mode, test };
   }
 
   /** Called after the buyer approves on PayPal. The capture response, not the browser, decides "paid". */
@@ -161,14 +172,14 @@ export class CheckoutController {
   @HttpCode(200)
   async capture(@Param('id') id: string) {
     if (!z.string().uuid().safeParse(id).success) throw new BadRequestException();
-    const order = (await this.db.query(`SELECT id, status, paypal_order_id, total::float total, currency_code, payment_mode FROM orders WHERE id=$1`, [id])).rows[0];
+    const order = (await this.db.query(`SELECT id, status, paypal_order_id, total::float total, currency_code, payment_mode, is_synthetic FROM orders WHERE id=$1`, [id])).rows[0];
     if (!order?.paypal_order_id) throw new NotFoundException();
     if (order.status === 'paid' || order.status === 'fulfilment_pending') return { orderId: id, status: order.status };
     const pp = await captureOrder(paypalConfig(this.env(), order.payment_mode === 'live'), order.paypal_order_id, `capture-${id}`);
     return { orderId: id, status: await this.applyCapture(order, pp, true) };
   }
 
-  private async applyCapture(order: { id: string; total: number; currency_code: string }, pp: PayPalOrder, verified: boolean): Promise<string> {
+  private async applyCapture(order: { id: string; total: number; currency_code: string; is_synthetic?: boolean }, pp: PayPalOrder, verified: boolean): Promise<string> {
     const cap = pp.purchase_units?.[0]?.payments?.captures?.[0];
     const mu = CURRENCY_MINOR_UNITS[order.currency_code] ?? 2;
     const amountOk = cap && cap.amount.currency_code === order.currency_code && Math.abs(Number(cap.amount.value) - order.total) < 10 ** -mu / 2;
@@ -178,6 +189,11 @@ export class CheckoutController {
     if (pp.status === 'COMPLETED' && cap?.status === 'COMPLETED' && amountOk && verified) {
       const r = await this.db.query(`UPDATE orders SET status='paid', paid_at=now(), provider_capture_id=$2 WHERE id=$1 AND status IN ('created','payment_pending') RETURNING id`, [order.id, cap.id]);
       if (r.rowCount) {
+        if (order.is_synthetic) {
+          // Owner's sandbox test: confirm the email path works, never ask anyone to fulfil it.
+          await sendOrderConfirmation(this.db, this.env(), order.id).catch(() => null);
+          return 'paid';
+        }
         await ownerAction(this.db, { kind: 'other', title: `New paid order ${order.id.slice(0, 8).toUpperCase()} to fulfil`, reason: `Payment captured: ${cap.amount.value} ${cap.amount.currency_code}`, dedupeKey: `order-paid:${order.id}`, recommended: 'Admin → Orders: place the supplier order, then record it (automatic supplier ordering is off)' });
         // Customer confirmation; a mail failure never undoes a verified payment.
         await referralOnPaid(this.db, order.id).catch(() => null);
@@ -211,7 +227,7 @@ export class CheckoutController {
       [event.id, event.event_type, orderId && z.string().uuid().safeParse(orderId).success ? orderId : null, res.amount?.value ? Number(res.amount.value) : null, res.amount?.currency_code ?? null, verified, JSON.stringify(event)]);
     if (!ins.rowCount) return { ok: true, duplicate: true };
     if (!verified) return { ok: true, ignored: 'signature not verified' };
-    const order = orderId ? (await this.db.query(`SELECT id, total::float total, currency_code, status FROM orders WHERE id=$1`, [orderId])).rows[0] : null;
+    const order = orderId ? (await this.db.query(`SELECT id, total::float total, currency_code, status, is_synthetic FROM orders WHERE id=$1`, [orderId])).rows[0] : null;
     if (order) {
       if (event.event_type === 'PAYMENT.CAPTURE.COMPLETED')
         await this.applyCapture(order, { id: res.id, status: 'COMPLETED', purchase_units: [{ payments: { captures: [{ id: res.id, status: res.status, amount: res.amount }] } }] }, true);

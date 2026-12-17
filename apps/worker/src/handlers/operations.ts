@@ -484,7 +484,7 @@ export const customerRetention: AgentHandler = async (ctx) => {
 // ─── A02 COO / A04 CTO ───
 export const coo: AgentHandler = async (ctx) => {
   const r = (await ctx.db.query(
-    `SELECT (SELECT count(*) FROM orders WHERE status='paid' AND paid_at < now() - interval '2 hours') unforwarded,
+    `SELECT (SELECT count(*) FROM orders WHERE status='paid' AND NOT is_synthetic AND paid_at < now() - interval '2 hours') unforwarded,
             (SELECT count(*) FROM supplier_orders WHERE status='placed' AND placed_at < now() - interval '5 days') not_shipped,
             (SELECT count(*) FROM customer_enquiries WHERE status='open' AND created_at < now() - interval '24 hours') old_enquiries,
             (SELECT count(*) FROM returns WHERE status='requested' AND created_at < now() - interval '48 hours') pending_returns`,

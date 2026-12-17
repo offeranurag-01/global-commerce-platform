@@ -118,7 +118,7 @@ export const ownerReporting: AgentHandler = async (ctx) => {
     const monthIso = new Date(Date.UTC(ctx.now.getUTCFullYear(), ctx.now.getUTCMonth(), 1)).toISOString().slice(0, 10);
     const rev = (await ctx.db.query(`SELECT target::float target, actual::float actual, detail FROM monthly_targets WHERE month=$1 AND metric='revenue_usd'`, [monthIso])).rows[0];
     const ads = (await ctx.db.query(`SELECT to_char(day,'YYYY-MM-DD') d, spend::float spend, clicks, link_clicks, impressions, cpc::float cpc FROM ad_spend_daily WHERE day >= $1::date - 1 ORDER BY day`, [ctx.now.toISOString().slice(0, 10)])).rows;
-    const paidOrders = await q(`SELECT count(*) n FROM orders WHERE status IN ('paid','fulfilling','shipped','delivered') AND created_at >= $1 AND created_at < $2`);
+    const paidOrders = await q(`SELECT count(*) n FROM orders WHERE status IN ('paid','fulfilling','shipped','delivered') AND NOT is_synthetic AND created_at >= $1 AND created_at < $2`);
     const fmt = (o: Record<string, number>) => Object.entries(o ?? {}).map(([c, v]) => `${c} ${Number(v).toFixed(2)}`).join(', ') || '0';
     const t = traffic as Record<string, any>;
     const idle = status.filter((a) => active(a) && a.runs24 === 0).map((a) => a.code);

@@ -5,7 +5,8 @@ import { storedReferral } from './ReferralCapture';
 interface Availability { available: boolean; provider: string | null; mode: string | null; reasons: string[] }
 
 /** Direct checkout (S15). The server computes every price; this form only sends the offer, quantity and address. */
-export function CheckoutForm({ offerId }: { offerId: string }) {
+/** ownerTest: the signed-in owner's PayPal sandbox test purchase (the server refuses it for anyone else). */
+export function CheckoutForm({ offerId, ownerTest = false }: { offerId: string; ownerTest?: boolean }) {
   const [country, setCountry] = useState('US');
   const [avail, setAvail] = useState<Availability | null>(null);
   const [busy, setBusy] = useState(false);
@@ -18,7 +19,8 @@ export function CheckoutForm({ offerId }: { offerId: string }) {
   useEffect(() => { fetch(`/api/checkout/availability/${country}`).then((r) => r.json()).then(setAvail).catch(() => setAvail(null)); }, [country]);
 
   if (!avail) return <p className="text-ink-600">Checking checkout availability…</p>;
-  if (!avail.available)
+  const sandboxOnly = ownerTest && avail.mode === 'sandbox' && avail.reasons.every((r) => r.includes('sandbox'));
+  if (!avail.available && !sandboxOnly)
     return (
       <div className="card space-y-2">
         <h2 className="text-lg">Direct checkout isn’t open for {country} yet</h2>
@@ -32,7 +34,7 @@ export function CheckoutForm({ offerId }: { offerId: string }) {
       e.preventDefault(); setBusy(true); setError(null);
       const f = new FormData(e.currentTarget);
       const res = await fetch('/api/checkout/orders', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
-        email: f.get('email'), country, idempotencyKey: idem,
+        email: f.get('email'), country, idempotencyKey: idem, ...(sandboxOnly || (ownerTest && avail.mode === 'sandbox') ? { testMode: true } : {}),
         referralCode: referral ?? undefined, voucherCode: String(f.get('voucher') ?? '').trim() || undefined,
         items: [{ offerId, quantity: Number(f.get('quantity')) || 1 }],
         shippingAddress: { name: f.get('name'), line1: f.get('line1'), line2: f.get('line2') || undefined, city: f.get('city'), region: f.get('region') || undefined, postalCode: f.get('postalCode'), country },
@@ -41,7 +43,8 @@ export function CheckoutForm({ offerId }: { offerId: string }) {
       if (res.ok && j.approveUrl) { location.href = j.approveUrl; return; }
       setBusy(false); setError(j?.message?.reasons ?? j?.reasons ?? [j?.message ?? 'Checkout failed. Please try again.']);
     }}>
-      {avail.mode === 'sandbox' && <p className="rounded bg-amber-100 px-3 py-2 text-sm">Test mode: payments go to the PayPal sandbox; no real money is charged.</p>}
+      {ownerTest && <p className="rounded bg-amber-100 px-3 py-2 text-sm font-semibold">Owner test purchase: PayPal sandbox, recorded as TEST, never fulfilled or counted as a sale. Pay with a sandbox buyer account.</p>}
+      {avail.mode === 'sandbox' && !ownerTest && <p className="rounded bg-amber-100 px-3 py-2 text-sm">Test mode: payments go to the PayPal sandbox; no real money is charged.</p>}
       <label className="label" htmlFor="c-email">Email</label><input id="c-email" name="email" type="email" required className="input" />
       <label className="label" htmlFor="c-qty">Quantity</label><input id="c-qty" name="quantity" type="number" min={1} max={20} defaultValue={1} className="input" />
       <label className="label" htmlFor="c-name">Full name</label><input id="c-name" name="name" required className="input" />

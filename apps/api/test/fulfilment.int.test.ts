@@ -171,3 +171,23 @@ describe('product review (A09 flags, A10 no category)', () => {
     await admin('post', `/admin/products/${b}/review`).send({ decision: 'approve' }).expect(404);
   });
 });
+
+describe('owner sandbox test purchase (rectification checklist 1)', () => {
+  const body = (extra: Record<string, unknown> = {}) => ({ email: 'owner@example.test', country: 'US', idempotencyKey: randomBytes(12).toString('hex'),
+    items: [{ offerId, quantity: 2 }], shippingAddress: { name: 'Test Buyer', line1: '1 Test St', city: 'Austin', postalCode: '73301', country: 'US' }, ...extra });
+  it('shoppers cannot pay in production sandbox; the signed-in owner can, and the order is TEST, never fulfilled', async () => {
+    const prev = process.env.NODE_ENV; process.env.NODE_ENV = 'production';
+    try {
+      await request(srv).post('/checkout/orders').send(body()).expect(409);
+      await request(srv).post('/checkout/orders').send(body({ testMode: true })).expect(403);
+      const r = await admin('post', '/checkout/orders').send(body({ testMode: true })).expect(201);
+      expect(r.body).toMatchObject({ mode: 'sandbox', test: true });
+      await db.query(`UPDATE orders SET total=33.98 WHERE id=$1`, [r.body.orderId]); // the PayPal stand-in always captures 33.98
+      const cap = await request(srv).post(`/checkout/orders/${r.body.orderId}/capture`).expect(200);
+      expect(cap.body.status).toBe('paid');
+      const row = (await db.query(`SELECT is_synthetic, status FROM orders WHERE id=$1`, [r.body.orderId])).rows[0];
+      expect(row).toMatchObject({ is_synthetic: true, status: 'paid' });
+      expect((await db.query(`SELECT 1 FROM owner_actions WHERE dedupe_key=$1`, [`order-paid:${r.body.orderId}`])).rowCount).toBe(0);
+    } finally { process.env.NODE_ENV = prev; }
+  });
+});

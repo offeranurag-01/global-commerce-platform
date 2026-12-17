@@ -265,9 +265,13 @@ function Orders() {
   useEffect(load, [load]);
   if (err) return <p className="text-sm">Orders could not load: {err}</p>;
   if (!rows) return <p className="text-sm text-ink-600">Loading orders…</p>;
-  if (!rows.length) return <div className="card text-sm">No paid orders yet. Each paid order appears here and in Owner actions. Automatic supplier ordering is off: you place the order with the supplier, then record it here.</div>;
+  const testBox = (<form className="card flex flex-wrap items-end gap-2 text-sm" onSubmit={(e) => { e.preventDefault(); const v = String(new FormData(e.currentTarget).get('offer') ?? '').trim(); const id = v.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/)?.[0]; if (id) window.open(`/checkout?offer=${id}&test=1`, '_blank'); }}>
+    <label className="text-xs">Sandbox test purchase (checklist 1): offer ID or a /checkout?offer= link<input name="offer" className="input" required placeholder="offer id" /></label>
+    <button className="btn-secondary">Open test checkout</button>
+    <p className="w-full text-xs text-ink-600">Works only while PayPal is in sandbox mode and only for you. The order is marked TEST: confirmation email is sent, nothing is fulfilled or counted as revenue.</p></form>);
+  if (!rows.length) return <div className="space-y-4">{testBox}<div className="card text-sm">No paid orders yet. Each paid order appears here and in Owner actions. Automatic supplier ordering is off: you place the order with the supplier, then record it here.</div></div>;
   const post = async (id: string, path: string, body: Json) => { const r = await call(`/admin/orders/${id}/${path}`, { method: 'POST', body: JSON.stringify(body) }); setMsg((m) => ({ ...m, [id]: r.ok ? `Saved${r.data?.email ? ` (customer email: ${r.data.email})` : ''}${r.data?.note ? `. ${r.data.note}` : ''}` : `Failed: ${r.data?.message ?? `HTTP ${r.status}`}` })); if (r.ok) load(); };
-  return (<div className="space-y-4">{rows.map((o) => {
+  return (<div className="space-y-4">{testBox}{rows.map((o) => {
     const ref = o.id.slice(0, 8).toUpperCase();
     return (<div key={o.id} className="card space-y-2 text-sm">
       <div className="flex flex-wrap justify-between gap-2"><strong>Order {ref}</strong><span>{o.status.replace(/_/g, ' ')} · {o.currency_code} {o.total.toFixed(2)} · {o.payment_mode}{o.is_synthetic ? ' · TEST' : ''}</span></div>
