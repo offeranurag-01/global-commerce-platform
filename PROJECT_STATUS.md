@@ -1,5 +1,8 @@
 # Project status
 
+## 17 Dec 2026 — 0.9.12 division revenue view
+View division_revenue_monthly: earned vs expected RFQ commission (earned only after paid + delivered + 30 days, net of refunds). Owner records order progress in Admin → Procurement. Build thread (item 15) can join it with shop revenue. Next: PayPal subscriptions per plan after founder OK.
+
 ## 17 Dec 2026 — 0.9.11 supplier terms + buyer outreach
 Owner items 8 and 6. /supplier/terms published (founder-approved defaults), portal acceptance required to quote or sell in the shop, per-supplier agreed rates in Admin, expected commission stored on accepted quotes. A37 buyer outreach 25/day to businesses in 8 non-EU countries (migration 0050). Next: division revenue view (subscriptions, commissions net of refunds) for the build thread's finance tracking; PayPal subscriptions per plan after founder OK.
 

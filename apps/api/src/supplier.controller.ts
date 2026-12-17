@@ -351,6 +351,52 @@ export class SupplierAdminController {
       FROM supplier_accounts s JOIN users u ON u.id=s.user_id ORDER BY (s.status='pending') DESC, s.created_at DESC LIMIT 200`)).rows;
   }
 
+  /**
+   * Agreed RFQ orders (buyer chose a quote): the owner records what really happened, so commission is counted only when
+   * earned (paid, delivered, 30-day return window closed, net of refunds). Admin only, audited. Nothing here moves money.
+   */
+  @Get('procurement/rfq-orders')
+  async rfqOrders() {
+    return (await this.db.query(`SELECT q.id, q.quantity, q.unit_price::float unit_price, q.currency_code, q.commission_kind, q.commission_rate::float commission_rate,
+        q.commission_amount::float commission_amount, q.decided_at, q.buyer_paid_at, q.delivered_at, q.refunded_amount::float refunded_amount, q.cancelled_at,
+        r.request_text, s.company
+      FROM rfq_quotes q JOIN shopping_requests r ON r.id=q.request_id JOIN supplier_accounts s ON s.id=q.supplier_id
+      WHERE q.status='accepted' AND NOT q.is_synthetic ORDER BY q.decided_at DESC LIMIT 100`)).rows;
+  }
+
+  @Post('procurement/rfq-orders/:id/:event') @HttpCode(200)
+  async rfqOrderEvent(@Param('id') id: string, @Param('event') event: string, @Body() body: unknown, @Req() req: { user: SessionUser; ip?: string }) {
+    if (!Uuid.safeParse(id).success || !['paid', 'delivered', 'refund', 'cancelled'].includes(event)) throw new BadRequestException();
+    const q = (await this.db.query(`SELECT id, buyer_paid_at, delivered_at, cancelled_at, quantity, unit_price, fees, refunded_amount FROM rfq_quotes WHERE id=$1 AND status='accepted'`, [id])).rows[0];
+    if (!q) throw new NotFoundException();
+    if (q.cancelled_at) throw new BadRequestException('This order is cancelled.');
+    if (event === 'paid') {
+      if (q.buyer_paid_at) throw new BadRequestException('Already marked paid.');
+      await this.db.query(`UPDATE rfq_quotes SET buyer_paid_at=now(), updated_at=now() WHERE id=$1`, [id]);
+    } else if (event === 'delivered') {
+      if (!q.buyer_paid_at) throw new BadRequestException('Mark the buyer\'s payment first.');
+      if (q.delivered_at) throw new BadRequestException('Already marked delivered.');
+      await this.db.query(`UPDATE rfq_quotes SET delivered_at=now(), updated_at=now() WHERE id=$1`, [id]);
+    } else if (event === 'refund') {
+      const amount = z.object({ amount: z.number().positive() }).safeParse(body ?? {});
+      if (!amount.success) throw new BadRequestException('Give the refunded amount (goods value, excluding tax and shipping).');
+      const goods = Number(q.unit_price) * q.quantity + Number(q.fees);
+      if (Number(q.refunded_amount) + amount.data.amount > goods + 0.001) throw new BadRequestException(`Refunds can't exceed the goods value (${goods.toFixed(2)}).`);
+      await this.db.query(`UPDATE rfq_quotes SET refunded_amount=refunded_amount+$2, updated_at=now() WHERE id=$1`, [id, amount.data.amount]);
+    } else {
+      if (q.delivered_at) throw new BadRequestException('Delivered orders are refunded, not cancelled.');
+      await this.db.query(`UPDATE rfq_quotes SET cancelled_at=now(), updated_at=now() WHERE id=$1`, [id]);
+    }
+    await audit(this.db, req.user.id, `rfq_order_${event}`, 'rfq_quote', id, event === 'refund' ? body as Record<string, unknown> : undefined, req.ip);
+    return { ok: true };
+  }
+
+  /** Division revenue by month (view division_revenue_monthly): earned commission is revenue; expected never is. */
+  @Get('divisions/revenue')
+  async divisionRevenue() {
+    return (await this.db.query(`SELECT month, source, currency_code, revenue::float revenue, expected::float expected, transactions FROM division_revenue_monthly ORDER BY month DESC, source`)).rows;
+  }
+
   /** Supplier outreach (A37): today's numbers and the on/off switch for the owner. */
   @Get('procurement/outreach')
   async outreach() {

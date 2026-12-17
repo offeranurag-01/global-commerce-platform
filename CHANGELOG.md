@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.12 — 17 Dec 2026 — Division revenue view (owner monetization plan; finance split with item 15)
+Migration 0051.
+- View `division_revenue_monthly` (month, source, currency_code, revenue, expected, transactions). An RFQ commission is revenue only after the buyer paid, the order was delivered and the 30-day return window closed, net of refunds (`rfq_commission`). Until then it is shown as `rfq_commission_expected` and never counted. Cancelled and synthetic (`is_synthetic`) rows never count. Subscriptions and API tiers will be added when a paid plan goes live with founder approval.
+- Admin → Procurement → "Agreed RFQ orders and commission": the owner records buyer paid, delivered, refund or cancelled (audited; nothing moves money). GET /api/admin/divisions/revenue.
+
 ## 0.9.11 — 17 Dec 2026 — Supplier terms (owner item 8) and buyer outreach (owner item 6)
 Migrations 0049, 0050.
 - Supplier terms approved by the founder on 17 Dec ("Approve with defaults"): published at /supplier/terms (text in `packages/core/src/supplier-terms.ts`, version 2026-12-17). RFQ 1.0% and Business 1.5% standard commission, only on completed orders, one fee per order, invoiced monthly after the 30-day return window, due in 15 days; dropship terms (price hold, 2-day dispatch, 30-day returns, payment within 7 days of delivery); 12-month non-circumvention; 30 days' notice; Indian law, Lucknow courts.
