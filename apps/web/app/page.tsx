@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { OwnProductsStrip } from '@/components/OwnProductsStrip';
 import { api, market, type SearchResult, BRAND } from '@/lib/api';
-import { ProductGrid } from '@/components/ProductGrid';
+import { ProductGrid, ProductCard } from '@/components/ProductGrid';
 import { TOOLS, toolHref } from '@/lib/tools';
 import { GUIDES } from '@/lib/guides';
 import { GIFT_COLLECTIONS, christmasActive, CHRISTMAS_YEAR } from '@/lib/christmas';
@@ -40,17 +40,27 @@ export default async function Home() {
       {/* 1. AI-first hero: one universal purchasing search */}
       <section className="relative overflow-hidden bg-ink-900 text-white">
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(60%_80%_at_80%_0%,rgba(18,179,163,.28),transparent_60%),radial-gradient(50%_60%_at_0%_100%,rgba(45,212,191,.12),transparent_60%)]" />
-        <div className="container-page relative py-14 text-center md:py-20">
-          <p className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-teal-300 ring-1 ring-white/15"><Icon name="sparkle" size={14} />AI-powered shopping, price comparison and business purchasing</p>
-          <h1 className="mx-auto mt-5 max-w-3xl text-3xl leading-tight text-white md:text-5xl">Tell us what you need. <span className="text-teal-400">We’ll find the best way to buy it.</span></h1>
-          <p className="mx-auto mt-4 max-w-2xl text-ink-200 md:text-lg">Real offers from approved stores and suppliers, compared on price and delivery. You always choose and pay yourself.</p>
-          <div className="mx-auto mt-8 max-w-3xl"><AiSearch examples={[country === 'IN' ? 'Gift under ₹2,000' : 'Gift under $30', 'Wireless earbuds', '100 office chairs', 'Compare phone chargers']} /></div>
-          <div className="mt-8"><TrustRow /></div>
+        <div className="container-page relative py-6 text-center sm:py-14 md:py-20">
+          <p className="hidden items-center gap-2 rounded-full sm:inline-flex bg-white/10 px-3 py-1 text-xs font-medium text-teal-300 ring-1 ring-white/15"><Icon name="sparkle" size={14} />AI-powered shopping, price comparison and business purchasing</p>
+          <h1 className="mx-auto max-w-3xl text-2xl leading-tight text-white sm:mt-5 sm:text-3xl md:text-5xl">Tell us what you need. <span className="text-teal-400">We’ll find the best way to buy it.</span></h1>
+          <p className="mx-auto mt-4 hidden max-w-2xl text-ink-200 sm:block md:text-lg">Real offers from approved stores and suppliers, compared on price and delivery. You always choose and pay yourself.</p>
+          <div className="mx-auto mt-4 max-w-3xl sm:mt-8"><AiSearch examples={[country === 'IN' ? 'Gift under ₹2,000' : 'Gift under $30', 'Wireless earbuds', '100 office chairs', 'Compare phone chargers']} /></div>
+          <div className="mt-8 hidden sm:block"><TrustRow /></div>
         </div>
       </section>
 
+      {/* Phones: products in the first screen (owner: products first). Same ranked picks as "Top picks" below. */}
+      {featured.length > 0 && (
+        <section className="container-page pt-4 sm:hidden" aria-label="Top picks">
+          <div className="flex items-baseline justify-between"><h2 className="text-base font-semibold text-ink-900">Top picks for {country}</h2><Link href="/categories" className="link text-sm">See all</Link></div>
+          <ul className="-mx-4 mt-3 flex snap-x gap-3 overflow-x-auto px-4 pb-2 [&>li]:w-40 [&>li]:shrink-0 [&>li]:snap-start">
+            {featured.slice(0, 8).map((p) => <ProductCard key={p.id} p={p} market={country} />)}
+          </ul>
+        </section>
+      )}
+
       {/* 2. Entry points: shopping, business, AI, quotations, suppliers, developers */}
-      <section className="container-page relative -mt-6 md:-mt-8"><EntryTiles /></section>
+      <section className="container-page relative mt-4 sm:-mt-6 md:-mt-8"><EntryTiles /></section>
 
       {/* 3. The five divisions, above the product listings */}
       <section className="container-page section pb-0">
