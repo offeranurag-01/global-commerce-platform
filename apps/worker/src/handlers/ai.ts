@@ -3,10 +3,12 @@
  * - A25 writes buying guides ONLY from catalogue facts it is given; A26 checks them; approved guides are published.
  * - A20 / A37 research suppliers and partners with web search and hand the owner a list with sources. They never sign up,
  *   apply or contact anyone (programme rules, no automated outreach).
- * - A40 reports how the shopping assistant on the site is used (the answers themselves are made by the API on request).
+ * - A40 reports how the shopping assistant on the site is used (the answers themselves are made by the API on request),
+ *   and works shoppers' confirmed "find it for me" requests (17 Dec 2026): it searches the real catalogue and emails new
+ *   matches under the shopper's budget. It never buys or pays; the shopper opens the product and decides.
  * Model output is treated as untrusted text: it is checked (A26) or only shown to the owner with its sources.
  */
-import { llmComplete, llmConfigured, parseJsonFromText } from '@gacp/db';
+import { llmComplete, llmConfigured, parseJsonFromText, sendMail, smtpConfig } from '@gacp/db';
 import type { AgentContext, AgentHandler } from '../context.js';
 import { readSignals } from './signals.js';
 
@@ -97,5 +99,42 @@ export const partnershipMarketing: AgentHandler = async (ctx) => {
 
 export const shoppingAssistant: AgentHandler = async (ctx) => {
   const r = (await ctx.db.query(`SELECT count(*)::int answers, coalesce(sum(cost_usd),0)::float cost FROM agent_costs WHERE agent_code='A40' AND incurred_at > now() - interval '24 hours'`)).rows[0];
-  return { aiEnabled: llmConfigured(ctx.env), answers24h: r.answers, costUsd24h: Math.round(r.cost * 10000) / 10000, dailyAnswerCap: Number(ctx.env.ASSISTANT_DAILY_ANSWERS ?? 200) };
+  const requests = await workShoppingRequests(ctx);
+  return { aiEnabled: llmConfigured(ctx.env), answers24h: r.answers, costUsd24h: Math.round(r.cost * 10000) / 10000, dailyAnswerCap: Number(ctx.env.ASSISTANT_DAILY_ANSWERS ?? 200), ...requests };
 };
+
+/** Shopping requests: at most one email a day per request, only products not sent before, only real active offers at or under budget. */
+async function workShoppingRequests(ctx: AgentContext) {
+  const expired = (await ctx.db.query(`UPDATE shopping_requests SET active=false WHERE active AND expires_at < now() RETURNING id`)).rowCount ?? 0;
+  const due = (await ctx.db.query(`SELECT id, email, request_text, terms, max_price::float max_price, currency_code, country_code, stop_token, sent_product_ids
+      FROM shopping_requests WHERE active AND confirmed_at IS NOT NULL AND (last_notified_at IS NULL OR last_notified_at < now() - interval '20 hours')
+     ORDER BY last_notified_at NULLS FIRST LIMIT 200`)).rows;
+  const site = ctx.env.SITE_URL ?? 'https://buysense.online'; const brand = ctx.env.BRAND_NAME ?? 'BuySense';
+  let emailed = 0, failed = 0, noMatch = 0;
+  for (const q of due) {
+    const matches = (await ctx.db.query(`
+      SELECT p.id, p.slug, p.title, b.price::float price, b.currency_code, b.stores::int stores
+        FROM products p
+        JOIN LATERAL (SELECT min(o.price) price, min(o.currency_code) currency_code, count(DISTINCT coalesce(o.merchant_id::text, o.source_merchant)) stores
+                        FROM offers o WHERE o.product_id=p.id AND o.status='active' AND o.currency_code=$3 AND ($4::char(2) IS NULL OR o.country_code=$4)) b ON b.price IS NOT NULL
+       WHERE p.status='active' AND p.merged_into IS NULL AND NOT p.is_synthetic AND NOT (p.id = ANY($5::uuid[]))
+         AND (p.search_tsv @@ plainto_tsquery('simple', $1) OR p.title ILIKE '%' || $1 || '%')
+         AND b.price <= $2
+       ORDER BY b.price LIMIT 5`, [q.terms, q.max_price, q.currency_code, q.country_code, q.sent_product_ids])).rows;
+    if (!matches.length) { noMatch++; continue; }
+    const stop = `${site}/api/requests/stop?token=${q.stop_token}`;
+    const lines = matches.map((m, i) => `${i + 1}. ${m.title}\n   From ${m.price} ${m.currency_code}${m.stores > 1 ? ` (compared across ${m.stores} stores)` : ''}\n   ${site}/p/${m.slug}`).join('\n\n');
+    const res = await sendMail(ctx.db, ctx.env, { kind: 'request_match', to: q.email, relatedId: q.id, listUnsubscribe: stop,
+      subject: `${matches.length} new match${matches.length > 1 ? 'es' : ''} for "${clean(q.request_text, 60)}"`,
+      text: `You asked ${brand} to look for: "${clean(q.request_text, 300)}" up to ${q.max_price} ${q.currency_code}.\n\nThese products in our catalogue match right now:\n\n${lines}\n\nNothing has been bought. Open a product to see every store's current price and decide for yourself. Prices come from partner stores and can change at any time; we may earn a commission if you buy, which never changes the order shown.\n\nStop this request: ${stop}\n\n${brand}`,
+    });
+    if (res.status === 'sent') {
+      emailed++;
+      await ctx.db.query(`UPDATE shopping_requests SET last_notified_at=now(), emails_sent=emails_sent+1, sent_product_ids=sent_product_ids || $2::uuid[] WHERE id=$1`, [q.id, matches.map((m) => m.id)]);
+    } else if (res.status === 'failed') failed++;
+  }
+  if (failed) await ctx.log('warn', 'shopping request emails failed', { failed });
+  const active = Number((await ctx.db.query(`SELECT count(*) n FROM shopping_requests WHERE active`)).rows[0].n);
+  return { shoppingRequestsActive: active, shoppingRequestsChecked: due.length, shoppingRequestEmails: emailed, shoppingRequestsNoMatch: noMatch, shoppingRequestsExpired: expired,
+    shoppingRequestEmailsFailed: failed, emailDelivery: smtpConfig(ctx.env) ? 'configured' : 'awaiting SMTP_USER / SMTP_PASSWORD' };
+}

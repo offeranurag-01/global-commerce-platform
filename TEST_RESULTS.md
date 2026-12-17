@@ -1,5 +1,14 @@
 # Test results
 
+## 17 Dec 2026 — 0.8.0 AI shopping agents (Node 22, PostgreSQL 16 + pgvector, no Redis in the sandbox)
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/core` unit | **49 / 49 pass** | 62 agents incl. A62; A60 08:30 IST test updated to the owner's 16 Dec schedule |
+| `@gacp/api` integration | **48 / 48 pass** | /assistant/compare sorted real offers; /requests refused without SMTP, double opt-in, stop link, A40 queued on confirm; seller application → support inbox, honeypot; listing writer 503 without AI key |
+| `@gacp/worker` integration | **110 pass, 11 skipped**; 1 file not run (needs Redis) | New shopping-agents suite: A40 emails only matches under budget with store count, never resends a product, expires at 30 days; A62 picks requests first, adds only name-matching US-warehouse items (max 2), queues A06, closes the gap when stocked, then A40 emails the shopper; gives up after 3 tries |
+| `@gacp/web` | **17 / 17 pass**, typecheck and `next build` pass | /sell, /assistant, home strip, Ask AI button rendered and checked in a browser |
+| Live | not yet | CJ listV2/addToMyProduct calls are stub-tested only until they run on the live site with the owner's CJ key |
+
 _Run: 13 Dec 2026, build session 1, Node 22, PostgreSQL 16 + pgvector, Redis 7. All synthetic data used by tests is flagged `is_synthetic` and dropped after the run._
 
 | Suite | Result | Covers |

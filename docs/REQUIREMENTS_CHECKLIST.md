@@ -312,7 +312,7 @@ Each tool must be functional, create genuine value, and recommend real catalogue
 | S18.4 | Browser extension architecture: user-initiated compare, alternatives, alerts, history, eligible coupons, wishlist sync | ☐ |
 | S18.5 | Extension never replaces attribution or injects hidden tracking | ☐ |
 
-## S19 — The 60 AI agents (+ A61 Growth, added by the owner 14 Dec 2026)
+## S19 — The 60 AI agents (+ A61 Growth, added by the owner 14 Dec 2026; + A62 Product Finder, 17 Dec 2026)
 
 Each agent must have: unique ID, purpose, task queue, permissions, approved tools, schedule, error handling, metrics, cost limit, activity logs, retry policy, health status, escalation, pause/resume, persistent state. (Implemented as rows in `agent_definitions` + a typed handler; see `AGENT_REGISTRY.md`.)
 
@@ -357,7 +357,7 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 | 37 | Partnership Marketing | Marketing | — | ☐ registered, disabled (handler not implemented) |
 | 38 | Referral Management | Marketing | — | ☐ registered, disabled (handler not implemented) |
 | 39 | Advertising Management | Marketing | owner budget (default 0) | ⏳ |
-| 40 | AI Shopping Assistant | Customer ops | LLM key (degraded mode without) | ☐ registered, disabled (handler not implemented) |
+| 40 | AI Shopping Assistant | Customer ops | LLM key (degraded mode without) | ☑ answers from catalogue only, store-by-store price comparison (/assistant/compare), hourly "find it for me" requests: double opt-in, real matches under budget, max 1 email/day, 30 days, never buys (shopping-agents + api tests) |
 | 41 | Customer Support | Customer ops | — | ◐ contact form → triage by category, replies drafted only from policy, owner reminded daily (privacy = urgent); Admin → Support inbox; sending needs SMTP ⏳; test |
 | 42 | Order Management | Customer ops | PayPal | ⏳ |
 | 43 | Shipping Management | Customer ops | supplier tracking | ⏳ |
@@ -378,6 +378,7 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 | 58 | Data Quality | Tech & governance | — | ☑ handler + tests |
 | 59 | Automation Supervisor | Tech & governance | — | ☑ handler + tests |
 | 60 | Owner Reporting | Tech & governance | notification channel | ☑ handler + tests |
+| 62 | Product Finder (owner 17 Dec 2026) | Product research | CJ_API_KEY | ☑ unmatched searches + requests → CJ US-warehouse search → max 2 relevant items per keyword to My Products (20/day) → A06 import through normal gates; gives up after 3 tries; tests with stubbed CJ |
 | S19.x | Shared orchestration, deterministic code first, selective AI calls; never 60 always-on LLMs | — | ☐ |
 
 ## S20 — Agent execution schedule

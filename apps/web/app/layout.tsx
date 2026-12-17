@@ -60,6 +60,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <Link href="/tools" className="hover:text-teal-700">Free tools</Link>
               <Link href="/guides" className="hover:text-teal-700">Guides</Link>
               <Link href="/assistant" className="hover:text-teal-700">AI assistant</Link>
+              <Link href="/sell" className="hidden hover:text-teal-700 lg:inline">Sell</Link>
               <AccountLink />
               <MarketSelector />
             </nav>
@@ -79,6 +80,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           </p>
         </header>
         <main id="main" className="flex-1">{children}</main>
+        {/* Ask the AI shopping agent from any page (owner 17 Dec 2026: "interact more users"). */}
+        <Link href="/assistant" className="fixed bottom-4 right-4 z-40 flex items-center gap-2 rounded-full bg-teal-700 px-4 py-3 text-sm font-semibold text-white shadow-lg hover:bg-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:ring-offset-2">
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>
+          Ask AI
+        </Link>
         <ReferralCapture />
         <AnalyticsConsent />
         <footer className="mt-16 bg-ink-900 text-ink-200">
@@ -89,7 +95,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <p className="mt-3 text-ink-300">Compare smarter. Buy with confidence.</p>
               <NewsletterForm />
             </div>
-            <div><h2 className="mb-2 text-white text-sm">Shop</h2><ul className="space-y-1"><li><Link href="/categories">Categories</Link></li><li><Link href="/tools">Free tools</Link></li><li><Link href="/guides">Buying guides</Link></li><li><Link href="/assistant">AI assistant</Link></li><li><Link href="/our-products">Our bonsai &amp; terrariums (India)</Link></li><li><Link href="/refer">Refer a friend</Link></li><li><Link href="/account">My account</Link></li></ul></div>
+            <div><h2 className="mb-2 text-white text-sm">Shop</h2><ul className="space-y-1"><li><Link href="/categories">Categories</Link></li><li><Link href="/tools">Free tools</Link></li><li><Link href="/guides">Buying guides</Link></li><li><Link href="/assistant">AI assistant</Link></li><li><Link href="/our-products">Our bonsai &amp; terrariums (India)</Link></li><li><Link href="/refer">Refer a friend</Link></li><li><Link href="/account">My account</Link></li><li><Link href="/sell">Sell on {BRAND}</Link></li></ul></div>
             <div><h2 className="mb-2 text-white text-sm">Company</h2><ul className="space-y-1"><li><Link href="/legal/about">About us</Link></li><li><Link href="/legal/contact">Contact</Link></li><li><Link href="/legal/editorial-methodology">How we rank</Link></li><li><Link href="/legal/responsible-ai">Responsible AI</Link></li></ul></div>
             <div><h2 className="mb-2 text-white text-sm">Policies</h2><ul className="space-y-1"><li><Link href="/legal/privacy">Privacy</Link></li><li><Link href="/legal/terms">Terms</Link></li><li><Link href="/legal/affiliate-disclosure">Affiliate disclosure</Link></li><li><Link href="/legal">All policies</Link></li></ul></div>
           </div>

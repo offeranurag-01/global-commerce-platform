@@ -50,6 +50,31 @@ async function cjGet<T>(key: string, path: string, q: Record<string, string | nu
   return r.data;
 }
 
+/**
+ * A62 Product Finder (owner 17 Dec 2026): search CJ's public catalogue for something shoppers asked for and we don't stock.
+ * Only items held in the given warehouse country are returned (fast local delivery). Read-only.
+ */
+export interface CjCandidate { id: string; name: string; sku: string; image: string | null; sellPrice: number | null; category: string | null }
+export async function cjSearchProducts(env: Record<string, string | undefined>, keyword: string, country = 'US', size = 10): Promise<CjCandidate[]> {
+  const key = env.CJ_API_KEY; if (!key) throw new Error('CJ_API_KEY not set');
+  const d = await cjGet<{ content?: { productList?: Record<string, unknown>[] }[] }>(key, '/product/listV2', { keyWord: keyword.slice(0, 100), countryCode: country, page: 1, size });
+  const list = (d?.content ?? []).flatMap((c) => c.productList ?? []);
+  return list.map((p) => ({ id: String(p.id ?? ''), name: String(p.nameEn ?? ''), sku: String(p.sku ?? ''), image: p.bigImage ? String(p.bigImage) : null,
+    sellPrice: Number.isFinite(Number(String(p.sellPrice ?? '').split(/[-~ ]/)[0])) && String(p.sellPrice ?? '') !== '' ? Number(String(p.sellPrice).split(/[-~ ]/)[0]) : null,
+    category: p.threeCategoryName ? String(p.threeCategoryName) : p.oneCategoryName ? String(p.oneCategoryName) : null }))
+    .filter((p) => p.id && p.name);
+}
+/** Adds a CJ product to the account's My Products, which A06 imports through the normal quality and pricing gates. Already-added counts as done. */
+export async function cjAddToMyProducts(env: Record<string, string | undefined>, productId: string): Promise<'added' | 'already'> {
+  const key = env.CJ_API_KEY; if (!key) throw new Error('CJ_API_KEY not set');
+  const token = await cjAccess(key);
+  await sleep(Number(process.env.CJ_QPS_DELAY_MS ?? 1100));
+  const r = await call<{ result?: boolean; message?: string; code?: number }>(`${BASE.cj}/product/addToMyProduct`,
+    { method: 'POST', headers: { 'Content-Type': 'application/json', 'CJ-Access-Token': token }, body: JSON.stringify({ productId }) }, [key, token]);
+  if (r.result === false) { if (/already|been added/i.test(r.message ?? '')) return 'already'; throw new Error(`CJ addToMyProduct: ${r.message ?? r.code}`); }
+  return 'added';
+}
+
 async function cjItems(key: string, country: string, start: number, n: number): Promise<SupplierPage> {
   // My Products, paged (50 a page, up to MAX_PRODUCTS). Stops if a page repeats, in case paging params are ignored.
   const all: { productId: string }[] = []; const ids = new Set<string>();

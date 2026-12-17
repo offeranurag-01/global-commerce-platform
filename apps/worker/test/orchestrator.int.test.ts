@@ -35,10 +35,10 @@ beforeAll(async () => {
 afterAll(async () => { await db?.end(); });
 
 describe('agents and scheduling', () => {
-  it('registers 61 agents; unimplemented ones are honestly disabled, not faked', async () => {
+  it('registers 62 agents; unimplemented ones are honestly disabled, not faked', async () => {
     await refreshAgentStates(db, env, flagsFromEnv(env));
     const r = await db.query(`SELECT code, state, unmet_requirements FROM agent_definitions ORDER BY code`);
-    expect(r.rowCount).toBe(61);
+    expect(r.rowCount).toBe(62);
     for (const row of r.rows) {
       if (!HANDLERS[row.code]) {
         expect(row.state).toBe('disabled');
@@ -79,7 +79,7 @@ describe('agent runs do real work against the database', () => {
     const r: any = await runAgent('A60');
     const rep = await db.query(`SELECT report FROM financial_reports WHERE period='daily' AND period_start=$1`, [r.reportDate]);
     expect(rep.rowCount).toBe(1);
-    expect(rep.rows[0].report.aiAgents.totalAgents).toBe(61);
+    expect(rep.rows[0].report.aiAgents.totalAgents).toBe(62);
     expect(rep.rows[0].report.ownerActions.outstanding).toBeGreaterThan(0);
   });
 

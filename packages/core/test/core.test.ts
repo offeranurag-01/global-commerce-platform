@@ -106,10 +106,10 @@ describe('flags & gates (S29, S7.6, S17)', () => {
 });
 
 describe('agents (S19)', () => {
-  it('has exactly 61 unique agents A01..A61 (A61 Growth added by the owner, 14 Dec 2026) with full definitions', () => {
-    expect(AGENTS).toHaveLength(61);
-    expect(new Set(AGENTS.map((a) => a.code)).size).toBe(61);
-    expect(new Set(AGENTS.map((a) => a.slug)).size).toBe(61);
+  it('has exactly 62 unique agents A01..A62 (A61 Growth 14 Dec, A62 Product Finder 17 Dec 2026, both owner requests) with full definitions', () => {
+    expect(AGENTS).toHaveLength(62);
+    expect(new Set(AGENTS.map((a) => a.code)).size).toBe(62);
+    expect(new Set(AGENTS.map((a) => a.slug)).size).toBe(62);
     AGENTS.forEach((a, i) => {
       expect(a.code).toBe(`A${String(i + 1).padStart(2, '0')}`);
       expect(a.purpose.length).toBeGreaterThan(10);

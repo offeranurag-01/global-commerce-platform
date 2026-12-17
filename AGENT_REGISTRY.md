@@ -2,7 +2,7 @@
 
 Generated from `packages/core/src/agents.ts` by `scripts/gen-agent-registry.mjs`. Do not edit by hand.
 
-**58 of 61 agents have implemented handlers.** The rest run as `disabled` with the reason "handler not implemented yet" — they are never faked.
+**59 of 62 agents have implemented handlers.** The rest run as `disabled` with the reason "handler not implemented yet" — they are never faked.
 
 Schedules below are defaults (UTC unless noted). The live schedule is in `agent_definitions.schedule` and can be edited from the dashboard.
 
@@ -47,7 +47,7 @@ Schedules below are defaults (UTC unless noted). The live schedule is in `agent_
 | A37 | Partnership Marketing | marketing | `0 21 * * 2` | env `LLM_API_KEY` | yes | no | ✅ implemented |
 | A38 | Referral Management | marketing | `0 22 * * *` | — | no | no | ✅ implemented |
 | A39 | Advertising Management | marketing | `20 * * * *` | flag `PAID_ADVERTISING_ENABLED`; env `META_ADS_ACCESS_TOKEN`; env `META_AD_ACCOUNT_ID`; env `META_PAGE_ID` | no | no | ✅ implemented |
-| A40 | AI Shopping Assistant | customer_ops | `15 3 * * *` | env `LLM_API_KEY` | yes | no | ✅ implemented |
+| A40 | AI Shopping Assistant | customer_ops | `20 * * * *` | env `LLM_API_KEY` | yes | no | ✅ implemented |
 | A41 | Customer Support | customer_ops | `event` | — | no | no | ✅ implemented |
 | A42 | Order Management | customer_ops | `event` | flag `DROPSHIPPING_ENABLED`; env `PAYPAL_CLIENT_ID` | no | yes | ✅ implemented |
 | A43 | Shipping Management | customer_ops | `0 * * * *` | flag `DROPSHIPPING_ENABLED` | no | no | ✅ implemented |
@@ -69,6 +69,7 @@ Schedules below are defaults (UTC unless noted). The live schedule is in `agent_
 | A59 | Automation Supervisor | tech_governance | `*/10 * * * *` | — | no | no | ✅ implemented |
 | A60 | Owner Reporting | tech_governance | `30 8 * * *` Asia/Kolkata | — | no | no | ✅ implemented |
 | A61 | Growth Agent | executive | `15 * * * *` | — | no | no | ✅ implemented |
+| A62 | Product Finder | product_research | `40 * * * *` | env `CJ_API_KEY` | no | no | ✅ implemented |
 
 ## Common properties (S19)
 Every agent has: unique ID, purpose, BullMQ task queue (shared `agents` queue + `agent_tasks` table for inter-agent work), permissions, approved tools, execution schedule, error handling with retries and exponential backoff, run metrics (`agent_runs`), daily cost limit (`agent_costs`, enforced by A57), activity logs (`agent_logs`), health/state, escalation to the Owner Action Centre after final failure, pause/resume, and persistent state (`agent_definitions.persistent_state`).
