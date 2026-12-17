@@ -608,6 +608,18 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 
 ---
 
+## Divisions (owner 17 Dec 2026, beyond the 34-section spec)
+- [x] D1 Division bar, landing pages, homepage strip, status badges — 0.9.0, tests packages/core/test/divisions.test.ts
+- [x] D2 Early access lists per division — apps/api/test/divisions.int.test.ts
+- [x] D3 RFQ request (business shopping request, double opt-in) — divisions.int.test.ts
+- [x] D4 AI quotation analysis (LLM reads, deterministic compare) — core tests; live AI path not yet verified in production
+- [x] D5 Budget planner (no AI) — divisions.int.test.ts
+- [x] D6 Cheaper alternatives on product pages — divisions.int.test.ts
+- [ ] D7 Business accounts, recurring orders for approval, multi-supplier cart, landed cost (Phase 2)
+- [ ] D8 Supplier reliability scores (Phase 2, needs order history)
+- [ ] D9 BuySense AI Pro subscription (awaiting owner price + terms)
+- [ ] D10 Supplier network, AI negotiation, group buying, savings fee, public API (Phase 3, awaiting partners/legal)
+
 ## Spec observations (found while reading)
 
 1. **S5 totals verified.** The 18 category targets sum to exactly 50,000 (checked in code). The planner rescales them proportionally for each milestone (1k, 5k, 10k, 25k).

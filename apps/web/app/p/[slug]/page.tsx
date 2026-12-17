@@ -26,6 +26,8 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
   if (!d) notFound();
   const { product: p, specs, images, offers } = d;
   const history = (await api<{ observed_at: string; price: number; currency_code: string }[]>(`/catalog/products/${p.slug}/price-history`, { revalidate: 3600 })) ?? [];
+  // Replacement finder (BuySense AI, capability 15): cheaper products in the same category that share a product word.
+  const cheaper = (await api<{ results: (SearchResult & { saving: number })[] }>(`/catalog/products/${p.slug}/alternatives`, { revalidate: 600 }))?.results ?? [];
   const hasAffiliate = offers.some((o) => o.action.type === 'redirect');
   const jsonLd = {
     '@context': 'https://schema.org', '@type': 'Product', name: p.title, description: p.description ?? undefined, brand: p.brand ? { '@type': 'Brand', name: p.brand } : undefined,
@@ -71,6 +73,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
           <PriceAlertForm slug={p.slug} />
         </aside>
       </div>
+      {cheaper.length > 0 && (<section className="mt-12"><h2 className="text-xl">Cheaper alternatives</h2><p className="mt-1 text-sm text-ink-600">Similar products in the same category for less. Check the specs match what you need.</p><div className="mt-4"><ProductGrid items={cheaper} empty={null} /></div></section>)}
       {!!d.related?.length && (<section className="mt-12"><h2 className="text-xl">Related products</h2><div className="mt-4"><ProductGrid items={d.related} empty={null} /></div></section>)}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(offers.length ? jsonLd : { ...jsonLd, offers: undefined }) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(breadcrumbLd([{ name: 'Home', path: '/' }, { name: p.title, path: `/p/${p.slug}` }])) }} />

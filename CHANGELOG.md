@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.0 — 17 Dec 2026 — BuySense divisions, Phase 1
+Owner: five divisions (Shop, Business, AI, RFQ, API) "which customers can identify" plus 15 capabilities; plan approved on a card 17 Dec 1:46 PM IST.
+- Division bar above the header on every page (Shop · Business · AI · RFQ · API, current one highlighted), homepage strip "Five ways to buy with BuySense", footer column, sitemap entries.
+- Landing pages /business, /ai, /rfq, /developers from one config (`DIVISIONS` in @gacp/core): every feature carries Live / Beta / Early access / In development; each page says how that division earns money. All 15 capabilities are mapped (test).
+- Early access lists (POST /divisions/early-access, table division_waitlist, migration 0039). Nothing charged, no date promised. Admin: GET /admin/divisions/summary.
+- RFQ (/rfq/new, POST /rfq): business request with quantity, max unit price, deadline; stored as a business shopping request (A40 hourly matches, A62 finds missing products), copied to the support inbox for A41; double opt-in.
+- AI quotation analysis (/rfq/analyse, POST /rfq/analyse): the LLM only reads 2–5 pasted quotes into numbers; `compareQuotes()` does the arithmetic, deadline check and ranking, never converts currencies. Shares the A40 daily AI cap. Quotes are not stored.
+- Budget planner (/ai/budget, POST /ai/budget-plan): no AI; cheapest real offer per item incl. stated shipping, filled in priority order; misses logged to search_history for A62.
+- Cheaper alternatives on product pages (GET /catalog/products/:slug/alternatives): same category, same currency, shares a product word, cheaper.
+- Not built (Early access, need partners/legal/billing): group buying, savings-based fee, AI negotiation, recurring orders, multi-supplier cart, personal agent (Pro), public API.
+
 ## 0.8.1 — 17 Dec 2026 — Google AdSense site ownership
 Owner: "yes add that in google ad sense" (buysense.online in the owner's existing AdSense account, publisher pub-7626800676408061).
 - /ads.txt: `google.com, pub-7626800676408061, DIRECT, f08c7922ca5dc8fd`.
