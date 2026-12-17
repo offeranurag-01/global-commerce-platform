@@ -3,7 +3,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import pg from 'pg';
 import { migrate, seed } from '@gacp/db';
 import { processJob } from '../src/orchestrator.js';
-import { procurementReport, saveProspects } from '../src/handlers/procurement.js';
+import { procurementReport, saveProspects, gmvTotals } from '../src/handlers/procurement.js';
 
 const DB = process.env.TEST_DATABASE_URL!;
 const env = { DATABASE_URL: DB, DEFAULT_MARKET: 'US', LLM_API_KEY: 'sk-test', LLM_PROVIDER: 'anthropic' };
@@ -60,9 +60,25 @@ describe('procurement Phase A', () => {
     const from = new Date(Date.now() - 86_400_000), to = new Date(Date.now() + 60_000);
     const { lines, data } = await procurementReport(db, { from, to });
     expect(data).toMatchObject({ programmesDiscovered: 2, suppliersDiscovered: 0, approvedPartnersTotal: 0, rfqs: 1, businessCustomers: 1, quotesDrafted: 1, quotesAwaitingOwner: 1, earlyAccess: 2 });
-    expect(lines).toHaveLength(11);
+    expect(lines).toHaveLength(12);
+    expect(lines[11]).toMatch(/GMV, orders placed through BuySense \(NOT revenue.*yesterday 0; last 365 days 0/);
     expect(lines.join('\n')).toContain('prospects, not partners');
     expect(lines.join('\n')).toContain('0 paid orders');
+  });
+
+  it('GMV counts paid shop and paid RFQ orders net of refunds, never synthetic, cancelled or unpaid ones (owner $1B GMV goal)', async () => {
+    const from = new Date(Date.now() - 86_400_000), to = new Date(Date.now() + 60_000);
+    const ord = async (total: number, status: string, synthetic = false, paid = true) => (await db.query(`INSERT INTO orders (idempotency_key, email, country_code, currency_code, subtotal, total, status, paid_at, is_synthetic)
+      VALUES ($1,'g@x.test','US','USD',$2,$2,$3,$4,$5) RETURNING id`, [`G-${Math.random()}`, total, status, paid ? new Date() : null, synthetic])).rows[0].id;
+    const o1 = await ord(100, 'paid'); await ord(50, 'refunded'); await ord(70, 'paid', true); await ord(30, 'created', false, false);
+    await db.query(`INSERT INTO refunds (order_id, amount, currency_code, status, requested_by) VALUES ($1, 20, 'USD', 'processed', 'test')`, [o1]);
+    const req = (await db.query(`SELECT id FROM shopping_requests LIMIT 1`)).rows[0].id;
+    const sup = async (e: string) => { const u = (await db.query(`INSERT INTO users (email, password_hash, is_admin) VALUES ($1,'x',false) RETURNING id`, [e])).rows[0].id;
+      return (await db.query(`INSERT INTO supplier_accounts (user_id, company, country_code, contact_name, status) VALUES ($1,'S','US','C','verified') RETURNING id`, [u])).rows[0].id; };
+    const q = (s: string, paid: boolean, extra = '') => db.query(`INSERT INTO rfq_quotes (request_id, supplier_id, unit_price, quantity, currency_code, shipping, tax, fees, lead_days, valid_until, status, buyer_paid_at, refunded_amount${extra ? ', is_synthetic' : ''})
+      VALUES ($1,$2,10,100,'USD',50,0,0,5,current_date + 7,'accepted',$3,100${extra ? ', true' : ''})`, [req, s, paid ? new Date() : null]);
+    await q(await sup('g1@s.test'), true); await q(await sup('g2@s.test'), false); await q(await sup('g3@s.test'), true, 'syn');
+    expect(await gmvTotals(db, from, to)).toEqual([{ currency: 'USD', shop: 80, rfq: 950, total: 1030 }]);
   });
 
   it('A61 raises the 30-day pricing review once, with real numbers, and changes no price (owner pricing plan)', async () => {

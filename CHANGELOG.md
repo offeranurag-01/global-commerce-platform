@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.13 — 17 Dec 2026 — High-ticket B2B buyer focus + GMV in the daily report (owner $1B GMV goal)
+- Owner direction: USD 1B of orders (GMV) through BuySense in a year at about 1%, from 10–20 high-value clients. A37 buyer discovery now targets mid-sized and large private companies and procurement firms (12 segments: procurement outsourcing, facility management, contractors, hotel groups, hospital groups, manufacturers, 3PL, distributors, IT integrators, retail chains, property, school groups). Same 8 non-EU countries, 25/day cap, approved email and safeguards; no government bodies.
+- Fix shipped earlier today (PR 34): A37 supplier contact lookup and buyer discovery had too small an output budget and found nothing; budget raised, empty results now logged with the stop reason, failed lookups retried (migration 0052).
+- A60 8:30 AM email, PROCUREMENT item 11: GMV yesterday and last 365 days by currency, split shop/RFQ, with progress to the USD 1B goal. GMV = paid shop orders net of processed refunds + RFQ orders the buyer paid (goods, shipping, tax, fees, net of refunds). Never revenue; synthetic, cancelled and unpaid rows never count.
+
 ## 0.9.12 — 17 Dec 2026 — Division revenue view (owner monetization plan; finance split with item 15)
 Migration 0051.
 - View `division_revenue_monthly` (month, source, currency_code, revenue, expected, transactions). An RFQ commission is revenue only after the buyer paid, the order was delivered and the 30-day return window closed, net of refunds (`rfq_commission`). Until then it is shown as `rfq_commission_expected` and never counted. Cancelled and synthetic (`is_synthetic`) rows never count. Subscriptions and API tiers will be added when a paid plan goes live with founder approval.

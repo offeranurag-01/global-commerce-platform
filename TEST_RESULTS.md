@@ -1,5 +1,10 @@
 # Test results
 
+## 17 Dec 2026 — 0.9.13 GMV + high-ticket buyer focus
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/worker` | **149 / 149 pass**; root build pass | GMV counts paid shop orders net of processed refunds and paid RFQ orders net of refunds; excludes synthetic, cancelled/refunded and unpaid; report item 11 says "NOT revenue" |
+
 ## 17 Dec 2026 — 0.9.12 division revenue view
 | Suite | Result | Covers |
 |---|---|---|
