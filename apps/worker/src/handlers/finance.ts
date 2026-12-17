@@ -124,8 +124,10 @@ export const ownerReporting: AgentHandler = async (ctx) => {
     const idle = status.filter((a) => active(a) && a.runs24 === 0).map((a) => a.code);
     const gaps = ((await ctx.db.query(`SELECT value FROM system_settings WHERE key='tick_gaps'`)).rows[0]?.value ?? [] as { from: string; to: string; minutes: number }[])
       .filter((g: { to: string }) => new Date(g.to).getTime() > ctx.now.getTime() - 86_400_000);
+    const metaBlock = (await ctx.db.query(`SELECT value FROM system_settings WHERE key='meta_blocked'`)).rows[0]?.value as { since?: string; error?: string } | undefined;
     const lines = [
       `BuySense daily report for ${p.label} (IST). All figures are recorded data; 0 means nothing was recorded.`,
+      ...(metaBlock ? ['', `ALERT: Meta API blocked since ${new Date(metaBlock.since ?? ctx.now).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })} IST. Facebook/Instagram posts and the ads agent are on hold until you confirm your account on developers.facebook.com. Meta says: ${String(metaBlock.error ?? '').slice(0, 200)}`] : []),
       '',
       `REVENUE ${monthIso.slice(0, 7)}: ${rev ? `$${rev.actual.toFixed(2)} of $${rev.target.toFixed(0)}; $${Number(rev.detail?.neededPerDay ?? 0).toFixed(0)}/day needed for the remaining ${rev.detail?.daysLeft ?? '?'} days; projection $${Number(rev.detail?.projectedUsd ?? 0).toFixed(0)}` : 'not computed yet'}.`,
       `Commissions yesterday: approved ${fmt(fin.commissionsApproved)}; pending ${fmt(fin.commissionsPending)}. Month to date: approved ${fmt(mtd.commissionsApproved)}; pending ${fmt(mtd.commissionsPending)}; reversed ${fmt(mtd.commissionsReversed)}.`,

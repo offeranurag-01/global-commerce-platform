@@ -132,6 +132,27 @@ describe('marketing agents', () => {
     await db.query(`DELETE FROM social_posts`);
   });
 
+  it('when Meta blocks API access, A33 and A39 raise one owner action and keep work queued, then resume by themselves', async () => {
+    await db.query(`DELETE FROM social_posts`);
+    await db.query(`INSERT INTO social_posts (platform, status, content, approved_at, disclosure_included) VALUES ('facebook','approved',$1, now(), true)`,
+      [JSON.stringify({ title: 'Kettle', text: 'A kettle', link: 'https://buysense.test/p/kettle' })]);
+    const env = { ...base, SOCIAL_PUBLISHING_ENABLED: 'true', META_PAGE_ID: '42', META_PAGE_ACCESS_TOKEN: 'page-token-secret',
+      PAID_ADVERTISING_ENABLED: 'true', META_ADS_ACCESS_TOKEN: 't', META_AD_ACCOUNT_ID: '123' };
+    const blocked = new Response(JSON.stringify({ error: { message: 'API access blocked.', type: 'OAuthException', code: 200, error_subcode: 5258005 } }), { status: 400 });
+    setMarketingFetchForTests((async () => blocked.clone()) as typeof fetch);
+    try {
+      expect(await run('A33', env)).toMatchObject({ blocked: 1, failed: 0 });
+      expect((await db.query(`SELECT status FROM social_posts WHERE platform='facebook'`)).rows[0].status).toBe('approved');
+      const ads = await run('A39', env);
+      expect(ads).toMatchObject({ blocked: true });
+      expect((await db.query(`SELECT count(*)::int n FROM owner_actions WHERE title LIKE 'Meta API blocked%'`)).rows[0].n).toBe(1);
+      expect((await db.query(`SELECT count(*)::int n FROM system_settings WHERE key='meta_blocked'`)).rows[0].n).toBe(1);
+    } finally { setMarketingFetchForTests(fakeFetch); }
+    expect((await run('A33', env)).published).toBeGreaterThan(0);
+    expect((await db.query(`SELECT count(*)::int n FROM system_settings WHERE key='meta_blocked'`)).rows[0].n).toBe(0);
+    await db.query(`DELETE FROM social_posts`);
+  });
+
   it('A36 mails only confirmed subscribers, after approval, with unsubscribe', async () => {
     const env = { ...base, EMAIL_MARKETING_ENABLED: 'true', SMTP_USER: 'info@buysense.test', SMTP_PASSWORD: 'x' };
     expect((await run('A36', env)).drafted).toBe(false); // no subscribers yet

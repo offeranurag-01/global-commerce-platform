@@ -17,6 +17,21 @@ import { readSignals } from './signals.js';
 
 const site = (ctx: AgentContext) => (ctx.env.SITE_URL ?? 'https://buysense.online').replace(/\/$/, '');
 const day = (d: Date) => d.toISOString().slice(0, 10);
+/**
+ * Meta blocks API access when Facebook puts the developer account through a checkpoint ("Account confirmation needed",
+ * subcode 5258005, 16 Dec). That is an owner step, not a bad post or ad: raise one owner action a day, keep work queued,
+ * record it for the A60 email, and resume by itself once Meta answers again (traffic thread, 17 Dec).
+ */
+export const META_BLOCKED = /API access blocked|5258005|checkpoint|unusual activity/i;
+async function metaBlocked(ctx: AgentContext, msg: string) {
+  await ctx.db.query(`INSERT INTO system_settings (key, value) VALUES ('meta_blocked', $1::jsonb) ON CONFLICT (key) DO UPDATE SET value = jsonb_build_object('since', coalesce(system_settings.value->>'since', EXCLUDED.value->>'since'), 'at', EXCLUDED.value->>'at', 'error', EXCLUDED.value->>'error', 'agent', EXCLUDED.value->>'agent')`,
+    [JSON.stringify({ since: ctx.now.toISOString(), at: ctx.now.toISOString(), error: msg.slice(0, 300), agent: ctx.agent.code })]);
+  await ctx.ownerAction({ kind: 'credentials', service: 'meta', urgency: 'urgent', title: 'Meta API blocked: Facebook asks you to confirm your account',
+    reason: `Facebook and Instagram posts and the ads agent are on hold. Meta answers: ${msg.slice(0, 400)}`,
+    recommendedResponse: 'On your laptop open developers.facebook.com (and facebook.com) with the account that owns the BuySense apps and complete "Account confirmation needed". The agents retry every hour and resume by themselves; running ads keep their own daily budget meanwhile.',
+    dedupeKey: `meta-blocked:${day(ctx.now)}` });
+}
+async function metaOk(ctx: AgentContext) { await ctx.db.query(`DELETE FROM system_settings WHERE key='meta_blocked'`); }
 const utm = (url: string, source: string, medium: string, campaign: string) => `${url}?utm_source=${source}&utm_medium=${medium}&utm_campaign=${campaign}`;
 const money = (n: number, cur: string) => `${cur} ${n.toFixed(2)}`;
 const DISCLOSURE = 'Affiliate link: BuySense may earn a commission at no extra cost to you. #ad';
@@ -239,6 +254,9 @@ async function publishApproved(ctx: AgentContext, platforms: string[]) {
     // Posts the daily cap could not fit within 36 hours make way for fresher ones (Pinterest's cap of 10 takes every daily post).
     await ctx.db.query(`UPDATE social_posts SET status='cancelled', error='expired: the daily cap was full for 36 hours' WHERE platform=$1 AND status='approved' AND approved_at < now() - interval '36 hours'`, [platform]);
     // Facebook posts that failed only because a system-user token was used instead of a Page token (fixed 15 Dec): retry once.
+    // Posts that failed while Meta blocked API access (16-17 Dec) get one more try.
+    if (platform !== 'pinterest') await ctx.db.query(`UPDATE social_posts SET status='approved', error=NULL, content = content || '{"retriedBlocked":true}'::jsonb
+        WHERE platform=$1 AND status='failed' AND created_at > now() - interval '2 days' AND error ~* 'API access blocked|5258005' AND NOT (content ? 'retriedBlocked')`, [platform]);
     if (platform === 'facebook') await ctx.db.query(`UPDATE social_posts SET status='approved', error=NULL, content = content || '{"retriedPageToken":true}'::jsonb
         WHERE platform='facebook' AND status='failed' AND created_at > now() - interval '3 days' AND error LIKE 'Meta 403: (#200)%' AND NOT (content ? 'retriedPageToken')`);
     const today = Number((await ctx.db.query(`SELECT count(*) n FROM social_posts WHERE platform=$1 AND status='published' AND published_at > now() - interval '24 hours'`, [platform])).rows[0].n);
@@ -259,11 +277,13 @@ async function publishApproved(ctx: AgentContext, platforms: string[]) {
           : await publishPinterest(ctx.env, { title: c.title, description: c.text, link: c.link, imageUrl: c.imageUrl! });
         await ctx.db.query(`UPDATE social_posts SET status='published', published_at=now(), platform_post_id=$2, error=NULL WHERE id=$1`, [r.id, id]);
         if (platform === 'pinterest') await ctx.db.query(`DELETE FROM system_settings WHERE key='pinterest_blocked'`);
+        else await metaOk(ctx);
         out.published!++;
       } catch (e) {
         const msg = String((e as Error).message);
         // Pinterest access not granted yet (Trial app / token without pins:write): keep the pin queued, note it once a day
         // and stop for this run. A34 keeps checking every hour (owner 16 Dec: no agent sleeps without the owner's OK).
+        if (platform !== 'pinterest' && META_BLOCKED.test(msg)) { await metaBlocked(ctx, msg); out.blocked = (out.blocked ?? 0) + 1; break; }
         if (platform === 'pinterest' && /Pinterest (401|403)/.test(msg)) {
           await ctx.db.query(`INSERT INTO system_settings (key, value) VALUES ('pinterest_blocked', $1::jsonb)
             ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value`, [JSON.stringify({ at: ctx.now.toISOString(), error: msg.slice(0, 300) })]);
@@ -334,6 +354,18 @@ export const emailMarketing: AgentHandler = async (ctx) => {
 
 /** A39 Advertising: Meta traffic ads inside the owner's daily cap. Drafts need approval; the cap is enforced every hour. */
 export const advertising: AgentHandler = async (ctx) => {
+  try {
+    const r = await advertisingRun(ctx);
+    if ('account' in r) await metaOk(ctx);
+    return r;
+  } catch (e) {
+    const msg = String((e as Error).message);
+    if (!META_BLOCKED.test(msg)) throw e;
+    await metaBlocked(ctx, msg);
+    return { blocked: true, error: msg.slice(0, 300) };
+  }
+};
+const advertisingRun = async (ctx: AgentContext): Promise<Record<string, unknown>> => {
   const capRow = (await ctx.db.query(`SELECT amount::float a, currency_code c FROM budgets WHERE key='paid_ads_daily_inr'`)).rows[0];
   const cap = Number(capRow?.a ?? 0);
   const ours = (await ctx.db.query(`SELECT id, status, platform_ids, payload, daily_budget::float budget FROM campaigns WHERE kind='meta_ads' AND status IN ('active','paused','approved','draft')`)).rows;
