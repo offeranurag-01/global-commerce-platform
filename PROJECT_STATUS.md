@@ -1,5 +1,8 @@
 # Project status
 
+## 17 Dec 2026 — 0.9.2 supplier portal
+/supplier (register → owner verifies → CSV catalogue, open RFQs, quotes) and /account/rfqs (buyer compares supplier quotes by total cost; "Proceed" creates an owner action, nothing is charged). Migration 0041. Admin → Procurement → Registered suppliers. Next: RFQ alerts to verified suppliers, supplier catalogue import, A37 outreach once the owner OKs the email template, then Phase C (API keys/MCP).
+
 ## 17 Dec 2026 — 0.9.1 procurement Phase A
 Owner's "Autonomous CEO" mandate. Migration 0040: partner_prospects/outreach_log (A20 daily US-first supplier research, A16 affiliate candidates; never called partners until the owner approves with evidence), business_quotes (A40 drafts priced quotes on business RFQs from our own offers with known cost and positive margin; owner approves in Admin → Procurement before the buyer is emailed), experiments (A61 measures weekly experiments; owner keeps/kills). A60 daily email has a PROCUREMENT section. Next: Phase B (supplier outreach template for owner OK, supplier accounts/portal, A63 RFQ Desk), Phase C (API keys/MCP), Phase D (landed cost, recurring, group buying, ratings, AI Pro).
 

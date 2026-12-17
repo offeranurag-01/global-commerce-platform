@@ -1,0 +1,335 @@
+/**
+ * Supplier portal and buyer RFQ quotes (owner procurement mandate 17 Dec 2026, Phase B, D16).
+ *
+ * - A supplier signs in with a normal BuySense account (password + emailed code) and registers a company. It stays
+ *   `pending` until the owner verifies it in Admin → Procurement; nothing about a pending or rejected supplier is public,
+ *   and no supplier is ever presented to shoppers as a partner.
+ * - Suppliers upload a catalogue as CSV. Rows are stored for review; they are not published to the shop here.
+ * - Verified suppliers see open, confirmed business RFQs (product, quantity, deadline, destination; never the buyer's
+ *   email, company or budget) and submit one quote each.
+ * - Buyers see quotes on their own RFQs under /account/rfqs, ranked by compareQuotes() (deterministic total cost), with
+ *   suppliers named "Supplier A, B…" until the buyer asks to proceed. "Proceed" is not a purchase: it tells BuySense
+ *   to confirm the order with the supplier and send a PayPal payment request. No code here charges or pays anyone.
+ */
+import { Body, Controller, Get, HttpCode, Param, Post, Put, Req, UseGuards,
+  BadRequestException, ForbiddenException, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import type { Request } from 'express';
+import type pg from 'pg';
+import { z } from 'zod';
+import { sendMail, smtpConfig } from '@gacp/db';
+import { compareQuotes, type ParsedQuote } from '@gacp/core';
+import { InjectPool } from './db.js';
+import { AdminGuard, audit, type SessionUser } from './auth.js';
+import { loadBuyer, type BuyerUser } from './account.controller.js';
+
+const FORM_LIMIT = { default: { limit: 10, ttl: 60_000 } };
+const MAX_CSV_ROWS = 1000;
+const KINDS = ['manufacturer', 'distributor', 'wholesaler', 'dropship', 'print_on_demand', 'digital', 'software', 'other'] as const;
+const Country = z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/, 'Use a 2-letter country code, e.g. US.');
+const Uuid = z.string().uuid();
+const brand = () => process.env.BRAND_NAME ?? 'BuySense';
+const site = () => (process.env.SITE_URL ?? 'https://buysense.online').replace(/\/$/, '');
+const letter = (i: number) => (i < 26 ? String.fromCharCode(65 + i) : `#${i + 1}`);
+
+const Register = z.object({
+  company: z.string().trim().min(2).max(200), contactName: z.string().trim().min(1).max(120),
+  website: z.string().trim().url().max(300).refine((u) => u.startsWith('https://') || u.startsWith('http://'), 'Use a full website address.').optional().or(z.literal('')),
+  country: Country, phone: z.string().trim().regex(/^\+?[0-9 ()-]{6,20}$/, 'Enter a valid phone number.').optional().or(z.literal('')),
+  kind: z.enum(KINDS).default('other'),
+  categories: z.array(z.string().trim().min(1).max(60)).max(20).default([]),
+  shipsTo: z.array(Country).max(50).default([]),
+  description: z.string().trim().max(2000).optional(),
+  acceptTerms: z.literal(true, 'Please confirm the supplier terms.'),
+});
+
+const Quote = z.object({
+  unitPrice: z.number().positive().max(10_000_000), quantity: z.number().int().positive().max(10_000_000),
+  currency: z.string().regex(/^[A-Z]{3}$/), shipping: z.number().min(0).max(10_000_000).default(0),
+  tax: z.number().min(0).max(10_000_000).default(0), fees: z.number().min(0).max(10_000_000).default(0),
+  leadDays: z.number().int().min(0).max(365), validUntil: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  notes: z.string().trim().max(1000).optional(),
+});
+
+/** RFC 4180-ish CSV: quoted fields, doubled quotes, CRLF. Returns rows of cells. */
+export function parseCsv(text: string): string[][] {
+  const rows: string[][] = []; let row: string[] = []; let cell = ''; let q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c;
+    } else if (c === '"') q = true;
+    else if (c === ',') { row.push(cell); cell = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cell); cell = ''; if (row.some((x) => x.trim())) rows.push(row); row = []; }
+    else cell += c;
+  }
+  row.push(cell); if (row.some((x) => x.trim())) rows.push(row);
+  return rows;
+}
+
+const CSV_COLUMNS = ['sku', 'title', 'category', 'unit_price', 'currency', 'moq', 'lead_days', 'stock', 'ships_from', 'url'] as const;
+type CatalogRow = { sku: string; title: string; category: string | null; unitPrice: number; currency: string; moq: number; leadDays: number | null; stock: number | null; shipsFrom: string | null; url: string | null };
+
+export function parseCatalog(text: string): { rows: CatalogRow[]; errors: string[] } {
+  const all = parseCsv(text.replace(/^\uFEFF/, ''));
+  if (!all.length) return { rows: [], errors: ['The file is empty.'] };
+  const head = all[0].map((h) => h.trim().toLowerCase().replace(/\s+/g, '_'));
+  const idx = Object.fromEntries(CSV_COLUMNS.map((c) => [c, head.indexOf(c)])) as Record<(typeof CSV_COLUMNS)[number], number>;
+  const missing = (['sku', 'title', 'unit_price', 'currency'] as const).filter((c) => idx[c] < 0);
+  if (missing.length) return { rows: [], errors: [`Missing column(s): ${missing.join(', ')}. The first row must name the columns.`] };
+  const body = all.slice(1);
+  if (body.length > MAX_CSV_ROWS) return { rows: [], errors: [`Up to ${MAX_CSV_ROWS} rows per upload. Please split the file.`] };
+  const rows: CatalogRow[] = []; const errors: string[] = []; const seen = new Set<string>();
+  const get = (r: string[], c: (typeof CSV_COLUMNS)[number]) => (idx[c] >= 0 ? (r[idx[c]] ?? '').trim() : '');
+  const int = (v: string) => (v === '' ? null : /^\d+$/.test(v) ? Number(v) : NaN);
+  body.forEach((r, i) => {
+    const line = i + 2; const sku = get(r, 'sku').slice(0, 100); const title = get(r, 'title').slice(0, 300);
+    const price = Number(get(r, 'unit_price').replace(/[$,]/g, '')); const cur = get(r, 'currency').toUpperCase();
+    const moq = int(get(r, 'moq')); const lead = int(get(r, 'lead_days')); const stock = int(get(r, 'stock'));
+    const from = get(r, 'ships_from').toUpperCase(); const url = get(r, 'url');
+    const bad = !sku ? 'sku is empty' : !title ? 'title is empty' : !(price > 0) ? 'unit_price must be a number above 0'
+      : !/^[A-Z]{3}$/.test(cur) ? 'currency must be a 3-letter code like USD' : Number.isNaN(moq) || Number.isNaN(lead) || Number.isNaN(stock) ? 'moq, lead_days and stock must be whole numbers'
+      : from && !/^[A-Z]{2}$/.test(from) ? 'ships_from must be a 2-letter country code' : url && !/^https?:\/\//.test(url) ? 'url must start with https://'
+      : seen.has(sku) ? 'sku appears twice' : null;
+    if (bad) { if (errors.length < 20) errors.push(`Row ${line}: ${bad}.`); return; }
+    seen.add(sku);
+    rows.push({ sku, title, category: get(r, 'category').slice(0, 100) || null, unitPrice: Math.round(price * 100) / 100, currency: cur,
+      moq: moq ?? 1, leadDays: lead, stock, shipsFrom: from || null, url: url.slice(0, 500) || null });
+  });
+  return { rows, errors };
+}
+
+async function ownerAction(db: pg.Pool, a: { kind: string; title: string; reason: string; dedupeKey: string; recommended: string; service: string }) {
+  await db.query(`INSERT INTO owner_actions (kind, title, reason, service, created_by, dedupe_key, recommended_response)
+                  VALUES ($1,$2,$3,$4,'supplier_portal',$5,$6) ON CONFLICT (dedupe_key) DO NOTHING`,
+    [a.kind, a.title, a.reason, a.service, a.dedupeKey, a.recommended]);
+}
+
+@Controller()
+export class SupplierController {
+  constructor(@InjectPool() private db: pg.Pool) {}
+
+  private async user(req: Request): Promise<BuyerUser> {
+    const u = await loadBuyer(this.db, req);
+    if (!u) throw new UnauthorizedException('Please sign in.');
+    return u;
+  }
+  private async supplier(req: Request, needVerified = false) {
+    const u = await this.user(req);
+    const s = (await this.db.query(`SELECT * FROM supplier_accounts WHERE user_id=$1`, [u.id])).rows[0];
+    if (!s) throw new ForbiddenException('Register your company first.');
+    if (needVerified && s.status !== 'verified') throw new ForbiddenException('Your supplier account is not verified yet.');
+    return { u, s };
+  }
+
+  @Get('supplier/me')
+  async me(@Req() req: Request) {
+    const u = await this.user(req);
+    const s = (await this.db.query(`SELECT id, company, website, country_code, contact_name, phone, kind, categories, ships_to, description, status, status_note, created_at
+      FROM supplier_accounts WHERE user_id=$1`, [u.id])).rows[0] ?? null;
+    const counts = s ? (await this.db.query(`SELECT (SELECT count(*)::int FROM supplier_catalog_items WHERE supplier_id=$1) items,
+      (SELECT count(*)::int FROM rfq_quotes WHERE supplier_id=$1) quotes`, [s.id])).rows[0] : null;
+    return { email: u.email, supplier: s, counts };
+  }
+
+  @Post('supplier/register') @HttpCode(201) @Throttle(FORM_LIMIT)
+  async register(@Body() body: unknown, @Req() req: Request) {
+    const u = await this.user(req);
+    const p = Register.safeParse(body);
+    if (!p.success) throw new BadRequestException(p.error.issues[0]?.message ?? 'Please check the form.');
+    const d = p.data;
+    const host = d.website ? new URL(d.website).hostname.replace(/^www\./, '').toLowerCase() : null;
+    const prospect = host ? (await this.db.query(`SELECT id FROM partner_prospects WHERE host=$1`, [host])).rows[0]?.id ?? null : null;
+    const r = await this.db.query(`INSERT INTO supplier_accounts (user_id, company, website, country_code, contact_name, phone, kind, categories, ships_to, description, prospect_id)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+      ON CONFLICT (user_id) DO UPDATE SET company=EXCLUDED.company, website=EXCLUDED.website, country_code=EXCLUDED.country_code, contact_name=EXCLUDED.contact_name,
+        phone=EXCLUDED.phone, kind=EXCLUDED.kind, categories=EXCLUDED.categories, ships_to=EXCLUDED.ships_to, description=EXCLUDED.description,
+        prospect_id=coalesce(supplier_accounts.prospect_id, EXCLUDED.prospect_id), updated_at=now()
+      RETURNING id, status, (xmax = 0) created`,
+      [u.id, d.company, d.website || null, d.country, d.contactName, d.phone || null, d.kind, d.categories, d.shipsTo, d.description || null, prospect]);
+    const row = r.rows[0];
+    if (row.created) {
+      if (prospect) await this.db.query(`UPDATE partner_prospects SET status='applied', updated_at=now() WHERE id=$1 AND status IN ('prospect','contacted','replied')`, [prospect]);
+      await ownerAction(this.db, { kind: 'authorisation', service: 'suppliers', dedupeKey: `supplier-verify-${row.id}`,
+        title: `Verify new supplier: ${d.company} (${d.country})`,
+        reason: `${d.company} registered as a ${d.kind.replace(/_/g, ' ')} supplier (${d.website || 'no website'}; ${u.email}). Unverified suppliers cannot see RFQs or quote.`,
+        recommended: 'Check the website, business address and contact, then press Verify (with a note of what you checked) or Reject in Admin → Procurement → Suppliers.' });
+    }
+    return { id: row.id, status: row.status };
+  }
+
+  @Put('supplier/catalog') @HttpCode(200) @Throttle(FORM_LIMIT)
+  async uploadCatalog(@Body() body: unknown, @Req() req: Request) {
+    const { s } = await this.supplier(req);
+    if (s.status === 'rejected' || s.status === 'suspended') throw new ForbiddenException('This supplier account cannot upload.');
+    const p = z.object({ csv: z.string().min(1).max(95_000) }).safeParse(body);
+    if (!p.success) throw new BadRequestException('Paste or choose a CSV file (up to about 90 KB; split bigger files).');
+    const { rows, errors } = parseCatalog(p.data.csv);
+    if (errors.length) return { saved: 0, errors };
+    const client = await this.db.connect();
+    try {
+      await client.query('BEGIN');
+      for (const r of rows) {
+        await client.query(`INSERT INTO supplier_catalog_items (supplier_id, sku, title, category, unit_price, currency_code, moq, lead_days, stock, ships_from, url)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+          ON CONFLICT (supplier_id, sku) DO UPDATE SET title=EXCLUDED.title, category=EXCLUDED.category, unit_price=EXCLUDED.unit_price, currency_code=EXCLUDED.currency_code,
+            moq=EXCLUDED.moq, lead_days=EXCLUDED.lead_days, stock=EXCLUDED.stock, ships_from=EXCLUDED.ships_from, url=EXCLUDED.url, updated_at=now()`,
+          [s.id, r.sku, r.title, r.category, r.unitPrice, r.currency, r.moq, r.leadDays, r.stock, r.shipsFrom, r.url]);
+      }
+      await client.query('COMMIT');
+    } catch (e) { await client.query('ROLLBACK'); throw e; } finally { client.release(); }
+    return { saved: rows.length, errors: [] };
+  }
+
+  @Get('supplier/catalog')
+  async catalog(@Req() req: Request) {
+    const { s } = await this.supplier(req);
+    return (await this.db.query(`SELECT sku, title, category, unit_price::float unit_price, currency_code, moq, lead_days, stock, ships_from, url, updated_at
+      FROM supplier_catalog_items WHERE supplier_id=$1 ORDER BY updated_at DESC, sku LIMIT 500`, [s.id])).rows;
+  }
+
+  /** Open RFQs for verified suppliers: no buyer email, company or budget is shown. */
+  @Get('supplier/rfqs')
+  async openRfqs(@Req() req: Request) {
+    const { s } = await this.supplier(req, true);
+    return (await this.db.query(`SELECT r.id, r.request_text, r.details, r.quantity, r.needed_by, r.country_code, r.created_at, r.expires_at,
+        q.id quote_id, q.status quote_status, q.unit_price::float quote_unit_price, q.currency_code quote_currency
+      FROM shopping_requests r LEFT JOIN rfq_quotes q ON q.request_id=r.id AND q.supplier_id=$1
+      WHERE r.kind='business' AND r.active AND r.confirmed_at IS NOT NULL AND r.expires_at > now()
+        AND (cardinality($2::text[]) = 0 OR r.country_code IS NULL OR r.country_code = ANY($2::text[]))
+      ORDER BY r.created_at DESC LIMIT 100`, [s.id, s.ships_to])).rows;
+  }
+
+  @Post('supplier/rfqs/:id/quote') @HttpCode(201) @Throttle(FORM_LIMIT)
+  async quote(@Param('id') id: string, @Body() body: unknown, @Req() req: Request) {
+    if (!Uuid.safeParse(id).success) throw new BadRequestException();
+    const { s } = await this.supplier(req, true);
+    const p = Quote.safeParse(body);
+    if (!p.success) throw new BadRequestException(p.error.issues[0]?.message ?? 'Please check the quote.');
+    const d = p.data;
+    const today = new Date().toISOString().slice(0, 10);
+    if (d.validUntil < today) throw new BadRequestException('"Valid until" must be today or later.');
+    const r = (await this.db.query(`SELECT id, email, request_text, quantity, stop_token FROM shopping_requests
+      WHERE id=$1 AND kind='business' AND active AND confirmed_at IS NOT NULL AND expires_at > now()`, [id])).rows[0];
+    if (!r) throw new NotFoundException('This RFQ is closed.');
+    const existing = (await this.db.query(`SELECT status FROM rfq_quotes WHERE request_id=$1 AND supplier_id=$2`, [id, s.id])).rows[0];
+    if (existing && existing.status !== 'submitted' && existing.status !== 'withdrawn') throw new BadRequestException(`Your quote is already ${existing.status}.`);
+    const q = (await this.db.query(`INSERT INTO rfq_quotes (request_id, supplier_id, unit_price, quantity, currency_code, shipping, tax, fees, lead_days, valid_until, notes)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+      ON CONFLICT (request_id, supplier_id) DO UPDATE SET unit_price=EXCLUDED.unit_price, quantity=EXCLUDED.quantity, currency_code=EXCLUDED.currency_code,
+        shipping=EXCLUDED.shipping, tax=EXCLUDED.tax, fees=EXCLUDED.fees, lead_days=EXCLUDED.lead_days, valid_until=EXCLUDED.valid_until, notes=EXCLUDED.notes,
+        status='submitted', updated_at=now()
+      RETURNING id, (xmax = 0) created`, [id, s.id, d.unitPrice, d.quantity, d.currency, d.shipping, d.tax, d.fees, d.leadDays, d.validUntil, d.notes || null])).rows[0];
+    if (q.created && smtpConfig(process.env)) {
+      await sendMail(this.db, process.env, { kind: 'rfq_quote', to: r.email, relatedId: q.id,
+        subject: `New quote on your ${brand()} RFQ: ${String(r.request_text).slice(0, 60)}`,
+        text: `A verified supplier has quoted on your request "${r.request_text}".\n\nCompare all quotes by total cost: ${site()}/account/rfqs\n(Sign in with the email this RFQ was sent from.)\n\nNothing is ordered or charged unless you choose to proceed and then pay a PayPal request from us.\n\nStop emails about this request: ${site()}/api/requests/stop?token=${r.stop_token}\n\n${brand()}` });
+    }
+    return { id: q.id, status: 'submitted' };
+  }
+
+  @Post('supplier/quotes/:id/withdraw') @HttpCode(200)
+  async withdraw(@Param('id') id: string, @Req() req: Request) {
+    if (!Uuid.safeParse(id).success) throw new BadRequestException();
+    const { s } = await this.supplier(req, true);
+    const r = await this.db.query(`UPDATE rfq_quotes SET status='withdrawn', updated_at=now() WHERE id=$1 AND supplier_id=$2 AND status='submitted' RETURNING id`, [id, s.id]);
+    if (!r.rowCount) throw new BadRequestException('Only a submitted quote can be withdrawn.');
+    return { ok: true };
+  }
+
+  @Get('supplier/quotes')
+  async myQuotes(@Req() req: Request) {
+    const { s } = await this.supplier(req);
+    return (await this.db.query(`SELECT q.id, q.status, q.unit_price::float unit_price, q.quantity, q.currency_code, q.shipping::float shipping, q.tax::float tax, q.fees::float fees,
+        q.lead_days, q.valid_until, q.created_at, r.request_text, r.country_code
+      FROM rfq_quotes q JOIN shopping_requests r ON r.id=q.request_id WHERE q.supplier_id=$1 ORDER BY q.created_at DESC LIMIT 200`, [s.id])).rows;
+  }
+
+  // ---- Buyer side --------------------------------------------------------------------------------------------------
+
+  @Get('account/rfqs')
+  async buyerRfqs(@Req() req: Request) {
+    const u = await this.user(req);
+    const rfqs = (await this.db.query(`SELECT id, request_text, details, quantity, max_price::float max_price, currency_code, needed_by, country_code, active, confirmed_at, expires_at, created_at
+      FROM shopping_requests WHERE kind='business' AND lower(email::text)=lower($1) ORDER BY created_at DESC LIMIT 50`, [u.email])).rows;
+    const out = [];
+    for (const r of rfqs) {
+      const quotes = (await this.db.query(`SELECT q.id, q.status, q.unit_price::float unit_price, q.quantity, q.currency_code, q.shipping::float shipping, q.tax::float tax,
+          q.fees::float fees, q.lead_days, q.valid_until, q.notes, s.company, s.country_code
+        FROM rfq_quotes q JOIN supplier_accounts s ON s.id=q.supplier_id
+        WHERE q.request_id=$1 AND q.status IN ('submitted','accepted') AND s.status='verified' ORDER BY q.created_at`, [r.id])).rows;
+      const days = r.needed_by ? Math.max(0, Math.ceil((new Date(r.needed_by).getTime() - Date.now()) / 86400_000)) : undefined;
+      const parsed: ParsedQuote[] = quotes.map((q, i) => ({ supplier: `Supplier ${letter(i)}`, currency: q.currency_code, unitPrice: q.unit_price, quantity: q.quantity,
+        shipping: q.shipping, tax: q.tax, otherFees: q.fees, deliveryDays: q.lead_days, warrantyMonths: null, paymentTerms: null,
+        validUntil: new Date(q.valid_until).toISOString().slice(0, 10), notes: q.notes }));
+      const comparison = parsed.length ? compareQuotes(parsed, { quantity: r.quantity ?? undefined, neededWithinDays: days }) : null;
+      out.push({ ...r, quotes: quotes.map((q, i) => ({ id: q.id, label: `Supplier ${letter(i)}`, status: q.status, shipsFrom: q.country_code,
+        company: q.status === 'accepted' ? q.company : null, unitPrice: q.unit_price, quantity: q.quantity, currency: q.currency_code,
+        shipping: q.shipping, tax: q.tax, fees: q.fees, leadDays: q.lead_days, validUntil: q.valid_until, notes: q.notes })), comparison });
+    }
+    return out;
+  }
+
+  /** Buyer asks to proceed with one quote. Not a purchase: the owner confirms with the supplier and sends a PayPal request. */
+  @Post('account/rfqs/:rid/quotes/:qid/proceed') @HttpCode(200) @Throttle(FORM_LIMIT)
+  async proceed(@Param('rid') rid: string, @Param('qid') qid: string, @Req() req: Request) {
+    if (!Uuid.safeParse(rid).success || !Uuid.safeParse(qid).success) throw new BadRequestException();
+    const u = await this.user(req);
+    const q = (await this.db.query(`SELECT q.*, s.company, s.status supplier_status, su.email supplier_email, r.request_text, r.email buyer_email
+      FROM rfq_quotes q JOIN supplier_accounts s ON s.id=q.supplier_id JOIN users su ON su.id=s.user_id JOIN shopping_requests r ON r.id=q.request_id
+      WHERE q.id=$1 AND q.request_id=$2 AND r.kind='business' AND lower(r.email::text)=lower($3)`, [qid, rid, u.email])).rows[0];
+    if (!q || q.supplier_status !== 'verified') throw new NotFoundException();
+    if (q.status !== 'submitted') throw new BadRequestException(`This quote is ${q.status}.`);
+    if (new Date(q.valid_until).getTime() + 86400_000 < Date.now()) throw new BadRequestException('This quote has expired.');
+    const total = Number(q.unit_price) * q.quantity + Number(q.shipping) + Number(q.tax) + Number(q.fees);
+    await this.db.query(`UPDATE rfq_quotes SET status='accepted', decided_at=now(), updated_at=now() WHERE id=$1`, [qid]);
+    await this.db.query(`UPDATE shopping_requests SET active=false WHERE id=$1`, [rid]);
+    await ownerAction(this.db, { kind: 'agreement', service: 'rfq', dedupeKey: `rfq-proceed-${qid}`,
+      title: `Buyer wants to proceed: ${q.quantity} × ${String(q.request_text).slice(0, 60)} from ${q.company} (${total.toFixed(2)} ${q.currency_code})`,
+      reason: `Buyer ${u.email} chose ${q.company}'s quote (unit ${Number(q.unit_price).toFixed(2)}, total ${total.toFixed(2)} ${q.currency_code}, lead ${q.lead_days} days). Nothing has been charged or ordered.`,
+      recommended: `Confirm stock, terms and your commission with ${q.company} (${q.supplier_email}), then send the buyer a PayPal payment request. Pay the supplier only after the buyer has paid.` });
+    if (smtpConfig(process.env)) {
+      await sendMail(this.db, process.env, { kind: 'supplier_notice', to: q.supplier_email, relatedId: qid,
+        subject: `${brand()}: a buyer chose your quote`,
+        text: `Good news: the buyer for "${q.request_text}" chose your quote (${q.quantity} × ${Number(q.unit_price).toFixed(2)} ${q.currency_code}, total ${total.toFixed(2)} ${q.currency_code}).\n\nThis is not an order yet. Our team will contact you to confirm stock and terms before the buyer pays. Please don't ship anything until we confirm in writing.\n\n${brand()}` });
+    }
+    return { ok: true, status: 'accepted', message: 'Thanks. We will confirm with the supplier and email you a secure PayPal payment request. Nothing has been charged.' };
+  }
+}
+
+@Controller('admin')
+@UseGuards(AdminGuard)
+export class SupplierAdminController {
+  constructor(@InjectPool() private db: pg.Pool) {}
+
+  @Get('procurement/suppliers')
+  async list() {
+    return (await this.db.query(`SELECT s.id, s.company, s.website, s.country_code, s.contact_name, s.phone, s.kind, s.categories, s.ships_to, s.description, s.status, s.status_note,
+        s.created_at, s.decided_at, u.email,
+        (SELECT count(*)::int FROM supplier_catalog_items c WHERE c.supplier_id=s.id) items,
+        (SELECT count(*)::int FROM rfq_quotes q WHERE q.supplier_id=s.id) quotes
+      FROM supplier_accounts s JOIN users u ON u.id=s.user_id ORDER BY (s.status='pending') DESC, s.created_at DESC LIMIT 200`)).rows;
+  }
+
+  @Post('procurement/suppliers/:id/:decision') @HttpCode(200)
+  async decide(@Param('id') id: string, @Param('decision') decision: string, @Body() body: unknown, @Req() req: { user: SessionUser; ip?: string }) {
+    const status = ({ verify: 'verified', reject: 'rejected', suspend: 'suspended' } as Record<string, string>)[decision];
+    if (!Uuid.safeParse(id).success || !status) throw new BadRequestException();
+    const note = z.object({ note: z.string().trim().max(1000).optional() }).parse(body ?? {}).note ?? '';
+    if (status === 'verified' && note.length < 5) throw new BadRequestException('Write what you checked (e.g. website, address, phone call) before verifying.');
+    const s = (await this.db.query(`UPDATE supplier_accounts SET status=$2, status_note=$3, decided_by=$4, decided_at=now(), updated_at=now() WHERE id=$1
+      RETURNING id, company, user_id, prospect_id`, [id, status, note || null, req.user.id])).rows[0];
+    if (!s) throw new NotFoundException();
+    await this.db.query(`UPDATE owner_actions SET status='done', resolved_at=now() WHERE dedupe_key=$1 AND status IN ('open','in_progress')`, [`supplier-verify-${id}`]);
+    await audit(this.db, req.user.id, `supplier_${decision}`, 'supplier_account', id, { note }, req.ip);
+    const email = (await this.db.query(`SELECT email FROM users WHERE id=$1`, [s.user_id])).rows[0]?.email;
+    if (email && smtpConfig(process.env) && status !== 'suspended') {
+      await sendMail(this.db, process.env, { kind: 'supplier_notice', to: email, relatedId: id,
+        subject: status === 'verified' ? `${brand()}: your supplier account is verified` : `${brand()}: about your supplier application`,
+        text: status === 'verified'
+          ? `Your supplier account for ${s.company} is verified. You can now see open business RFQs and send quotes: ${site()}/supplier\n\n${brand()}`
+          : `Thank you for applying as a supplier with ${s.company}. We can't verify the account at the moment.${note ? `\n\nReason: ${note}` : ''}\n\nYou can reply to this email with more details.\n\n${brand()}` });
+    }
+    return { ok: true, status };
+  }
+}

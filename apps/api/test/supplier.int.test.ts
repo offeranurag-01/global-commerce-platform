@@ -1,0 +1,134 @@
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import request from 'supertest';
+import pg from 'pg';
+import { randomBytes, createHash } from 'node:crypto';
+
+// Supplier portal + buyer RFQ quotes (owner procurement mandate 17 Dec 2026, Phase B, D16).
+process.env.NODE_ENV = 'test';
+process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
+process.env.APP_ENCRYPTION_KEY = randomBytes(32).toString('base64');
+process.env.RATE_LIMIT_PER_MINUTE = '10000';
+
+const { migrate, seed, setMailTransportForTests } = await import('@gacp/db');
+const { createApp } = await import('../dist/main.js');
+const { totp, hashPassword } = await import('../dist/security.js');
+const { parseCatalog } = await import('../dist/supplier.controller.js');
+let db: pg.Pool; let app: any; let http: any;
+const sent: any[] = [];
+
+/** A signed-in BuySense account (buyer session cookie), created directly: login itself is covered by account tests. */
+async function account(email: string) {
+  const id = (await db.query(`INSERT INTO users (email, password_hash, is_admin, email_verified_at) VALUES ($1,'x',false,now()) RETURNING id`, [email])).rows[0].id;
+  const token = randomBytes(24).toString('base64url');
+  await db.query(`INSERT INTO sessions (user_id, token_hash, kind, mfa_verified, expires_at) VALUES ($1,$2,'buyer',true, now() + interval '1 day')`,
+    [id, createHash('sha256').update(token).digest('hex')]);
+  return { Cookie: `bsid=${token}` };
+}
+
+beforeAll(async () => {
+  db = new pg.Pool({ connectionString: process.env.TEST_DATABASE_URL });
+  await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
+  await migrate(db); await seed(db);
+  app = await createApp(); await app.init(); http = app.getHttpServer();
+  setMailTransportForTests(() => ({ sendMail: async (m: any) => { sent.push(m); return { messageId: `m${sent.length}` }; }, verify: async () => true }));
+  process.env.SMTP_USER = 'info@example.test'; process.env.SMTP_PASSWORD = 'not-a-real-password';
+});
+afterAll(async () => { delete process.env.SMTP_USER; delete process.env.SMTP_PASSWORD; await app?.close(); await db?.end(); });
+
+describe('catalogue CSV', () => {
+  it('parses quoted cells and reports bad rows without saving any', () => {
+    const ok = parseCatalog('sku,title,category,unit_price,currency,moq\nA1,"Chair, mesh ""pro""",office,74.5,usd,10\nA2,Desk,office,120,USD,\n');
+    expect(ok.errors).toEqual([]);
+    expect(ok.rows[0]).toMatchObject({ sku: 'A1', title: 'Chair, mesh "pro"', unitPrice: 74.5, currency: 'USD', moq: 10 });
+    expect(ok.rows[1].moq).toBe(1);
+    const bad = parseCatalog('sku,title,unit_price,currency\nA1,Chair,-3,USD\nA1,Chair,3,USD\nA1,Chair,3,USD\n');
+    expect(bad.errors[0]).toMatch(/Row 2: unit_price/);
+    expect(bad.errors[1]).toMatch(/Row 4: sku appears twice/);
+    expect(parseCatalog('name,price\nx,1').errors[0]).toMatch(/Missing column/);
+  });
+});
+
+describe('supplier portal', () => {
+  it('register → pending (owner action) → owner verifies with a note → quote → buyer compares and proceeds; nothing charged', async () => {
+    await request(http).get('/supplier/me').expect(401);
+    const sup = await account('sales@chairs.test');
+    const sup2 = await account('hello@desks.test');
+    await db.query(`INSERT INTO partner_prospects (kind, name, website, host, discovered_by) VALUES ('wholesaler','Chairs Co','https://chairs.test','chairs.test','A20')`);
+
+    await request(http).post('/supplier/register').set(sup).send({ company: 'Chairs Co', contactName: 'Sam', country: 'US' }).expect(400); // terms not accepted
+    const reg = await request(http).post('/supplier/register').set(sup)
+      .send({ company: 'Chairs Co', contactName: 'Sam', country: 'us', website: 'https://www.chairs.test', kind: 'wholesaler', categories: ['office'], shipsTo: ['US'], acceptTerms: true }).expect(201);
+    expect(reg.body.status).toBe('pending');
+    expect((await db.query(`SELECT status FROM partner_prospects WHERE host='chairs.test'`)).rows[0].status).toBe('applied');
+    expect((await db.query(`SELECT title FROM owner_actions WHERE dedupe_key=$1`, [`supplier-verify-${reg.body.id}`])).rows[0].title).toMatch(/Verify new supplier: Chairs Co/);
+    await request(http).post('/supplier/register').set(sup2).send({ company: 'Desks Ltd', contactName: 'Kim', country: 'GB', shipsTo: ['US', 'GB'], acceptTerms: true }).expect(201);
+
+    // Catalogue upload works while pending; RFQs and quoting do not.
+    const up = await request(http).put('/supplier/catalog').set(sup).send({ csv: 'sku,title,unit_price,currency,moq\nC1,Mesh office chair,74,USD,10\n' }).expect(200);
+    expect(up.body).toEqual({ saved: 1, errors: [] });
+    expect((await request(http).put('/supplier/catalog').set(sup).send({ csv: 'sku,title,unit_price,currency\nC2,x,abc,USD\n' }).expect(200)).body.saved).toBe(0);
+    expect((await request(http).get('/supplier/catalog').set(sup).expect(200)).body).toHaveLength(1);
+    await request(http).get('/supplier/rfqs').set(sup).expect(403);
+
+    // A confirmed business RFQ from a buyer.
+    const rid = (await db.query(`INSERT INTO shopping_requests (email, request_text, terms, max_price, currency_code, country_code, confirm_token, stop_token, kind, quantity, needed_by, company, active, confirmed_at)
+      VALUES ('buyer@biz.test','Mesh office chair','mesh or chair',150,'USD','US','c1','s1','business',20, current_date + 30,'Buyer Inc',true,now()) RETURNING id`)).rows[0].id;
+
+    // Owner verifies (note required).
+    await db.query(`INSERT INTO users (email, password_hash, is_admin) VALUES ('owner@x.test',$1,true)`, [await hashPassword('correct horse battery staple')]);
+    const l = await request(http).post('/auth/login').send({ email: 'owner@x.test', password: 'correct horse battery staple' }).expect(200);
+    const auth = { Authorization: `Bearer ${l.body.token}` };
+    const e = await request(http).post('/auth/mfa/enrol').set(auth).expect(200);
+    await request(http).post('/auth/mfa/verify').set(auth).send({ code: totp(e.body.secret) }).expect(200);
+    await request(http).get('/admin/procurement/suppliers').set(sup).expect(401);
+    const list = (await request(http).get('/admin/procurement/suppliers').set(auth).expect(200)).body;
+    expect(list).toHaveLength(2);
+    const [chairs, desks] = ['Chairs Co', 'Desks Ltd'].map((n) => list.find((s: any) => s.company === n).id);
+    await request(http).post(`/admin/procurement/suppliers/${chairs}/verify`).set(auth).send({}).expect(400);
+    sent.length = 0;
+    await request(http).post(`/admin/procurement/suppliers/${chairs}/verify`).set(auth).send({ note: 'Website, US address and phone checked' }).expect(200);
+    await request(http).post(`/admin/procurement/suppliers/${desks}/verify`).set(auth).send({ note: 'Companies House record checked' }).expect(200);
+    expect(sent.map((m) => m.to).sort()).toEqual(['hello@desks.test', 'sales@chairs.test']);
+    expect((await db.query(`SELECT status FROM owner_actions WHERE dedupe_key=$1`, [`supplier-verify-${chairs}`])).rows[0].status).toBe('done');
+
+    // Verified supplier sees the RFQ without the buyer's email, company or budget.
+    const open = (await request(http).get('/supplier/rfqs').set(sup).expect(200)).body;
+    expect(open).toHaveLength(1);
+    expect(JSON.stringify(open)).not.toMatch(/buyer@biz\.test|Buyer Inc|max_price/);
+
+    sent.length = 0;
+    const base = { quantity: 20, currency: 'USD', leadDays: 7, validUntil: new Date(Date.now() + 7 * 86400_000).toISOString().slice(0, 10) };
+    await request(http).post(`/supplier/rfqs/${rid}/quote`).set(sup).send({ ...base, unitPrice: 90, validUntil: '2020-01-01' }).expect(400);
+    const q1 = (await request(http).post(`/supplier/rfqs/${rid}/quote`).set(sup).send({ ...base, unitPrice: 90, shipping: 40 }).expect(201)).body.id;
+    await request(http).post(`/supplier/rfqs/${rid}/quote`).set(sup).send({ ...base, unitPrice: 85, shipping: 40 }).expect(201); // update, no 2nd email
+    const q2 = (await request(http).post(`/supplier/rfqs/${rid}/quote`).set(sup2).send({ ...base, unitPrice: 80, shipping: 300, leadDays: 20 }).expect(201)).body.id;
+    expect(sent.filter((m) => m.to === 'buyer@biz.test')).toHaveLength(2);
+    expect((await db.query(`SELECT count(*)::int n FROM rfq_quotes`)).rows[0].n).toBe(2);
+
+    // Buyer view: anonymised, ranked by total cost (85×20+40=1740 beats 80×20+300=1900).
+    const buyer = await account('buyer@biz.test');
+    const other = await account('someone@else.test');
+    expect((await request(http).get('/account/rfqs').set(other).expect(200)).body).toEqual([]);
+    const mine = (await request(http).get('/account/rfqs').set(buyer).expect(200)).body;
+    expect(mine).toHaveLength(1);
+    expect(mine[0].quotes.map((q: any) => q.company)).toEqual([null, null]);
+    const best = mine[0].comparison.quotes[mine[0].comparison.bestIndex];
+    expect(best.total).toBe(1740);
+    await request(http).post(`/account/rfqs/${rid}/quotes/${q2}/proceed`).set(other).expect(404);
+
+    sent.length = 0;
+    const go = await request(http).post(`/account/rfqs/${rid}/quotes/${q1}/proceed`).set(buyer).expect(200);
+    expect(go.body.message).toMatch(/Nothing has been charged/);
+    await request(http).post(`/account/rfqs/${rid}/quotes/${q1}/proceed`).set(buyer).expect(400);
+    expect(sent.map((m) => m.to)).toEqual(['sales@chairs.test']);
+    expect(sent[0].text).toMatch(/not an order yet/);
+    const act = (await db.query(`SELECT kind, title FROM owner_actions WHERE dedupe_key=$1`, [`rfq-proceed-${q1}`])).rows[0];
+    expect(act.kind).toBe('agreement'); expect(act.title).toMatch(/1740\.00 USD/);
+    const after = (await request(http).get('/account/rfqs').set(buyer).expect(200)).body[0];
+    expect(after.active).toBe(false);
+    expect(after.quotes.find((q: any) => q.id === q1).company).toBe('Chairs Co');
+    expect((await db.query(`SELECT count(*)::int n FROM orders`)).rows[0].n).toBe(0);
+    // The RFQ is closed for further quotes.
+    await request(http).post(`/supplier/rfqs/${rid}/quote`).set(sup2).send({ ...base, unitPrice: 70 }).expect(404);
+  });
+});

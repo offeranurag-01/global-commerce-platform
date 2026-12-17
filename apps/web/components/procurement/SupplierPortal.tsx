@@ -1,0 +1,207 @@
+'use client';
+import Link from 'next/link';
+import { useCallback, useEffect, useState } from 'react';
+import { ApiError, api, day, money } from './api';
+
+/** Supplier portal: register → owner verification → catalogue upload, open RFQs and quotes. Everything shown is real data. */
+
+type Supplier = { id: string; company: string; website: string | null; country_code: string; contact_name: string; kind: string; categories: string[]; ships_to: string[];
+  status: 'pending' | 'verified' | 'rejected' | 'suspended'; status_note: string | null; created_at: string };
+type Me = { email: string; supplier: Supplier | null; counts: { items: number; quotes: number } | null };
+type Rfq = { id: string; request_text: string; details: string | null; quantity: number | null; needed_by: string | null; country_code: string | null; created_at: string;
+  quote_id: string | null; quote_status: string | null; quote_unit_price: number | null; quote_currency: string | null };
+type MyQuote = { id: string; status: string; unit_price: number; quantity: number; currency_code: string; shipping: number; tax: number; fees: number; lead_days: number;
+  valid_until: string; created_at: string; request_text: string };
+type Item = { sku: string; title: string; unit_price: number; currency_code: string; moq: number; stock: number | null };
+
+const STATUS_TEXT: Record<Supplier['status'], string> = {
+  pending: 'Waiting for verification. We check your website and business details, usually within 2 working days. You can upload your catalogue meanwhile.',
+  verified: 'Verified. You can see open business RFQs and send quotes.',
+  rejected: 'Not verified. Reply to our email if you can share more details.',
+  suspended: 'Suspended. Please contact info@buysense.online.',
+};
+const KINDS = [['manufacturer', 'Manufacturer'], ['distributor', 'Distributor'], ['wholesaler', 'Wholesaler'], ['dropship', 'Dropshipping supplier'],
+  ['print_on_demand', 'Print on demand'], ['digital', 'Digital goods'], ['software', 'Software'], ['other', 'Other']] as const;
+const list = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean);
+
+export function SupplierPortal() {
+  const [me, setMe] = useState<Me | null>(null);
+  const [signedOut, setSignedOut] = useState(false);
+  const [err, setErr] = useState('');
+  const load = useCallback(async () => {
+    try { setMe(await api<Me>('supplier/me')); } catch (e) { if ((e as ApiError).status === 401) setSignedOut(true); else setErr((e as Error).message); }
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+
+  if (signedOut) return (
+    <div className="card space-y-3">
+      <h2 className="text-lg">Sign in to continue</h2>
+      <p className="text-sm text-ink-600">Suppliers use a normal BuySense account. Sign in or create one, then come back here to register your company.</p>
+      <div className="flex flex-wrap gap-2">
+        <Link href="/account/login?next=/supplier" className="btn-primary">Sign in</Link>
+        <Link href="/account/signup?next=/supplier" className="btn-ghost">Create an account</Link>
+      </div>
+    </div>
+  );
+  if (err) return <p role="alert" className="text-danger">{err}</p>;
+  if (!me) return <p className="text-ink-500">Loading…</p>;
+  if (!me.supplier) return <Register email={me.email} onDone={load} />;
+  const s = me.supplier;
+  return (
+    <div className="space-y-6">
+      <div className="card">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg">{s.company}</h2>
+          <span className={`rounded-full px-3 py-1 text-xs font-semibold ${s.status === 'verified' ? 'bg-teal-50 text-teal-800' : 'bg-ink-50 text-ink-700'}`}>{s.status}</span>
+        </div>
+        <p className="mt-2 text-sm text-ink-600">{STATUS_TEXT[s.status]}</p>
+        {s.status_note && s.status !== 'verified' && <p className="mt-1 text-sm text-ink-600">Note: {s.status_note}</p>}
+        <p className="mt-2 text-xs text-ink-500">{me.counts?.items ?? 0} catalogue items · {me.counts?.quotes ?? 0} quotes · registered {day(s.created_at)}</p>
+      </div>
+      {s.status === 'verified' && <OpenRfqs />}
+      {(s.status === 'pending' || s.status === 'verified') && <Catalogue />}
+      <MyQuotes />
+    </div>
+  );
+}
+
+function Register({ email, onDone }: { email: string; onDone: () => void }) {
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault(); setBusy(true); setErr('');
+    const f = new FormData(e.currentTarget); const s = (k: string) => String(f.get(k) ?? '').trim();
+    try {
+      await api('supplier/register', { body: { company: s('company'), contactName: s('contactName'), website: s('website'), country: s('country'), phone: s('phone'), kind: s('kind'),
+        categories: list(s('categories')), shipsTo: list(s('shipsTo')).map((c) => c.toUpperCase()), description: s('description'), acceptTerms: f.get('acceptTerms') === 'on' } });
+      onDone();
+    } catch (e2) { setErr((e2 as Error).message); } finally { setBusy(false); }
+  }
+  return (
+    <form onSubmit={submit} className="card grid gap-3 sm:grid-cols-2">
+      <h2 className="text-lg sm:col-span-2">Register your company</h2>
+      <p className="text-sm text-ink-600 sm:col-span-2">Signed in as {email}. Quotes and messages go to this address.</p>
+      <label className="text-sm">Company name<input name="company" required minLength={2} maxLength={200} className="input mt-1" /></label>
+      <label className="text-sm">Contact name<input name="contactName" required maxLength={120} className="input mt-1" /></label>
+      <label className="text-sm">Website<input name="website" type="url" placeholder="https://" className="input mt-1" /></label>
+      <label className="text-sm">Phone (optional)<input name="phone" className="input mt-1" /></label>
+      <label className="text-sm">Country (2 letters)<input name="country" required pattern="[A-Za-z]{2}" maxLength={2} defaultValue="US" className="input mt-1 uppercase" /></label>
+      <label className="text-sm">Business type<select name="kind" className="input mt-1">{KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+      <label className="text-sm">Categories (comma separated)<input name="categories" placeholder="office furniture, lighting" className="input mt-1" /></label>
+      <label className="text-sm">Ship to countries (comma separated)<input name="shipsTo" placeholder="US, CA" className="input mt-1" /></label>
+      <label className="text-sm sm:col-span-2">About your business (optional)<textarea name="description" maxLength={2000} rows={3} className="input mt-1" /></label>
+      <label className="flex items-start gap-2 text-sm sm:col-span-2"><input type="checkbox" name="acceptTerms" required className="mt-1" />
+        <span>I confirm the details are true, that I may quote for this business, and that quotes I send are real offers valid until the date I give. BuySense earns a commission on orders it arranges; terms are agreed in writing before any order.</span></label>
+      {err && <p role="alert" className="text-sm text-danger sm:col-span-2">{err}</p>}
+      <div className="sm:col-span-2"><button disabled={busy} className="btn-primary">{busy ? 'Sending…' : 'Register for verification'}</button></div>
+    </form>
+  );
+}
+
+function Catalogue() {
+  const [items, setItems] = useState<Item[] | null>(null); const [msg, setMsg] = useState(''); const [errs, setErrs] = useState<string[]>([]); const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => setItems(await api<Item[]>('supplier/catalog').catch(() => [])), []);
+  useEffect(() => { void load(); }, [load]);
+  async function upload(file: File) {
+    setBusy(true); setMsg(''); setErrs([]);
+    try {
+      if (file.size > 90_000) throw new Error('This file is over 90 KB. Please split it into smaller files.');
+      const r = await api<{ saved: number; errors: string[] }>('supplier/catalog', { method: 'PUT', body: { csv: await file.text() } });
+      if (r.errors.length) setErrs(r.errors); else { setMsg(`${r.saved} rows saved.`); void load(); }
+    } catch (e) { setErrs([(e as Error).message]); } finally { setBusy(false); }
+  }
+  return (
+    <div className="card space-y-3">
+      <h2 className="text-lg">Catalogue</h2>
+      <p className="text-sm text-ink-600">Upload a CSV with the columns <code>sku, title, unit_price, currency</code> and optionally <code>category, moq, lead_days, stock, ships_from, url</code>. Re-uploading a SKU updates it. Up to 1,000 rows per file. Your catalogue is reviewed by our team; it is not published on the shop automatically.</p>
+      <input type="file" accept=".csv,text/csv" disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); e.target.value = ''; }} className="text-sm" />
+      {msg && <p className="text-sm text-success">{msg}</p>}
+      {errs.length > 0 && <ul role="alert" className="list-disc pl-5 text-sm text-danger">{errs.map((x) => <li key={x}>{x}</li>)}</ul>}
+      {items && items.length > 0 && (
+        <div className="overflow-x-auto"><table className="w-full text-left text-sm">
+          <thead className="text-ink-500"><tr><th className="py-1 pr-3">SKU</th><th className="pr-3">Title</th><th className="pr-3">Price</th><th className="pr-3">MOQ</th><th>Stock</th></tr></thead>
+          <tbody>{items.slice(0, 50).map((i) => <tr key={i.sku} className="border-t border-ink-100"><td className="py-1 pr-3">{i.sku}</td><td className="pr-3">{i.title}</td>
+            <td className="pr-3">{money(i.unit_price, i.currency_code)}</td><td className="pr-3">{i.moq}</td><td>{i.stock ?? '—'}</td></tr>)}</tbody>
+        </table>{items.length > 50 && <p className="mt-1 text-xs text-ink-500">Showing 50 of {items.length}.</p>}</div>
+      )}
+      {items && items.length === 0 && <p className="text-sm text-ink-500">No items uploaded yet.</p>}
+    </div>
+  );
+}
+
+function OpenRfqs() {
+  const [rfqs, setRfqs] = useState<Rfq[] | null>(null); const [open, setOpen] = useState<string | null>(null);
+  const load = useCallback(async () => setRfqs(await api<Rfq[]>('supplier/rfqs').catch(() => [])), []);
+  useEffect(() => { void load(); }, [load]);
+  return (
+    <div className="card space-y-3">
+      <h2 className="text-lg">Open requests for quotation</h2>
+      <p className="text-sm text-ink-600">Real requests from business buyers. The buyer's identity is shared once they choose to proceed with your quote.</p>
+      {rfqs === null && <p className="text-sm text-ink-500">Loading…</p>}
+      {rfqs?.length === 0 && <p className="text-sm text-ink-500">No open requests for your delivery countries right now. New ones appear here as buyers post them.</p>}
+      {rfqs?.map((r) => (
+        <div key={r.id} className="rounded-lg border border-ink-100 p-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <p className="font-semibold">{r.quantity ? `${r.quantity} × ` : ''}{r.request_text}</p>
+            <p className="text-xs text-ink-500">{r.country_code ? `Deliver to ${r.country_code}` : ''}{r.needed_by ? ` · needed by ${day(r.needed_by)}` : ''} · posted {day(r.created_at)}</p>
+          </div>
+          {r.details && <p className="mt-1 whitespace-pre-line text-sm text-ink-600">{r.details}</p>}
+          {r.quote_id && <p className="mt-1 text-sm">Your quote: {r.quote_unit_price != null && r.quote_currency ? `${money(r.quote_unit_price, r.quote_currency)} per unit` : ''} ({r.quote_status})</p>}
+          {open === r.id ? <QuoteForm rfq={r} onDone={() => { setOpen(null); void load(); }} />
+            : r.quote_status !== 'accepted' && <button onClick={() => setOpen(r.id)} className="btn-ghost mt-2">{r.quote_id ? 'Update quote' : 'Send a quote'}</button>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function QuoteForm({ rfq, onDone }: { rfq: Rfq; onDone: () => void }) {
+  const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+  const week = new Date(Date.now() + 14 * 86400_000).toISOString().slice(0, 10);
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault(); setBusy(true); setErr('');
+    const f = new FormData(e.currentTarget); const n = (k: string) => Number(f.get(k) || 0);
+    try {
+      await api(`supplier/rfqs/${rfq.id}/quote`, { body: { unitPrice: n('unitPrice'), quantity: n('quantity'), currency: String(f.get('currency')).toUpperCase(), shipping: n('shipping'),
+        tax: n('tax'), fees: n('fees'), leadDays: n('leadDays'), validUntil: String(f.get('validUntil')), notes: String(f.get('notes') ?? '').trim() } });
+      onDone();
+    } catch (e2) { setErr((e2 as Error).message); } finally { setBusy(false); }
+  }
+  return (
+    <form onSubmit={submit} className="mt-3 grid gap-2 sm:grid-cols-4">
+      <label className="text-xs">Unit price<input name="unitPrice" type="number" step="0.01" min="0.01" required className="input mt-1" /></label>
+      <label className="text-xs">Quantity<input name="quantity" type="number" min="1" required defaultValue={rfq.quantity ?? 1} className="input mt-1" /></label>
+      <label className="text-xs">Currency<input name="currency" required pattern="[A-Za-z]{3}" maxLength={3} defaultValue="USD" className="input mt-1 uppercase" /></label>
+      <label className="text-xs">Lead time (days)<input name="leadDays" type="number" min="0" max="365" required className="input mt-1" /></label>
+      <label className="text-xs">Shipping total<input name="shipping" type="number" step="0.01" min="0" defaultValue="0" className="input mt-1" /></label>
+      <label className="text-xs">Tax total<input name="tax" type="number" step="0.01" min="0" defaultValue="0" className="input mt-1" /></label>
+      <label className="text-xs">Other fees<input name="fees" type="number" step="0.01" min="0" defaultValue="0" className="input mt-1" /></label>
+      <label className="text-xs">Valid until<input name="validUntil" type="date" required defaultValue={week} className="input mt-1" /></label>
+      <label className="text-xs sm:col-span-4">Notes (warranty, payment terms, specs)<textarea name="notes" maxLength={1000} rows={2} className="input mt-1" /></label>
+      {err && <p role="alert" className="text-sm text-danger sm:col-span-4">{err}</p>}
+      <div className="flex gap-2 sm:col-span-4"><button disabled={busy} className="btn-primary">{busy ? 'Sending…' : 'Submit quote'}</button>
+        <button type="button" onClick={onDone} className="btn-ghost">Cancel</button></div>
+    </form>
+  );
+}
+
+function MyQuotes() {
+  const [qs, setQs] = useState<MyQuote[] | null>(null);
+  const load = useCallback(async () => setQs(await api<MyQuote[]>('supplier/quotes').catch(() => [])), []);
+  useEffect(() => { void load(); }, [load]);
+  if (!qs || qs.length === 0) return null;
+  return (
+    <div className="card space-y-2">
+      <h2 className="text-lg">Your quotes</h2>
+      {qs.map((q) => {
+        const total = q.unit_price * q.quantity + q.shipping + q.tax + q.fees;
+        return (
+          <div key={q.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-ink-100 pt-2 text-sm">
+            <span>{q.quantity} × {q.request_text} · {money(total, q.currency_code)} total · {q.lead_days} days · valid to {day(q.valid_until)}</span>
+            <span className="flex items-center gap-2"><span className="font-semibold">{q.status}</span>
+              {q.status === 'submitted' && <button onClick={async () => { await api(`supplier/quotes/${q.id}/withdraw`, { body: {} }).catch(() => null); void load(); }} className="btn-ghost">Withdraw</button>}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}

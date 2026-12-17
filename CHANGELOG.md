@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.2 — 17 Dec 2026 — Supplier portal and buyer quote comparison (D16)
+Phase B of the owner's procurement mandate. Migration 0041 (supplier_accounts, supplier_catalog_items, rfq_quotes; email kinds supplier_notice, rfq_quote).
+- /supplier: a supplier signs in with a normal BuySense account, registers the company (terms checkbox), and waits for the owner to verify it. Registration creates an owner action; a matching partner prospect moves to "applied".
+- Catalogue CSV upload (sku, title, unit_price, currency + optional category, moq, lead_days, stock, ships_from, url; 1,000 rows a file, all-or-nothing with row errors). Stored for review only; nothing is published to the shop.
+- Verified suppliers see open, confirmed business RFQs for their delivery countries (never the buyer's email, company or budget) and send one quote each (update or withdraw). The buyer is emailed on the first quote from each supplier.
+- /account/rfqs: the buyer's own RFQs with supplier quotes ranked by total cost (compareQuotes), suppliers shown as "Supplier A, B…" until the buyer chooses one. "Proceed" is not a purchase: it closes the RFQ, tells the supplier it is not an order yet, and creates an owner action (agreement) to confirm terms and commission and send a PayPal request. No code charges or pays anyone.
+- Admin → Procurement → Registered suppliers: Verify (needs a note of what was checked), Reject or Suspend; the supplier is emailed.
+- Daily report PROCUREMENT lines now include supplier registrations, verifications, supplier quotes, buyer choices and suppliers waiting for verification.
+- Not yet: emailing verified suppliers about new RFQs, publishing supplier catalogues to the shop, written commission terms (owner).
+
 ## 0.9.1 — 17 Dec 2026 — Procurement platform, Phase A (D11–D14)
 Owner "Autonomous CEO" mandate (17 Dec): AI procurement platform, US-first partner discovery, revenue first, weekly experiments, daily report items. Audit and plan: https://claude.ai/artifact/9BjW9QGxR9L9kskdF28zSU
 - D11 Partner pipeline (migration 0040 partner_prospects + outreach_log): A20 now runs daily 07:00 UTC, rotates focus (dropship, distributor, manufacturer, wholesaler, software, print-on-demand, digital), keeps only suppliers whose site appeared in its web-search sources, US first. A16 adds affiliate programme candidates. Status prospect → contacted → replied → applied → approved; "approved" needs evidence and is set by the owner only. Nothing is shown publicly as a partner.

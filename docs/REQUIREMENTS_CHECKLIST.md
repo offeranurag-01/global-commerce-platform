@@ -624,7 +624,8 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 - [x] D13 Weekly experiments measured by A61, owner keep/kill/extend — procurement.int.test.ts, divisions.int.test.ts
 - [x] D14 Procurement section in the daily A60 report (10 mandate items) — procurement.int.test.ts
 - [ ] D15 Supplier outreach by A37 (owner OK'd 20/day; awaiting owner OK of the email template)
-- [ ] D16 Supplier accounts, dashboard, CSV catalogue, supplier quotes on RFQs, A63 RFQ Desk (Phase B)
+- [x] D16 Supplier accounts, verification, CSV catalogue, supplier quotes on RFQs, buyer comparison + proceed — 0.9.2, apps/api/test/supplier.int.test.ts
+- [ ] D16b New-RFQ alerts to verified suppliers, supplier catalogue → shop import, written supplier commission terms (owner)
 - [ ] D17 API keys, rate limits, metering, MCP server (Phase C)
 
 ## Spec observations (found while reading)

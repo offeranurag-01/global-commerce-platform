@@ -11,6 +11,7 @@ import { CheckoutController } from './checkout.controller.js';
 import { AccountController } from './account.controller.js';
 import { GscController } from './gsc.controller.js';
 import { DivisionsController, DivisionsAdminController } from './divisions.controller.js';
+import { SupplierController, SupplierAdminController } from './supplier.controller.js';
 
 /**
  * Pages are rendered on the server and call this API from the same process (127.0.0.1). Those calls carry a per-process
@@ -31,7 +32,7 @@ export class SiteThrottlerGuard extends ThrottlerGuard {
 
 @Module({
   imports: [ThrottlerModule.forRoot([{ ttl: 60_000, limit: Number(process.env.RATE_LIMIT_PER_MINUTE ?? 120) }])],
-  controllers: [AuthController, AdminController, PublicController, CheckoutController, AccountController, GscController, DivisionsController, DivisionsAdminController],
+  controllers: [AuthController, AdminController, PublicController, CheckoutController, AccountController, GscController, DivisionsController, DivisionsAdminController, SupplierController, SupplierAdminController],
   providers: [
     { provide: POOL, useFactory: () => createPool() },
     AdminGuard,
