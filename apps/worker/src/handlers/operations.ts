@@ -167,7 +167,12 @@ export const backup: AgentHandler = async (ctx) => {
 // ─── A14 Inventory monitoring + A58 Data quality ───
 export const inventoryMonitoring: AgentHandler = async (ctx) => {
   const stale = await ctx.db.query(
-    `UPDATE offers SET status='stale' WHERE status='active' AND price_observed_at + freshness_ttl < now() RETURNING id`,
+    // Our own (supplier/POD) offers: the price is ours (A15) and rarely changes, so freshness is when the supplier last
+    // confirmed cost and stock (last_verified_at). Using the price date marked every CJ offer stale minutes after it went
+    // live (17 Dec: 0 own products visible in the US).
+    `UPDATE offers SET status='stale' WHERE status='active'
+       AND (CASE WHEN model IN ('dropship','print_on_demand') THEN greatest(price_observed_at, last_verified_at) ELSE price_observed_at END) + freshness_ttl < now()
+     RETURNING id`,
   );
   const oos = await ctx.db.query(
     `UPDATE products p SET status='out_of_stock', updated_at=now()

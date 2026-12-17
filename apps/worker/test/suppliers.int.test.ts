@@ -168,6 +168,16 @@ describe('Supplier APIs', () => {
     } finally { await db.query(`UPDATE business_targets SET value='40' WHERE key='publish_threshold'`); }
   });
 
+  it('A14 keeps a supplier offer live while the supplier confirmed it recently, even if its price was set long ago', async () => {
+    await db.query(`UPDATE offers SET status='active', price_observed_at=now() - interval '5 days', last_verified_at=now() - interval '2 hours' WHERE price > 0`);
+    const job = processJob(db, liveEnv(), { id: `i-${Math.random()}`, data: { agentCode: 'A14', trigger: 'manual' }, attemptsMade: 0, opts: { attempts: 1 } } as never) as Promise<any>;
+    expect((await job).offersMarkedStale).toBe(0);
+    await db.query(`UPDATE offers SET last_verified_at=now() - interval '3 days' WHERE price > 0`);
+    const again = await (processJob(db, liveEnv(), { id: `i-${Math.random()}`, data: { agentCode: 'A14', trigger: 'manual' }, attemptsMade: 0, opts: { attempts: 1 } } as never) as Promise<any>);
+    expect(again.offersMarkedStale).toBeGreaterThan(0);
+    await db.query(`UPDATE offers SET status='active', last_verified_at=now(), price_observed_at=now() WHERE price > 0`);
+  });
+
   it('a feed marks stale only offers it imported itself, not another feed of the same merchant', async () => {
     const { markUnseenOffersStale } = await import('@gacp/db');
     const f = (await db.query(`SELECT * FROM product_feeds WHERE name='Printify API → US'`)).rows[0];
