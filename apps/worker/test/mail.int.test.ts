@@ -90,5 +90,6 @@ describe('A60 daily owner email scorecard (rectification checklist 11)', () => {
     expect(text).toContain('Unsuccessful searches (top 10)');
     expect(text).toContain('"mini projector" x2: no US supplier match after 3 tries');
     expect(text).toContain('"gift for her" x1: not picked up yet');
+    expect(text).toContain('NEW CHANNELS AND EARNING IDEAS TESTED, AND WHAT WORKED:');
   });
 });
