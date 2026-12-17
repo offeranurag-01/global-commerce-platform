@@ -24,7 +24,7 @@ CREATE INDEX shopping_requests_email ON shopping_requests (email, created_at);
 
 ALTER TABLE email_log DROP CONSTRAINT IF EXISTS email_log_kind_check;
 ALTER TABLE email_log ADD CONSTRAINT email_log_kind_check
-  CHECK (kind IN ('selftest','alert_confirm','price_alert','support_reply','owner_report','order_confirmation','order_shipped','order_update','newsletter_confirm','marketing','referral','request_confirm','request_match'));
+  CHECK (kind IN ('selftest','alert_confirm','price_alert','support_reply','owner_report','order_confirmation','order_shipped','order_update','newsletter_confirm','marketing','referral','account_code','account_notice','request_confirm','request_match'));
 
 -- A40 now also works shopping requests, so it runs every hour instead of once a day.
 UPDATE agent_definitions SET schedule = '20 * * * *', updated_at = now() WHERE code = 'A40';
