@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.10.3 — 17 Dec 2026 — Phone homepage: products in the first screen (owner item 14)
+On phones the hero is shorter (no badge, lead or trust row; two example chips), the utility line is one short line (seasonal link stays on larger screens and lower on the page), and a swipeable "Top picks" row of the same ranked products sits right under the search, so items show in the first screen. Audit 160/160 on desktop and phone.
+
 ## 0.10.2 — 17 Dec 2026 — Categorisation rules v3 (R10)
 The v2 re-check moved football shirts into Home entertainment because the feed category "Sports & Entertainment" matched the word "entertainment". v3: broad feed words (sports, entertainment) never decide; Sports equipment (jersey, soccer, football…) and Home entertainment (tv, projector…) get their own words; the re-check moves a product only on evidence in its own title and ignores feed text when judging its current category, so the jerseys move to Sports equipment on the next A10 run. Examples now show "from → to".
 

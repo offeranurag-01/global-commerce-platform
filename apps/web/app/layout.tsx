@@ -83,10 +83,10 @@ function UtilityBar() {
   return (
     <div className="bg-ink-950 text-[12px] text-ink-300">
       <div className="container-page flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-1.5">
-        <p>We may earn a commission when you buy through links on {BRAND}. It never changes our rankings. <Link href="/legal/affiliate-disclosure" className="text-ink-100 underline underline-offset-2">How we make money</Link></p>
+        <p><span className="sm:hidden">We may earn a commission; it never changes rankings. </span><span className="hidden sm:inline">We may earn a commission when you buy through links on {BRAND}. It never changes our rankings. </span><Link href="/legal/affiliate-disclosure" className="text-ink-100 underline underline-offset-2">How we make money</Link></p>
         {christmasActive()
-          ? <Link href="/christmas" className="font-medium text-teal-400 hover:text-teal-300">Christmas gift guide {CHRISTMAS_YEAR} →</Link>
-          : newYearActive() ? <Link href="/new-year" className="font-medium text-teal-400 hover:text-teal-300">New Year {NEW_YEAR} picks →</Link> : null}
+          ? <Link href="/christmas" className="hidden font-medium text-teal-400 sm:inline hover:text-teal-300">Christmas gift guide {CHRISTMAS_YEAR} →</Link>
+          : newYearActive() ? <Link href="/new-year" className="hidden font-medium text-teal-400 sm:inline hover:text-teal-300">New Year {NEW_YEAR} picks →</Link> : null}
       </div>
     </div>
   );
