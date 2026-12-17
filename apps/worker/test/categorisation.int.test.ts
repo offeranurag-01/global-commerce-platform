@@ -41,7 +41,8 @@ describe('A10 categorisation', () => {
 
     const r = await a10();
     expect(r.assigned).toBe(1);
-    expect(r.recheck.moved).toBe(7); expect(r.recheck.examples).toContain('AC Milan Away Player Version Soccer Jersey 2025/26 - L: Home entertainment → Sports equipment');
+    expect(r.recheck.moved).toBe(7); // Examples are capped at 5 of the 7 moves and batch order is by id (random uuid), so check their shape, not which ones (flaky otherwise).
+    expect(r.recheck.examples).toHaveLength(5); for (const e of r.recheck.examples) expect(e).toMatch(/^.+: .+ → .+$/);
     expect(await placed('mug')).toEqual({ name: 'Cookware', parent: 'Home and Kitchen' });
     expect(await placed('wallet')).toEqual({ name: 'Bags', parent: 'Fashion and Lifestyle' });
     expect(await placed('curtains')).toEqual({ name: 'Home decoration', parent: 'Home and Kitchen' });

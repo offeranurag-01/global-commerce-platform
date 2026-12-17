@@ -1,5 +1,8 @@
 # Project status
 
+## 17 Dec 2026 — 0.11.0 purchasing intelligence, step 1 (when to buy)
+Owner direction: BuySense becomes a purchasing intelligence layer above marketplaces (what, where, when to buy, how to save). Step 1: deterministic "Buy now or wait?" verdict on product pages, API v1 and MCP get_product. Strategy and channel plan in the project thread. Next (no owner input): MCP directory listings prep, "where to buy" cross-store comparison pages, browser extension source (publishing needs the owner's Chrome Web Store account).
+
 ## 17 Dec 2026 — 0.9.11 supplier terms + buyer outreach
 Owner items 8 and 6. /supplier/terms published (founder-approved defaults), portal acceptance required to quote or sell in the shop, per-supplier agreed rates in Admin, expected commission stored on accepted quotes. A37 buyer outreach 25/day to businesses in 8 non-EU countries (migration 0050). Next: division revenue view (subscriptions, commissions net of refunds) for the build thread's finance tracking; PayPal subscriptions per plan after founder OK.
 
