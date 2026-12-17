@@ -1,5 +1,8 @@
 # Project status
 
+## 17 Dec 2026 — 0.9.13 high-ticket B2B focus + GMV tracking
+Owner goal: USD 1B GMV in a year at ~1% take. Buyer outreach retargeted to large companies and procurement firms (same caps/countries). Daily report shows GMV (never revenue) and progress to the goal. Development freeze otherwise in force.
+
 ## 17 Dec 2026 — 0.9.12 division revenue view
 View division_revenue_monthly: earned vs expected RFQ commission (earned only after paid + delivered + 30 days, net of refunds). Owner records order progress in Admin → Procurement. Build thread (item 15) can join it with shop revenue. Next: PayPal subscriptions per plan after founder OK.
 

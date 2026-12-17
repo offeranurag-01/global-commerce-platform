@@ -126,6 +126,32 @@ export async function reviewExperiments(ctx: AgentContext): Promise<{ measured: 
 }
 
 /** The owner's 10 daily items (mandate 17 Dec 2026), for the 8:30 AM email. Every number is a count of real rows. */
+/**
+ * Owner goal (17 Dec 2026): USD 1 billion of orders (GMV) through BuySense in a year, at about a 1% take.
+ * GMV is the value of orders buyers placed through BuySense. It is NEVER revenue (CLAUDE.md): BuySense earns only its
+ * commission or margin on it. Counted: paid shop orders (net of processed refunds; cancelled/refunded excluded) and RFQ
+ * orders where the buyer has paid the supplier (goods + shipping + tax + fees, net of refunds; cancelled excluded).
+ * Synthetic rows never count. Affiliate clicks/sales on other sites are not counted.
+ */
+export const GMV_GOAL_USD = 1_000_000_000;
+export async function gmvTotals(db: pg.Pool, from: Date, to: Date): Promise<{ currency: string; shop: number; rfq: number; total: number }[]> {
+  const rows = (await db.query(`
+    SELECT currency_code, sum(shop)::float shop, sum(rfq)::float rfq FROM (
+      SELECT o.currency_code, greatest(0, o.total - coalesce((SELECT sum(r.amount) FROM refunds r WHERE r.order_id=o.id AND r.status='processed'),0)) shop, 0 rfq
+        FROM orders o WHERE o.paid_at >= $1 AND o.paid_at < $2 AND NOT o.is_synthetic AND o.status NOT IN ('cancelled','refunded')
+      UNION ALL
+      SELECT q.currency_code, 0, greatest(0, q.unit_price * q.quantity + q.shipping + q.tax + q.fees - q.refunded_amount)
+        FROM rfq_quotes q WHERE q.status='accepted' AND q.buyer_paid_at >= $1 AND q.buyer_paid_at < $2 AND q.cancelled_at IS NULL AND NOT q.is_synthetic
+    ) g GROUP BY currency_code ORDER BY currency_code`, [from, to])).rows;
+  return rows.map((r) => ({ currency: r.currency_code, shop: r.shop, rfq: r.rfq, total: r.shop + r.rfq }));
+}
+const money = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
+export function gmvLine(day: Awaited<ReturnType<typeof gmvTotals>>, year: Awaited<ReturnType<typeof gmvTotals>>): string {
+  const fmt = (g: typeof day) => g.length ? g.map((x) => `${x.currency} ${money(x.total)} (shop ${money(x.shop)}, RFQ ${money(x.rfq)})`).join('; ') : '0';
+  const usd = year.find((x) => x.currency === 'USD')?.total ?? 0;
+  return `  11. GMV, orders placed through BuySense (NOT revenue; we earn only our commission or margin on it): yesterday ${fmt(day)}; last 365 days ${fmt(year)}. Goal USD 1,000,000,000 in a year: ${(usd / GMV_GOAL_USD * 100).toFixed(6)}% so far (USD only).`;
+}
+
 export async function procurementReport(db: pg.Pool, p: { from: Date; to: Date }): Promise<{ lines: string[]; data: Record<string, unknown> }> {
   const n = async (sql: string, args: unknown[] = [p.from, p.to]) => Number((await db.query(sql, args)).rows[0]?.n ?? 0);
   const data = {
@@ -156,6 +182,8 @@ export async function procurementReport(db: pg.Pool, p: { from: Date; to: Date }
   const experiments = (await db.query(`SELECT name, metric, result::float result, target::float target, decision FROM experiments WHERE decision='running' OR decided_at >= $1 ORDER BY created_at`, [p.from])).rows;
   const blockers = (await db.query(`SELECT code FROM agent_definitions WHERE code IN ('A16','A20','A37','A40','A61') AND state='waiting_dependency'`)).rows.map((r) => r.code);
   const orderLine = orders.length ? orders.map((o) => `${o.n} paid (${o.currency_code} ${o.revenue.toFixed(2)} revenue, supplier cost ${o.cost.toFixed(2)}, contribution before fees ${(o.revenue - o.cost).toFixed(2)})`).join('; ') : '0 paid orders';
+  const gmvDay = await gmvTotals(db, p.from, p.to);
+  const gmvYear = await gmvTotals(db, new Date(p.to.getTime() - 365 * 86_400_000), p.to);
   const lines = [
     'PROCUREMENT (your 17 Dec mandate). Real rows only; 0 means none recorded.',
     `  1. New qualified prospects: ${data.suppliersDiscovered} suppliers, ${data.programmesDiscovered} affiliate programmes (prospects, not partners); supplier registrations ${data.supplierRegistrations}, verified by you ${data.suppliersVerified}.`,
@@ -168,8 +196,9 @@ export async function procurementReport(db: pg.Pool, p: { from: Date; to: Date }
     `  8. Blockers: ${blockers.length ? `${blockers.join(', ')} waiting on a dependency` : 'none on the procurement agents'}.`,
     `  9. Your approvals: ${data.quotesAwaitingOwner} quotes, ${data.suppliersAwaitingOwner} suppliers to verify, ${data.proceedsAwaitingOwner} buyer orders to confirm with suppliers; see YOUR OPEN ACTIONS below.`,
     `  10. Experiments: ${experiments.length ? experiments.map((e) => `${e.name} (${e.metric.replace(/_/g, ' ')} ${e.result ?? 0}${e.target != null ? `/${e.target}` : ''}, ${e.decision})`).join('; ') : 'none running'}.`,
+    gmvLine(gmvDay, gmvYear),
   ];
-  return { lines, data: { ...data, orders, aiUsd, experiments, blockers } };
+  return { lines, data: { ...data, orders, aiUsd, experiments, blockers, gmvDay, gmvYear } };
 }
 
 /**
