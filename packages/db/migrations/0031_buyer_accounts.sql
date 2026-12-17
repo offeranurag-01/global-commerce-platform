@@ -40,4 +40,4 @@ CREATE INDEX orders_email_lower ON orders (lower(email::text));
 
 ALTER TABLE email_log DROP CONSTRAINT IF EXISTS email_log_kind_check;
 ALTER TABLE email_log ADD CONSTRAINT email_log_kind_check
-  CHECK (kind IN ('selftest','alert_confirm','price_alert','support_reply','owner_report','order_confirmation','order_shipped','order_update','newsletter_confirm','marketing','referral','account_code','account_notice'));
+  CHECK (kind IN ('selftest','alert_confirm','price_alert','support_reply','owner_report','order_confirmation','order_shipped','order_update','newsletter_confirm','marketing','referral','account_code','account_notice','request_confirm','request_match'));
