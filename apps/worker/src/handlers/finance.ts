@@ -156,6 +156,7 @@ export const ownerReporting: AgentHandler = async (ctx) => {
     ];
     const lines = [
       `BuySense daily report for ${p.label} (IST). All figures are recorded data; 0 means nothing was recorded.`,
+      ...(targets.north_star_valuation_usd ? [`NORTH STAR (your goal, 17 Dec): a $${(targets.north_star_valuation_usd / 1e9).toFixed(0)} billion company by Dec 2027. Every agent reads it in the team signals; spend caps and your approvals are unchanged.`] : []),
       ...(metaBlock ? ['', `ALERT: Meta API blocked since ${new Date(metaBlock.since ?? ctx.now).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })} IST. Facebook/Instagram posts and the ads agent are on hold until you confirm your account on developers.facebook.com. Meta says: ${String(metaBlock.error ?? '').slice(0, 200)}`] : []),
       '',
       `REVENUE ${monthIso.slice(0, 7)}: ${rev ? `$${rev.actual.toFixed(2)} of $${rev.target.toFixed(0)}; $${Number(rev.detail?.neededPerDay ?? 0).toFixed(0)}/day needed for the remaining ${rev.detail?.daysLeft ?? '?'} days; projection $${Number(rev.detail?.projectedUsd ?? 0).toFixed(0)}` : 'not computed yet'}.`,
