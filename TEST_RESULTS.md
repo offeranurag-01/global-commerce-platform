@@ -1,5 +1,13 @@
 # Test results
 
+## 17 Dec 2026 — 0.9.11 supplier terms + buyer outreach (owner items 8, 6)
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/core` unit | **83 / 83 pass** | supplier-terms.test.ts: approved rates inside ranges, published text carries the approved decisions, no commission before acceptance of the current version, agreed rate overrides with reference, out-of-range rate refused |
+| `@gacp/api` integration | **93 / 93 pass** | quoting blocked until terms accepted; acceptance checks version and tick, audited; commission 1% of goods value stored on the accepted quote and in the owner action; shop listing needs terms; admin agreed rates only inside ranges with a written-agreement note |
+| `@gacp/worker` integration | **147 / 147 pass** (26 files) | buyer-outreach.int.test.ts: settings (25/day, 1 follow-up, 8 countries, no EU), honest email with opt-out and postal address, only allowed countries, cap, separate from supplier counts, one follow-up only, reply/stop suppresses, pause |
+| `@gacp/web` | **20 / 20 pass**; root build pass | |
+
 ## 17 Dec 2026 — 0.9.10 RFQ alerts for verified suppliers (owner item 4)
 | Suite | Result | Covers |
 |---|---|---|

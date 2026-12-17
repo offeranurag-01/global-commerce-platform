@@ -17,3 +17,4 @@ export * from './referral.js';
 export * from './divisions.js';
 export * from './listing-text.js';
 export * from './monetization.js';
+export * from './supplier-terms.js';

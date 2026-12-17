@@ -99,6 +99,17 @@ describe('supplier portal', () => {
 
     sent.length = 0;
     const base = { quantity: 20, currency: 'USD', leadDays: 7, validUntil: new Date(Date.now() + 7 * 86400_000).toISOString().slice(0, 10) };
+    // Owner item 8: quoting needs the current supplier terms accepted (version checked, audited).
+    const noTerms = await request(http).post(`/supplier/rfqs/${rid}/quote`).set(sup).send({ ...base, unitPrice: 90 }).expect(403);
+    expect(noTerms.body.message).toMatch(/supplier terms/);
+    const me0 = (await request(http).get('/supplier/me').set(sup).expect(200)).body;
+    expect(me0.terms).toMatchObject({ current: '2026-12-17', accepted: false, rates: { rfq: 0.01, business: 0.015 } });
+    await request(http).post('/supplier/terms/accept').set(sup).send({ version: '2026-12-17' }).expect(400); // box not ticked
+    await request(http).post('/supplier/terms/accept').set(sup).send({ version: '2025-01-01', accept: true }).expect(400); // old version
+    await request(http).post('/supplier/terms/accept').set(sup).send({ version: '2026-12-17', accept: true }).expect(200);
+    await request(http).post('/supplier/terms/accept').set(sup2).send({ version: '2026-12-17', accept: true }).expect(200);
+    expect((await request(http).get('/supplier/me').set(sup).expect(200)).body.terms.accepted).toBe(true);
+    expect((await db.query(`SELECT count(*)::int n FROM audit_logs WHERE action='supplier_terms_accepted'`)).rows[0].n).toBe(2);
     await request(http).post(`/supplier/rfqs/${rid}/quote`).set(sup).send({ ...base, unitPrice: 90, validUntil: '2020-01-01' }).expect(400);
     const q1 = (await request(http).post(`/supplier/rfqs/${rid}/quote`).set(sup).send({ ...base, unitPrice: 90, shipping: 40 }).expect(201)).body.id;
     await request(http).post(`/supplier/rfqs/${rid}/quote`).set(sup).send({ ...base, unitPrice: 85, shipping: 40 }).expect(201); // update, no 2nd email
@@ -125,6 +136,11 @@ describe('supplier portal', () => {
     expect(sent[0].text).toMatch(/not an order yet/);
     const act = (await db.query(`SELECT kind, title FROM owner_actions WHERE dedupe_key=$1`, [`rfq-proceed-${q1}`])).rows[0];
     expect(act.kind).toBe('agreement'); expect(act.title).toMatch(/1740\.00 USD/);
+    // One RFQ commission at the standard 1% on goods value (85 × 20, no tax or shipping): expected, not revenue.
+    const fee = (await db.query(`SELECT commission_kind, commission_rate::float r, commission_amount::float a, commission_ref FROM rfq_quotes WHERE id=$1`, [q1])).rows[0];
+    expect(fee).toMatchObject({ commission_kind: 'rfq', r: 0.01, a: 17 });
+    expect(fee.commission_ref).toMatch(/supplier terms 2026-12-17 accepted/);
+    expect((await db.query(`SELECT reason FROM owner_actions WHERE dedupe_key=$1`, [`rfq-proceed-${q1}`])).rows[0].reason).toMatch(/Expected commission: 1\.00% of 1700\.00 = 17\.00 USD/);
     const after = (await request(http).get('/account/rfqs').set(buyer).expect(200)).body[0];
     expect(after.active).toBe(false);
     expect(after.quotes.find((q: any) => q.id === q1).company).toBe('Chairs Co');
@@ -176,6 +192,8 @@ describe('US supplier items in the shop (owner item 10)', () => {
     const id = reg.body.id;
     await request(http).post(`/admin/procurement/suppliers/${id}/shop/on`).set(auth).send({ agreement: 'email 18 Dec: blind ship' }).expect(400); // not verified yet
     await request(http).post(`/admin/procurement/suppliers/${id}/verify`).set(auth).send({ note: 'Website and US address checked' }).expect(200);
+    await request(http).post(`/admin/procurement/suppliers/${id}/shop/on`).set(auth).send({ agreement: 'Email 18 Dec: blind ship to US customers' }).expect(400); // terms not accepted
+    await request(http).post('/supplier/terms/accept').set(sup).send({ version: '2026-12-17', accept: true }).expect(200);
     await request(http).post(`/admin/procurement/suppliers/${id}/shop/on`).set(auth).send({ agreement: 'ok' }).expect(400); // agreement note required
     await request(http).post(`/admin/procurement/suppliers/${id}/shop/on`).set(sup).send({ agreement: 'email 18 Dec: blind ship, returns 30 days' }).expect(401);
     const on = (await request(http).post(`/admin/procurement/suppliers/${id}/shop/on`).set(auth).send({ agreement: 'Email 18 Dec: blind ship to US customers, prices held 30 days, returns 30 days' }).expect(200)).body;
@@ -206,5 +224,26 @@ describe('US supplier items in the shop (owner item 10)', () => {
     expect((await request(http).post(`/admin/procurement/suppliers/${id}/shop/off`).set(auth).send({}).expect(200)).body.shop.withdrawn).toBe(1);
     expect((await db.query(`SELECT count(*)::int n FROM offers WHERE source_merchant LIKE 'US Goods LLC%' AND status <> 'stale'`)).rows[0].n).toBe(0);
     expect((await db.query(`SELECT count(*)::int n FROM audit_logs WHERE action IN ('supplier_shop_on','supplier_shop_off')`)).rows[0].n).toBe(2);
+  });
+});
+
+describe('supplier commission rates (owner item 8)', () => {
+  it('admin sets an agreed rate only inside the owner ranges and with a written-agreement note; audited', async () => {
+    const id = (await db.query(`SELECT id FROM supplier_accounts WHERE company='Chairs Co'`)).rows[0].id;
+    await db.query(`INSERT INTO users (email, password_hash, is_admin) VALUES ('owner3@x.test',$1,true)`, [await hashPassword('correct horse battery staple')]);
+    const l = await request(http).post('/auth/login').send({ email: 'owner3@x.test', password: 'correct horse battery staple' }).expect(200);
+    const auth = { Authorization: `Bearer ${l.body.token}` };
+    const e = await request(http).post('/auth/mfa/enrol').set(auth).expect(200);
+    await request(http).post('/auth/mfa/verify').set(auth).send({ code: totp(e.body.secret) }).expect(200);
+    await request(http).post(`/admin/procurement/suppliers/${id}/rates`).set(auth).send({ rfqPercent: 1.5, agreement: 'email 19 Dec 2026' }).expect(400); // above 1%
+    await request(http).post(`/admin/procurement/suppliers/${id}/rates`).set(auth).send({ businessPercent: 0.5, agreement: 'email 19 Dec 2026' }).expect(400); // below 1%
+    await request(http).post(`/admin/procurement/suppliers/${id}/rates`).set(auth).send({ rfqPercent: 0.75 }).expect(400); // no agreement note
+    const ok = (await request(http).post(`/admin/procurement/suppliers/${id}/rates`).set(auth).send({ rfqPercent: 0.75, agreement: 'email 19 Dec 2026: 0.75% RFQ for 12 months' }).expect(200)).body;
+    expect(ok).toMatchObject({ rfqRate: 0.0075, businessRate: 0.015 });
+    const row = (await db.query(`SELECT rfq_rate::float, rate_agreement_ref FROM supplier_accounts WHERE id=$1`, [id])).rows[0];
+    expect(row).toMatchObject({ rfq_rate: 0.0075, rate_agreement_ref: 'email 19 Dec 2026: 0.75% RFQ for 12 months' });
+    expect((await db.query(`SELECT count(*)::int n FROM audit_logs WHERE action='supplier_rates_set'`)).rows[0].n).toBe(1);
+    // Back to standard.
+    expect((await request(http).post(`/admin/procurement/suppliers/${id}/rates`).set(auth).send({}).expect(200)).body.rfqRate).toBe(0.01);
   });
 });

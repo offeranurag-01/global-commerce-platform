@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.11 — 17 Dec 2026 — Supplier terms (owner item 8) and buyer outreach (owner item 6)
+Migrations 0049, 0050.
+- Supplier terms approved by the founder on 17 Dec ("Approve with defaults"): published at /supplier/terms (text in `packages/core/src/supplier-terms.ts`, version 2026-12-17). RFQ 1.0% and Business 1.5% standard commission, only on completed orders, one fee per order, invoiced monthly after the 30-day return window, due in 15 days; dropship terms (price hold, 2-day dispatch, 30-day returns, payment within 7 days of delivery); 12-month non-circumvention; 30 days' notice; Indian law, Lucknow courts.
+- Suppliers accept the current version in the portal (stored with version, time and user; audited). Quoting and shop listing need it. A new terms version means accepting again.
+- Admin → Procurement → Registered suppliers: terms status, and an agreed rate per supplier (RFQ 0.5–1%, Business 1–2%) that needs a note saying where the written agreement is (audited).
+- When a buyer proceeds with a quote, the expected commission (rate, amount, agreement reference) is stored on the quote and shown in the owner action. It is not revenue until the order is paid, delivered and past the return window.
+- Buyer outreach (owner card 17 Dec 11:21 UTC, "Yes, 25 a day"): A37 finds businesses (offices, shops, clinics, schools, hotels, restaurants, workshops, gyms) in US, CA, GB, AU, NZ, IN, AE, SG (no EU) with a contact email on their own website (one web search per hour at most, only sites that appeared in the search results), and emails up to 25 a day about the free RFQ and quote tools. One follow-up after 7 days; any reply, opt-out or bounce stops it; shared suppression list; postal address and List-Unsubscribe in every email. Separate cap, counts and Pause button in Admin → Procurement.
+
 ## 0.9.10 — 17 Dec 2026 — RFQ alerts for verified suppliers (owner item 4)
 Migration 0048.
 - A40 now emails each verified portal supplier at most one digest a day of new confirmed business RFQs (last 7 days) that match what it sells (categories or catalogue words) and where it ships. Never includes the buyer's email, company or budget; suppliers quote through /supplier. RFQs they already quoted on are left out.
