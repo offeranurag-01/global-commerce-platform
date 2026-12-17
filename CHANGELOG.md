@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.9 — 17 Dec 2026 — Pricing plan, step 1 (owner monetization plan, 17 Dec 11:07 UTC)
+- `packages/core/src/monetization.ts`: every plan and price from the owner's plan (AI free/Pro $2.99/Premium $5.99/Business AI $9.99; Business tools $9.99; RFQ supplier dashboard $4.99 and analysis $2.99; API Free 1,000/month, Starter $4.99/10k, Professional $14.99/50k, Business $49.99/200k, Enterprise custom), commission ranges (Business 1–2%, RFQ 0.5–1%, savings 5%) and `transactionFee()`: at most one fee per transaction (savings fee replaces commission; RFQ before Business; never both), only with a written agreement and only inside the approved ranges.
+- Paid plans are `planned` (not charged) until the founder approves each one; approved ids go in system_settings.pricing_live. Nothing in this release takes a payment.
+- Public `/pricing` page (GET /api/pricing): free plans, planned paid plans clearly marked "Planned, not charged yet", commission rules, affiliate disclosure, "tell me when it opens" list. Linked in the footer and sitemap.
+- API beta allowance (1,000 calls a day per key) is unchanged until a change is announced.
+- A61 raises a pricing review every 30 days with real numbers (AI cost, API calls, plan waiting list, RFQs, verified suppliers); it never changes a price.
+
 ## 0.9.8 — 17 Dec 2026 — US domestic fulfilment suppliers in the shop (owner item 10)
 Migration 0047.
 - A verified portal supplier's US-stocked items can be sold in the shop as dropship offers. The owner switches it on per supplier in Admin → Procurement → Registered suppliers and must say where the supplier's written dropship agreement is (binding: owner only; audited).

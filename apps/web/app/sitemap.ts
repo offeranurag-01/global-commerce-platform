@@ -14,7 +14,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const articles = (await api<{ articles: { slug: string; published_at: string }[] }>('/catalog/articles', { revalidate: 900 }))?.articles ?? [];
   const u = (p: string, lastModified?: string) => ({ url: `${SITE_URL}${p}`, lastModified: lastModified ? new Date(lastModified) : undefined });
   return [
-    u('/'), u('/categories'), u('/tools'), u('/assistant'), u('/sell'), u('/guides'), u('/refer'), u('/our-products'), u('/business'), u('/ai'), u('/ai/budget'), u('/rfq'), u('/rfq/new'), u('/rfq/analyse'), u('/developers'), u('/supplier'), u('/developers/docs'),
+    u('/'), u('/categories'), u('/tools'), u('/assistant'), u('/sell'), u('/guides'), u('/refer'), u('/our-products'), u('/business'), u('/ai'), u('/ai/budget'), u('/rfq'), u('/rfq/new'), u('/rfq/analyse'), u('/developers'), u('/supplier'), u('/developers/docs'), u('/pricing'),
     ...GUIDES.map((g) => u(`/guides/${g.slug}`, g.reviewed)),
     u('/christmas'), ...GIFT_COLLECTIONS.map((g) => u(`/christmas/${g.slug}`)),
     u('/new-year'), ...NEW_YEAR_COLLECTIONS.map((g) => u(`/new-year/${g.slug}`)),

@@ -9,6 +9,7 @@
 import type pg from 'pg';
 import type { AgentContext } from '../context.js';
 import { acceptableContactEmail } from './outreach.js';
+import { pricingReviewDue, PLANS } from '@gacp/core';
 
 export type ProspectKind = 'manufacturer' | 'distributor' | 'wholesaler' | 'dropship' | 'print_on_demand' | 'affiliate_network' | 'affiliate_programme' | 'digital' | 'software' | 'other';
 export interface ProspectInput {
@@ -169,4 +170,30 @@ export async function procurementReport(db: pg.Pool, p: { from: Date; to: Date }
     `  10. Experiments: ${experiments.length ? experiments.map((e) => `${e.name} (${e.metric.replace(/_/g, ' ')} ${e.result ?? 0}${e.target != null ? `/${e.target}` : ''}, ${e.decision})`).join('; ') : 'none running'}.`,
   ];
   return { lines, data: { ...data, orders, aiUsd, experiments, blockers } };
+}
+
+/**
+ * Owner pricing rule (17 Dec 2026): review pricing every 30 days from actual usage, profitability and feedback.
+ * A61 raises one owner action with real numbers; it never changes a price (founder approval needed for any charge).
+ */
+export async function pricingReview(ctx: AgentContext): Promise<{ due: boolean }> {
+  const v = (await ctx.db.query(`SELECT value FROM system_settings WHERE key='pricing_review'`)).rows[0]?.value ?? null;
+  if (!pricingReviewDue(v?.lastAt ?? null, ctx.now)) return { due: false };
+  const n = async (sql: string, args: unknown[] = []) => Number((await ctx.db.query(sql, args)).rows[0]?.n ?? 0);
+  const live = ((await ctx.db.query(`SELECT value FROM system_settings WHERE key='pricing_live'`)).rows[0]?.value ?? []) as string[];
+  const paidIds = PLANS.filter((p) => p.priceUsd > 0).map((p) => p.id);
+  const lines = [
+    `Paid plans live: ${Array.isArray(live) && live.length ? live.join(', ') : 'none (all paid plans still planned, nothing charged)'}`,
+    `AI cost last 30 days: $${(await n(`SELECT coalesce(sum(cost_usd),0)::float n FROM agent_costs WHERE incurred_at > now() - interval '30 days'`)).toFixed(2)}`,
+    `API calls last 30 days: ${await n(`SELECT coalesce(sum(calls),0)::int n FROM api_usage_daily WHERE day > current_date - 30`)} from ${await n(`SELECT count(DISTINCT key_id)::int n FROM api_usage_daily WHERE day > current_date - 30`)} keys`,
+    `Waiting-list sign-ups for paid plans: ${await n(`SELECT count(*)::int n FROM division_waitlist WHERE feature = ANY($1)`, [paidIds])}`,
+    `Business RFQs last 30 days: ${await n(`SELECT count(*)::int n FROM shopping_requests WHERE kind='business' AND created_at > now() - interval '30 days'`)}`,
+    `Verified suppliers: ${await n(`SELECT count(*)::int n FROM supplier_accounts WHERE status='verified'`)}`,
+  ];
+  await ctx.ownerAction({ kind: 'other', urgency: 'normal', service: 'pricing', title: 'Monthly pricing review (every 30 days)', reason: lines.join('\n'),
+    recommendedResponse: 'Keep, change or open plans (see /pricing). Any new or higher charge needs your approval; nothing changes automatically.',
+    dedupeKey: `a61-pricing:${ctx.now.toISOString().slice(0, 10)}` });
+  await ctx.db.query(`INSERT INTO system_settings (key, value) VALUES ('pricing_review', $1) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now()`,
+    [JSON.stringify({ lastAt: ctx.now.toISOString() })]);
+  return { due: true };
 }
