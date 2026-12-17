@@ -8,6 +8,8 @@ process.env.NODE_ENV = 'test';
 process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
 process.env.APP_ENCRYPTION_KEY = randomBytes(32).toString('base64');
 process.env.RATE_LIMIT_PER_MINUTE = '10000';
+// Supplier terms version depends on the date (new version from 1 Jan 2027): pin it so these tests mean the same every day.
+process.env.SUPPLIER_TERMS_TODAY = '2026-12-20';
 
 const { migrate, seed, setMailTransportForTests, outreachStopToken } = await import('@gacp/db');
 const { createApp } = await import('../dist/main.js');
@@ -103,7 +105,7 @@ describe('supplier portal', () => {
     const noTerms = await request(http).post(`/supplier/rfqs/${rid}/quote`).set(sup).send({ ...base, unitPrice: 90 }).expect(403);
     expect(noTerms.body.message).toMatch(/supplier terms/);
     const me0 = (await request(http).get('/supplier/me').set(sup).expect(200)).body;
-    expect(me0.terms).toMatchObject({ current: '2026-12-17', accepted: false, rates: { rfq: 0.01, business: 0.015 } });
+    expect(me0.terms).toMatchObject({ current: '2026-12-17', accepted: false, rates: { rfq: 0.01, business: 0.015 }, upcoming: { version: '2027-01-01', effectiveFrom: '2027-01-01' } });
     await request(http).post('/supplier/terms/accept').set(sup).send({ version: '2026-12-17' }).expect(400); // box not ticked
     await request(http).post('/supplier/terms/accept').set(sup).send({ version: '2025-01-01', accept: true }).expect(400); // old version
     await request(http).post('/supplier/terms/accept').set(sup).send({ version: '2026-12-17', accept: true }).expect(200);
@@ -276,5 +278,38 @@ describe('division revenue (pending commission is not revenue)', () => {
     expect(await rev()).toEqual([]);
     await db.query(`UPDATE rfq_quotes SET is_synthetic=false WHERE id=$1`, [q]);
     expect((await db.query(`SELECT count(*)::int n FROM audit_logs WHERE action LIKE 'rfq_order_%'`)).rows[0].n).toBe(4);
+  });
+});
+
+describe('supplier terms version 2027-01-01 (owner "Approve all", 17 Dec 2026)', () => {
+  it('from 1 Jan new suppliers accept the new version and rates; earlier suppliers keep theirs; ranges follow each version', async () => {
+    process.env.SUPPLIER_TERMS_TODAY = '2027-01-02';
+    try {
+      const fresh = await account('new@gears.test');
+      await request(http).post('/supplier/register').set(fresh).send({ company: 'Gears Pvt Ltd', contactName: 'Ravi', country: 'IN', acceptTerms: true }).expect(201);
+      const me = (await request(http).get('/supplier/me').set(fresh).expect(200)).body.terms;
+      expect(me).toMatchObject({ current: '2027-01-01', accepted: false, upcoming: null, rates: { rfq: 0.015, business: 0.02, indiaDesk: 0.03 } });
+      await request(http).post('/supplier/terms/accept').set(fresh).send({ version: '2026-12-17', accept: true }).expect(400); // superseded for new acceptances
+      expect((await request(http).post('/supplier/terms/accept').set(fresh).send({ version: '2027-01-01', accept: true }).expect(200)).body.version).toBe('2027-01-01');
+
+      // Chairs Co accepted 2026-12-17 and keeps it (no forced re-acceptance; quoting still allowed).
+      const chairs = (await db.query(`SELECT id, terms_version FROM supplier_accounts WHERE company='Chairs Co'`)).rows[0];
+      expect(chairs.terms_version).toBe('2026-12-17');
+
+      await db.query(`INSERT INTO users (email, password_hash, is_admin) VALUES ('owner2027@x.test',$1,true)`, [await hashPassword('correct horse battery staple')]);
+      const l = await request(http).post('/auth/login').send({ email: 'owner2027@x.test', password: 'correct horse battery staple' }).expect(200);
+      const auth = { Authorization: `Bearer ${l.body.token}` };
+      const e = await request(http).post('/auth/mfa/enrol').set(auth).expect(200);
+      await request(http).post('/auth/mfa/verify').set(auth).send({ code: totp(e.body.secret) }).expect(200);
+      const gears = (await db.query(`SELECT id FROM supplier_accounts WHERE company='Gears Pvt Ltd'`)).rows[0].id;
+      // 2027 version: Business can go down to the founder floor of 1.5%, never below; RFQ is fixed at 1.5%.
+      await request(http).post(`/admin/procurement/suppliers/${gears}/rates`).set(auth).send({ businessPercent: 1.2, agreement: 'email 5 Jan 2027: volume deal' }).expect(400);
+      await request(http).post(`/admin/procurement/suppliers/${gears}/rates`).set(auth).send({ rfqPercent: 1, agreement: 'email 5 Jan 2027: volume deal' }).expect(400);
+      expect((await request(http).post(`/admin/procurement/suppliers/${gears}/rates`).set(auth).send({ businessPercent: 1.75, agreement: 'email 5 Jan 2027: 1.75% Business, 12 months' }).expect(200)).body)
+        .toMatchObject({ termsVersion: '2027-01-01', rfqRate: 0.015, businessRate: 0.0175 });
+      // The 2026 supplier still gets 2026 ranges: 0.75% RFQ is fine there.
+      expect((await request(http).post(`/admin/procurement/suppliers/${chairs.id}/rates`).set(auth).send({ rfqPercent: 0.75, agreement: 'email 5 Jan 2027: renewal 0.75% RFQ' }).expect(200)).body)
+        .toMatchObject({ termsVersion: '2026-12-17', rfqRate: 0.0075 });
+    } finally { process.env.SUPPLIER_TERMS_TODAY = '2026-12-20'; }
   });
 });

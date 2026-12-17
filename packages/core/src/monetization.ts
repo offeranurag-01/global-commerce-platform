@@ -4,7 +4,7 @@
  *
  * Hard rules from the owner, enforced here and in billing code:
  * - No plan is charged until the founder approves it going live (status 'planned' until then; system_settings.pricing_live).
- * - At most ONE transaction fee per transaction: never Business + RFQ commission together (and a savings fee replaces both).
+ * - At most ONE transaction fee per transaction: never Business + RFQ (+ India desk) commission together (a savings fee replaces them).
  * - Commissions only where an agreement exists and only inside the agreed ranges; no hidden charges.
  * - API beta allowances stay until a change is announced.
  * Deterministic code only: no AI decides a price, a fee or a charge.
@@ -49,13 +49,40 @@ export const PLANS: Plan[] = [
 /** Current API beta allowance, kept until a change is announced (owner rule). */
 export const API_BETA = { dailyCalls: 1000, perMinute: 60 } as const;
 
-/** Commission ranges from the owner's plan. Only charged where agreed in writing, inside these ranges. */
-export const COMMISSION_RANGES = { business: { min: 0.01, max: 0.02 }, rfq: { min: 0.005, max: 0.01 }, savings: { min: 0.05, max: 0.05 } } as const;
-export type FeeKind = keyof typeof COMMISSION_RANGES;
+/**
+ * Commission ranges by fee schedule. Each schedule is a dated version of the owner's approved rates; an agreement carries the
+ * schedule it was made under and is checked against that schedule's ranges, so suppliers and clients keep the rates they agreed.
+ * - '2026-12-17': owner plan 17 Dec 2026 (Business 1-2%, RFQ 0.5-1%, savings 5%).
+ * - '2027-01-01': owner "Approve all" 17 Dec 2026 ($1B GMV plan s1b), for NEW agreements from 1 Jan 2027: RFQ 1.5%, Business 2%,
+ *   India sourcing desk 3%, savings 15%. Big clients can negotiate down to the founder's floor of 1.5% gross, never below.
+ */
+export type FeeKind = 'business' | 'rfq' | 'savings' | 'india_desk';
+export interface Range { min: number; max: number }
+export const FEE_SCHEDULES: Record<string, { effectiveFrom: string; ranges: Partial<Record<FeeKind, Range>> }> = {
+  '2026-12-17': { effectiveFrom: '2026-12-17', ranges: { business: { min: 0.01, max: 0.02 }, rfq: { min: 0.005, max: 0.01 }, savings: { min: 0.05, max: 0.05 } } },
+  '2027-01-01': { effectiveFrom: '2027-01-01', ranges: { business: { min: 0.015, max: 0.02 }, rfq: { min: 0.015, max: 0.015 }, india_desk: { min: 0.015, max: 0.03 }, savings: { min: 0.15, max: 0.15 } } },
+};
+export const FIRST_FEE_SCHEDULE = '2026-12-17';
+/** Founder floor for negotiated commission on big clients under the 2027 schedule (gross, share of order value). */
+export const FOUNDER_FLOOR_GROSS = 0.015;
 
-export interface FeeAgreement { kind: FeeKind; rate: number; agreementRef: string }
+/** The schedule that new agreements are made under on a given day (latest effectiveFrom on or before it). */
+export function currentFeeSchedule(now: Date = new Date()): string {
+  const day = now.toISOString().slice(0, 10);
+  return Object.keys(FEE_SCHEDULES).filter((k) => FEE_SCHEDULES[k]!.effectiveFrom <= day).sort().pop() ?? FIRST_FEE_SCHEDULE;
+}
+/** The next schedule after today's, if one is already approved (shown in advance on public pages). */
+export function upcomingFeeSchedule(now: Date = new Date()): string | null {
+  const day = now.toISOString().slice(0, 10);
+  return Object.keys(FEE_SCHEDULES).filter((k) => FEE_SCHEDULES[k]!.effectiveFrom > day).sort()[0] ?? null;
+}
+
+/** Commission ranges of the first schedule (kept for existing callers). Only charged where agreed in writing, inside these ranges. */
+export const COMMISSION_RANGES = FEE_SCHEDULES[FIRST_FEE_SCHEDULE]!.ranges as Record<'business' | 'rfq' | 'savings', Range>;
+
+export interface FeeAgreement { kind: FeeKind; rate: number; agreementRef: string; /** fee schedule the agreement was made under; default the first */ schedule?: string }
 export interface FeeInput {
-  amount: number; currency: string; /** where the deal came from */ origin: 'rfq' | 'business' | 'shop';
+  amount: number; currency: string; /** where the deal came from */ origin: 'rfq' | 'business' | 'india_desk' | 'shop';
   agreements: FeeAgreement[]; /** independently verified savings, same currency */ verifiedSavings?: number | null;
 }
 export interface FeeResult { kind: FeeKind | null; rate: number; fee: number; basis: number; currency: string; reason: string }
@@ -70,7 +97,10 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 export function transactionFee(t: FeeInput): FeeResult {
   if (!(t.amount > 0)) return { kind: null, rate: 0, fee: 0, basis: 0, currency: t.currency, reason: 'no successful transaction amount' };
   for (const a of t.agreements) {
-    const r = COMMISSION_RANGES[a.kind];
+    const sched = FEE_SCHEDULES[a.schedule ?? FIRST_FEE_SCHEDULE];
+    if (!sched) throw new Error(`unknown fee schedule ${a.schedule}`);
+    const r = sched.ranges[a.kind];
+    if (!r) throw new Error(`${a.kind} fee is not part of fee schedule ${a.schedule ?? FIRST_FEE_SCHEDULE}`);
     if (!(a.rate >= r.min && a.rate <= r.max)) throw new Error(`${a.kind} rate ${a.rate} is outside the approved range ${r.min}-${r.max}`);
     if (!a.agreementRef?.trim()) throw new Error(`${a.kind} fee needs a written agreement reference`);
   }
@@ -78,7 +108,8 @@ export function transactionFee(t: FeeInput): FeeResult {
   const savings = find('savings');
   if (savings && t.verifiedSavings != null && t.verifiedSavings > 0)
     return { kind: 'savings', rate: savings.rate, basis: round2(t.verifiedSavings), fee: round2(t.verifiedSavings * savings.rate), currency: t.currency, reason: `savings fee under ${savings.agreementRef}; no commission on this transaction` };
-  const channel = t.origin === 'rfq' ? (find('rfq') ?? find('business')) : t.origin === 'business' ? find('business') : undefined;
+  const channel = t.origin === 'rfq' ? (find('rfq') ?? find('business')) : t.origin === 'business' ? find('business')
+    : t.origin === 'india_desk' ? find('india_desk') : undefined;
   if (!channel) return { kind: null, rate: 0, fee: 0, basis: round2(t.amount), currency: t.currency, reason: savings ? 'savings agreement but no independently verified savings: no fee' : 'no agreement covers this transaction: no fee' };
   return { kind: channel.kind, rate: channel.rate, basis: round2(t.amount), fee: round2(t.amount * channel.rate), currency: t.currency, reason: `${channel.kind} commission under ${channel.agreementRef}; one fee only` };
 }
