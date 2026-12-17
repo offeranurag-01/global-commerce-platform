@@ -15,6 +15,9 @@ export default async function Home() {
   const latest = (await api<{ results: SearchResult[] }>(`/catalog/search?q=&country=${country}&diverse=1`, { revalidate: 120 }))?.results ?? [];
   // Offers from partner stores in other countries, clearly labelled, so a thin local list never hides the rest of the catalogue.
   const abroad = latest.length >= 16 ? [] : (await api<{ results: SearchResult[] }>(`/catalog/search?q=&excludeCountry=${country}&diverse=1`, { revalidate: 120 }))?.results ?? [];
+  // Owner's checklist 5: affordable picks by price band, from different brands (real offers only; an empty band is hidden).
+  const bands = await Promise.all([10, 25, 50].map(async (max) => ({ max,
+    items: (await api<{ results: SearchResult[] }>(`/catalog/search?q=&country=${country}&maxPrice=${max}&diverse=1`, { revalidate: 300 }))?.results ?? [] })));
   const tools = TOOLS.filter((t) => t.status === 'live').slice(0, 8);
   return (
     <>
@@ -29,6 +32,12 @@ export default async function Home() {
         <div className="flex items-end justify-between"><h2 className="text-2xl">Top picks <span className="text-base font-normal text-ink-500">for {country}</span></h2><Link href="/search" className="text-sm text-teal-700">See all</Link></div>
         <div className="mt-6"><ProductGrid market={country} items={latest.slice(0, 16)} empty={<>No products with offers for {country} yet. We only list products from approved partners, with checked prices. More are being added every hour.</>} /></div>
       </section>
+      {bands.filter((b) => b.items.length >= 4).map((b) => (
+        <section key={b.max} className="mx-auto max-w-7xl px-4 py-6">
+          <div className="flex items-end justify-between"><h2 className="text-2xl">Under {({ USD: '$', GBP: '£', EUR: '€', INR: '₹' } as Record<string, string>)[b.items[0]!.currency_code] ?? ''}{b.max}{({ USD: 1, GBP: 1, EUR: 1, INR: 1 } as Record<string, number>)[b.items[0]!.currency_code] ? '' : ` ${b.items[0]!.currency_code}`} <span className="text-base font-normal text-ink-500">for {country}</span></h2><Link href={`/search?maxPrice=${b.max}`} className="text-sm text-teal-700">See all</Link></div>
+          <div className="mt-6"><ProductGrid market={country} items={b.items.slice(0, 8)} empty={null} /></div>
+        </section>
+      ))}
       {abroad.length > 0 && (
         <section className="mx-auto max-w-7xl px-4 py-6">
           <h2 className="text-2xl">From partner stores in other countries</h2>
