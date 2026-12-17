@@ -107,8 +107,11 @@ export class PublicController {
     if (!p.success) throw new BadRequestException('invalid query');
     const includeSynthetic = process.env.NODE_ENV !== 'production' && process.env.SHOW_SYNTHETIC === 'true';
     const r = await this.db.query(`
-      SELECT split_part(c.slug, '--', 1) AS slug, count(DISTINCT p.id)::int AS total,
-             count(DISTINCT p.id) FILTER (WHERE o.country_code = $1)::int AS local
+      -- Counted as the shop shows them: sizes and colours of one product are one card (product_family, migration 0043),
+      -- so the number on the categories page matches what a shopper can page through (owner 17 Dec: "612 but only a few").
+      SELECT split_part(c.slug, '--', 1) AS slug, count(DISTINCT product_family(p.title))::int AS total,
+             count(DISTINCT product_family(p.title)) FILTER (WHERE o.country_code = $1)::int AS local,
+             count(DISTINCT p.id)::int AS listings
         FROM products p JOIN categories c ON c.id = p.category_id
         JOIN offers o ON o.product_id = p.id AND o.status = 'active'
        WHERE p.status = 'active' AND p.merged_into IS NULL AND ($2 OR NOT p.is_synthetic)

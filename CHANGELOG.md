@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.5 — 17 Dec 2026 — Category pages show every product (owner: "612 products but only a few")
+- Cause: category pages showed only the first 24 products with no next page, and in a market with no local offers (India) only one page of 24 from other countries. The categories list also counted every size and colour as a separate product, while the shop shows them as one card.
+- Fix: category and search pages page through everything (Previous / Next, "Showing 25–48 of N"); subcategory chips (Bags, Watches, Jewellery…) now filter the list; in a market with no local offers the page pages through other countries' offers. Category counts now count cards (product families), so the number matches what shoppers can page through. Audit 160/160 on staging.
+
 ## 0.10.4 — 17 Dec 2026 — Categorisation rules v4 (R10) + India home empty state
 - The v3 re-check left the cat-paw mug in Office furniture because that category is no longer active, and the rules skipped products sitting in categories they can't see. It also put "Jersey+Shorts" football kits into Fashion accessories (one point for "shorts").
 - v4: a product in an inactive or top-level category can be moved on title evidence. A product also moves when another category clearly beats its current one (2+ title points ahead), not only when the current one scores 0. Multi-word phrases ("home kit", "power bank") count double. Sports equipment gets home/away/third/training kit phrases. CATEGORY_RULES_VERSION = 4 starts one more pass.
