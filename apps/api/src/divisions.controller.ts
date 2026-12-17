@@ -5,6 +5,7 @@ import { DIVISION_CODES, compareQuotes, normaliseQuote, planBudget, type BudgetO
 import type pg from 'pg';
 import { z } from 'zod';
 import { randomBytes } from 'node:crypto';
+import { getDocumentProxy, extractText } from 'unpdf';
 import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
 import { searchTerms } from './public.controller.js';
@@ -102,6 +103,16 @@ export class DivisionsController {
     if (!Array.isArray(raw)) throw new ServiceUnavailableException('We could not read these quotes. Please paste them as plain text and try again.');
     const parsed = p.data.quotes.map((q, i) => normaliseQuote((raw as Record<string, unknown>[])[i] ?? {}, q.label || `Quote ${i + 1}`));
     return compareQuotes(parsed, { quantity: p.data.quantity, neededWithinDays: p.data.neededWithinDays });
+  }
+
+  /**
+   * Quotation PDF upload (owner item 12): the browser sends the file's raw bytes (content-type application/pdf, max 5 MB, 20 pages).
+   * We only pull out the text layer (no AI, nothing stored) and send it back so the buyer can see and correct it before comparing.
+   * Scanned PDFs have no text layer; we say so instead of guessing.
+   */
+  @Post('rfq/extract-pdf') @HttpCode(200) @Throttle(TOOL_LIMIT)
+  async extractPdf(@Req() req: { body?: unknown; headers: Record<string, string | string[] | undefined> }) {
+    return extractQuotePdf(req.body);
   }
 
   /** AI budget manager: cheapest real offer per item (catalogue search, no AI), fitted to the budget in the buyer's order. */
@@ -248,4 +259,28 @@ export class DivisionsAdminController {
     await audit(this.db, req.user.id, `experiment_${decision}`, 'experiment', id, undefined, req.ip);
     return { ok: true };
   }
+}
+
+export const PDF_MAX_PAGES = 20;
+/** Text layer of a quotation PDF, for the quote analyser. Throws a 400 with a plain message for anything we cannot read. */
+export async function extractQuotePdf(body: unknown): Promise<{ text: string; pages: number; truncated: boolean }> {
+  if (!Buffer.isBuffer(body) || body.length === 0) throw new BadRequestException('Upload a PDF file (up to 5 MB).');
+  if (body.subarray(0, 5).toString('latin1') !== '%PDF-') throw new BadRequestException('That file is not a PDF.');
+  let pages = 0; let text = '';
+  try {
+    const pdf = await getDocumentProxy(new Uint8Array(body), { isEvalSupported: false, disableFontFace: true, useSystemFonts: false } as Record<string, unknown>);
+    pages = pdf.numPages;
+    if (pages > PDF_MAX_PAGES) throw new BadRequestException(`This PDF has ${pages} pages. Please upload the quotation pages only (up to ${PDF_MAX_PAGES}).`);
+    const out = await Promise.race([
+      extractText(pdf, { mergePages: true }),
+      new Promise<never>((_, rej) => setTimeout(() => rej(new Error('timeout')), 15_000)),
+    ]);
+    text = String(out.text ?? '');
+  } catch (e) {
+    if (e instanceof BadRequestException) throw e;
+    throw new BadRequestException('We could not open this PDF. If it is password-protected, remove the password or paste the text instead.');
+  }
+  const flat = text.replace(/\r/g, '').replace(/[<>]/g, '').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+  if (flat.replace(/\s/g, '').length < 10) throw new BadRequestException('This PDF has no text we can read (it is probably a scan or photo). Please type the key numbers from it instead.');
+  return { text: flat.slice(0, 6000), pages, truncated: flat.length > 6000 };
 }

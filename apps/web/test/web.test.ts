@@ -84,3 +84,21 @@ describe('product comparison (T1)', () => {
     expect(rows).toEqual([{ key: 'RAM', values: ['8 GB', '8 GB'], differs: false }, { key: 'Weight', values: ['1.2 kg', null], differs: true }]);
   });
 });
+
+describe('quote comparison export (owner item 12)', async () => {
+  const { comparisonCsv } = await import('../lib/quote-export');
+  const { compareQuotes, normaliseQuote } = await import('@gacp/core');
+  it('writes ranked rows with totals and neutralises spreadsheet formulas', () => {
+    const res = compareQuotes([
+      normaliseQuote({ supplier: '=HYPERLINK("x")', currency: 'USD', unitPrice: 9, quantity: 100, shipping: 200 }, 'Quote 1'),
+      normaliseQuote({ supplier: 'Acme, "Best" Ltd', currency: 'USD', unitPrice: 10, quantity: 100, shipping: 50, paymentTerms: '30 days net' }, 'Quote 2'),
+    ], {});
+    const csv = comparisonCsv(res);
+    const lines = csv.split('\r\n');
+    expect(lines[0]).toMatch(/^"Rank","Best","Supplier"/);
+    expect(lines[1]).toContain('"1","yes","Acme, ""Best"" Ltd","USD","10","100","50"');
+    expect(lines[1]).toContain('"1050"');
+    expect(lines[2]).toContain(`"'=HYPERLINK(""x"")"`);
+    expect(csv).toMatch(/Total = unit price x quantity/);
+  });
+});

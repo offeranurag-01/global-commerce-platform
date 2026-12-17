@@ -1,6 +1,9 @@
 'use client';
 import { useState } from 'react';
 import type { QuoteComparison } from '@gacp/core';
+import { comparisonCsv } from '../../lib/quote-export';
+
+const MAX_PDF = 5 * 1024 * 1024;
 
 const fmt = (n: number | null, suffix = '') => (n == null ? <span className="text-ink-400">not stated</span> : <>{n.toLocaleString('en', { maximumFractionDigits: 2 })}{suffix}</>);
 
@@ -9,9 +12,27 @@ export function QuoteAnalyser() {
   const [quotes, setQuotes] = useState([{ label: '', text: '' }, { label: '', text: '' }]);
   const [state, setState] = useState<'idle' | 'sending' | 'err'>('idle'); const [msg, setMsg] = useState(''); const [res, setRes] = useState<QuoteComparison | null>(null);
   const set = (i: number, k: 'label' | 'text', v: string) => setQuotes((q) => q.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
+  const [pdf, setPdf] = useState<Record<number, string>>({});
+  const readPdf = async (i: number, file: File | undefined) => {
+    if (!file) return;
+    if (file.size > MAX_PDF) { setPdf((p) => ({ ...p, [i]: 'That file is over 5 MB.' })); return; }
+    setPdf((p) => ({ ...p, [i]: 'Reading PDF…' }));
+    const r = await fetch('/api/rfq/extract-pdf', { method: 'POST', headers: { 'content-type': 'application/pdf' }, body: file }).catch(() => null);
+    const d = r ? await r.json().catch(() => null) : null;
+    if (r?.ok && d?.text) {
+      setQuotes((q) => q.map((x, j) => (j === i ? { label: x.label || file.name.replace(/\.pdf$/i, '').slice(0, 120), text: d.text } : x)));
+      setPdf((p) => ({ ...p, [i]: `Text from ${file.name} (${d.pages} page${d.pages === 1 ? '' : 's'}${d.truncated ? ', first 6,000 characters' : ''}). Check it and correct anything before comparing.` }));
+    } else setPdf((p) => ({ ...p, [i]: r?.status === 413 ? 'That file is over 5 MB.' : d?.message ?? 'We could not read that PDF. Please paste the text instead.' }));
+  };
+  const download = () => {
+    if (!res) return;
+    const url = URL.createObjectURL(new Blob([comparisonCsv(res)], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a'); a.href = url; a.download = `buysense-quote-comparison-${new Date().toISOString().slice(0, 10)}.csv`; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
   return (
     <div className="space-y-6">
-      <form className="card space-y-4" onSubmit={async (e) => {
+      <form className="card space-y-4 print:hidden" onSubmit={async (e) => {
         e.preventDefault(); setState('sending'); setRes(null);
         const f = new FormData(e.currentTarget); const n = (k: string) => (f.get(k) ? Number(f.get(k)) : undefined);
         const r = await fetch('/api/rfq/analyse', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
@@ -20,11 +41,15 @@ export function QuoteAnalyser() {
         if (r.ok) { setRes(d); setState('idle'); } else { setState('err'); setMsg(d?.message ?? 'Something went wrong. Please try again.'); }
       }}>
         <h2 className="text-lg">Paste 2 to 5 supplier quotes</h2>
-        <p className="text-sm text-ink-600">Paste the text of each quote or email (copy it from the PDF). Do not paste passwords or bank details. File upload is in development.</p>
+        <p className="text-sm text-ink-600">Upload each quotation as a PDF, or paste the text of the quote or email. Do not include passwords or bank details. PDFs are read on our server to get their text and are not stored.</p>
         {quotes.map((q, i) => (
           <fieldset key={i} className="space-y-2 rounded-xl border border-line bg-mist/50 p-4">
             <legend className="px-1 text-sm font-medium">Quote {i + 1}</legend>
             <input aria-label={`Supplier name for quote ${i + 1} (optional)`} placeholder="Supplier name (optional)" maxLength={120} value={q.label} onChange={(e) => set(i, 'label', e.target.value)} className="input" />
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <label className="btn-ghost cursor-pointer">Upload PDF<input type="file" accept="application/pdf,.pdf" className="sr-only" onChange={(e) => { void readPdf(i, e.target.files?.[0]); e.target.value = ''; }} /></label>
+              {pdf[i] && <span className="text-ink-600" role="status">{pdf[i]}</span>}
+            </div>
             <textarea aria-label={`Text of quote ${i + 1}`} required={i < 2} minLength={10} maxLength={6000} rows={5} value={q.text} onChange={(e) => set(i, 'text', e.target.value)} className="input" placeholder="e.g. 100 units at $38.50 each, shipping $120, GST 18%, delivery 10 days, 12-month warranty, 30 days net" />
           </fieldset>
         ))}
@@ -48,6 +73,10 @@ export function QuoteAnalyser() {
               <div><p className="text-sm text-teal-800">Best commercial offer</p><p className="font-display text-2xl font-bold text-ink-900">{best.supplier}</p></div>
               <div className="text-right"><p className="text-sm text-ink-600">Total</p><p className="font-display text-2xl font-bold tabular">{fmt(best.total)} {best.currency ?? ''}</p>{best.perUnit != null && <p className="text-xs text-ink-500 tabular">{fmt(best.perUnit)} per unit</p>}</div>
             </div>) : <h2 className="mt-1 text-lg">No quote could be ranked</h2>; })()}
+          <div className="mt-3 flex flex-wrap gap-2 print:hidden">
+            <button type="button" className="btn-ghost" onClick={download}>Download CSV</button>
+            <button type="button" className="btn-ghost" onClick={() => window.print()}>Print or save as PDF</button>
+          </div>
           <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-ink-700">{res.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
           {res.warnings.length > 0 && <ul className="mt-2 space-y-1 text-sm text-danger">{res.warnings.map((w) => <li key={w}>{w}</li>)}</ul>}
           </div>

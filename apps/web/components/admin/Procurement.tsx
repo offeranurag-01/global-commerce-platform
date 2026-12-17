@@ -42,7 +42,7 @@ export function Procurement() {
     <section className="card">
       <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-base">Supplier outreach (A37)</h3>
         {outreach?.settings && <button className="btn-ghost" onClick={() => void post(`/admin/procurement/outreach/${outreach.settings.enabled ? 'off' : 'on'}`)}>{outreach.settings.enabled ? 'Pause outreach' : 'Resume outreach'}</button>}</div>
-      <p className="mt-1 text-xs text-ink-500">From info@buysense.online, weekdays 14:20–22:20 UTC. Daily cap ramps {outreach?.settings?.ramp?.join(' → ')} (every {outreach?.settings?.rampStepDays} days). Only addresses published on the supplier's own site; opt-out link, postal address, max 2 follow-ups; any reply stops follow-ups.</p>
+      <p className="mt-1 text-xs text-ink-500">From info@buysense.online, weekdays 06:20–22:20 UTC, suppliers worldwide (countries take turns). Daily cap ramps {outreach?.settings?.ramp?.join(' → ')} (every {outreach?.settings?.rampStepDays} days). Only addresses published on the supplier's own site; opt-out link, postal address, max 2 follow-ups; any reply stops follow-ups.</p>
       {outreach && <p className="mt-2">Status: <b>{outreach.settings?.enabled ? 'on' : 'paused'}</b> · sent today {outreach.sentToday} · 7 days {outreach.sent7d} sent, {outreach.replies7d} replies · {outreach.withEmail} prospects ready · {outreach.suppressed} suppressed</p>}
       {outreach?.recent?.length > 0 && <ul className="mt-2 space-y-1 text-xs text-ink-600">{outreach.recent.map((l: Json, i: number) => (
         <li key={i}>{String(l.at).slice(0, 16).replace('T', ' ')} · {l.direction === 'in' ? 'reply from' : l.step ? `follow-up ${l.step} to` : 'to'} {l.name} ({l.to_email}) · {l.status}</li>))}</ul>}

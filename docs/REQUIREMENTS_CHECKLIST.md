@@ -628,6 +628,8 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 - [ ] D16b New-RFQ alerts to verified suppliers, supplier catalogue → shop import, written supplier commission terms (owner)
 - [x] D17 API keys, rate limits, metering, REST API v1, MCP server, docs — 0.9.3, apps/api/test/developer.int.test.ts
 - [x] D17c Independent API/MCP test with the official MCP SDK client + live smoke script — 0.9.5, apps/api/test/mcp-client.int.test.ts, apps/api/scripts/api-smoke.mjs
+- [x] D18 Quotation PDF upload + comparison export (CSV, print/PDF) — 0.9.6, apps/api/test/divisions.int.test.ts, apps/web/test/web.test.ts
+- [x] D15b Supplier discovery and outreach worldwide (12 regions, country rotation) — 0.9.7, apps/worker/test/outreach.int.test.ts
 - [ ] D17b Usage-based API pricing and billing (awaiting owner price decision)
 
 ## Frontend redesign (owner 17 Dec 2026)
