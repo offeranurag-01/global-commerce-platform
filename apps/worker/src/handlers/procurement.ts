@@ -145,6 +145,21 @@ export async function gmvTotals(db: pg.Pool, from: Date, to: Date): Promise<{ cu
     ) g GROUP BY currency_code ORDER BY currency_code`, [from, to])).rows;
   return rows.map((r) => ({ currency: r.currency_code, shop: r.shop, rfq: r.rfq, total: r.shop + r.rfq }));
 }
+/** Owner-approved $1B GMV plan (17 Dec 2026): monthly GMV checkpoints in USD; June is a range. */
+export const GMV_CHECKPOINTS: Record<string, { low: number; high: number }> = {
+  '2027-01': { low: 10_000, high: 10_000 }, '2027-02': { low: 40_000, high: 40_000 }, '2027-03': { low: 100_000, high: 100_000 },
+  '2027-04': { low: 500_000, high: 500_000 }, '2027-05': { low: 2_000_000, high: 2_000_000 }, '2027-06': { low: 5_000_000, high: 10_000_000 },
+};
+export function gmvCheckpointLine(month: string, mtd: Awaited<ReturnType<typeof gmvTotals>>): string {
+  const usd = mtd.find((x) => x.currency === 'USD')?.total ?? 0;
+  const other = mtd.filter((x) => x.currency !== 'USD').map((x) => `${x.currency} ${money(x.total)}`).join(', ');
+  const cp = GMV_CHECKPOINTS[month];
+  const next = Object.keys(GMV_CHECKPOINTS).sort().find((m) => m >= month);
+  const target = (c: { low: number; high: number }) => c.low === c.high ? `USD ${money(c.low)}` : `USD ${money(c.low)}–${money(c.high)}`;
+  return `  12. GMV vs checkpoint: ${month} so far USD ${money(usd)}${other ? ` (plus ${other}, not converted)` : ''}. ${cp
+    ? `Checkpoint for ${month}: ${target(cp)} a month; ${(usd / cp.low * 100).toFixed(1)}% reached.`
+    : `No checkpoint this month; the first is ${next} at ${target(GMV_CHECKPOINTS[next!]!)}.`}`;
+}
 const money = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
 export function gmvLine(day: Awaited<ReturnType<typeof gmvTotals>>, year: Awaited<ReturnType<typeof gmvTotals>>): string {
   const fmt = (g: typeof day) => g.length ? g.map((x) => `${x.currency} ${money(x.total)} (shop ${money(x.shop)}, RFQ ${money(x.rfq)})`).join('; ') : '0';
@@ -184,6 +199,8 @@ export async function procurementReport(db: pg.Pool, p: { from: Date; to: Date }
   const orderLine = orders.length ? orders.map((o) => `${o.n} paid (${o.currency_code} ${o.revenue.toFixed(2)} revenue, supplier cost ${o.cost.toFixed(2)}, contribution before fees ${(o.revenue - o.cost).toFixed(2)})`).join('; ') : '0 paid orders';
   const gmvDay = await gmvTotals(db, p.from, p.to);
   const gmvYear = await gmvTotals(db, new Date(p.to.getTime() - 365 * 86_400_000), p.to);
+  const monthStart = new Date(Date.UTC(p.from.getUTCFullYear(), p.from.getUTCMonth(), 1));
+  const gmvMonth = await gmvTotals(db, monthStart, p.to);
   const lines = [
     'PROCUREMENT (your 17 Dec mandate). Real rows only; 0 means none recorded.',
     `  1. New qualified prospects: ${data.suppliersDiscovered} suppliers, ${data.programmesDiscovered} affiliate programmes (prospects, not partners); supplier registrations ${data.supplierRegistrations}, verified by you ${data.suppliersVerified}.`,
@@ -197,6 +214,7 @@ export async function procurementReport(db: pg.Pool, p: { from: Date; to: Date }
     `  9. Your approvals: ${data.quotesAwaitingOwner} quotes, ${data.suppliersAwaitingOwner} suppliers to verify, ${data.proceedsAwaitingOwner} buyer orders to confirm with suppliers; see YOUR OPEN ACTIONS below.`,
     `  10. Experiments: ${experiments.length ? experiments.map((e) => `${e.name} (${e.metric.replace(/_/g, ' ')} ${e.result ?? 0}${e.target != null ? `/${e.target}` : ''}, ${e.decision})`).join('; ') : 'none running'}.`,
     gmvLine(gmvDay, gmvYear),
+    gmvCheckpointLine(monthStart.toISOString().slice(0, 7), gmvMonth),
   ];
   return { lines, data: { ...data, orders, aiUsd, experiments, blockers, gmvDay, gmvYear } };
 }
