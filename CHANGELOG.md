@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.6 — 17 Dec 2026 — Quotation PDF upload and comparison export (owner item 12, capability 12)
+- /rfq/analyse: each quote has an "Upload PDF" button. The file (max 5 MB, 20 pages) goes to the new `POST /api/rfq/extract-pdf` (raw application/pdf body), which reads only the PDF's text layer with `unpdf` (eval off, nothing stored, no AI) and returns it into the quote box so the buyer can check and correct it before comparing. Scanned/photo PDFs, password-protected or broken files and non-PDFs get a plain message instead of a guess.
+- Result export: "Download CSV" (ranked rows, all numbers, reasons and warnings; cells starting with = + - @ are neutralised for spreadsheets) and "Print or save as PDF" (the input form is hidden in print).
+- Division texts updated to say upload + export.
+
 ## 0.9.5 — 17 Dec 2026 — Independent API and MCP testing (owner item 9, D17)
 - New integration test `apps/api/test/mcp-client.int.test.ts` drives the MCP server with the official MCP TypeScript SDK client (`@modelcontextprotocol/sdk`, dev dependency) over real HTTP, the way Claude Desktop or any other MCP client connects: initialize, tools/list (4 tools), search_products, get_product, compare_quotes, error result for an unknown product, and refusal without a key. It also checks the REST API over HTTP (rate-limit headers, input errors, 401 without a key).
 - New `apps/api/scripts/api-smoke.mjs`: a standalone check of the live API and MCP server that uses nothing but HTTP and the SDK client. Without a key it checks that everything refuses (401); with `BUYSENSE_API_KEY` (created by the owner at /developers/keys) it runs search, product detail, quote comparison and the MCP tools. The integration test runs this same script against a test server, so the script itself is tested.

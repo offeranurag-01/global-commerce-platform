@@ -1,5 +1,8 @@
 # Project status
 
+## 17 Dec 2026 — 0.9.6 quotation PDF upload + export
+Owner item 12 done: upload PDFs on /rfq/analyse (text layer only, not stored), download the comparison as CSV or print/save as PDF.
+
 ## 17 Dec 2026 — 0.9.5 independent API/MCP test
 Owner item 9. The MCP server is now tested with the official MCP SDK client over HTTP, and `apps/api/scripts/api-smoke.mjs` checks the live API/MCP (full run needs an owner-created key from /developers/keys). Next in this thread: PDF quote upload + comparison export (item 12), US domestic fulfilment suppliers (item 10), RFQ alerts to verified suppliers (item 4), commission terms and B2B buyer plan for owner decision (items 8, 6).
 

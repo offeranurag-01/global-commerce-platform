@@ -15,6 +15,21 @@ const { createApp } = await import('../dist/main.js');
 const { totp, hashPassword } = await import('../dist/security.js');
 let db: pg.Pool; let app: any; let http: any;
 
+/** Builds a small valid one-page PDF with the given text lines (Helvetica), with a correct xref table. */
+function makePdf(lines: string[]): Buffer {
+  const esc = (t: string) => t.replace(/[\\()]/g, (c) => '\\' + c);
+  const stream = 'BT /F1 12 Tf 50 750 Td 14 TL ' + lines.map((l) => `(${esc(l)}) Tj T*`).join(' ') + ' ET';
+  const objs = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
+  let out = '%PDF-1.4\n'; const offs: number[] = [];
+  objs.forEach((o, i) => { offs.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+  const x = out.length;
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + offs.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('');
+  out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${x}\n%%EOF\n`;
+  return Buffer.from(out, 'latin1');
+}
+
 beforeAll(async () => {
   db = new pg.Pool({ connectionString: process.env.TEST_DATABASE_URL });
   await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
@@ -63,6 +78,22 @@ describe('divisions Phase 1', () => {
     expect(r.body).toMatchObject({ total: 460, remaining: 10, currency: 'USD' });
     expect((await db.query(`SELECT results FROM search_history WHERE query='unicorn saddle'`)).rows[0].results).toBe(0);
     await request(http).post('/ai/budget-plan').send({ budget: 100, currency: 'USD', items: [] }).expect(400);
+  });
+
+  it('quotation PDF upload: returns the text layer, refuses non-PDFs, scans and oversize files (owner item 12)', async () => {
+    const pdf = makePdf(['Quotation Q-1042 from Acme Supplies', '100 office chairs at USD 38.50 each', 'Shipping USD 120, delivery 10 days']);
+    const r = await request(http).post('/rfq/extract-pdf').set('content-type', 'application/pdf').send(pdf).expect(200);
+    expect(r.body.pages).toBe(1);
+    expect(r.body.text).toMatch(/100 office chairs at USD 38\.50 each/);
+    expect(r.body.text).toMatch(/Shipping USD 120/);
+    expect(r.body.truncated).toBe(false);
+    await request(http).post('/rfq/extract-pdf').set('content-type', 'application/pdf').send(Buffer.from('hello, not a pdf')).expect(400);
+    await request(http).post('/rfq/extract-pdf').send({ text: 'json is not a pdf' }).expect(400);
+    const blank = await request(http).post('/rfq/extract-pdf').set('content-type', 'application/pdf').send(makePdf([])).expect(400);
+    expect(blank.body.message).toMatch(/no text we can read/);
+    const broken = await request(http).post('/rfq/extract-pdf').set('content-type', 'application/pdf').send(Buffer.from('%PDF-1.4 garbage garbage')).expect(400);
+    expect(broken.body.message).toMatch(/could not open/);
+    await request(http).post('/rfq/extract-pdf').set('content-type', 'application/pdf').send(Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(5 * 1024 * 1024 + 10)])).expect(413);
   });
 
   it('quote analysis refuses honestly without AI set up', async () => {
