@@ -82,7 +82,7 @@ export class DivisionsController {
     const site = process.env.SITE_URL ?? 'https://buysense.online'; const brand = process.env.BRAND_NAME ?? 'BuySense';
     const sent = await sendMail(this.db, process.env, { kind: 'request_confirm', to: p.data.email, relatedId: id,
       subject: `Confirm your ${brand} RFQ: ${p.data.quantity} × ${p.data.product.slice(0, 50)}`,
-      text: `Someone (hopefully you) posted a request for quotation on ${brand}: ${p.data.quantity} × "${p.data.product}", up to ${p.data.maxUnitPrice} ${p.data.currency} per unit.\n\nConfirm it: ${site}/api/requests/confirm?token=${confirm}\n\nOur agents will email matching products from our catalogue (at most once a day, for 30 days) and our team may invite suppliers to quote. We never buy or accept a quote for you.\n\nStop at any time: ${site}/api/requests/stop?token=${stop}\n\nIf this was not you, ignore this email.\n\n${brand}`,
+      text: `Someone (hopefully you) posted a request for quotation on ${brand}: ${p.data.quantity} × "${p.data.product}", up to ${p.data.maxUnitPrice} ${p.data.currency} per unit.\n\nConfirm it: ${site}/api/requests/confirm?token=${confirm}\n\nWithin about 20 minutes of confirming, we'll email first options: 2-3 candidate suppliers with public prices, marked as indicative and not yet verified. Then we invite suppliers to send firm quotes, and you can compare them at ${site}/account/rfqs. We never buy or accept a quote for you.\n\nStop at any time: ${site}/api/requests/stop?token=${stop}\n\nIf this was not you, ignore this email.\n\n${brand}`,
     });
     return { id, status: sent.status === 'sent' ? 'confirmation_sent' : 'confirmation_not_sent' };
   }

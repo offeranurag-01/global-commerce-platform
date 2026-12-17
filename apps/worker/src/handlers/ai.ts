@@ -8,6 +8,7 @@
  *   matches under the shopper's budget. It never buys or pays; the shopper opens the product and decides.
  * Model output is treated as untrusted text: it is checked (A26) or only shown to the owner with its sources.
  */
+import { rfqFirstAnswers } from './rfq-first-answer.js';
 import { llmComplete, llmConfigured, parseJsonFromText, sendMail, smtpConfig } from '@gacp/db';
 import type { AgentContext, AgentHandler } from '../context.js';
 import { readSignals } from './signals.js';
@@ -191,9 +192,11 @@ export const partnershipMarketing: AgentHandler = async (ctx) => {
 export const shoppingAssistant: AgentHandler = async (ctx) => {
   const r = (await ctx.db.query(`SELECT count(*)::int answers, coalesce(sum(cost_usd),0)::float cost FROM agent_costs WHERE agent_code='A40' AND incurred_at > now() - interval '24 hours'`)).rows[0];
   const requests = await workShoppingRequests(ctx);
+  // Owner 17 Dec 17:34 UTC: first answer to each confirmed RFQ within 20 minutes (indicative options, never "verified").
+  const firstAnswers = await rfqFirstAnswers(ctx).catch(async (e) => { await ctx.log('warn', 'RFQ first answers failed', { error: (e as Error).message }); return null; });
   const quotes = await draftBusinessQuotes(ctx);
   const alerts = await rfqSupplierAlerts(ctx).catch(async (e) => { await ctx.log('warn', 'RFQ supplier alerts failed', { error: (e as Error).message }); return null; });
-  return { supplierRfqAlerts: alerts, businessQuotesDrafted: quotes.drafted, businessRfqsChecked: quotes.rfqsChecked, aiEnabled: llmConfigured(ctx.env), answers24h: r.answers, costUsd24h: Math.round(r.cost * 10000) / 10000, dailyAnswerCap: Number(ctx.env.ASSISTANT_DAILY_ANSWERS ?? 200), ...requests };
+  return { rfqFirstAnswers: firstAnswers, supplierRfqAlerts: alerts, businessQuotesDrafted: quotes.drafted, businessRfqsChecked: quotes.rfqsChecked, aiEnabled: llmConfigured(ctx.env), answers24h: r.answers, costUsd24h: Math.round(r.cost * 10000) / 10000, dailyAnswerCap: Number(ctx.env.ASSISTANT_DAILY_ANSWERS ?? 200), ...requests };
 };
 
 /** Shopping requests: at most one email a day per request, only products not sent before, only real active offers at or under budget. */

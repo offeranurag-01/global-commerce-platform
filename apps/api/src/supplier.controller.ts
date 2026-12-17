@@ -436,6 +436,14 @@ export class SupplierAdminController {
   }
 
   /** Buyer outreach (owner item 6) pause/resume, separate from supplier outreach. */
+  /** Owner: let a held buyer-email ramp rise again (held automatically on bounces, complaints or throttling). */
+  @Post('procurement/buyer-ramp/resume') @HttpCode(200)
+  async resumeBuyerRamp(@Req() req: { user: SessionUser; ip?: string }) {
+    await this.db.query(`UPDATE system_settings SET value = value - 'rampHeld', updated_at=now(), updated_by=$1 WHERE key='buyer_outreach'`, [req.user.id]);
+    await audit(this.db, req.user.id, 'buyer_ramp_resume', 'system_settings', 'buyer_outreach', undefined, req.ip);
+    return { ok: true };
+  }
+
   @Post('procurement/buyer-outreach/:state') @HttpCode(200)
   async setBuyerOutreach(@Param('state') state: string, @Req() req: { user: SessionUser; ip?: string }) {
     if (!['on', 'off'].includes(state)) throw new BadRequestException();

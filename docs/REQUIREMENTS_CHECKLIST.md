@@ -635,6 +635,7 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 - [x] D19c Division revenue view: earned vs expected commission, excludes pending/synthetic — 0.9.12, apps/api/test/supplier.int.test.ts
 - [x] D19d GMV in daily report (paid shop + paid RFQ orders net of refunds, never revenue) + high-ticket B2B buyer targeting — 0.9.13, apps/worker/test/procurement.int.test.ts
 - [x] D19e GMV strategy: buyer/partner targeting, pilot email, category supplier discovery, GMV evidence (PO/invoice/supplier confirmation) — 0.9.14, apps/worker/test/buyer-outreach.int.test.ts, apps/api/test/supplier.int.test.ts
+- [x] D19f RFQ first answer within 20 min (indicative, labelled unverified) + buyer email ramp 75 +5/day to 400 with deliverability hold — 0.9.15, apps/worker/test/rfq-first-answer.int.test.ts, apps/worker/test/buyer-outreach.int.test.ts
 - [ ] D19b Paid plans via PayPal subscriptions (awaiting founder OK per plan)
 - [x] D16d RFQ alerts to verified suppliers (daily digest, opt-out) — 0.9.10, apps/worker/test/rfq-alerts.int.test.ts
 - [x] D16e Supplier terms published + portal acceptance + agreed rates + expected commission on accepted quotes (owner item 8) — 0.9.11, packages/core/test/supplier-terms.test.ts, apps/api/test/supplier.int.test.ts
