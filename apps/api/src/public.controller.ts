@@ -68,12 +68,18 @@ export class PublicController {
         SELECT o.product_id, count(*) n FROM affiliate_clicks k JOIN offers o ON o.id=k.offer_id WHERE k.clicked_at > now() - interval '30 days' GROUP BY 1)
       SELECT p.id, p.slug, p.title, c.slug category, b.price::float, b.currency_code, b.model, b.price_observed_at, b.country_code, b.availability, b.delivery_info,
              (SELECT i.url FROM product_images i WHERE i.product_id=p.id ORDER BY i.sort_order LIMIT 1) image,
+             (SELECT count(DISTINCT q.id)::int FROM products q JOIN offers qo ON qo.product_id=q.id AND qo.status='active' AND qo.country_code=b.country_code
+               WHERE product_family(q.title) = product_family(p.title) AND q.status='active' AND q.merged_into IS NULL) options,
              CASE WHEN $10 = '' THEN 0 ELSE ts_rank(p.search_tsv, to_tsquery('simple', $10)) END rank, count(*) OVER() total
         FROM products p JOIN best b ON b.product_id=p.id LEFT JOIN categories c ON c.id=p.category_id LEFT JOIN demand d ON d.product_id=p.id
        WHERE p.status='active' AND p.merged_into IS NULL AND ($6 OR NOT p.is_synthetic)
          AND ($1 = '' OR ($10 <> '' AND p.search_tsv @@ to_tsquery('simple', $10)) OR p.title ILIKE '%' || $1 || '%')
          AND ($3::text IS NULL OR c.slug=$3 OR c.slug LIKE $3 || '--%')
          AND ($4::numeric IS NULL OR b.price <= $4)
+         -- Variant grouping (migration 0043): sizes/colours of one product show as one card, its cheapest option.
+         AND NOT EXISTS (SELECT 1 FROM products q JOIN offers qo ON qo.product_id=q.id AND qo.status='active' AND qo.country_code=b.country_code
+                          WHERE product_family(q.title) = product_family(p.title) AND q.id<>p.id AND q.status='active' AND q.merged_into IS NULL
+                            AND (qo.price < b.price OR (qo.price = b.price AND q.id < p.id)))
        ORDER BY CASE WHEN $9::boolean THEN row_number() OVER (PARTITION BY coalesce(p.brand_id::text, lower(split_part(p.title, ' ', 1) || ' ' || split_part(p.title, ' ', 2)))
                                 ORDER BY p.featured_rank NULLS LAST, p.published_at DESC NULLS LAST) END,
                 -- Recommended order (home page): verified value first. In stock, a recent price check, a known delivery estimate,
@@ -192,9 +198,14 @@ export class PublicController {
         FROM product_links l JOIN products r ON r.id=l.related_id AND r.status='active' LEFT JOIN categories c ON c.id=r.category_id
         JOIN LATERAL (SELECT price, currency_code, model, price_observed_at FROM offers WHERE product_id=r.id AND status='active' ORDER BY price LIMIT 1) best ON true
        WHERE l.product_id=$1 ORDER BY l.score DESC LIMIT 6`, [p.id])).rows;
+    // Other sizes / colours of the same product (variant grouping, migration 0043).
+    const options = (await this.db.query(`SELECT r.slug, r.title, best.price::float price, best.currency_code
+        FROM products r JOIN LATERAL (SELECT price, currency_code FROM offers WHERE product_id=r.id AND status='active' AND availability<>'out_of_stock' ORDER BY price LIMIT 1) best ON true
+       WHERE r.status='active' AND r.merged_into IS NULL AND r.id<>$1 AND product_family(r.title) = product_family($2)
+       ORDER BY r.title LIMIT 24`, [p.id, p.title])).rows;
     // Affiliate offers are shown with a redirect URL; direct offers go to cart. Never mixed (S3.I).
     return {
-      product, specs, images, related, seo,
+      product, specs, images, related, seo, options,
       offers: offers.map((o) => ({ ...o, action: ['affiliate', 'software_affiliate', 'lead_gen'].includes(o.model) ? { type: 'redirect', url: `/go/${o.id}` }
         // Buy now only when a real payment can be taken in that country; on PayPal sandbox in production the product still shows, without a checkout.
         : paymentsLive(o.country_code) ? { type: 'add_to_cart', offerId: o.id } : { type: 'unavailable', reason: 'Checkout for this item opens soon' } })),

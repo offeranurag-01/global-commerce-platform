@@ -20,7 +20,8 @@ export function ProductCard({ p, market }: { p: SearchResult; market?: string })
         <h3 className="font-sans text-sm font-medium leading-snug text-ink-900">
           <Link href={`/p/${p.slug}`} className="line-clamp-2 after:absolute after:inset-0 hover:text-teal-800">{cleanTitle(p.title, 70)}</Link>
         </h3>
-        <p className="mt-auto pt-3 text-lg font-bold tabular text-ink-900">{money(p.price, p.currency_code)}</p>
+        <p className="mt-auto pt-3 text-lg font-bold tabular text-ink-900">{(p.options ?? 1) > 1 && <span className="text-sm font-medium text-ink-500">From </span>}{money(p.price, p.currency_code)}</p>
+        {(p.options ?? 1) > 1 && <p className="text-xs text-teal-700">{p.options} sizes / options</p>}
         <p className="mt-0.5 flex items-center gap-1 text-xs text-ink-500">
           <Icon name={partner ? 'store' : 'truck'} size={14} className="text-ink-400" />
           <span>{partner ? 'Partner store' : 'Sold by BuySense'}{abroad ? ` · ${p.country_code} store` : ''} · checked {ago(p.price_observed_at)}</span>

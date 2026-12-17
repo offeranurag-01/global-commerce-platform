@@ -28,7 +28,7 @@ export async function api<T>(path: string, init?: RequestInit & { revalidate?: n
   }
 }
 
-export interface SearchResult { id: string; slug: string; title: string; category: string | null; price: number; currency_code: string; model: string; price_observed_at: string; image?: string | null; country_code?: string; availability?: string | null; delivery_info?: string | null }
+export interface SearchResult { id: string; slug: string; title: string; category: string | null; price: number; currency_code: string; model: string; price_observed_at: string; image?: string | null; country_code?: string; availability?: string | null; delivery_info?: string | null; options?: number }
 export interface Markets { countries: { code: string; name: string; currency_code: string; languages: string[] }[]; categories: { slug: string; name: string }[] }
 
 export function money(amount: number, currency: string) {

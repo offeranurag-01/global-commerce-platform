@@ -154,6 +154,21 @@ describe('public catalogue and affiliate redirect', () => {
     expect(slugs.indexOf('zr-a')).toBeLessThan(slugs.indexOf('om-1'));
     await db.query(`DELETE FROM products WHERE slug IN ('zr-a','zr-b','zr-c','om-1')`);
   });
+  it('groups sizes of one product into one card ("From" price, option count) and lists the other options on the product page', async () => {
+    const cat = (await db.query(`SELECT id FROM categories WHERE slug='electronics--laptops'`)).rows[0].id;
+    for (const [slug, title, price] of [['sk-67', 'Satin Midi Skirt 6-7', 25], ['sk-89', 'Satin Midi Skirt 8-9 Years', 22], ['sk-xl', 'Satin Midi Skirt - XL', 30], ['ph-15', 'Phone 15', 500], ['ph-14', 'Phone 14', 400]] as const) {
+      const id = (await db.query(`INSERT INTO products (slug, title, product_type, category_id, status) VALUES ($1,$2,'physical',$3,'active') RETURNING id`, [slug, title, cat])).rows[0].id;
+      await db.query(`INSERT INTO offers (product_id, model, country_code, currency_code, price, status, availability, source_merchant, source_product_id, tracked_url) VALUES ($1,'affiliate','US','USD',$2,'active','in_stock','shop',$3,'https://t.example/x')`, [id, price, slug]);
+    }
+    const skirts = (await request(http).get('/catalog/search?q=satin&country=US').expect(200)).body.results;
+    expect(skirts).toHaveLength(1);
+    expect(skirts[0]).toMatchObject({ slug: 'sk-89', price: 22, options: 3 });
+    const phones = (await request(http).get('/catalog/search?q=phone&country=US').expect(200)).body.results.map((x: { slug: string }) => x.slug);
+    expect(phones.sort()).toEqual(['ph-14', 'ph-15']); // model numbers are different products
+    const d = (await request(http).get('/catalog/products/sk-67').expect(200)).body;
+    expect(d.options.map((o: { slug: string }) => o.slug).sort()).toEqual(['sk-89', 'sk-xl']);
+    await db.query(`DELETE FROM products WHERE slug IN ('sk-67','sk-89','sk-xl','ph-15','ph-14')`);
+  });
   it('Merchant feed lists only costed US direct-sale items in stock with a photo, shipping included in the price, never affiliate offers', async () => {
     expect((await request(http).get('/catalog/merchant-feed').expect(200)).body.items).toEqual([]); // the laptop is an affiliate offer
     const cat = (await db.query(`SELECT id FROM categories WHERE slug='electronics--laptops'`)).rows[0].id;

@@ -9,7 +9,7 @@ import { Icon } from '@/components/ui/Icon';
 import { breadcrumbLd, ldJson } from '@/lib/seo';
 
 interface Offer { id: string; model: string; price: number; currency_code: string; availability: string; delivery_info: string | null; shipping_price: number | null; country_code: string; price_observed_at: string; merchant: string | null; merchant_rating: number | null; action: { type: 'redirect'; url: string } | { type: 'add_to_cart'; offerId: string } | { type: 'unavailable'; reason: string } }
-interface ProductResp { product: { id: string; slug: string; title: string; description: string | null; brand: string | null; category_name: string | null; category_slug?: string | null; benefits: string[] | null; limitations: string[] | null; indexable: boolean; status: string }; specs: { key: string; value: string; unit: string | null }[]; images: { url: string; alt_text: string | null }[]; offers: Offer[]; related?: SearchResult[]; seo?: { title: string | null; description: string | null } | null }
+interface ProductResp { product: { id: string; slug: string; title: string; description: string | null; brand: string | null; category_name: string | null; category_slug?: string | null; benefits: string[] | null; limitations: string[] | null; indexable: boolean; status: string }; specs: { key: string; value: string; unit: string | null }[]; images: { url: string; alt_text: string | null }[]; offers: Offer[]; related?: SearchResult[]; options?: { slug: string; title: string; price: number; currency_code: string }[]; seo?: { title: string | null; description: string | null } | null }
 
 async function load(slug: string) { return /^[a-z0-9-]{1,200}$/.test(slug) ? api<ProductResp>(`/catalog/products/${slug}`, { revalidate: 300 }) : null; }
 
@@ -74,6 +74,18 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
         <div>
           {p.brand && <p className="text-sm font-semibold uppercase tracking-wide text-teal-700">{p.brand}</p>}
           <h1 className="mt-1 text-2xl leading-snug md:text-3xl">{title}</h1>
+          {!!d.options?.length && (() => {
+            // Other sizes / colours (variant grouping): label each by the part of its title that differs.
+            const all = [{ slug: p.slug, title: p.title, price: d.offers[0]?.price ?? 0, currency_code: d.offers[0]?.currency_code ?? 'USD' }, ...d.options!].sort((a, b) => a.title.localeCompare(b.title, 'en', { numeric: true }));
+            let n = 0; const t0 = all[0]!.title; while (n < t0.length && all.every((o) => o.title[n] === t0[n])) n++;
+            const label = (t: string) => t.slice(n).replace(/^[\s,–|/(-]+|[\s)]+$/g, '') || t;
+            return (
+              <div className="mt-4"><p className="text-sm font-medium text-ink-600">Options</p>
+                <ul className="mt-2 flex flex-wrap gap-2 text-sm">{all.map((o) => (
+                  <li key={o.slug}>{o.slug === p.slug ? <span aria-current="true" className="inline-block rounded-lg border-2 border-teal-700 px-3 py-1 font-semibold">{label(o.title)}</span>
+                    : <Link href={`/p/${o.slug}`} className="inline-block rounded-lg border border-line px-3 py-1 hover:border-teal-700">{label(o.title)} <span className="text-ink-500">{money(o.price, o.currency_code)}</span></Link>}</li>))}</ul></div>
+            );
+          })()}
 
           {/* Buy box: price, shipping, delivery, stock and returns, all from the offer itself */}
           <div className="mt-6 rounded-2xl border border-line bg-white p-5 shadow-card md:p-6">
