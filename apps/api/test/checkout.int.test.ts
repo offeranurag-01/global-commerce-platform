@@ -63,6 +63,13 @@ afterAll(async () => { await app?.close(); await db?.end(); mock.close(); });
 const order = (extra: Record<string, unknown> = {}) => ({ email: 'b@example.com', country: 'US', idempotencyKey: key(), items: [{ offerId, quantity: 2 }], shippingAddress: addr, ...extra });
 
 describe('checkout gates', () => {
+  it('quotes the order summary from the database (price, shipping, total)', async () => {
+    const r = await request(srv).get(`/checkout/quote/${offerId}?country=US&qty=2`).expect(200);
+    expect(r.body).toMatchObject({ title: 'Desk lamp', unitPrice: 50, quantity: 2, subtotal: 100, shipping: 10, tax: 0, total: 110, currency: 'USD', available: true });
+    const gb = await request(srv).get(`/checkout/quote/${offerId}?country=GB&qty=1`).expect(200);
+    expect(gb.body.available).toBe(false);
+    await request(srv).get(`/checkout/quote/${affOfferId}`).expect(404);
+  });
   it('is closed by default and says why', async () => {
     const r = await request(srv).get('/checkout/availability/US').expect(200);
     expect(r.body.available).toBe(false);

@@ -6,7 +6,7 @@
  * - Idempotency key on order creation and PayPal-Request-Id on create/capture (S27.8).
  * - Every precondition of the S7.6 gate is checked; failures return the reason (no fake checkout).
  */
-import { Body, Controller, Headers, HttpCode, Param, Post, Req, BadRequestException, ConflictException, NotFoundException, ForbiddenException, Get } from '@nestjs/common';
+import { Body, Controller, Headers, HttpCode, Param, Post, Req, Query, BadRequestException, ConflictException, NotFoundException, ForbiddenException, Get } from '@nestjs/common';
 import type { Request } from 'express';
 import { loadSession } from './auth.js';
 import type pg from 'pg';
@@ -53,6 +53,42 @@ export class CheckoutController {
     const route = selectPaymentProvider(country, flagsFromEnv(this.env()), this.env());
     const blockers = await this.gateBlockers(country, route.provider !== null);
     return { available: blockers.length === 0, provider: route.provider, mode: route.mode, reasons: blockers };
+  }
+
+  /**
+   * Order summary for the checkout page (product, photo, variant, unit price, subtotal, shipping, tax, total).
+   * Same price rules as order creation; read-only, so the page can show what PayPal will charge before paying.
+   * Vouchers/referral discounts are applied when the order is created and shown on the PayPal page.
+   */
+  @Get('checkout/quote/:offerId')
+  async quote(@Param('offerId') offerId: string, @Query('country') countryQ?: string, @Query('qty') qtyQ?: string) {
+    if (!/^[0-9a-f-]{36}$/.test(offerId)) throw new BadRequestException();
+    const country = /^[A-Z]{2}$/.test(countryQ ?? '') ? countryQ! : 'US';
+    const quantity = Math.min(20, Math.max(1, Math.floor(Number(qtyQ) || 1)));
+    const x = (await this.db.query(`
+      SELECT o.id, o.model, o.price::float price, o.list_price::float list_price, o.currency_code, o.country_code, o.availability, o.status, o.location_eligibility, o.delivery_info,
+             (CASE WHEN o.model IN ('dropship','print_on_demand') AND o.cost_breakdown IS NOT NULL THEN 0 ELSE o.shipping_price END)::float shipping,
+             p.title, p.slug, v.attributes variant,
+             (SELECT url FROM product_images i WHERE i.product_id = p.id ORDER BY sort_order LIMIT 1) image
+        FROM offers o JOIN products p ON p.id = o.product_id LEFT JOIN product_variants v ON v.id = o.variant_id
+       WHERE o.id = $1`, [offerId])).rows[0];
+    if (!x || !DIRECT_MODELS.includes(x.model)) throw new NotFoundException('offer not found');
+    const reasons: string[] = [];
+    if (x.status !== 'active' || x.availability !== 'in_stock') reasons.push('This item is not available right now.');
+    if (x.country_code !== country && !(x.location_eligibility ?? []).includes(country)) reasons.push(`This item does not ship to ${country}.`);
+    const mu = CURRENCY_MINOR_UNITS[x.currency_code] ?? 2;
+    const round = (n: number) => Math.round(n * 10 ** mu) / 10 ** mu;
+    const subtotal = round(x.price * quantity);
+    const shipping = x.model === 'digital' ? 0 : x.shipping;
+    const tax = 0; // same as order creation: no tax is added at checkout
+    const variant = x.variant && typeof x.variant === 'object' ? Object.entries(x.variant as Record<string, unknown>).map(([k, val]) => `${k}: ${String(val)}`).join(', ') || null : null;
+    return {
+      offerId: x.id, title: x.title, slug: x.slug, image: x.image ?? null, variant, model: x.model,
+      currency: x.currency_code, unitPrice: x.price, listPrice: x.list_price, quantity, subtotal,
+      shipping: shipping == null ? null : round(shipping), shippingIncluded: shipping === 0 && x.model !== 'digital',
+      tax, total: shipping == null ? null : round(subtotal + shipping + tax), deliveryInfo: x.delivery_info ?? null,
+      available: reasons.length === 0, reasons,
+    };
   }
 
   private async gateBlockers(country: string, paymentConfigured: boolean, offerChecks?: { deliveryCostKnown: boolean; profitabilityPositive: boolean }, adminSandboxTest = false) {
