@@ -26,7 +26,9 @@ export const nameMatches = (keyword: string, name: string) => {
 export const EVERYDAY_DEMAND = ['phone holder', 'phone case', 'charging cable', 'wireless charger', 'earbuds', 'bluetooth speaker', 'led strip lights', 'night light',
   'kitchen gadget', 'silicone utensil', 'vegetable chopper', 'storage organizer', 'makeup brush', 'hair clip', 'nail art', 'jewelry box', 'pet toy', 'dog leash', 'cat toy',
   'yoga mat', 'resistance band', 'water bottle', 'car phone mount', 'car organizer', 'desk organizer', 'laptop stand', 'mouse pad', 'keychain', 'wallet', 'backpack',
-  'baby toy', 'kids puzzle', 'christmas ornament', 'gift box', 'scented candle', 'throw blanket', 'heated', 'massager', 'sunglasses', 'watch band'];
+  'baby toy', 'kids puzzle', 'christmas ornament', 'gift box', 'scented candle', 'throw blanket', 'heated', 'massager', 'sunglasses', 'watch band',
+  // US electronics (owner checklist: earbuds and electronics were missing): accessories CJ ships from US stock
+  'power bank', 'smart watch', 'ring light', 'usb hub', 'gaming headset', 'webcam', 'tablet stand', 'mini projector', 'bluetooth tracker', 'portable fan'];
 
 export const productFinder: AgentHandler = async (ctx) => {
   // 1) Collect demand from the last 7 days.
