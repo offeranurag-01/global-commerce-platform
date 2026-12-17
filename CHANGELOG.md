@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.15 — 17 Dec 2026 — RFQ first answer in 20 minutes + buyer email ramp to 400/day (owner directions 17:34 and 17:39 UTC)
+Migrations 0054, 0055.
+- A40 answers every confirmed RFQ within about 20 minutes (confirmation queues an A40 run; the site ticks every 5 minutes): 2-3 candidate suppliers, verified BuySense suppliers' catalogue items first, then suppliers from one web search (kept only if their page was in the search results). Prices as shown on public pages; landed cost only as an estimate when shipping is known. Labelled "indicative, not yet verified quotes"; web suppliers marked "not verified by BuySense", never called partners. If nothing is found, the buyer gets an honest "we're working on it". Stored in `rfq_first_answers` with minutes taken.
+- Pilot email, partner email and RFQ confirmation email now say: first options within about 20 minutes, verified quotes to follow (aim 3+ within 72 h).
+- Buyer email ramp: 75 a day from 18 Dec, +5 a day, up to 400 (owner range 300-500; hard ceiling 500). Holds automatically and raises an urgent owner action if 7-day bounces pass 3%, spam complaints pass 0.1% (a "spam/abuse" reply counts) or the mail server throttles. Keeps 100 of the mailbox's 1,000 messages/24 h for order emails. "Resume ramp" in Admin → Procurement. Discovery asks for up to 20 companies per search.
+
 ## 0.9.14 — 17 Dec 2026 — $1B GMV strategy, divisions part (owner-approved plan, sections 3–5)
 Migration 0053.
 - Buyer outreach (A37): companies with about USD 50M–2B revenue in 7 categories (packaging, MRO/industrial, electronics parts, textiles/apparel, home and gift retail, IT hardware, solar/electrical); US every other hour, then GB, CA, AU, AE, SG (no EU); US prospects sent first. Still 25/day.

@@ -1,5 +1,8 @@
 # Project status
 
+## 17 Dec 2026 — 0.9.15 RFQ first answer + email ramp
+Every confirmed RFQ gets first (unverified, clearly labelled) supplier options within ~20 minutes. Buyer emails ramp 75 → +5/day → 400 with automatic hold on bounces/complaints/throttling. Next: supplier terms version effective 1 Jan 2027 (RFQ 1.5%, Business 2%, India desk 3%, savings 15%; owner approved in the GMV strategy thread).
+
 ## 17 Dec 2026 — 0.9.14 $1B GMV strategy (divisions part)
 Outreach aimed at $50M–2B companies in 7 categories, US first; free sourcing pilot + India sourcing desk email; channel-partner emails; suppliers in the same categories; GMV counts only PO/invoice/supplier-confirmed orders. Weekly numbers go to the GMV strategy thread on Mondays.
 

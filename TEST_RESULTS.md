@@ -1,5 +1,12 @@
 # Test results
 
+## 17 Dec 2026 — 0.9.15 RFQ first answer + email ramp
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/worker` | **155 / 155 pass**; root build pass | first answer once per RFQ, verified catalogue first, unverified suppliers excluded/labelled, minutes recorded, honest no-match email; ramp 25→75→+5→400, ceiling 500, held cap; hold + owner action on >3% bounces; spam reply = complaint |
+| `@gacp/api` integration | **95 / 95 pass** | |
+| `@gacp/web` | **20 / 20 pass** | |
+
 ## 17 Dec 2026 — 0.9.14 GMV strategy (divisions part)
 | Suite | Result | Covers |
 |---|---|---|
