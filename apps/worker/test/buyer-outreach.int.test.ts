@@ -4,6 +4,7 @@ import pg from 'pg';
 import { migrate, seed, setMailTransportForTests, outreachStopToken } from '@gacp/db';
 import { buyerOutreach, recordBuyerReply, composeBuyerOutreach, buyerFocus, buyerDailyCap, rampHealthProblem } from '../src/handlers/buyer-outreach.js';
 import { supplierOutreach } from '../src/handlers/outreach.js';
+import { setCrawlerFetchForTests } from '../src/handlers/company-crawler.js';
 
 const DB = process.env.TEST_DATABASE_URL!;
 const env = { DATABASE_URL: DB, SMTP_HOST: 'smtp.example.test', SMTP_USER: 'info@buysense.test', SMTP_PASSWORD: 'x', APP_ENCRYPTION_KEY: 'k', SITE_URL: 'https://buysense.online' };
@@ -22,6 +23,7 @@ beforeAll(async () => {
   db = new pg.Pool({ connectionString: DB });
   await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await migrate(db); await seed(db);
+  setCrawlerFetchForTests(async () => ({ ok: false, status: 503, text: async () => '' }), async () => false); // no network in tests
   setMailTransportForTests(() => ({ sendMail: async (m: any) => { sent.push(m); return { messageId: `m${sent.length}` }; }, verify: async () => true }));
 });
 afterAll(async () => { await db?.end(); });
@@ -32,7 +34,7 @@ describe('buyer outreach (T-item6)', () => {
   it('settings from the migration: 25 a day, one follow-up, 8 countries, no EU', async () => {
     const v = (await db.query(`SELECT value FROM system_settings WHERE key='buyer_outreach'`)).rows[0].value;
     expect(v.ramp).toEqual([25]); expect(v.followUpDays).toEqual([7]);
-    expect(v.linear).toEqual({ startDate: '2026-12-18', start: 75, perDay: 5, max: 400 }); // owner 17 Dec 17:39 UTC
+    expect(v.linear).toEqual({ startDate: '2026-12-18', start: 75, perDay: 5, max: 250 }); // owner 17 Dec 17:39 + 17:54 UTC
     expect(v.countries).toEqual(['US', 'CA', 'GB', 'AU', 'NZ', 'IN', 'AE', 'SG']);
     expect(v.countries.some((c: string) => ['DE', 'FR', 'IT', 'ES', 'NL', 'IE'].includes(c))).toBe(false);
   });
@@ -69,14 +71,14 @@ describe('buyer outreach (T-item6)', () => {
     for (let h = 0; h < 24; h++) expect(['US', 'GB']).toContain(buyerFocus(new Date(Date.UTC(2026, 11, 17, h)), ['US', 'GB']).country);
   });
 
-  it('owner ramp: 25 before 18 Dec, 75 on 18 Dec, +5 a day, max 400; a held ramp stays put (owner 17 Dec 17:39 UTC)', () => {
-    const r = { ...s, linear: { startDate: '2026-12-18', start: 75, perDay: 5, max: 400 } };
+  it('owner ramp: 25 before 18 Dec, 75 on 18 Dec, +5 a day, max 250; a held ramp stays put (owner 17 Dec 17:39 UTC)', () => {
+    const r = { ...s, linear: { startDate: '2026-12-18', start: 75, perDay: 5, max: 250 } };
     expect(buyerDailyCap(r, new Date('2026-12-17T20:00:00Z'))).toBe(25);
     expect(buyerDailyCap(r, new Date('2026-12-18T06:00:00Z'))).toBe(75);
     expect(buyerDailyCap(r, new Date('2026-12-19T06:00:00Z'))).toBe(80);
     expect(buyerDailyCap(r, new Date('2027-01-17T06:00:00Z'))).toBe(225);
-    expect(buyerDailyCap(r, new Date('2027-06-01T06:00:00Z'))).toBe(400);
-    expect(buyerDailyCap({ ...r, linear: { ...r.linear, max: 5000 } }, new Date('2028-06-01T06:00:00Z'))).toBe(500); // hard ceiling
+    expect(buyerDailyCap(r, new Date('2027-06-01T06:00:00Z'))).toBe(250);
+    expect(buyerDailyCap({ ...r, linear: { ...r.linear, max: 5000 } }, new Date('2028-06-01T06:00:00Z'))).toBe(250); // hard ceiling (owner split)
     expect(buyerDailyCap({ ...r, rampHeld: { at: 'x', cap: 90, reason: 'r' } }, new Date('2027-01-17T06:00:00Z'))).toBe(90);
     const cfg = { maxBounceRate: 0.03, maxComplaintRate: 0.001, minSample: 50, mailboxDailyLimit: 1000, mailboxReserve: 100 };
     expect(rampHealthProblem({ sent: 40, bounces: 10, complaints: 0 }, cfg)).toBeNull(); // too few to judge
@@ -137,7 +139,7 @@ describe('buyer email ramp guard (owner: not marked as spam)', () => {
   it('holds the ramp and tells the owner when bounces pass 3%, and a spam reply counts as a complaint', async () => {
     const actions: any[] = [];
     const c = (now: Date) => ({ ...(ctx(now) as any), ownerAction: async (a: any) => { actions.push(a); return true; } }) as never;
-    await db.query(`UPDATE system_settings SET value = (value - 'rampHeld') || '{"enabled":true,"linear":{"startDate":"2026-12-18","start":75,"perDay":5,"max":400}}'::jsonb WHERE key='buyer_outreach'`);
+    await db.query(`UPDATE system_settings SET value = (value - 'rampHeld') || '{"enabled":true,"linear":{"startDate":"2026-12-18","start":75,"perDay":5,"max":250}}'::jsonb WHERE key='buyer_outreach'`);
     for (let i = 0; i < 60; i++) {
       const h = `bulk${i}.com`; await add(h, 'US', `info@${h}`);
       const id = (await db.query(`SELECT id FROM buyer_prospects WHERE host=$1`, [h])).rows[0].id;

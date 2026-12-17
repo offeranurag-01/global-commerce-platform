@@ -56,6 +56,18 @@ async function catalogueOptions(ctx: AgentContext, r: Rfq): Promise<FirstAnswerO
     moq: x.moq, shippingEstimate: null, note: x.lead_days != null ? `Lead time ${x.lead_days} days (supplier's catalogue)` : null }));
 }
 
+/** Supplier prospects already in our database (found on their own sites), matched by category or industry. Not verified. */
+async function prospectOptions(ctx: AgentContext, r: Rfq, want: number): Promise<FirstAnswerOption[]> {
+  if (want <= 0) return [];
+  const rows = (await ctx.db.query(`SELECT name, website, feed_url, country_code, kind FROM partner_prospects
+     WHERE kind IN ('manufacturer','wholesaler','distributor') AND status NOT IN ('rejected','not_suitable')
+       AND EXISTS (SELECT 1 FROM unnest(categories) c WHERE to_tsvector('simple', c) @@ to_tsquery('simple', $1))
+     ORDER BY (feed_url IS NOT NULL) DESC, created_at LIMIT $2`,
+    [r.terms.split(/\s+/).filter((w) => /^[a-z0-9]{3,}$/i.test(w)).map((w) => `${w}:*`).join(' | ') || 'zzzz', want])).rows;
+  return rows.map((x) => ({ supplier: x.name, url: x.feed_url ?? x.website, country: x.country_code ?? null, verified: false, unitPrice: null, currency: null, moq: null, shippingEstimate: null,
+    note: `${x.kind === 'manufacturer' ? 'Manufacturer' : x.kind === 'wholesaler' ? 'Wholesaler' : 'Distributor'} in this category; ask for a quote${x.feed_url ? ' (catalogue on their site)' : ''}` }));
+}
+
 async function webOptions(ctx: AgentContext, r: Rfq, want: number): Promise<{ options: FirstAnswerOption[]; costUsd: number }> {
   if (want <= 0 || !llmConfigured(ctx.env)) return { options: [], costUsd: 0 };
   const res = await llmComplete(ctx.db, ctx.env, 'A40', { runId: ctx.runId, effort: 'low', maxTokens: 6000, webSearch: { maxUses: 3 },
@@ -86,8 +98,10 @@ export async function rfqFirstAnswers(ctx: AgentContext): Promise<{ answered: nu
   let answered = 0, withOptions = 0;
   for (const r of rfqs) {
     const options = await catalogueOptions(ctx, r);
+    // Web search first for priced options; our own supplier database fills any gap (free, instant).
     const web = await webOptions(ctx, r, 3 - options.length).catch(async (e) => { await ctx.log('warn', 'RFQ first answer search failed', { request: r.id, error: (e as Error).message }); return { options: [], costUsd: 0 }; });
-    const all = [...options, ...web.options].slice(0, 3);
+    const known = await prospectOptions(ctx, r, 3 - options.length - web.options.length);
+    const all = [...options, ...web.options, ...known].slice(0, 3);
     const m = composeFirstAnswer(r, all, ctx.env);
     const sent = await sendMail(ctx.db, ctx.env, { kind: 'rfq_first_answer', to: r.email, subject: m.subject, text: m.text, relatedId: r.id, replyTo: ctx.env.SMTP_USER });
     const minutes = Math.round((ctx.now.getTime() - new Date(r.confirmed_at).getTime()) / 6000) / 10;

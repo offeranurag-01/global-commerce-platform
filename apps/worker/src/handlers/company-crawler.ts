@@ -1,0 +1,193 @@
+/**
+ * Free company-contact pipeline (owner 17 Dec 2026 17:49 UTC "build the free ways", 17:51 UTC "all over the world").
+ * No AI cost, no scraped/leaked/bought lists:
+ * 1. Companies come from Wikidata (CC0 open data: name, official website, country, industry). Other official registries
+ *    (UK Companies House, SEC EDGAR, OpenCorporates) can be added as sources when their keys/terms allow.
+ * 2. A polite crawler reads up to 4 pages of the company's OWN website (home, contact, contact-us, about), respects
+ *    robots.txt, skips sites that say not to harvest or use their addresses, keeps only role addresses on the company's own
+ *    domain (sales@, procurement@, info@ ...; never personal names) and checks the domain has mail (MX) records.
+ * 3. Buyers go to buyer_prospects (sent by the owner's ramp, only to countries in buyer_outreach.countries); suppliers go to
+ *    partner_prospects (supplier outreach). EU companies are never queued until a lawyer confirms.
+ */
+import { promises as dns } from 'node:dns';
+import type { AgentContext } from '../context.js';
+import { acceptableContactEmail } from './outreach.js';
+
+export const EU = new Set(['AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'HU', 'IE', 'IT', 'LV', 'LT', 'LU', 'MT', 'NL', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE',
+  'IS', 'LI', 'NO']); // EEA too: same GDPR rules
+const UA = 'BuySenseBot/1.0 (+https://buysense.online; info@buysense.online)';
+
+/** Industry words → our seven focus categories. Manufacturers become supplier prospects; everyone else buyer prospects. */
+const CATEGORIES: { segment: string; re: RegExp }[] = [
+  { segment: 'packaging buyers', re: /packag|container|corrugat|carton|paper product/i },
+  { segment: 'MRO and industrial supplies buyers', re: /industrial|machinery|engineering|construction|tool|chemical|mining|oil and gas|maintenance/i },
+  { segment: 'electronics components buyers', re: /electronic|semiconductor|component|electrical equipment|automotive/i },
+  { segment: 'textiles and apparel brands', re: /textile|apparel|clothing|fashion|garment|footwear/i },
+  { segment: 'home and gift retailers', re: /retail|home|furniture|gift|consumer goods|department store|houseware|toy/i },
+  { segment: 'IT hardware buyers', re: /information technology|computer|IT service|telecommunication|data cent|software/i },
+  { segment: 'solar and electrical contractors and distributors', re: /solar|renewable|electric(al)? (utility|power|contract)|energy/i },
+];
+const SUPPLIER_RE = /manufactur|producer|\bmill\b|factory|wholesal|distribut|export/i;
+export function classifyIndustry(industry: string): { segment: string; role: 'buyer' | 'supplier' } | null {
+  const c = CATEGORIES.find((x) => x.re.test(industry));
+  const supplier = SUPPLIER_RE.test(industry);
+  if (!c && !supplier) return null;
+  return { segment: c?.segment ?? 'general manufacturing', role: supplier ? 'supplier' : 'buyer' };
+}
+
+// ---------- fetching (injectable for tests) ----------
+type Fetch = (url: string, init?: { headers?: Record<string, string>; signal?: AbortSignal }) => Promise<{ ok: boolean; status: number; url?: string; text: () => Promise<string>; headers?: { get(n: string): string | null } }>;
+let fetchImpl: Fetch = (u, i) => fetch(u, i as RequestInit) as never;
+let mxImpl: (domain: string) => Promise<boolean> = async (d) => { try { return (await dns.resolveMx(d)).length > 0; } catch { return false; } };
+export function setCrawlerFetchForTests(f: Fetch | null, mx?: (domain: string) => Promise<boolean>) { fetchImpl = f ?? ((u, i) => fetch(u, i as RequestInit) as never); if (mx) mxImpl = mx; }
+
+async function get(url: string, maxBytes = 1_500_000): Promise<{ status: number; text: string; finalUrl: string } | null> {
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 8000);
+  try {
+    const r = await fetchImpl(url, { headers: { 'User-Agent': UA, Accept: 'text/html,text/plain' }, signal: ctl.signal });
+    const ct = r.headers?.get('content-type') ?? 'text/html';
+    if (!/text\/|html|xml|json/i.test(ct)) return { status: r.status, text: '', finalUrl: r.url ?? url };
+    return { status: r.status, text: (await r.text()).slice(0, maxBytes), finalUrl: r.url ?? url };
+  } catch { return null; } finally { clearTimeout(t); }
+}
+
+/** robots.txt check for our bot (group "*" or "BuySenseBot"): longest matching Allow/Disallow wins. */
+export function robotsAllows(robots: string, path: string): boolean {
+  let applies = false, seenAgent = false; const rules: { allow: boolean; p: string }[] = [];
+  for (const raw of robots.split(/\r?\n/)) {
+    const line = raw.replace(/#.*/, '').trim(); if (!line) continue;
+    const m = /^([a-z-]+)\s*:\s*(.*)$/i.exec(line); if (!m) continue;
+    const k = m[1]!.toLowerCase(), v = m[2]!.trim();
+    if (k === 'user-agent') { if (!seenAgent) applies = false; seenAgent = true; if (v === '*' || /buysensebot/i.test(v)) applies = true; continue; }
+    seenAgent = false;
+    if (applies && (k === 'allow' || k === 'disallow') && v) rules.push({ allow: k === 'allow', p: v.replace(/\*$/, '') });
+  }
+  const hit = rules.filter((r) => path.startsWith(r.p)).sort((a, b) => b.p.length - a.p.length)[0];
+  return !hit || hit.allow;
+}
+
+/** The site says not to collect or use its addresses for unsolicited mail: respect it. */
+export const NO_HARVEST = /(do not|don't|must not|may not)\s+(harvest|collect|scrape|use (these|this|our) (e-?mail )?address)|no unsolicited|not (to )?be used for (unsolicited|marketing|commercial)|unsolicited (commercial )?(e-?mail|messages?) (is|are) (not|prohibited)/i;
+const ROLE = /^(procurement|purchasing|purchase|sourcing|buying|buyer|supply|supplychain|vendor|vendors|sales|info|contact|contactus|enquir(y|ies)|inquir(y|ies)|hello|office|business|bd|partners?|trade|export|import|orders?|wholesale|general|mail|admin)([._-]?[a-z]{0,10})?@/i;
+const PREFER = ['procurement', 'purchasing', 'sourcing', 'buying', 'supply', 'vendor', 'sales', 'trade', 'export', 'wholesale', 'business', 'partners', 'info', 'contact', 'enquir', 'inquir', 'hello', 'office'];
+
+/** Role addresses on the company's own domain, best first. Personal-looking addresses (first.last@) are never returned. */
+export function extractRoleEmails(html: string, host: string): string[] {
+  const text = html.replace(/&#64;|&#x40;|\s*\[at\]\s*|\s*\(at\)\s*/gi, '@').replace(/&#46;|\s*\[dot\]\s*|\s*\(dot\)\s*/gi, '.');
+  const found = new Set<string>();
+  for (const m of text.matchAll(/(?:mailto:)?([a-z0-9._%+-]{1,64}@[a-z0-9.-]+\.[a-z]{2,24})/gi)) {
+    const e = acceptableContactEmail(decodeURIComponent(m[1]!).split('?')[0], host);
+    if (e && ROLE.test(e)) found.add(e);
+  }
+  const rank = (e: string) => { const i = PREFER.findIndex((p) => e.startsWith(p)); return i < 0 ? 99 : i; };
+  return [...found].sort((a, b) => rank(a) - rank(b));
+}
+
+export interface CrawlResult { status: 'found' | 'no_email' | 'blocked' | 'error'; email?: string; page?: string; note?: string; catalogue?: string }
+
+/** A published catalogue, price list or products page on the company's own site (for supplier comparison later). */
+export function findCatalogueLink(html: string, origin: string): string | null {
+  for (const m of html.matchAll(/<a\b[^>]*href=["']([^"'#]+)["'][^>]*>([\s\S]{0,120}?)<\/a>/gi)) {
+    const label = m[2]!.replace(/<[^>]+>/g, ' ');
+    if (!/price ?list|catalog(ue)?|wholesale|our products|product range|products/i.test(`${label} ${m[1]}`)) continue;
+    try { const u = new URL(m[1]!, origin); if (u.hostname.replace(/^www\./, '') === new URL(origin).hostname.replace(/^www\./, '') && /^https?:$/.test(u.protocol)) return u.toString(); } catch { /* skip */ }
+  }
+  return null;
+}
+
+/** Up to 4 pages of the company's own site. */
+export async function crawlCompany(website: string): Promise<CrawlResult> {
+  let base: URL; try { base = new URL(website); if (!/^https?:$/.test(base.protocol)) return { status: 'error', note: 'bad url' }; } catch { return { status: 'error', note: 'bad url' }; }
+  const origin = `https://${base.hostname}`; const host = base.hostname.replace(/^www\./, '').toLowerCase();
+  const robots = await get(`${origin}/robots.txt`, 200_000);
+  const robotsTxt = robots && robots.status < 400 ? robots.text : '';
+  if (robotsTxt && !robotsAllows(robotsTxt, '/')) return { status: 'blocked', note: 'robots.txt disallows' };
+  let reached = false; let catalogue: string | null = null;
+  for (const path of ['/', '/contact', '/contact-us', '/about']) {
+    if (robotsTxt && !robotsAllows(robotsTxt, path)) continue;
+    const page = await get(`${origin}${path}`);
+    if (!page || page.status >= 400) continue;
+    reached = true;
+    if (NO_HARVEST.test(page.text)) return { status: 'blocked', note: 'site asks not to collect or use its addresses' };
+    catalogue ??= findCatalogueLink(page.text, origin);
+    const emails = extractRoleEmails(page.text, host);
+    for (const e of emails) {
+      if (await mxImpl(e.split('@')[1]!)) return { status: 'found', email: e, page: `${origin}${path}`, ...(catalogue ? { catalogue } : {}) };
+    }
+    await new Promise((r) => setTimeout(r, Number(process.env.CRAWL_DELAY_MS ?? 1000))); // polite: 1 page a second per site
+  }
+  return reached ? { status: 'no_email' } : { status: 'error', note: 'site not reachable' };
+}
+
+// ---------- sources ----------
+const WIKIDATA = 'https://query.wikidata.org/sparql';
+const INDUSTRY_RE = 'packag|container|corrugat|industrial|machinery|engineering|construction|chemical|electronic|semiconductor|electrical|textile|apparel|clothing|garment|retail|furniture|consumer goods|information technology|computer|telecommunication|solar|renewable|energy|wholesale|distribut|logistic|manufactur';
+
+/** One page of Wikidata companies (official website + industry in our categories) for one country. */
+export async function wikidataCompanies(country: string, offset: number, limit = 200): Promise<{ id: string; name: string; website: string; industry: string }[]> {
+  if (!/^[A-Z]{2}$/.test(country)) return [];
+  const q = `SELECT ?item (SAMPLE(?n) AS ?name) (SAMPLE(?w) AS ?website) (SAMPLE(?il) AS ?industry) WHERE {
+  ?c wdt:P297 "${country}". ?item wdt:P17 ?c; wdt:P856 ?w; wdt:P452 ?ind. ?ind rdfs:label ?il FILTER(lang(?il)="en" && REGEX(?il, "${INDUSTRY_RE}", "i"))
+  ?item rdfs:label ?n FILTER(lang(?n)="en")
+  FILTER NOT EXISTS { ?item wdt:P576 ?dissolved }
+} GROUP BY ?item ORDER BY ?item LIMIT ${limit} OFFSET ${Math.max(0, Math.floor(offset))}`;
+  const r = await get(`${WIKIDATA}?format=json&query=${encodeURIComponent(q)}`, 5_000_000);
+  if (!r || r.status >= 400) throw new Error(`wikidata ${r?.status ?? 'unreachable'}`);
+  const rows = (JSON.parse(r.text)?.results?.bindings ?? []) as Record<string, { value: string }>[];
+  return rows.map((b) => ({ id: b.item!.value.replace(/^.*\//, ''), name: b.name?.value ?? '', website: b.website?.value ?? '', industry: b.industry?.value ?? '' }))
+    .filter((x) => x.name && /^https?:\/\//.test(x.website));
+}
+
+/** Worldwide country rotation for sources (EU/EEA excluded): our priority countries first, then the rest of the world. */
+export const SOURCE_COUNTRIES = ['US', 'GB', 'CA', 'AU', 'AE', 'SG', 'IN', 'NZ', 'JP', 'KR', 'CN', 'HK', 'TW', 'MY', 'TH', 'VN', 'ID', 'PH', 'SA', 'QA', 'KW', 'OM', 'BH', 'IL', 'TR',
+  'ZA', 'NG', 'KE', 'EG', 'MA', 'MX', 'BR', 'AR', 'CL', 'CO', 'PE', 'CH', 'PK', 'BD', 'LK'];
+
+/** Keep the crawl queue topped up from Wikidata, one country page at a time. */
+export async function refillCandidates(ctx: AgentContext, minQueued = 300): Promise<{ added: number; country?: string }> {
+  const queued = Number((await ctx.db.query(`SELECT count(*) n FROM company_candidates WHERE status='queued'`)).rows[0].n);
+  if (queued >= minQueued) return { added: 0 };
+  const st = (await ctx.getState<{ wdCountry?: number; wdOffset?: number }>()) ?? {};
+  const ci = (st.wdCountry ?? 0) % SOURCE_COUNTRIES.length; const country = SOURCE_COUNTRIES[ci]!; const offset = st.wdOffset ?? 0;
+  const rows = await wikidataCompanies(country, offset);
+  let added = 0;
+  for (const c of rows) {
+    if (EU.has(country)) continue;
+    const cls = classifyIndustry(c.industry); if (!cls) continue;
+    let host: string; try { host = new URL(c.website).hostname.replace(/^www\./, '').toLowerCase(); } catch { continue; }
+    const r = await ctx.db.query(`INSERT INTO company_candidates (source, external_id, name, website, host, country_code, industry, role, segment)
+      VALUES ('wikidata',$1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING`, [c.id, c.name.slice(0, 160), `https://${host}`, host, country, c.industry.slice(0, 120), cls.role, cls.segment]);
+    if (r.rowCount) added++;
+  }
+  // Next page of this country, or move on when it ran out.
+  await ctx.setState(rows.length >= 200 ? { wdCountry: ci, wdOffset: offset + 200 } : { wdCountry: ci + 1, wdOffset: 0 });
+  return { added, country };
+}
+
+/** Crawl queued companies within a time box; found contacts become buyer or supplier prospects. */
+export async function crawlCandidates(ctx: AgentContext, maxCompanies = 30, timeBoxMs = 120_000): Promise<{ crawled: number; found: number; buyers: number; suppliers: number }> {
+  const started = Date.now(); let crawled = 0, found = 0, buyers = 0, suppliers = 0;
+  const rows = (await ctx.db.query(`SELECT c.* FROM company_candidates c WHERE c.status='queued'
+      AND NOT EXISTS (SELECT 1 FROM buyer_prospects b WHERE b.host=c.host) AND NOT EXISTS (SELECT 1 FROM partner_prospects p WHERE p.host=c.host)
+    ORDER BY (c.role = 'supplier' OR c.country_code = ANY('{US,GB,CA,AU,AE,SG}')) DESC, c.created_at LIMIT $1`, [maxCompanies])).rows;
+  for (const c of rows) {
+    if (Date.now() - started > timeBoxMs) break;
+    crawled++;
+    const r = await crawlCompany(c.website);
+    await ctx.db.query(`UPDATE company_candidates SET status=$2, contact_email=$3, contact_source=$4, note=$5, checked_at=now() WHERE id=$1`, [c.id, r.status, r.email ?? null, r.page ?? null, r.note ?? null]);
+    if (r.status !== 'found') continue;
+    found++;
+    if (c.role === 'buyer') {
+      const ins = await ctx.db.query(`INSERT INTO buyer_prospects (name, website, host, country_code, segment, needs, contact_email, contact_source, discovered_by, audience)
+        VALUES ($1,$2,$3,$4,$5,'{}',$6,$7,'A37-crawl','buyer') ON CONFLICT (host) DO NOTHING`, [c.name, c.website, c.host, c.country_code, c.segment, r.email, r.page]);
+      if (ins.rowCount) buyers++;
+    } else {
+      const kind = /wholesal/i.test(c.industry ?? '') ? 'wholesaler' : /distribut/i.test(c.industry ?? '') ? 'distributor' : 'manufacturer';
+      const ins = await ctx.db.query(`INSERT INTO partner_prospects (kind, name, website, host, country_code, categories, discovered_by, contact_email, contact_source, source_url, feed_url)
+        VALUES ($1,$2,$3,$4,$5,$6,'A37-crawl',$7,$8,$9,$10) ON CONFLICT (host) DO NOTHING`, [kind, c.name, c.website, c.host, c.country_code,
+        [c.segment.replace(/ (buyers|brands|retailers|contractors and distributors)$/, ''), c.industry].filter(Boolean).slice(0, 2), r.email, r.page, `https://www.wikidata.org/wiki/${c.external_id}`, r.catalogue ?? null]);
+      if (ins.rowCount) suppliers++;
+    }
+  }
+  await ctx.log('info', 'company crawl', { crawled, found, buyers, suppliers });
+  return { crawled, found, buyers, suppliers };
+}

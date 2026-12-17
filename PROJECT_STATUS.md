@@ -1,5 +1,8 @@
 # Project status
 
+## 17 Dec 2026 — 0.9.16 free company finder + mailbox split
+Wikidata + own-site crawler feeds buyer and supplier outreach worldwide (no EU) at no AI cost; 250/250/250 mailbox split with warm-up and auto-hold; suppliers offered input sourcing. Not yet live-proven: first real crawl runs after deploy (check Admin → Procurement counts). Companies House / SEC EDGAR / OpenCorporates sources need keys or terms review (not built).
+
 ## 17 Dec 2026 — 0.9.15 RFQ first answer + email ramp
 Every confirmed RFQ gets first (unverified, clearly labelled) supplier options within ~20 minutes. Buyer emails ramp 75 → +5/day → 400 with automatic hold on bounces/complaints/throttling. Next: supplier terms version effective 1 Jan 2027 (RFQ 1.5%, Business 2%, India desk 3%, savings 15%; owner approved in the GMV strategy thread).
 

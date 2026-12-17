@@ -424,7 +424,11 @@ export class SupplierAdminController {
         replies7d: await n(`SELECT count(*) n FROM outreach_log WHERE direction='in' AND buyer_prospect_id IS NOT NULL AND created_at > now() - interval '7 days'`),
         waiting: await n(`SELECT count(*) n FROM buyer_prospects WHERE status='prospect' AND contact_email IS NOT NULL`),
         byCountry: (await this.db.query(`SELECT country_code, count(*)::int prospects, count(*) FILTER (WHERE status<>'prospect')::int contacted FROM buyer_prospects GROUP BY 1 ORDER BY 2 DESC`)).rows,
-      } };
+      },
+      // Free company finder (owner 17 Dec 17:49 UTC): open company data + each company's own contact page.
+      crawl: (await this.db.query(`SELECT count(*) FILTER (WHERE status='queued')::int queued, count(*) FILTER (WHERE status='found')::int found,
+          count(*) FILTER (WHERE status='found' AND role='supplier')::int suppliers, count(*) FILTER (WHERE status='no_email')::int no_email,
+          count(*) FILTER (WHERE status='blocked')::int blocked, count(DISTINCT country_code)::int countries FROM company_candidates`)).rows[0] };
   }
 
   @Post('procurement/outreach/:state') @HttpCode(200)

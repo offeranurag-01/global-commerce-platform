@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.16 — 17 Dec 2026 — Free company finder, mailbox split, suppliers as buyers (owner 17:49–17:58 UTC)
+Migrations 0056, 0057.
+- Free company-contact pipeline (no AI cost; never scraped, leaked or bought lists): companies come from Wikidata open data (name, official website, country, industry) across ~40 non-EU countries; a polite crawler (BuySenseBot, robots.txt respected, 1 page/second, max 4 pages) reads the company's own home/contact/about pages, keeps role addresses on its own domain (procurement@, sales@, info@ …), checks MX records, and skips sites that ask not to collect addresses. Buyers → buyer outreach, manufacturers/wholesalers/distributors → supplier outreach, with any catalogue or price-list link stored. Paid AI discovery only tops up when the crawl finds nothing. Table `company_candidates`; counts in Admin → Procurement.
+- 20-minute RFQ answer also lists matching suppliers from our own database (not verified, ask for a quote).
+- Mailbox split (Hostinger 1,000/day): buyers up to 250, suppliers up to 250, 250 kept for replies. Both streams warm up 75 from 18 Dec, +5 a day, and hold automatically on >3% bounces, >0.1% complaints or throttling.
+- Supplier emails now also offer sourcing for the supplier's own inputs (one combined email; a company is never emailed as both).
+
 ## 0.9.15 — 17 Dec 2026 — RFQ first answer in 20 minutes + buyer email ramp to 400/day (owner directions 17:34 and 17:39 UTC)
 Migrations 0054, 0055.
 - A40 answers every confirmed RFQ within about 20 minutes (confirmation queues an A40 run; the site ticks every 5 minutes): 2-3 candidate suppliers, verified BuySense suppliers' catalogue items first, then suppliers from one web search (kept only if their page was in the search results). Prices as shown on public pages; landed cost only as an estimate when shipping is known. Labelled "indicative, not yet verified quotes"; web suppliers marked "not verified by BuySense", never called partners. If nothing is found, the buyer gets an honest "we're working on it". Stored in `rfq_first_answers` with minutes taken.
