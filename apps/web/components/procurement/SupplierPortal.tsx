@@ -6,7 +6,8 @@ import { ApiError, api, day, money } from './api';
 /** Supplier portal: register → owner verification → catalogue upload, open RFQs and quotes. Everything shown is real data. */
 
 type Supplier = { id: string; company: string; website: string | null; country_code: string; contact_name: string; kind: string; categories: string[]; ships_to: string[];
-  status: 'pending' | 'verified' | 'rejected' | 'suspended'; status_note: string | null; created_at: string };
+  status: 'pending' | 'verified' | 'rejected' | 'suspended'; status_note: string | null; created_at: string; shop_listing?: 'on' | 'off';
+  shop_sync_result?: { listed: number; skippedCount?: number } | null };
 type Me = { email: string; supplier: Supplier | null; counts: { items: number; quotes: number } | null };
 type Rfq = { id: string; request_text: string; details: string | null; quantity: number | null; needed_by: string | null; country_code: string | null; created_at: string;
   quote_id: string | null; quote_status: string | null; quote_unit_price: number | null; quote_currency: string | null };
@@ -59,7 +60,7 @@ export function SupplierPortal() {
         <p className="mt-2 text-xs text-ink-500">{me.counts?.items ?? 0} catalogue items · {me.counts?.quotes ?? 0} quotes · registered {day(s.created_at)}</p>
       </div>
       {s.status === 'verified' && <OpenRfqs />}
-      {(s.status === 'pending' || s.status === 'verified') && <Catalogue />}
+      {(s.status === 'pending' || s.status === 'verified') && <Catalogue shopOn={s.status === 'verified' && s.shop_listing === 'on'} />}
       <MyQuotes />
     </div>
   );
@@ -97,7 +98,7 @@ function Register({ email, onDone }: { email: string; onDone: () => void }) {
   );
 }
 
-function Catalogue() {
+function Catalogue({ shopOn }: { shopOn: boolean }) {
   const [items, setItems] = useState<Item[] | null>(null); const [msg, setMsg] = useState(''); const [errs, setErrs] = useState<string[]>([]); const [busy, setBusy] = useState(false);
   const load = useCallback(async () => setItems(await api<Item[]>('supplier/catalog').catch(() => [])), []);
   useEffect(() => { void load(); }, [load]);
@@ -105,14 +106,15 @@ function Catalogue() {
     setBusy(true); setMsg(''); setErrs([]);
     try {
       if (file.size > 90_000) throw new Error('This file is over 90 KB. Please split it into smaller files.');
-      const r = await api<{ saved: number; errors: string[] }>('supplier/catalog', { method: 'PUT', body: { csv: await file.text() } });
-      if (r.errors.length) setErrs(r.errors); else { setMsg(`${r.saved} rows saved.`); void load(); }
+      const r = await api<{ saved: number; errors: string[]; shop?: { listed: number; withdrawn: number } | null }>('supplier/catalog', { method: 'PUT', body: { csv: await file.text() } });
+      if (r.errors.length) setErrs(r.errors); else { setMsg(`${r.saved} rows saved.${r.shop ? ` ${r.shop.listed} US item${r.shop.listed === 1 ? '' : 's'} in the BuySense shop pipeline${r.shop.withdrawn ? `, ${r.shop.withdrawn} withdrawn` : ''}.` : ''}`); void load(); }
     } catch (e) { setErrs([(e as Error).message]); } finally { setBusy(false); }
   }
   return (
     <div className="card space-y-3">
       <h2 className="text-lg">Catalogue</h2>
-      <p className="text-sm text-ink-600">Upload a CSV with the columns <code>sku, title, unit_price, currency</code> and optionally <code>category, moq, lead_days, stock, ships_from, url</code>. Re-uploading a SKU updates it. Up to 1,000 rows per file. Your catalogue is reviewed by our team; it is not published on the shop automatically.</p>
+      <p className="text-sm text-ink-600">Upload a CSV with the columns <code>sku, title, unit_price, currency</code> and optionally <code>category, moq, lead_days, stock, ships_from, url, us_shipping</code> (your shipping cost per unit to a US address). Re-uploading a SKU updates it. Up to 1,000 rows per file. Your catalogue is not published on the shop automatically: US-stocked items can be sold in the BuySense shop only after we agree dropship terms with you in writing.</p>
+      {shopOn && <p className="rounded-lg bg-teal-50 p-3 text-sm text-teal-800">Dropship agreed: your US-stocked items (ships_from US, USD, us_shipping given, minimum order 1) are sold in the BuySense shop. Our team sends you each order by email to ship. Re-upload your CSV to update cost and stock; items you remove or mark out of stock leave the shop.</p>}
       <input type="file" accept=".csv,text/csv" disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); e.target.value = ''; }} className="text-sm" />
       {msg && <p className="text-sm text-success">{msg}</p>}
       {errs.length > 0 && <ul role="alert" className="list-disc pl-5 text-sm text-danger">{errs.map((x) => <li key={x}>{x}</li>)}</ul>}

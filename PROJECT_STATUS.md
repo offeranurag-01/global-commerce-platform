@@ -1,5 +1,8 @@
 # Project status
 
+## 17 Dec 2026 — 0.9.8 US supplier items in the shop
+Owner item 10: verified portal suppliers' US-stocked items sell in the shop once the owner records their written dropship agreement (Admin → Procurement). Migration 0047. Owner places orders (A42 names supplier + SKU + email).
+
 ## 17 Dec 2026 — 0.9.7 suppliers worldwide
 Owner: buyers and suppliers worldwide. A20 discovery rotates 12 regions, A37 outreach takes countries in turn 06:20–22:20 UTC weekdays, worldwide email wording for non-US suppliers. Migration 0046.
 

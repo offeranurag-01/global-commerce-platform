@@ -1,5 +1,12 @@
 # Test results
 
+## 17 Dec 2026 — 0.9.8 US supplier items in the shop (owner item 10)
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/api` integration | **91 / 91 pass** | eligibility rules; agreement note + verified status required; 2 of 5 items imported as pending US dropship offers at price 0 with supplier cost + US shipping (A15 prices); re-upload updates cost and withdraws dropped items; off withdraws all; audited |
+| `@gacp/worker` integration | **138 / 138 pass** | A42 unchanged behaviour with supplier/SKU in the late-order action |
+| `@gacp/web` | **20 / 20 pass**, typecheck pass | |
+
 ## 17 Dec 2026 — 0.9.7 suppliers worldwide
 | Suite | Result | Covers |
 |---|---|---|

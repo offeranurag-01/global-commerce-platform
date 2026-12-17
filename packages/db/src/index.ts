@@ -42,3 +42,4 @@ export * from './llm.js';
 export * from './referrals.js';
 export * from './security-events.js';
 export * from './outreach.js';
+export * from './supplier-shop.js';
