@@ -358,7 +358,7 @@ export class SupplierAdminController {
   @Get('procurement/rfq-orders')
   async rfqOrders() {
     return (await this.db.query(`SELECT q.id, q.quantity, q.unit_price::float unit_price, q.currency_code, q.commission_kind, q.commission_rate::float commission_rate,
-        q.commission_amount::float commission_amount, q.decided_at, q.buyer_paid_at, q.delivered_at, q.refunded_amount::float refunded_amount, q.cancelled_at,
+        q.commission_amount::float commission_amount, q.decided_at, q.order_confirmed_at, q.gmv_evidence, q.gmv_evidence_ref, q.buyer_paid_at, q.delivered_at, q.refunded_amount::float refunded_amount, q.cancelled_at,
         r.request_text, s.company
       FROM rfq_quotes q JOIN shopping_requests r ON r.id=q.request_id JOIN supplier_accounts s ON s.id=q.supplier_id
       WHERE q.status='accepted' AND NOT q.is_synthetic ORDER BY q.decided_at DESC LIMIT 100`)).rows;
@@ -366,11 +366,17 @@ export class SupplierAdminController {
 
   @Post('procurement/rfq-orders/:id/:event') @HttpCode(200)
   async rfqOrderEvent(@Param('id') id: string, @Param('event') event: string, @Body() body: unknown, @Req() req: { user: SessionUser; ip?: string }) {
-    if (!Uuid.safeParse(id).success || !['paid', 'delivered', 'refund', 'cancelled'].includes(event)) throw new BadRequestException();
-    const q = (await this.db.query(`SELECT id, buyer_paid_at, delivered_at, cancelled_at, quantity, unit_price, fees, refunded_amount FROM rfq_quotes WHERE id=$1 AND status='accepted'`, [id])).rows[0];
+    if (!Uuid.safeParse(id).success || !['confirmed', 'paid', 'delivered', 'refund', 'cancelled'].includes(event)) throw new BadRequestException();
+    const q = (await this.db.query(`SELECT id, order_confirmed_at, buyer_paid_at, delivered_at, cancelled_at, quantity, unit_price, fees, refunded_amount FROM rfq_quotes WHERE id=$1 AND status='accepted'`, [id])).rows[0];
     if (!q) throw new NotFoundException();
     if (q.cancelled_at) throw new BadRequestException('This order is cancelled.');
-    if (event === 'paid') {
+    if (event === 'confirmed') {
+      // GMV log (owner's $1B GMV strategy): only orders backed by a PO, invoice or written supplier confirmation count.
+      const ev = z.object({ evidence: z.enum(['purchase_order', 'invoice', 'supplier_confirmation']), ref: z.string().trim().min(3).max(200) }).safeParse(body ?? {});
+      if (!ev.success) throw new BadRequestException('Say which document confirms the order (purchase order, invoice or supplier confirmation) and its number or reference.');
+      if (q.order_confirmed_at) throw new BadRequestException('Already confirmed.');
+      await this.db.query(`UPDATE rfq_quotes SET order_confirmed_at=now(), gmv_evidence=$2, gmv_evidence_ref=$3, updated_at=now() WHERE id=$1`, [id, ev.data.evidence, ev.data.ref]);
+    } else if (event === 'paid') {
       if (q.buyer_paid_at) throw new BadRequestException('Already marked paid.');
       await this.db.query(`UPDATE rfq_quotes SET buyer_paid_at=now(), updated_at=now() WHERE id=$1`, [id]);
     } else if (event === 'delivered') {
@@ -387,7 +393,7 @@ export class SupplierAdminController {
       if (q.delivered_at) throw new BadRequestException('Delivered orders are refunded, not cancelled.');
       await this.db.query(`UPDATE rfq_quotes SET cancelled_at=now(), updated_at=now() WHERE id=$1`, [id]);
     }
-    await audit(this.db, req.user.id, `rfq_order_${event}`, 'rfq_quote', id, event === 'refund' ? body as Record<string, unknown> : undefined, req.ip);
+    await audit(this.db, req.user.id, `rfq_order_${event}`, 'rfq_quote', id, event === 'refund' || event === 'confirmed' ? body as Record<string, unknown> : undefined, req.ip);
     return { ok: true };
   }
 

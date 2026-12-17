@@ -100,16 +100,18 @@ export const REGIONS = ['the United States', 'the United Kingdom and Ireland', '
   'Canada', 'Australia and New Zealand', 'the Middle East (UAE, Saudi Arabia, Turkey)', 'Latin America (Mexico, Brazil and others)', 'Japan and South Korea', 'Africa'];
 const FOCUS: { kind: ProspectKind; ask: (region: string) => string }[] = [
   { kind: 'dropship', ask: () => 'US-based dropshipping suppliers or wholesale platforms with a reseller API or product feed that ship to US customers from US warehouses within about 7 days' },
-  { kind: 'distributor', ask: (r) => `distributors in ${r} that sell to small businesses (office supplies, cleaning and janitorial, packaging, safety equipment, industrial parts) and offer reseller, export, dropship or API programmes` },
-  { kind: 'manufacturer', ask: (r) => `manufacturers or brands in ${r} that publicly offer wholesale, export, reseller or dropship programmes for online retailers and business buyers` },
-  { kind: 'wholesaler', ask: (r) => `wholesalers or B2B exporters in ${r} with online reseller or trade accounts and published minimum orders, suitable for bulk business purchase requests` },
+  // $1B GMV strategy (owner-approved 17 Dec 2026): suppliers in the seven focus categories; India gets extra turns (India sourcing desk for buyers leaving China).
+  { kind: 'distributor', ask: (r) => `distributors in ${r} in these categories: packaging, MRO and industrial supplies, electronics components, textiles and apparel, home and gift, IT hardware, solar and electrical; that sell to business buyers in volume and offer export, trade or API programmes` },
+  { kind: 'manufacturer', ask: (r) => `manufacturers in ${r} in these categories: packaging, MRO and industrial supplies, electronics components, textiles and apparel, home and gift, IT hardware, solar and electrical; that publicly offer export or wholesale supply to business buyers, with published minimum orders` },
+  { kind: 'manufacturer', ask: () => `export-oriented manufacturers in India in these categories: packaging, MRO and industrial supplies, electronics components, textiles and apparel, home and gift, IT hardware, solar and electrical; that supply international business buyers (ISO or export certifications preferred)` },
+  { kind: 'wholesaler', ask: (r) => `wholesalers or B2B exporters in ${r} in these categories: packaging, MRO and industrial supplies, electronics components, textiles and apparel, home and gift, IT hardware, solar and electrical; with trade accounts and published minimum orders` },
   { kind: 'software', ask: (r) => `software or SaaS vendors used by small businesses (headquartered in ${r} or selling there) that run public reseller or affiliate programmes with an API or partner portal` },
   { kind: 'print_on_demand', ask: (r) => `print-on-demand or custom merchandise suppliers with an API that fulfil from ${r} (exclude Printful and Printify)` },
   { kind: 'digital', ask: (r) => `digital product providers in ${r} (templates, courses, gift cards, software licences) with an official reseller or affiliate programme and an API or feed` },
 ];
 export function discoveryFocus(now: Date) {
   const d = Math.floor(now.getTime() / 86_400_000);
-  const focus = FOCUS[d % FOCUS.length]!; const region = focus.kind === 'dropship' ? 'the United States' : REGIONS[d % REGIONS.length]!;
+  const focus = FOCUS[d % FOCUS.length]!; const region = focus.kind === 'dropship' ? 'the United States' : /^export-oriented manufacturers in India/.test(focus.ask('')) ? 'India' : REGIONS[d % REGIONS.length]!;
   return { kind: focus.kind, region, ask: focus.ask(region) };
 }
 

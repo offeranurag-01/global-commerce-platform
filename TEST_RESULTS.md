@@ -1,5 +1,12 @@
 # Test results
 
+## 17 Dec 2026 — 0.9.14 GMV strategy (divisions part)
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/worker` | **150 / 150 pass**; root build pass | US half of runs, only US/GB/CA/AU/AE/SG, 7 categories + partners every 4th day; pilot and partner emails; India supplier turn |
+| `@gacp/api` integration | **95 / 95 pass** | GMV confirm needs PO/invoice/supplier confirmation + reference, once, audited |
+| `@gacp/web` | **20 / 20 pass** | |
+
 ## 17 Dec 2026 — 0.9.13 GMV + high-ticket buyer focus
 | Suite | Result | Covers |
 |---|---|---|

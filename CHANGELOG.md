@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.14 — 17 Dec 2026 — $1B GMV strategy, divisions part (owner-approved plan, sections 3–5)
+Migration 0053.
+- Buyer outreach (A37): companies with about USD 50M–2B revenue in 7 categories (packaging, MRO/industrial, electronics parts, textiles/apparel, home and gift retail, IT hardware, solar/electrical); US every other hour, then GB, CA, AU, AE, SG (no EU); US prospects sent first. Still 25/day.
+- New buyer email: free sourcing pilot (one RFQ, we aim for 3+ verified quotes by landed cost within 72 h, free for the buyer) and the India sourcing desk. Every 4th day the focus is channel partners (sourcing agents, procurement consultancies, trading houses) with a partnership email asking for a 20-minute call (`buyer_prospects.audience`).
+- Supplier discovery (A20): distributor, manufacturer and wholesaler searches target the same 7 categories; India export manufacturers get their own turn.
+- GMV log: an RFQ order counts as GMV only after the owner records a purchase order, invoice or supplier confirmation with its reference (Admin → Procurement, audited). Daily report GMV uses it.
+
 ## 0.9.13 — 17 Dec 2026 — High-ticket B2B buyer focus + GMV in the daily report (owner $1B GMV goal)
 - Owner direction: USD 1B of orders (GMV) through BuySense in a year at about 1%, from 10–20 high-value clients. A37 buyer discovery now targets mid-sized and large private companies and procurement firms (12 segments: procurement outsourcing, facility management, contractors, hotel groups, hospital groups, manufacturers, 3PL, distributors, IT integrators, retail chains, property, school groups). Same 8 non-EU countries, 25/day cap, approved email and safeguards; no government bodies.
 - Fix shipped earlier today (PR 34): A37 supplier contact lookup and buyer discovery had too small an output budget and found nothing; budget raised, empty results now logged with the stop reason, failed lookups retried (migration 0052).

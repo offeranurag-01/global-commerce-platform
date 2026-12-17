@@ -38,15 +38,32 @@ describe('buyer outreach (T-item6)', () => {
 
   it('email is honest, free for buyers, with opt-out and postal address, and no partner claims', () => {
     const m = composeBuyerOutreach({ name: 'Acme Dental' }, 0, s, env, 'office@acmedental.com');
-    expect(m.text).toContain('no fees for buyers');
-    expect(m.text).toContain('https://buysense.online/rfq');
+    expect(m.text).toContain('It costs you nothing');
+    expect(m.text).toContain('We aim to get you 3 or more quotes');
+    expect(m.text).toContain('India sourcing desk');
+    expect(m.text).toContain('https://buysense.online/rfq/new');
     expect(m.text).toContain('Shashwatek Innovations Pvt Ltd, Lucknow');
     expect(m.text).toContain(`t=${outreachStopToken(env, 'office@acmedental.com')}`);
     expect(m.text).not.toMatch(/partner/i);
     expect(composeBuyerOutreach({ name: 'Acme' }, 1, s, env, 'a@acme.com').text).toMatch(/last follow-up/);
   });
 
-  it('focus rotates through allowed countries only', () => {
+  it('channel partners get a partnership note, not the pilot offer (GMV strategy)', () => {
+    const m = composeBuyerOutreach({ name: 'Delta Sourcing', audience: 'channel_partner' }, 0, s, env, 'info@delta.com');
+    expect(m.subject).toMatch(/^Partnership/);
+    expect(m.text).toContain('20-minute call');
+    expect(m.text).not.toContain('pilot');
+    expect(composeBuyerOutreach({ name: 'Delta', audience: 'channel_partner' }, 1, s, env, 'a@delta.com').subject).toMatch(/^Re: Partnership/);
+  });
+
+  it('focus: US every other hour, then GB/CA/AU/AE/SG only, never EU; 7 categories plus channel partners every 4th day', () => {
+    const all = ['US', 'CA', 'GB', 'AU', 'NZ', 'IN', 'AE', 'SG', 'DE'];
+    const cs = Array.from({ length: 48 }, (_, h) => buyerFocus(new Date(Date.UTC(2026, 11, 17, h)), all).country);
+    expect(cs.filter((c) => c === 'US')).toHaveLength(24);
+    expect(new Set(cs)).toEqual(new Set(['US', 'GB', 'CA', 'AU', 'AE', 'SG']));
+    const days = Array.from({ length: 28 }, (_, d) => buyerFocus(new Date(Date.UTC(2026, 11, d + 1, 10)), all));
+    expect(days.filter((f) => f.audience === 'channel_partner')).toHaveLength(7);
+    expect(new Set(days.filter((f) => f.audience === 'buyer').map((f) => f.segment)).size).toBe(7);
     for (let h = 0; h < 24; h++) expect(['US', 'GB']).toContain(buyerFocus(new Date(Date.UTC(2026, 11, 17, h)), ['US', 'GB']).country);
   });
 
