@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.1 — 17 Dec 2026 — Google AdSense site ownership
+Owner: "yes add that in google ad sense" (buysense.online in the owner's existing AdSense account, publisher pub-7626800676408061).
+- /ads.txt: `google.com, pub-7626800676408061, DIRECT, f08c7922ca5dc8fd`.
+- `<meta name="google-adsense-account" content="ca-pub-7626800676408061">` on every page (env ADSENSE_ACCOUNT overrides).
+- Verification only: no AdSense ad script is loaded, so no ads show on any page (product pages stay clean). Showing ads later is a separate, opt-in change after Google approves the site.
+
 ## 0.8.0 — 17 Dec 2026 — AI shopping agents for shoppers and sellers (S12, S8, S19)
 Owner: "Add these in our website to interact more users" (universal AI shopping agent, AI sales agent for every seller, AI purchasing agent) and "if we don't have that product which users search, one agent should search the product and give them to product agent to add that and also inform customer".
 - /assistant is now the AI shopping agent: table of real store-by-store prices (cheapest incl. delivery first) for the top matches via GET /assistant/compare, plus "Find it for me".
