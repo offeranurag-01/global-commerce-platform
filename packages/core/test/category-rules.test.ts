@@ -9,7 +9,7 @@ const C: CategoryCandidate[] = [
   ['Watches', 'Fashion and Lifestyle'], ['Fashion accessories', 'Fashion and Lifestyle'], ['Hair care', 'Beauty and Personal Care'],
   ['Grooming accessories', 'Beauty and Personal Care'], ['Beauty accessories', 'Beauty and Personal Care'], ['Mobile accessories', 'Electronics'],
   ['Car accessories', 'Automobile Accessories'], ['Pet accessories', 'Pet Products'], ['Grooming accessories', 'Pet Products'],
-  ['Pet toys', 'Pet Products'], ['Pet furniture', 'Pet Products'], ['Cleaning accessories', 'Home and Kitchen'],
+  ['Pet toys', 'Pet Products'], ['Sports equipment', 'Sports and Fitness'], ['Fitness accessories', 'Sports and Fitness'], ['Pet furniture', 'Pet Products'], ['Cleaning accessories', 'Home and Kitchen'],
 ].map(([name, parent], i) => ({ id: `c${i}`, name, parent }));
 const cat = (title: string, src?: string) => { const r = categoriseProduct(title, src, C); return r ? `${r.name}|${C.find((c) => c.id === r.id)!.parent}` : null; };
 
@@ -29,6 +29,12 @@ describe('categoriseProduct (A10 rules v2)', () => {
     expect(cat('Hair Straightener Brush')).toBe('Hair care|Beauty and Personal Care');
     expect(cat('Interactive Cat Toy Ball for Cats')).toBe('Pet toys|Pet Products');
     expect(cat('Dog Leash Reflective')).toBe('Pet accessories|Pet Products');
+  });
+  it('football shirts are sports equipment, not home entertainment (live re-check 17 Dec)', () => {
+    expect(cat('AC Milan Away Player Version Soccer Jersey 2025/26 - L', 'Sports & Entertainment')).toBe('Sports equipment|Sports and Fitness');
+    expect(cat('Olympique Lyonnais Away Soccer Jersey 2025/26 - L')).toBe('Sports equipment|Sports and Fitness');
+    expect(cat('Mystery Gadget', 'Sports & Entertainment')).toBeNull(); // broad feed text alone decides nothing
+    expect(cat('4K Mini Projector for Home Theater')).toBe('Home entertainment|Electronics');
   });
   it('matches whole words only and guesses nothing', () => {
     expect(cat('Lightweight Thermos')).toBeNull(); // "light" inside "lightweight" is not Lighting

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.10.2 — 17 Dec 2026 — Categorisation rules v3 (R10)
+The v2 re-check moved football shirts into Home entertainment because the feed category "Sports & Entertainment" matched the word "entertainment". v3: broad feed words (sports, entertainment) never decide; Sports equipment (jersey, soccer, football…) and Home entertainment (tv, projector…) get their own words; the re-check moves a product only on evidence in its own title and ignores feed text when judging its current category, so the jerseys move to Sports equipment on the next A10 run. Examples now show "from → to".
+
 ## 0.10.1 — 17 Dec 2026 — Product categorisation fix (A10 rules v2, R10)
 Owner rectification checklist: products were landing in the wrong category (a mug under Office furniture, a wallet under Women's clothing, curtains under Home entertainment, a pet hair glove under Hair care).
 - `categoriseProduct()` in @gacp/core (category-keywords.ts): whole-word matching only; generic category-name words (home, office, women, men, fashion…) never decide; gender words are no longer clothing keywords; pet items are scoped to Pet Products only when the title says the item is for an animal (a "cat paw mug" stays a mug); pet grooming has its own words.

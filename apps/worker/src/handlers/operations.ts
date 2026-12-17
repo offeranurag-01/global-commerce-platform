@@ -366,12 +366,14 @@ export const productCategorisation: AgentHandler = async (ctx) => {
     recheck = { checked: batch.length, moved: 0, done: batch.length < 500, examples: [] };
     for (const p of batch) {
       const best = categoriseProduct(p.title, p.source_category, cats);
-      if (!best || best.id === p.category_id || (best.scores.get(p.category_id) ?? 0) > 0) continue;
+      // Only the product's own title counts as evidence here: a feed's broad category text ("Sports & Entertainment")
+      // neither justifies a move nor protects a wrong placement.
+      if (!best || best.id === p.category_id || best.titleScore <= 0 || (best.titleScores.get(p.category_id) ?? 0) > 0) continue;
       // A category the rules can't see (inactive, or a top-level one) is left alone.
       if (!cats.some((c) => c.id === p.category_id)) continue;
       await ctx.db.query(`UPDATE products SET category_id=$2, updated_at=now() WHERE id=$1`, [p.id, best.id]);
       recheck.moved++;
-      if (recheck.examples.length < 5) recheck.examples.push(`${String(p.title).slice(0, 60)} → ${best.name}`);
+      if (recheck.examples.length < 5) recheck.examples.push(`${String(p.title).slice(0, 60)}: ${cats.find((c) => c.id === p.category_id)?.name ?? '?'} → ${best.name}`);
     }
     const next = recheck.done ? { version: CATEGORY_RULES_VERSION, cursor: null, finishedAt: ctx.now.toISOString() }
       : { version: Number(state.version ?? 1), cursor: batch[batch.length - 1].id };
