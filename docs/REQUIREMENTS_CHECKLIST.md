@@ -638,7 +638,8 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 - [x] R6 B2B/RFQ pages, simpler RFQ form, live vs coming-next — 0.10.0
 - [x] R7 Product page cleanup from verified listing text, gallery, buy box, offer comparison — listing-text tests
 - [x] R8 Two-column checkout with persistent summary — audit checkout journey (PayPal test double)
-- [ ] R9 Founder approval of the merge after before/after review
+- [x] R9 Founder approval of the merge after before/after review (PR 20 merged 17 Dec)
+- [x] R10 Categorisation rules v2 + one-off re-check of existing products — packages/core/test/category-rules.test.ts, apps/worker/test/categorisation.int.test.ts
 
 ## Spec observations (found while reading)
 

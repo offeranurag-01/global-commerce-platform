@@ -12,7 +12,7 @@ import {
   scoreProduct, SCORING_PROFILES, DEFAULT_PUBLISH_THRESHOLD, DEFAULT_TARGET_MARGINS, decideDirectSale, sumFixed, sumVariable,
   normaliseText, type ScoringProfileName, type FixedCosts, type VariableRates,
 } from '@gacp/core';
-import { CATEGORY_KEYWORDS, screenProduct, SCREEN_VERSION } from '@gacp/core';
+import { categoriseProduct, CATEGORY_RULES_VERSION, screenProduct, SCREEN_VERSION } from '@gacp/core';
 import type { AgentHandler } from '../context.js';
 
 // ─── A52 Website health ───
@@ -341,28 +341,42 @@ export const productValidation: AgentHandler = async (ctx) => {
     offersActivated: { affiliate: aff.rowCount, direct: direct.rowCount }, supplierOffersGate: supplierGateOpen ? 'open' : 'closed (DROPSHIPPING_ENABLED + Admin → Settings readiness)', supplierOffersWithdrawn: withheld.rowCount, affiliateOffersWaitingForAFFILIATE_ENABLED: waitingAffiliate };
 };
 
-// ─── A10 Categorisation (rule-based keyword match on subcategory names) ───
+// ─── A10 Categorisation (rule-based, explainable: categoriseProduct in @gacp/core) ───
 export const productCategorisation: AgentHandler = async (ctx) => {
-  const cats = (await ctx.db.query(`SELECT id, name FROM categories WHERE parent_id IS NOT NULL AND status='active'`)).rows
-    .map((c) => ({ id: c.id as string, name: c.name as string,
-      tokens: normaliseText(c.name).split(' ').filter((t: string) => t.length > 3).map((t: string) => t.replace(/s$/, '')),
-      keywords: (CATEGORY_KEYWORDS[c.name as string] ?? []).map((k) => ` ${normaliseText(k)} `) }));
+  const cats = (await ctx.db.query(`SELECT c.id, c.name, p.name parent FROM categories c JOIN categories p ON p.id=c.parent_id
+      WHERE c.status='active'`)).rows as { id: string; name: string; parent: string }[];
   // Products still in research or needs_review are retried, so better keywords can place earlier misses.
   const { rows } = await ctx.db.query(`SELECT id, title, source_category FROM products WHERE category_id IS NULL AND merged_into IS NULL
       AND status IN ('research','needs_review','pending') ORDER BY updated_at LIMIT 500`);
   let assigned = 0;
   for (const p of rows) {
-    const title = ` ${normaliseText(p.title)} `;
-    const src = ` ${normaliseText(p.source_category ?? '')} `;
-    let best: { id: string; hits: number } | null = null;
-    for (const c of cats) {
-      // Category words in the title or the feed's own category count double; other keywords once (title first, then feed category).
-      const hits = c.tokens.filter((t) => title.includes(t) || src.includes(t)).length * 2
-        + c.keywords.filter((k) => title.includes(k)).length + c.keywords.filter((k) => src.includes(k)).length * 0.5;
-      if (hits > 0 && (!best || hits > best.hits)) best = { id: c.id, hits };
-    }
+    const best = categoriseProduct(p.title, p.source_category, cats);
     if (best) { await ctx.db.query(`UPDATE products SET category_id=$2, status=CASE WHEN status='needs_review' AND coalesce((compliance->>'legal')::boolean,false) AND coalesce((compliance->>'safety')::boolean,false) THEN 'research' ELSE status END, updated_at=now() WHERE id=$1`, [p.id, best.id]); assigned++; }
     else await ctx.db.query(`UPDATE products SET status='needs_review', updated_at=now() WHERE id=$1 AND status='research'`, [p.id]);
+  }
+  // When the rules improve, products placed by older rules are re-checked (500 a run, resuming from a cursor). A product
+  // moves only when the new rules find nothing for its current category and a keyword match elsewhere, so a
+  // sensible existing choice is never overridden.
+  const state = (await ctx.db.query(`SELECT value FROM system_settings WHERE key='category_recheck'`)).rows[0]?.value ?? {};
+  let recheck: { checked: number; moved: number; done: boolean; examples: string[] } = { checked: 0, moved: 0, done: true, examples: [] };
+  if (Number(state.version ?? 1) < CATEGORY_RULES_VERSION || state.cursor) {
+    const cursor = Number(state.version ?? 1) < CATEGORY_RULES_VERSION && !state.cursor ? '00000000-0000-0000-0000-000000000000' : String(state.cursor);
+    const batch = (await ctx.db.query(`SELECT id, title, source_category, category_id FROM products WHERE category_id IS NOT NULL AND merged_into IS NULL
+        AND id > $1 ORDER BY id LIMIT 500`, [cursor])).rows;
+    recheck = { checked: batch.length, moved: 0, done: batch.length < 500, examples: [] };
+    for (const p of batch) {
+      const best = categoriseProduct(p.title, p.source_category, cats);
+      if (!best || best.id === p.category_id || (best.scores.get(p.category_id) ?? 0) > 0) continue;
+      // A category the rules can't see (inactive, or a top-level one) is left alone.
+      if (!cats.some((c) => c.id === p.category_id)) continue;
+      await ctx.db.query(`UPDATE products SET category_id=$2, updated_at=now() WHERE id=$1`, [p.id, best.id]);
+      recheck.moved++;
+      if (recheck.examples.length < 5) recheck.examples.push(`${String(p.title).slice(0, 60)} → ${best.name}`);
+    }
+    const next = recheck.done ? { version: CATEGORY_RULES_VERSION, cursor: null, finishedAt: ctx.now.toISOString() }
+      : { version: Number(state.version ?? 1), cursor: batch[batch.length - 1].id };
+    await ctx.db.query(`INSERT INTO system_settings (key, value) VALUES ('category_recheck', $1::jsonb)
+        ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value`, [JSON.stringify({ ...next, moved: Number(state.moved ?? 0) + recheck.moved })]);
   }
   // Newly categorised products can be priced (A15 needs the category's margins) and validated (A09) now, not hours later.
   if (assigned > 0) {
@@ -371,7 +385,7 @@ export const productCategorisation: AgentHandler = async (ctx) => {
     if (unpriced > 0) await ctx.enqueueTask('A15', 'run_now', {}, `a15-after-a10-${stamp}`);
     else await ctx.enqueueTask('A09', 'run_now', {}, `a09-after-a10-${stamp}`);
   }
-  return { uncategorised: rows.length, assigned };
+  return { uncategorised: rows.length, assigned, recheck };
 };
 
 // ─── A11 Duplicate detection ───

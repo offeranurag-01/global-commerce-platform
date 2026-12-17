@@ -1,0 +1,53 @@
+/** A10 categorisation rules v2: new imports and the one-off re-check of products placed by older rules. Requires TEST_DATABASE_URL. */
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import pg from 'pg';
+import { migrate, seed } from '@gacp/db';
+import { processJob } from '../src/orchestrator.js';
+
+const DB = process.env.TEST_DATABASE_URL!;
+let db: pg.Pool;
+const a10 = () => processJob(db, { DATABASE_URL: DB }, { id: `c-${Math.random()}`, data: { agentCode: 'A10', trigger: 'manual' }, attemptsMade: 0, opts: { attempts: 1 } } as never) as Promise<any>;
+const catId = async (name: string, parent: string) => (await db.query(`SELECT c.id FROM categories c JOIN categories p ON p.id=c.parent_id WHERE c.name=$1 AND p.name=$2`, [name, parent])).rows[0].id as string;
+const placed = async (slug: string) => (await db.query(`SELECT c.name, p.name parent FROM products x JOIN categories c ON c.id=x.category_id JOIN categories p ON p.id=c.parent_id WHERE x.slug=$1`, [slug])).rows[0];
+const add = async (slug: string, title: string, category: string | null, status = 'active') =>
+  db.query(`INSERT INTO products (slug, title, product_type, status, category_id) VALUES ($1,$2,'physical',$3,$4)`, [slug, title, status, category]);
+
+beforeAll(async () => {
+  db = new pg.Pool({ connectionString: DB });
+  await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
+  await migrate(db); await seed(db);
+});
+afterAll(async () => { await db.end(); });
+
+describe('A10 categorisation', () => {
+  it('re-checks products placed by older rules, moves only clear mistakes, then stops', async () => {
+    await add('mug', 'Creative Cute Cat Paws Glass Tiger Paws Mug Office Coffee Mug Tumbler Cup Gift', await catId('Office furniture', 'Office and Business'));
+    await add('wallet', 'Credit Card Holder Smart Minimalist Wallet Pocket Men Women Slim Cardholder', await catId("Women's clothing", 'Fashion and Lifestyle'));
+    await add('curtains', 'Modern Minimalist Furnishings Decorative Blackout Curtains', await catId('Home entertainment', 'Electronics'));
+    await add('glove', 'Pet Hair Remover Mitt Pet Hair Remover Gloves Deshedding Brush Glove For Dog Cat', await catId('Hair care', 'Beauty and Personal Care'));
+    // A sensible existing choice the new rules also score is left alone, and so is a product nothing matches.
+    await add('lamp', 'Decorative LED Table Lamp', await catId('Home decoration', 'Home and Kitchen'));
+    await add('widget', 'Mystery Widget', await catId('Bags', 'Fashion and Lifestyle'));
+    // A new import still gets a category.
+    await add('bank', 'Power Bank 20000mAh', null, 'research');
+
+    const r = await a10();
+    expect(r.assigned).toBe(1);
+    expect(r.recheck.moved).toBe(4); expect(r.recheck.examples.length).toBe(4);
+    expect(await placed('mug')).toEqual({ name: 'Cookware', parent: 'Home and Kitchen' });
+    expect(await placed('wallet')).toEqual({ name: 'Bags', parent: 'Fashion and Lifestyle' });
+    expect(await placed('curtains')).toEqual({ name: 'Home decoration', parent: 'Home and Kitchen' });
+    expect(await placed('glove')).toEqual({ name: 'Grooming accessories', parent: 'Pet Products' });
+    expect((await placed('lamp')).name).toBe('Home decoration');
+    expect((await placed('widget')).name).toBe('Bags');
+    expect((await placed('bank')).name).toBe('Mobile accessories');
+
+    const state = (await db.query(`SELECT value FROM system_settings WHERE key='category_recheck'`)).rows[0].value;
+    expect(state.version).toBe(2); expect(state.cursor).toBeNull(); expect(state.moved).toBe(4);
+    // Once done for this rules version, the re-check does not run again (an owner's later manual change is respected).
+    await db.query(`UPDATE products SET category_id=$1 WHERE slug='mug'`, [await catId('Office furniture', 'Office and Business')]);
+    const again = await a10();
+    expect(again.recheck.checked).toBe(0);
+    expect((await placed('mug')).name).toBe('Office furniture');
+  });
+});

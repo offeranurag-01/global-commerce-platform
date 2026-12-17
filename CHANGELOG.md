@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.1 — 17 Dec 2026 — Product categorisation fix (A10 rules v2, R10)
+Owner rectification checklist: products were landing in the wrong category (a mug under Office furniture, a wallet under Women's clothing, curtains under Home entertainment, a pet hair glove under Hair care).
+- `categoriseProduct()` in @gacp/core (category-keywords.ts): whole-word matching only; generic category-name words (home, office, women, men, fashion…) never decide; gender words are no longer clothing keywords; pet items are scoped to Pet Products only when the title says the item is for an animal (a "cat paw mug" stays a mug); pet grooming has its own words.
+- A10 uses it for new imports and, once per rules version (`CATEGORY_RULES_VERSION` = 2), re-checks already-categorised products 500 a run. A product moves only when the new rules find nothing for its current category and a match elsewhere; a later manual change is not overridden. Progress in system_settings `category_recheck`; A10's result lists moved count and examples.
+
 ## 0.9.4 — 17 Dec 2026 — Supplier outreach by A37 (D15)
 Owner decisions 17 Dec: OK to email prospective suppliers after seeing the template; 50-75 a day from info@buysense.online. Migration 0045.
 - A37 runs hourly on weekdays 14:20–22:20 UTC (US business hours) and sends a share of the day's cap each run. Cap ramps 25 → 50 → 75 (every 2 days) to protect the new domain; never above 75. Settings in system_settings.supplier_outreach; Admin → Procurement → Supplier outreach shows numbers and a Pause/Resume switch.
