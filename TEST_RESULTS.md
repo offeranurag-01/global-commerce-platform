@@ -118,3 +118,6 @@ _Run: 13 Dec 2026, build session 1, Node 22, PostgreSQL 16 + pgvector, Redis 7. 
 - packages/core 67 passed (new listing-text.test.ts 10/10: title cleanup, HTML/logistics stripping, spec extraction, synonym tsquery).
 - apps/api 79 passed against Postgres 16 + pgvector (search SQL changed: synonyms, any-word fallback, recommended order). apps/web 19 passed; all typechecks and builds OK.
 - scripts/audit-site.mjs against a local staging copy (16 real products copied from the live site, stored is_synthetic=true): 160 passed, 0 failed, 150 pages on desktop and phone. Checkout created an order (HTTP 201) and handed off to a local PayPal test double; no real money and no PayPal account touched.
+## 17 Dec 2026 — 0.9.3 API + MCP
+- apps/api: 81 passed (new developer.int.test.ts 2/2: key shown once and hashed, max 3, revoke, cross-account revoke 404; search ranking relevance→price, synthetic excluded, offers totals; quote comparison; usage metering; daily and per-minute 429; MCP initialize/version negotiation, notifications 202, tools/list, tools/call results and isError, unknown tool/method errors, create_rfq sends exactly one confirmation and stays inactive, calls/errors metered).
+- packages/core 57; apps/web 19 tests, typecheck, next build OK (/developers/keys, /developers/docs).

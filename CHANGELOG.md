@@ -11,6 +11,13 @@ Owner brief (17 Dec): premium AI-first shopping and procurement site, from the o
 - R7 Product pages: supplier titles and descriptions rewritten from the listing itself (cleanTitle/cleanDescription in @gacp/core: drops HTML, logistics notes, keyword stuffing; pulls "Key: value" specs into the table), gallery, buy box with price, stock, seller, shipping, delivery, returns, real offer comparison, alternatives. No reviews, badges or discounts added.
 - R8 Checkout: two columns (form, sticky order summary with total, shipping, taxes, expected delivery), numbered steps, address autocomplete; PayPal flow and payload unchanged.
 - Audit: scripts/audit-site.mjs (Playwright) checks every page found (up to 150) on desktop and phone: status, JS errors, image alt text, one h1, sideways scroll, forms, searches and the checkout journey (submits only against a sandbox/test PayPal).
+## 0.9.3 — 17 Dec 2026 — BuySense API and MCP server, free beta (D17)
+Phase C of the owner's procurement mandate. Migration 0044 (api_keys, api_usage_daily).
+- /developers/keys: a signed-in BuySense account creates up to 3 keys (bsk_live_…, shown once, stored as SHA-256), sees usage, revokes.
+- Free beta limits per key: 1,000 calls a day, 60 a minute (HTTP 429 over the limit, X-RateLimit headers). Every call is metered per key, day and endpoint for future usage pricing (owner's decision; nothing is charged).
+- REST API v1 at /api/v1: GET products (search, lowest live offer), GET products/{slug} (all offers), POST quotes/compare (deterministic total cost), POST rfqs (buyer confirms by email, same as /rfq/new), GET usage. Ranked by relevance then price; commission is never an input; synthetic products excluded.
+- MCP server at /api/mcp (JSON-RPC 2.0 over HTTP POST, protocol 2025-06-18, Bearer key): tools search_products, get_product, compare_quotes (read-only) and create_rfq (sends the user a confirmation email). No tool buys, pays or refunds.
+- /developers/docs (REST + MCP config examples, beta terms); API division now shows Beta. Admin → Procurement shows API keys and usage.
 
 ## 0.9.2 — 17 Dec 2026 — Supplier portal and buyer quote comparison (D16)
 Phase B of the owner's procurement mandate. Migration 0041 (supplier_accounts, supplier_catalog_items, rfq_quotes; email kinds supplier_notice, rfq_quote).
