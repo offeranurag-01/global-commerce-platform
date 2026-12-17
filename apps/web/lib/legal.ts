@@ -10,6 +10,8 @@ export interface LegalDoc { title: string; body: string[] }
 const B = 'BuySense';
 const ENTITY = `${BUSINESS.legalName}, ${BUSINESS_ADDRESS}`;
 const CONTACT = BUSINESS.email;
+/** Owner-approved return window (17 Dec 2026): 30 days; RETURN_WINDOW_DAYS may only lengthen it. */
+const RETURN_DAYS = Math.max(30, Number(process.env.RETURN_WINDOW_DAYS) || 30);
 
 export const LEGAL: Record<string, LegalDoc> = {
   about: { title: 'About us', body: [
@@ -45,18 +47,26 @@ export const LEGAL: Record<string, LegalDoc> = {
     'Essential cookies: sign-in session, country selection and security. These are needed for the site to work. If you sign in to a shopper account we set a session cookie (bsid, up to 30 days) and a small marker (bs_in) that only tells the page to show “My account”.',
     'Analytics cookies: used only after you agree. You can change your choice at any time.',
     'Partner stores set their own cookies after you leave our site.'] },
+  // Shipping and returns: final text approved by the owner on 17 Dec 2026 (decision card, "Approve as written").
   shipping: { title: 'Shipping policy', body: [
-    'Applies only to products sold directly by BuySense. Partner store orders follow that store’s shipping terms.',
-    'Delivery estimates, costs and the countries we ship to are shown before you pay. We do not ship to countries where direct sales are not enabled.',
-    ...(process.env.SHIPPING_TIME_TEXT ? [`Delivery time: ${process.env.SHIPPING_TIME_TEXT}`] : []),
-    'Orders are handed to our fulfilment partner after payment is confirmed. Tracking is emailed once the order is dispatched; the first scan can take 1–3 days to appear.',
-    'Import duties or taxes charged by the destination country, if any, are shown at checkout when known; otherwise they may be collected by the carrier on delivery.',
-    'If your order has not arrived within the stated delivery time, contact us with your order number and we will trace it, then reship or refund if it is lost.'] },
+    'This policy applies only to products sold directly by BuySense. Orders placed on a partner store follow that store’s shipping terms.',
+    'Where we ship. We currently ship BuySense orders to the United States. Checkout only offers the countries we can deliver to.',
+    'Delivery cost. Delivery is included in the price you see. Checkout shows the item price, delivery, any tax and the total before you pay, and nothing is added afterwards.',
+    'Delivery time. Each product page and checkout shows the supplier’s delivery estimate before you pay. Items shipped from a US warehouse usually arrive in about 3-7 days. Items shipped from the supplier abroad usually take about 7-15 days, and longer around holidays. These are supplier estimates, not guarantees.',
+    'Processing and tracking. We send your order to our fulfilment partner once your payment is confirmed by PayPal. We email tracking as soon as the order ships. The first tracking scan can take 1-3 days to appear.',
+    'Duties and taxes. For US orders no import duty is charged to you. Any tax due is shown at checkout.',
+    'Late or lost orders. If your order has not arrived 10 days after the latest estimated delivery date, contact us with your order number. We will trace it and, if it is lost, reship it or refund you in full, whichever you prefer.',
+    'Wrong address. Please check your address at checkout. If a parcel is returned because the address was wrong, we can reship it once the new delivery cost is paid, or refund the item price.',
+    'Cancellations. You can cancel free of charge until your order has been sent to our fulfilment partner. Email us with your order number and we will refund you in full.',
+    `Questions: ${CONTACT}, with your order number.`] },
   returns: { title: 'Return and refund policy', body: [
-    'Applies only to products sold directly by BuySense.',
-    `You can request a return within ${process.env.RETURN_WINDOW_DAYS ?? '[N]'} days of delivery, or longer where your local law requires. Faulty or wrong items are refunded or replaced at our cost.`,
-    'Refunds go back to the original payment method once the return is received or the claim is approved.',
-    'Partner store purchases: please contact the seller, who handles returns, refunds and warranty.'] },
+    'This policy applies only to products sold directly by BuySense. Purchases made on a partner store (for example Amazon) are handled by that store, including returns, refunds and warranty.',
+    `Damaged, faulty or wrong items. Tell us within ${RETURN_DAYS} days of delivery and send a photo of the problem. We will refund you in full or send a replacement, at our cost. You do not need to send the item back unless we ask, and if we do, we pay the postage.`,
+    `Change of mind. You can return most items within ${RETURN_DAYS} days of delivery, unused and in their original packaging. Email us first and we will give you the return address. Return postage is paid by you. We refund the item price once the return arrives.`,
+    'Items that cannot be returned for change of mind. Made-to-order printed products, and opened earbuds, cosmetics and other hygiene items. These are still covered above if they arrive damaged, faulty or wrong.',
+    'How refunds are paid. Refunds go back to the original payment method through PayPal, within 5 business days of approval. Your bank or card may take a few more days to show it. We never refund in store credit unless you ask for it.',
+    'Your legal rights. This policy does not reduce any rights you have under the consumer law where you live.',
+    `To start a return or claim, email ${CONTACT} with your order number and, for a damaged or wrong item, a photo.`] },
   'digital-downloads': { title: 'Digital download policy', body: [
     'Digital products are delivered by secure, time-limited download links after payment is verified.',
     'We only sell digital products we have the right to distribute. Each listing states its licence (personal, commercial, resale).',
