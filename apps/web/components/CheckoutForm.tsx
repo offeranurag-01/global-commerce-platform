@@ -45,13 +45,13 @@ interface Availability { available: boolean; provider: string | null; mode: stri
 
 /** Direct checkout (S15). The server computes every price; this form only sends the offer, quantity and address. */
 /** ownerTest: the signed-in owner's PayPal sandbox test purchase (the server refuses it for anyone else). */
-export function CheckoutForm({ offerId, ownerTest = false, delivery }: { offerId: string; ownerTest?: boolean; delivery?: string }) {
+export function CheckoutForm({ offerId, ownerTest = false, delivery, initialQty = 1 }: { offerId: string; ownerTest?: boolean; delivery?: string; initialQty?: number }) {
   const [country, setCountry] = useState('US');
   const [avail, setAvail] = useState<Availability | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string[] | null>(null);
   const [referral, setReferral] = useState<string | null>(null);
-  const [qty, setQty] = useState(1);
+  const [qty, setQty] = useState(Math.min(20, Math.max(1, Math.floor(initialQty) || 1)));
   const [quote, setQuote] = useState<Quote | null>(null);
   useEffect(() => setReferral(storedReferral()), []);
   const idem = useMemo(() => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now()) + Math.random()), []);

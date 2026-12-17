@@ -9,7 +9,7 @@ import { post } from './AuthForms';
 
 type Profile = { email: string; name: string | null; phone: string | null; country: string | null; currency: string | null; memberSince: string; marketing: boolean };
 type Order = { id: string; reference: string; status: string; currency_code: string; subtotal: number; shipping: number; discount: number; total: number; created_at: string;
-  paid_at: string | null; shipped_at: string | null; delivered_at: string | null; items: { title: string; slug: string; quantity: number; unit_price: number }[];
+  paid_at: string | null; shipped_at: string | null; delivered_at: string | null; items: { title: string; slug: string; quantity: number; unit_price: number; buy_again_offer: string | null; current_price: number | null }[];
   tracking: { carrier: string | null; tracking_number: string; tracking_url: string | null; status: string | null }[] };
 type Address = { id: string; label: string; isDefault: boolean; name?: string; line1?: string; line2?: string; city?: string; region?: string; postalCode?: string; country?: string; phone?: string };
 type Alert = { id: string; kind: string; target_price: number | null; currency_code: string | null; created_at: string; title: string; slug: string };
@@ -98,12 +98,38 @@ function Overview({ me, orders, addresses, alerts, rewards, go }: { me: Profile;
           </button>
         ))}
       </div>
+      <BuyAgain orders={orders} />
       <div className="card">
         <h3 className="text-base">Latest order</h3>
         {orders[0] ? <OrderCard o={orders[0]} /> : <p className="mt-2 text-sm text-ink-600">No orders yet. Orders you place with this email appear here, including ones from before you signed up. <Link href="/" className="text-teal-700 underline">Start shopping</Link></p>}
       </div>
       {!addresses.length && <p className="text-sm text-ink-600">Tip: <button onClick={() => go('addresses')} className="text-teal-700 underline">save a delivery address</button> for faster checkout.</p>}
       <p className="text-xs text-ink-500">Purchases made on partner stores (Amazon, other merchants) are handled by those stores and don&apos;t appear here.</p>
+    </div>
+  );
+}
+
+/** Repeat purchasing (owner item 11): things this buyer bought before, one click back to checkout at today's price. */
+function BuyAgain({ orders }: { orders: Order[] }) {
+  const seen = new Set<string>();
+  const items = orders.filter((o) => !['cancelled', 'refunded', 'payment_pending'].includes(o.status))
+    .flatMap((o) => o.items.map((i) => ({ ...i, currency: o.currency_code })))
+    .filter((i) => !seen.has(i.slug) && seen.add(i.slug)).slice(0, 6);
+  if (!items.length) return null;
+  return (
+    <div className="card">
+      <h3 className="text-base">Buy again</h3>
+      <ul className="mt-2 divide-y divide-ink-100 text-sm">
+        {items.map((i) => (
+          <li key={i.slug} className="flex flex-wrap items-center justify-between gap-2 py-2">
+            <Link href={`/p/${i.slug}`} className="min-w-0 flex-1 hover:underline">{i.title}</Link>
+            {i.buy_again_offer && i.current_price != null
+              ? <Link href={`/checkout?offer=${i.buy_again_offer}&qty=${i.quantity}`} className="btn-primary whitespace-nowrap px-3 py-1.5 text-sm">Buy again · {money(i.current_price, i.currency)}</Link>
+              : <span className="text-xs text-ink-500">Not available right now</span>}
+          </li>
+        ))}
+      </ul>
+      <p className="mt-1 text-xs text-ink-500">Today&apos;s price; delivery and the total are shown at checkout before you pay.</p>
     </div>
   );
 }
@@ -116,7 +142,7 @@ function OrderCard({ o }: { o: Order }) {
         <span className="rounded-full bg-ink-50 px-2 py-0.5 text-xs font-medium">{STATUS[o.status] ?? o.status}</span>
       </div>
       <p className="text-ink-600">Placed {date(o.created_at)}{o.shipped_at ? ` · shipped ${date(o.shipped_at)}` : ''}{o.delivered_at ? ` · delivered ${date(o.delivered_at)}` : ''}</p>
-      <ul className="space-y-1">{o.items.map((i) => <li key={i.slug + i.title}><Link href={`/p/${i.slug}`} className="hover:underline">{i.title}</Link> × {i.quantity} · {money(i.unit_price * i.quantity, o.currency_code)}</li>)}</ul>
+      <ul className="space-y-1">{o.items.map((i) => <li key={i.slug + i.title}><Link href={`/p/${i.slug}`} className="hover:underline">{i.title}</Link> × {i.quantity} · {money(i.unit_price * i.quantity, o.currency_code)}{i.buy_again_offer && !['payment_pending', 'cancelled'].includes(o.status) && <> · <Link href={`/checkout?offer=${i.buy_again_offer}&qty=${i.quantity}`} className="text-teal-700 underline">Buy again</Link></>}</li>)}</ul>
       <p>Delivery {money(o.shipping, o.currency_code)}{o.discount > 0 ? ` · discount −${money(o.discount, o.currency_code)}` : ''} · <strong>Total {money(o.total, o.currency_code)}</strong></p>
       {o.tracking.map((t) => (
         <p key={t.tracking_number}>Tracking: {t.carrier} {t.tracking_number}{t.tracking_url && <> · <a href={t.tracking_url} target="_blank" rel="noopener noreferrer" className="text-teal-700 underline">Track parcel</a></>}</p>

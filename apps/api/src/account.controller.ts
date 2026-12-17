@@ -302,8 +302,12 @@ export class AccountController {
       FROM orders o WHERE (o.user_id=$1 OR lower(o.email::text)=$2) AND NOT o.is_synthetic AND o.status <> 'created'
       ORDER BY o.created_at DESC LIMIT 100`, [u.id, u.email.toLowerCase()])).rows;
     const ids = orders.map((o) => o.id);
-    const items = ids.length ? (await this.db.query(`SELECT i.order_id, i.quantity, i.unit_price::float unit_price, p.title, p.slug
-      FROM order_items i JOIN offers f ON f.id=i.offer_id JOIN products p ON p.id=f.product_id WHERE i.order_id = ANY($1::uuid[]) ORDER BY p.title`, [ids])).rows : [];
+    const items = ids.length ? (await this.db.query(`SELECT i.order_id, i.quantity, i.unit_price::float unit_price, p.title, p.slug, again.id buy_again_offer, again.price::float current_price
+      FROM order_items i JOIN offers f ON f.id=i.offer_id JOIN products p ON p.id=f.product_id
+      LEFT JOIN LATERAL (SELECT o2.id, o2.price FROM offers o2 WHERE o2.product_id=p.id AND p.status='active' AND o2.status='active' AND o2.price > 0
+          AND o2.model IN ('dropship','print_on_demand','digital') AND o2.availability <> 'out_of_stock' AND o2.currency_code=f.currency_code
+        ORDER BY (o2.id=f.id) DESC, o2.price LIMIT 1) again ON true
+      WHERE i.order_id = ANY($1::uuid[]) ORDER BY p.title`, [ids])).rows : [];
     const tracking = ids.length ? (await this.db.query(`SELECT so.order_id, t.carrier, t.tracking_number, t.tracking_url, t.status
       FROM supplier_orders so JOIN shipment_tracking t ON t.supplier_order_id=so.id WHERE so.order_id = ANY($1::uuid[])`, [ids])).rows : [];
     return orders.map((o) => ({ ...o, reference: String(o.id).slice(0, 8).toUpperCase(), currency_code: String(o.currency_code).trim(),
