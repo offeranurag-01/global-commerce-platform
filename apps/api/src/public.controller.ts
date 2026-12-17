@@ -48,9 +48,12 @@ export class PublicController {
       maxPrice: z.coerce.number().positive().optional(),
       model: z.enum(['affiliate', 'direct']).optional(),
       page: z.coerce.number().int().min(1).max(500).default(1),
+      // Browsing lists (home page): at most one product per brand/family first, so near-identical variants of one
+      // brand cannot fill the page (owner 17 Dec: 16 near-identical jewellery listings on the US home page).
+      diverse: z.enum(['1', 'true']).optional(),
     }).safeParse(q);
     if (!p.success) throw new BadRequestException('invalid query');
-    const { q: text, country, excludeCountry, category, maxPrice, model, page } = p.data;
+    const { q: text, country, excludeCountry, category, maxPrice, model, page, diverse } = p.data;
     const includeSynthetic = process.env.NODE_ENV !== 'production' && process.env.SHOW_SYNTHETIC === 'true';
     const r = await this.db.query(`
       WITH best AS (
@@ -66,8 +69,9 @@ export class PublicController {
          AND ($1 = '' OR p.search_tsv @@ plainto_tsquery('simple', $1) OR p.title ILIKE '%' || $1 || '%')
          AND ($3::text IS NULL OR c.slug=$3 OR c.slug LIKE $3 || '--%')
          AND ($4::numeric IS NULL OR b.price <= $4)
-       ORDER BY CASE WHEN $1 = '' THEN p.featured_rank END NULLS LAST, rank DESC, p.published_at DESC NULLS LAST
-       LIMIT 24 OFFSET $7`, [text, country ?? null, category ?? null, maxPrice ?? null, model ?? null, includeSynthetic, (page - 1) * 24, excludeCountry ?? null]);
+       ORDER BY CASE WHEN $9::boolean THEN row_number() OVER (PARTITION BY coalesce(p.brand_id::text, lower(split_part(p.title, ' ', 1) || ' ' || split_part(p.title, ' ', 2)))
+                                ORDER BY p.featured_rank NULLS LAST, p.published_at DESC NULLS LAST) END, CASE WHEN $1 = '' THEN p.featured_rank END NULLS LAST, rank DESC, p.published_at DESC NULLS LAST
+       LIMIT 24 OFFSET $7`, [text, country ?? null, category ?? null, maxPrice ?? null, model ?? null, includeSynthetic, (page - 1) * 24, excludeCountry ?? null, !!diverse]);
     if (text) await this.db.query(`INSERT INTO search_history (query, country_code, results) VALUES ($1,$2,$3)`, [text.slice(0, 200), country ?? null, r.rowCount]);
     return { total: Number(r.rows[0]?.total ?? 0), page, results: r.rows.map(({ total, rank, ...x }) => x) };
   }

@@ -12,9 +12,9 @@ export const metadata = { alternates: { canonical: '/' } };
 
 export default async function Home() {
   const country = await market();
-  const latest = (await api<{ results: SearchResult[] }>(`/catalog/search?q=&country=${country}`, { revalidate: 120 }))?.results ?? [];
+  const latest = (await api<{ results: SearchResult[] }>(`/catalog/search?q=&country=${country}&diverse=1`, { revalidate: 120 }))?.results ?? [];
   // Offers from partner stores in other countries, clearly labelled, so a thin local list never hides the rest of the catalogue.
-  const abroad = latest.length >= 16 ? [] : (await api<{ results: SearchResult[] }>(`/catalog/search?q=&excludeCountry=${country}`, { revalidate: 120 }))?.results ?? [];
+  const abroad = latest.length >= 16 ? [] : (await api<{ results: SearchResult[] }>(`/catalog/search?q=&excludeCountry=${country}&diverse=1`, { revalidate: 120 }))?.results ?? [];
   const tools = TOOLS.filter((t) => t.status === 'live').slice(0, 8);
   return (
     <>

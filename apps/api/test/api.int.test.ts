@@ -143,6 +143,17 @@ describe('public catalogue and affiliate redirect', () => {
     expect((await request(http).get('/catalog/categories?country=GB').expect(200)).body.categories.find((c: { slug: string }) => c.slug === 'electronics').local).toBe(0);
     await request(http).get('/catalog/categories?country=usa').expect(400);
   });
+  it('diverse browsing shows one product per brand family before repeats', async () => {
+    const cat = (await db.query(`SELECT id FROM categories WHERE slug='electronics--laptops'`)).rows[0].id;
+    for (const [slug, title, rank] of [['zr-a', 'Zeta Ring A', 1], ['zr-b', 'Zeta Ring B', 2], ['zr-c', 'Zeta Ring C', 3], ['om-1', 'Other Mug', 4]] as const) {
+      const id = (await db.query(`INSERT INTO products (slug, title, product_type, category_id, status, featured_rank) VALUES ($1,$2,'physical',$3,'active',$4) RETURNING id`, [slug, title, cat, rank])).rows[0].id;
+      await db.query(`INSERT INTO offers (product_id, model, country_code, currency_code, price, status, availability, source_merchant, source_product_id, tracked_url) VALUES ($1,'affiliate','US','USD',30,'active','in_stock','shop',$2,'https://t.example/x')`, [id, slug]);
+    }
+    const slugs = (await request(http).get('/catalog/search?q=&country=US&diverse=1').expect(200)).body.results.map((x: { slug: string }) => x.slug);
+    expect(slugs.indexOf('om-1')).toBeLessThan(slugs.indexOf('zr-b'));
+    expect(slugs.indexOf('zr-a')).toBeLessThan(slugs.indexOf('om-1'));
+    await db.query(`DELETE FROM products WHERE slug IN ('zr-a','zr-b','zr-c','om-1')`);
+  });
   it('Merchant feed lists only costed US direct-sale items in stock with a photo, shipping included in the price, never affiliate offers', async () => {
     expect((await request(http).get('/catalog/merchant-feed').expect(200)).body.items).toEqual([]); // the laptop is an affiliate offer
     const cat = (await db.query(`SELECT id FROM categories WHERE slug='electronics--laptops'`)).rows[0].id;

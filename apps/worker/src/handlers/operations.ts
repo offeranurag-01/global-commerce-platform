@@ -418,12 +418,12 @@ export const technicalSeo: AgentHandler = async (ctx) => {
   const r = await ctx.db.query(
     `UPDATE products p SET indexable = (
         p.status='active' AND p.merged_into IS NULL AND NOT p.is_synthetic
-        AND (length(coalesce(p.description,'')) >= 200 OR (SELECT count(*) FROM product_specs s WHERE s.product_id=p.id) >= 3)
+        AND (length(coalesce(p.description,'')) >= 120 OR (SELECT count(*) FROM product_specs s WHERE s.product_id=p.id) >= 2)
         AND EXISTS (SELECT 1 FROM product_images i WHERE i.product_id=p.id)
         AND EXISTS (SELECT 1 FROM offers o WHERE o.product_id=p.id AND o.status='active' AND o.price > 0))
       WHERE p.indexable IS DISTINCT FROM (
         p.status='active' AND p.merged_into IS NULL AND NOT p.is_synthetic
-        AND (length(coalesce(p.description,'')) >= 200 OR (SELECT count(*) FROM product_specs s WHERE s.product_id=p.id) >= 3)
+        AND (length(coalesce(p.description,'')) >= 120 OR (SELECT count(*) FROM product_specs s WHERE s.product_id=p.id) >= 2)
         AND EXISTS (SELECT 1 FROM product_images i WHERE i.product_id=p.id)
         AND EXISTS (SELECT 1 FROM offers o WHERE o.product_id=p.id AND o.status='active' AND o.price > 0))
       RETURNING indexable`,
