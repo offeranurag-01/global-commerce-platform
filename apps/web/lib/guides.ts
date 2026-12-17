@@ -330,6 +330,41 @@ export const GUIDES: Guide[] = [
       { q: 'What is a good gift for a coworker I do not know well?', a: 'Something consumable or useful for a desk: coffee or tea, chocolate, a mug, a notebook or a small plant.' },
     ],
   },
+  {
+    slug: 'christmas-gifts-for-teens-under-50',
+    title: 'Christmas gifts for teens under $50: ideas they will actually use',
+    description: 'Christmas gift ideas for teenagers under $50, grouped by interest, plus how to pick when you are unsure and options that still arrive in time.',
+    answer: 'For teens, gifts that fit a hobby or daily routine beat generic presents. Under $50, good picks include wireless earbuds or a phone accessory, a hoodie or beanie in their style, a book or game in a series they already like, a small instant camera film pack, skincare or room decor such as LED strip lights. When unsure, a gift card for a store or app they already use is the safe choice.',
+    category: 'gifts-personalised',
+    tools: ['gift-finder', 'shopping-budget', 'price-history'],
+    reviewed: '2026-12-17',
+    sections: [
+      { h: 'Pick by interest', p: ['Start from what they already spend time on:'], list: [
+        'Music and phones: wireless earbuds, a phone stand, a portable charger, a fun phone case.',
+        'Gaming: a gift card for their platform, a controller grip or charging dock, a gaming headset stand.',
+        'Room and style: LED strip lights, a small plant, a cosy blanket, a hoodie or beanie.',
+        'Creative: a sketchbook and markers, an instant camera film pack, a journal.',
+        'Sport and outdoors: a water bottle, a gym bag, warm gloves, a running armband.',
+        'Readers: the next book in a series they like, or a book light.',
+      ] },
+      { h: 'If you are not sure what they like', p: [
+        'Ask a parent or sibling what they use every day, or check what they already own so you do not duplicate it.',
+        'Teens often prefer choosing for themselves. A gift card for a store, game platform or app they already use is not lazy; it is often the most welcome option. Pair it with a small physical treat so there is something to unwrap.',
+      ] },
+      { h: 'Check the price before you buy', p: [
+        'Holiday prices move a lot in December. Use the price history checker to see whether a "deal" is really lower than usual, and the shopping budget planner if you are buying for several people.',
+      ] },
+      { h: 'Running out of time', p: [
+        'USPS Ground Advantage needs to ship by about December 17 for Christmas delivery in the US, and Priority Mail by December 18. Faster services run to December 21 to 23 at a higher price; see our Christmas 2026 shipping deadlines guide. After that, digital gift cards and subscriptions arrive instantly.',
+        'Our gifts under $50 and last-minute digital gifts collections list current prices; each store shows its own delivery date before you pay. Some links are affiliate links, and we may earn a commission at no extra cost to you.',
+      ] },
+    ],
+    faq: [
+      { q: 'How much should I spend on a teenager for Christmas?', a: 'There is no fixed rule. For relatives and friends, $25 to $50 is common; follow any family limit you have agreed.' },
+      { q: 'Are gift cards a good gift for teens?', a: 'Yes. Many teens prefer to choose for themselves. Pick a store, app or game platform they already use.' },
+      { q: 'What is a good last-minute gift for a teen?', a: 'A digital gift card or a subscription they would use, such as music or gaming, arrives instantly.' },
+    ],
+  },
 ];
 
 export const guideBySlug = (slug: string) => GUIDES.find((g) => g.slug === slug);
