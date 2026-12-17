@@ -178,6 +178,21 @@ describe('Supplier APIs', () => {
     await db.query(`UPDATE offers SET status='active', last_verified_at=now(), price_observed_at=now() WHERE price > 0`);
   });
 
+  it('A14 watches products of the running Meta ad and raises one urgent action when one changes price or goes off sale', async () => {
+    const a14 = () => processJob(db, liveEnv(), { id: `w-${Math.random()}`, data: { agentCode: 'A14', trigger: 'manual' }, attemptsMade: 0, opts: { attempts: 1 } } as never) as Promise<any>;
+    const p = (await db.query(`SELECT p.id, p.slug FROM products p JOIN offers o ON o.product_id=p.id WHERE o.status='active' AND o.price > 0 AND o.country_code='US' AND o.model IN ('dropship','print_on_demand') LIMIT 1`)).rows[0];
+    await db.query(`UPDATE products SET status='active', slug=slug || '-ad12345a' WHERE id=$1`, [p.id]);
+    await db.query(`UPDATE system_settings SET value = jsonb_build_object('ad','AD1','slugSuffixes',jsonb_build_array('ad12345a'),'baseline','{}'::jsonb) WHERE key='ads_watch'`);
+    const first = await a14();
+    expect(first.adWatch).toMatchObject({ watched: 1, problems: [] });
+    await db.query(`UPDATE offers SET price = price + 1 WHERE product_id=$1`, [p.id]);
+    const second = await a14();
+    expect(second.adWatch.problems[0]).toMatch(/price changed/);
+    expect((await db.query(`SELECT 1 FROM owner_actions WHERE dedupe_key LIKE 'adwatch:%price changed%'`)).rowCount).toBe(1);
+    await db.query(`UPDATE offers SET price = price - 1 WHERE product_id=$1`, [p.id]);
+    await db.query(`UPDATE products SET slug=$2 WHERE id=$1`, [p.id, p.slug]);
+  });
+
   it('a feed marks stale only offers it imported itself, not another feed of the same merchant', async () => {
     const { markUnseenOffersStale } = await import('@gacp/db');
     const f = (await db.query(`SELECT * FROM product_feeds WHERE name='Printify API → US'`)).rows[0];

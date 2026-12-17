@@ -187,8 +187,35 @@ export const inventoryMonitoring: AgentHandler = async (ctx) => {
       RETURNING id`,
   );
   for (const r of back.rows) await ctx.enqueueTask('A45', 'back_in_stock', { productId: r.id }, `bis:${r.id}:${ctx.now.toISOString().slice(0, 10)}`);
-  return { offersMarkedStale: stale.rowCount, productsOutOfStock: oos.rowCount, productsBackInStock: back.rowCount };
+  const adWatch = await watchAdProducts(ctx);
+  return { offersMarkedStale: stale.rowCount, productsOutOfStock: oos.rowCount, productsBackInStock: back.rowCount, adWatch };
 };
+
+/**
+ * Products a running ad links to (traffic thread, 17 Dec: Meta carousel ad 120254909188330684). If one goes off sale or its
+ * price changes, the ad must be swapped: raise an urgent owner action once per change. Baseline prices are kept in the setting.
+ */
+async function watchAdProducts(ctx: Parameters<AgentHandler>[0]) {
+  const row = (await ctx.db.query(`SELECT value FROM system_settings WHERE key='ads_watch'`)).rows[0]?.value as
+    { ad?: string; slugSuffixes?: string[]; baseline?: Record<string, number> } | undefined;
+  if (!row?.slugSuffixes?.length) return null;
+  const baseline = { ...(row.baseline ?? {}) };
+  const problems: string[] = [];
+  for (const sfx of row.slugSuffixes) {
+    const r = (await ctx.db.query(`SELECT p.slug, p.title, p.status,
+        (SELECT min(o.price)::float FROM offers o WHERE o.product_id=p.id AND o.status='active' AND o.availability='in_stock' AND o.country_code='US'
+           AND o.model IN ('dropship','print_on_demand','digital')) price
+      FROM products p WHERE p.slug LIKE '%-' || $1 ORDER BY p.updated_at DESC LIMIT 1`, [sfx])).rows[0];
+    if (!r || r.status !== 'active' || r.price == null) { problems.push(`${r?.title ?? sfx}: no longer on sale in the US`); continue; }
+    if (baseline[sfx] == null) baseline[sfx] = r.price;
+    else if (Math.abs(baseline[sfx]! - r.price) >= 0.01) { problems.push(`${r.title}: price changed from $${baseline[sfx]!.toFixed(2)} to $${r.price.toFixed(2)}`); baseline[sfx] = r.price; }
+  }
+  await ctx.db.query(`UPDATE system_settings SET value = value || jsonb_build_object('baseline', $1::jsonb, 'checkedAt', $2::text), updated_at=now() WHERE key='ads_watch'`, [JSON.stringify(baseline), ctx.now.toISOString()]);
+  for (const pr of problems)
+    await ctx.ownerAction({ kind: 'risk', service: 'meta_ads', urgency: 'urgent', title: 'A product in the running Meta ad changed', reason: `${pr}. Ad ${row.ad ?? ''} links to it.`,
+      recommendedResponse: 'Swap that card in the carousel ad (traffic thread) or pause the ad until it is back.', dedupeKey: `adwatch:${pr}`.slice(0, 200) });
+  return { watched: row.slugSuffixes.length, problems };
+}
 
 export const dataQuality: AgentHandler = async (ctx) => {
   const q = async (sql: string) => Number((await ctx.db.query(sql)).rows[0].n);

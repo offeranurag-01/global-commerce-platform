@@ -373,7 +373,10 @@ export const advertising: AgentHandler = async (ctx) => {
 const advertisingRun = async (ctx: AgentContext): Promise<Record<string, unknown>> => {
   const capRow = (await ctx.db.query(`SELECT amount::float a, currency_code c FROM budgets WHERE key='paid_ads_daily_inr'`)).rows[0];
   const cap = Number(capRow?.a ?? 0);
-  const ours = (await ctx.db.query(`SELECT id, status, platform_ids, payload, daily_budget::float budget FROM campaigns WHERE kind='meta_ads' AND status IN ('active','paused','approved','draft')`)).rows;
+  const all = (await ctx.db.query(`SELECT id, status, platform_ids, payload, daily_budget::float budget FROM campaigns WHERE kind='meta_ads' AND status IN ('active','paused','approved','draft')`)).rows;
+  // Campaigns run by hand from the traffic thread's Meta connection (17 Dec carousel ad): A39 never pauses, resumes or adds to them.
+  const external = new Set<string>(((await ctx.db.query(`SELECT value FROM system_settings WHERE key='ads_watch'`)).rows[0]?.value?.externalCampaigns ?? []) as string[]);
+  const ours = all.filter((x) => !external.has(String(x.platform_ids?.campaign ?? '')));
   const pauseAll = async (reason: string) => {
     let n = 0;
     for (const c of ours.filter((x) => x.status === 'active')) {
