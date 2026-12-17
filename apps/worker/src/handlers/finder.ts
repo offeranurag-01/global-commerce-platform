@@ -22,6 +22,12 @@ export const nameMatches = (keyword: string, name: string) => {
   return keyword.split(' ').filter((w) => w.length >= 3).every((w) => n.includes(` ${w}`) || n.includes(` ${w.replace(/e?s$/, '')}`));
 };
 
+/** Everyday US categories that sell year-round (low price, light to ship): sourced when no shopper gap is waiting. */
+export const EVERYDAY_DEMAND = ['phone holder', 'phone case', 'charging cable', 'wireless charger', 'earbuds', 'bluetooth speaker', 'led strip lights', 'night light',
+  'kitchen gadget', 'silicone utensil', 'vegetable chopper', 'storage organizer', 'makeup brush', 'hair clip', 'nail art', 'jewelry box', 'pet toy', 'dog leash', 'cat toy',
+  'yoga mat', 'resistance band', 'water bottle', 'car phone mount', 'car organizer', 'desk organizer', 'laptop stand', 'mouse pad', 'keychain', 'wallet', 'backpack',
+  'baby toy', 'kids puzzle', 'christmas ornament', 'gift box', 'scented candle', 'throw blanket', 'heated', 'massager', 'sunglasses', 'watch band'];
+
 export const productFinder: AgentHandler = async (ctx) => {
   // 1) Collect demand from the last 7 days.
   const searches = (await ctx.db.query(`SELECT query, count(*)::int n FROM search_history WHERE results = 0 AND searched_at > now() - interval '7 days' GROUP BY 1 ORDER BY 2 DESC LIMIT 200`)).rows;
@@ -40,7 +46,7 @@ export const productFinder: AgentHandler = async (ctx) => {
                    AND (p.search_tsv @@ plainto_tsquery('simple', g.keyword) OR p.title ILIKE '%' || g.keyword || '%')) RETURNING keyword`)).rows.map((r) => r.keyword);
 
   // 3) Look for open gaps at the supplier: shopper requests first, then the most searched. CJ allows 1 call a second, so few per run.
-  const perRun = Number(ctx.env.PRODUCT_FINDER_PER_RUN ?? 4), dailyCap = Number(ctx.env.PRODUCT_FINDER_DAILY_ADDS ?? 20);
+  const perRun = Number(ctx.env.PRODUCT_FINDER_PER_RUN ?? 4), dailyCap = Number(ctx.env.PRODUCT_FINDER_DAILY_ADDS ?? 300);
   const addedToday = Number((await ctx.db.query(`SELECT coalesce(sum(cardinality(supplier_added)),0)::int n FROM product_gaps WHERE last_searched_at >= date_trunc('day', now())`)).rows[0].n);
   const todo = (await ctx.db.query(`SELECT keyword, attempts FROM product_gaps WHERE status='open' AND (last_searched_at IS NULL OR last_searched_at < now() - interval '24 hours')
       ORDER BY requests DESC, searches DESC, created_at LIMIT $1`, [perRun])).rows;
@@ -63,11 +69,33 @@ export const productFinder: AgentHandler = async (ctx) => {
       await ctx.db.query(`UPDATE product_gaps SET attempts=attempts+1, last_searched_at=now(), last_error=$2, updated_at=now() WHERE keyword=$1`, [g.keyword, msg]);
     }
   }
+  // 3b) Owner 17 Dec: "1,000-2,000 marketable products in 7 days ... keep adding daily whatever market asks". With shopper
+  // gaps handled first, the rest of this run sources what the market is asking for: A07's hot keywords (site search, Search
+  // Console, clicks) and steady US best-selling everyday categories. Only items in CJ's US warehouse, up to $40 cost.
+  const trendKw = Number(ctx.env.PRODUCT_FINDER_TREND_PER_RUN ?? 6), perKw = Number(ctx.env.PRODUCT_FINDER_PER_TREND ?? 5);
+  const signals = (await ctx.db.query(`SELECT value FROM system_settings WHERE key='team_signals'`)).rows[0]?.value as { hotKeywords?: { keyword: string }[] } | undefined;
+  const seen = ((await ctx.db.query(`SELECT value FROM system_settings WHERE key='a62_trend_sourcing'`)).rows[0]?.value ?? {}) as Record<string, string>;
+  const pool = [...new Set([...(signals?.hotKeywords ?? []).map((k) => gapKeyword(k.keyword)), ...EVERYDAY_DEMAND].filter((k) => k.length >= 3))];
+  const due = pool.filter((k) => !seen[k] || Date.parse(seen[k]!) < ctx.now.getTime() - 3 * 86400_000).slice(0, trendKw);
+  let trendAdded = 0; const trendDone: string[] = [];
+  for (const k of due) {
+    if (addedToday + added + trendAdded >= dailyCap) break;
+    try {
+      const hits = (await cjSearchProducts(ctx.env, k, 'US', 20)).filter((c) => c.sellPrice != null && c.sellPrice <= 40 && nameMatches(k, c.name));
+      for (const c of hits.slice(0, perKw)) {
+        if (addedToday + added + trendAdded >= dailyCap) break;
+        if ((await cjAddToMyProducts(ctx.env, c.id)) === 'added') trendAdded++;
+      }
+      seen[k] = ctx.now.toISOString(); trendDone.push(k);
+    } catch (e) { errors.push(`${k}: ${String((e as Error).message).slice(0, 200)}`); }
+  }
+  await ctx.db.query(`INSERT INTO system_settings (key, value) VALUES ('a62_trend_sourcing', $1::jsonb) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now()`, [JSON.stringify(seen)]);
+  if (trendAdded) handed.push(`market demand: ${trendDone.join(', ')}`);
   // 4) Hand over to the product agent so the new items are imported on its next run, not in 15 minutes.
   if (handed.length) await ctx.enqueueTask('A06', 'run_now', { reason: `A62 added supplier products for: ${handed.join(', ')}` }, `a62-a06-${ctx.now.toISOString().slice(0, 13)}`);
   if (errors.length) await ctx.log('warn', 'supplier search failed for some keywords', { errors });
   const open = (await ctx.db.query(`SELECT status, count(*)::int n FROM product_gaps GROUP BY 1`)).rows;
-  const out = { wantedKeywords: wanted.size, searchedNow: todo.length, supplierMatches: found, addedToMyProducts: added, handedToA06: handed, closedAsStocked: stocked,
+  const out = { wantedKeywords: wanted.size, searchedNow: todo.length, supplierMatches: found, addedToMyProducts: added, trendKeywordsSearched: trendDone, addedFromMarketDemand: trendAdded, handedToA06: handed, closedAsStocked: stocked,
     gaveUp: notFound, errors: errors.length, gaps: Object.fromEntries(open.map((r) => [r.status, r.n])), dailyAddCap: dailyCap,
     informs: 'A40 emails shoppers whose requests match once A06 publishes the product' };
   await ctx.setState(out);

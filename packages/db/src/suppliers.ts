@@ -15,7 +15,8 @@ export const SUPPLIERS: Record<SupplierCode, { name: string; website: string; mo
 };
 const BASE = { cj: 'https://developers.cjdropshipping.com/api2.0/v1', printful: 'https://api.printful.com', printify: 'https://api.printify.com/v1' };
 const UA = 'BuySense/1.0 (supplier sync)';
-const MAX_PRODUCTS = 200; // owner-curated lists; each product costs detail + shipping lookups, so A06 takes a slice per run
+// Owner 17 Dec: 1,000-2,000 marketable products in 7 days, then keep adding. A06 still takes a slice per run (detail + shipping lookups).
+const MAX_PRODUCTS = Number(process.env.CJ_MAX_PRODUCTS ?? 5000);
 export type SupplierPage = { items: FeedItem[]; total: number };
 
 export function configuredSuppliers(env: Record<string, string | undefined>): SupplierCode[] {
@@ -78,12 +79,17 @@ export async function cjAddToMyProducts(env: Record<string, string | undefined>,
 async function cjItems(key: string, country: string, start: number, n: number): Promise<SupplierPage> {
   // My Products, paged (50 a page, up to MAX_PRODUCTS). Stops if a page repeats, in case paging params are ignored.
   const all: { productId: string }[] = []; const ids = new Set<string>();
+  // Only the pages this slice needs are read (a 2,000-item list would otherwise cost 40 calls per run); total comes from CJ.
+  let total = 0;
   for (let page = 1; page <= Math.ceil(MAX_PRODUCTS / 50); page++) {
-    const r = await cjGet<{ content?: { productId: string }[]; totalPages?: number }>(key, '/product/myProduct/query', { pageNum: page, pageSize: 50 });
+    const r = await cjGet<{ content?: { productId: string }[]; totalPages?: number; totalRecords?: number; total?: number }>(key, '/product/myProduct/query', { pageNum: page, pageSize: 50 });
     const fresh = (r.content ?? []).filter((p) => !ids.has(p.productId));
     for (const p of fresh) { ids.add(p.productId); all.push(p); }
-    if (!fresh.length || all.length >= MAX_PRODUCTS || page >= Number(r.totalPages ?? 1)) break;
+    const lastPage = !fresh.length || page >= Number(r.totalPages ?? 1);
+    total = lastPage ? all.length : Math.max(all.length, Number(r.totalRecords ?? r.total ?? 0) || Number(r.totalPages ?? 1) * 50);
+    if (!fresh.length || all.length >= MAX_PRODUCTS || page >= Number(r.totalPages ?? 1) || all.length >= start + n) break;
   }
+  total = Math.min(total || all.length, MAX_PRODUCTS);
   all.splice(MAX_PRODUCTS);
   const out: FeedItem[] = [];
   for (const p of all.slice(start, start + n)) {
@@ -114,7 +120,7 @@ async function cjItems(key: string, country: string, start: number, n: number): 
       price: v.cost, currency: 'USD', url: `https://cjdropshipping.com/product/-p-${d.pid}.html`, imageUrl: d.bigImage,
       availability: stock > 0 ? 'in_stock' : 'unknown', category: d.categoryName?.replace(/ \/ /g, ' > '), shipping });
   }
-  return { items: out, total: all.length };
+  return { items: out, total };
 }
 
 // ─── Printful (store-level private token) ───
