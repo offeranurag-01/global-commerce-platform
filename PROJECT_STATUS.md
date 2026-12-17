@@ -1,5 +1,8 @@
 # Project status
 
+## 17 Dec 2026 — 0.9.5 independent API/MCP test
+Owner item 9. The MCP server is now tested with the official MCP SDK client over HTTP, and `apps/api/scripts/api-smoke.mjs` checks the live API/MCP (full run needs an owner-created key from /developers/keys). Next in this thread: PDF quote upload + comparison export (item 12), US domestic fulfilment suppliers (item 10), RFQ alerts to verified suppliers (item 4), commission terms and B2B buyer plan for owner decision (items 8, 6).
+
 ## 17 Dec 2026 — 0.9.4 supplier outreach
 A37 emails prospective suppliers (published business addresses on their own domain only) from info@buysense.online, weekdays in US hours, cap 25→50→75/day, opt-out + postal address, 2 follow-ups, stops on any reply. Pause/Resume in Admin → Procurement. Migration 0045. First live sends depend on prospects having a published email (A20 now records them; A37 looks up 8 per run).
 
