@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.0 — 17 Dec 2026 — Purchasing intelligence step 1: "Buy now or wait?" (owner direction 17 Dec)
+- New deterministic `buyTiming` in `packages/core/src/buy-timing.ts`: compares today's lowest live price with the daily lows we recorded over the last 90 days (price history stores changes only, so each offer's price is carried forward; delisted offers stop counting after they were last seen). Verdicts: good price (at or within 2% of the low), typical, high (10%+ above the median), or "still learning" under 14 days of data. Never a forecast, never uses commission.
+- Product page: verdict chip under the price and a "Buy now or wait?" box above the price history, with a price-alert path for "high".
+- API v1 `GET /v1/products/:slug` and MCP `get_product` return `buyTiming`, so AI assistants can answer "should I buy now?" from real data.
+- Tests: 9 core unit tests; developer integration test checks `buyTiming` on the API.
+
 ## 0.10.4 — 17 Dec 2026 — Categorisation rules v4 (R10) + India home empty state
 - The v3 re-check left the cat-paw mug in Office furniture because that category is no longer active, and the rules skipped products sitting in categories they can't see. It also put "Jersey+Shorts" football kits into Fashion accessories (one point for "shorts").
 - v4: a product in an inactive or top-level category can be moved on title evidence. A product also moves when another category clearly beats its current one (2+ title points ahead), not only when the current one scores 0. Multi-word phrases ("home kit", "power bank") count double. Sports equipment gets home/away/third/training kit phrases. CATEGORY_RULES_VERSION = 4 starts one more pass.
