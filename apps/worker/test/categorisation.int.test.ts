@@ -28,12 +28,14 @@ describe('A10 categorisation', () => {
     // A sensible existing choice the new rules also score is left alone, and so is a product nothing matches.
     await add('lamp', 'Decorative LED Table Lamp', await catId('Home decoration', 'Home and Kitchen'));
     await add('widget', 'Mystery Widget', await catId('Bags', 'Fashion and Lifestyle'));
+    // v2 put football shirts from a "Sports & Entertainment" feed into Home entertainment; v3 moves them out on title evidence.
+    await db.query(`INSERT INTO products (slug, title, product_type, status, category_id, source_category) VALUES ('jersey','AC Milan Away Player Version Soccer Jersey 2025/26 - L','physical','active',$1,'Sports & Entertainment')`, [await catId('Home entertainment', 'Electronics')]);
     // A new import still gets a category.
     await add('bank', 'Power Bank 20000mAh', null, 'research');
 
     const r = await a10();
     expect(r.assigned).toBe(1);
-    expect(r.recheck.moved).toBe(4); expect(r.recheck.examples.length).toBe(4);
+    expect(r.recheck.moved).toBe(5); expect(r.recheck.examples).toContain('AC Milan Away Player Version Soccer Jersey 2025/26 - L: Home entertainment → Sports equipment');
     expect(await placed('mug')).toEqual({ name: 'Cookware', parent: 'Home and Kitchen' });
     expect(await placed('wallet')).toEqual({ name: 'Bags', parent: 'Fashion and Lifestyle' });
     expect(await placed('curtains')).toEqual({ name: 'Home decoration', parent: 'Home and Kitchen' });
@@ -41,9 +43,10 @@ describe('A10 categorisation', () => {
     expect((await placed('lamp')).name).toBe('Home decoration');
     expect((await placed('widget')).name).toBe('Bags');
     expect((await placed('bank')).name).toBe('Mobile accessories');
+    expect(await placed('jersey')).toEqual({ name: 'Sports equipment', parent: 'Sports and Fitness' });
 
     const state = (await db.query(`SELECT value FROM system_settings WHERE key='category_recheck'`)).rows[0].value;
-    expect(state.version).toBe(2); expect(state.cursor).toBeNull(); expect(state.moved).toBe(4);
+    expect(state.version).toBe(3); expect(state.cursor).toBeNull(); expect(state.moved).toBe(5);
     // Once done for this rules version, the re-check does not run again (an owner's later manual change is respected).
     await db.query(`UPDATE products SET category_id=$1 WHERE slug='mug'`, [await catId('Office furniture', 'Office and Business')]);
     const again = await a10();

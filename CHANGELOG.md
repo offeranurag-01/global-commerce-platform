@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.3 — 17 Dec 2026 — Phone homepage: products in the first screen (owner item 14)
+On phones the hero is shorter (no badge, lead or trust row; two example chips), the utility line is one short line (seasonal link stays on larger screens and lower on the page), and a swipeable "Top picks" row of the same ranked products sits right under the search, so items show in the first screen. Audit 160/160 on desktop and phone.
+
+## 0.10.2 — 17 Dec 2026 — Categorisation rules v3 (R10)
+The v2 re-check moved football shirts into Home entertainment because the feed category "Sports & Entertainment" matched the word "entertainment". v3: broad feed words (sports, entertainment) never decide; Sports equipment (jersey, soccer, football…) and Home entertainment (tv, projector…) get their own words; the re-check moves a product only on evidence in its own title and ignores feed text when judging its current category, so the jerseys move to Sports equipment on the next A10 run. Examples now show "from → to".
+
 ## 0.9.11 — 17 Dec 2026 — Supplier terms (owner item 8) and buyer outreach (owner item 6)
 Migrations 0049, 0050.
 - Supplier terms approved by the founder on 17 Dec ("Approve with defaults"): published at /supplier/terms (text in `packages/core/src/supplier-terms.ts`, version 2026-12-17). RFQ 1.0% and Business 1.5% standard commission, only on completed orders, one fee per order, invoiced monthly after the 30-day return window, due in 15 days; dropship terms (price hold, 2-day dispatch, 30-day returns, payment within 7 days of delivery); 12-month non-circumvention; 30 days' notice; Indian law, Lucknow courts.

@@ -22,7 +22,7 @@ export function AiSearch({ examples }: { examples: string[] }) {
         <button type="submit" className="btn-primary h-11 rounded-xl px-4 md:px-5" aria-label="Ask"><span className="hidden sm:inline">Ask BuySense</span><Icon name="arrow" size={18} /></button>
       </form>
       <ul className="mt-4 flex flex-wrap justify-center gap-2">
-        {examples.map((e) => <li key={e}><button type="button" onClick={() => go(e)} className="chip-dark">{e}</button></li>)}
+        {examples.map((e, i) => <li key={e} className={i > 1 ? 'hidden sm:list-item' : undefined}><button type="button" onClick={() => go(e)} className="chip-dark">{e}</button></li>)}
       </ul>
     </div>
   );

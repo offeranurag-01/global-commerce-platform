@@ -32,6 +32,8 @@ export const CATEGORY_KEYWORDS: Record<string, string[]> = {
   'Hair care': ['hair', 'comb', 'hairbrush', 'hair dryer', 'straightener', 'curler', 'wig'],
   'Grooming accessories': ['shaver', 'razor', 'trimmer', 'grooming'],
   'Personal care equipment': ['massager', 'massage', 'posture', 'electric toothbrush'],
+  'Sports equipment': ['jersey', 'soccer', 'football', 'basketball', 'baseball', 'volleyball', 'tennis', 'badminton', 'golf', 'racket', 'racquet', 'hockey', 'cricket', 'shin guard', 'goalkeeper', 'sportswear'],
+  'Home entertainment': ['tv', 'television', 'projector', 'media player', 'streaming stick', 'tv stick', 'tv box', 'home theater', 'home theatre', 'remote control'],
   'Fitness accessories': ['dumbbell', 'kettlebell', 'resistance band', 'jump rope', 'fitness', 'gym', 'workout', 'exercise'],
   'Yoga products': ['yoga', 'pilates'],
   'Camping accessories': ['camping', 'tent', 'sleeping bag', 'hiking', 'flashlight', 'torch'],
@@ -51,12 +53,12 @@ export const CATEGORY_KEYWORDS: Record<string, string[]> = {
 };
 
 /** Bump when the rules change: A10 then re-checks products that already have a category. */
-export const CATEGORY_RULES_VERSION = 2;
+export const CATEGORY_RULES_VERSION = 3;
 
 /** Category-name words too broad to identify what a product is ("Home entertainment", "Office furniture", "Women's clothing"). */
 const GENERIC_NAME_WORDS = new Set(['home', 'office', 'women', 'woman', 'men', 'man', 'mens', 'womens', 'personal', 'care', 'product', 'products',
   'accessory', 'accessories', 'equipment', 'smart', 'supplies', 'business', 'commercial', 'general', 'approved', 'merchants', 'suppliers', 'from',
-  'interior', 'solutions', 'materials', 'tools', 'items', 'devices', 'outdoor', 'custom', 'personalised', 'professional', 'electronics', 'fashion', 'creative', 'style', 'modern']);
+  'interior', 'solutions', 'materials', 'tools', 'items', 'devices', 'outdoor', 'custom', 'personalised', 'professional', 'electronics', 'fashion', 'creative', 'style', 'modern', 'entertainment', 'sports']);
 
 /** Pet items are scoped to Pet Products only when the title says the item is for an animal; a "cat paw mug" is still a mug. */
 const PET_ITEM = /\b(pets?|puppy|puppies|kitten|kittens)\b|\bfor (your |small |large |medium )?(dogs?|cats?|rabbits?)\b|\b(dogs?|cats?) (leash|collar|harness|toy|toys|bed|bowl|feeder|brush|comb|carrier|house|scratcher|grooming|deshedding)\b/;
@@ -89,23 +91,23 @@ function hasNameWord(text: string, tok: string): boolean {
  * "women", "men" or "office" never decide on their own. Returns null when nothing matches, so nothing is guessed.
  */
 export function categoriseProduct(title: string, sourceCategory: string | null | undefined, cats: CategoryCandidate[]):
-  { id: string; name: string; score: number; scores: Map<string, number> } | null {
+  { id: string; name: string; score: number; titleScore: number; scores: Map<string, number>; titleScores: Map<string, number> } | null {
   const t = norm(title); const src = norm(sourceCategory ?? '');
   const petItem = PET_ITEM.test(t) || /\bpet\b/.test(src);
-  const scores = new Map<string, number>();
-  let best: { id: string; name: string; score: number } | null = null;
+  const scores = new Map<string, number>(); const titleScores = new Map<string, number>();
+  let best: { id: string; name: string; score: number; titleScore: number } | null = null;
   for (const c of cats) {
     const isPet = c.parent === 'Pet Products';
     if (isPet && !petItem) continue;
     if (petItem && c.parent && !isPet && cats.some((x) => x.parent === 'Pet Products')) continue;
-    let score = 0;
-    for (const tok of nameTokens(c.name)) { if (hasNameWord(t, tok)) score += 2; else if (hasNameWord(src, tok)) score += 1; }
+    let score = 0; let titleScore = 0;
+    for (const tok of nameTokens(c.name)) { if (hasNameWord(t, tok)) { score += 2; titleScore += 2; } else if (hasNameWord(src, tok)) score += 1; }
     const keywords = isPet && c.name === 'Grooming accessories' ? PET_GROOMING : CATEGORY_KEYWORDS[c.name] ?? [];
-    for (const k of keywords) { if (hasWord(t, k)) score += 1; else if (hasWord(src, k)) score += 0.5; }
+    for (const k of keywords) { if (hasWord(t, k)) { score += 1; titleScore += 1; } else if (hasWord(src, k)) score += 0.5; }
     // A pet item with no more specific match is still a pet accessory.
     if (isPet && c.name === 'Pet accessories' && score === 0) score = 0.5;
-    scores.set(c.id, score);
-    if (score > 0 && (!best || score > best.score)) best = { id: c.id, name: c.name, score };
+    scores.set(c.id, score); titleScores.set(c.id, titleScore);
+    if (score > 0 && (!best || score > best.score)) best = { id: c.id, name: c.name, score, titleScore };
   }
-  return best ? { ...best, scores } : null;
+  return best ? { ...best, scores, titleScores } : null;
 }
