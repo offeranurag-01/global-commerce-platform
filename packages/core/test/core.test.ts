@@ -117,9 +117,9 @@ describe('agents (S19)', () => {
       expect(a.retry.attempts).toBeGreaterThan(0);
     });
   });
-  it('owner report runs 08:00 Asia/Kolkata', () => {
+  it('owner report runs 08:30 Asia/Kolkata (owner, 16 Dec; migration 0029)', () => {
     const r = AGENTS.find((a) => a.code === 'A60')!;
-    expect(r.schedule).toBe('0 8 * * *');
+    expect(r.schedule).toBe('30 8 * * *');
     expect(r.timezone).toBe('Asia/Kolkata');
   });
   it('advertising agent waits for PAID_ADVERTISING_ENABLED', () => {
