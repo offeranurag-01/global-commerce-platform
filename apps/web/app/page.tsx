@@ -79,7 +79,7 @@ export default async function Home() {
       {/* 5. Featured products for the selected country */}
       <section className="container-page section pb-0">
         <SectionHead eyebrow={`For ${country}`} title="Top picks" lead="Ranked by checked price, stock, delivery and what shoppers choose. Never by commission." href="/search" />
-        <div className="mt-6"><ProductGrid market={country} items={featured.slice(0, 8)} empty={<>No products with offers for {country} yet. We only list products from approved partners, with checked prices. More are added every hour, or <Link href="/assistant#find-it" className="link">ask us to find something</Link>.</>} /></div>
+        <div className="mt-6"><ProductGrid market={country} items={featured.slice(0, 8)} empty={country === 'IN' ? <>Partner offers for India are coming soon. Meanwhile, see <Link href="/our-products" className="link">our own bonsai and terrarium products on Amazon.in</Link>, or <Link href="/assistant#find-it" className="link">ask us to find something</Link>.</> : <>No products with offers for {country} yet. We only list products from approved partners, with checked prices. More are added every hour, or <Link href="/assistant#find-it" className="link">ask us to find something</Link>.</>} /></div>
       </section>
 
       {budget.length >= 4 && (
