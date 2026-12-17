@@ -31,6 +31,9 @@ export const metadata: Metadata = {
     google: process.env.GOOGLE_SITE_VERIFICATION || undefined,
     other: {
       'mitgo-verification': process.env.MITGO_VERIFICATION ?? '659a8fb5-59fb-4f9a-9280-d83c2bd0728a',
+      // Google AdSense site ownership (public publisher id, owner's account, 17 Dec 2026).
+      // Verification only: no ad script is loaded, so no ads show anywhere on the site.
+      'google-adsense-account': process.env.ADSENSE_ACCOUNT ?? 'ca-pub-7626800676408061',
       ...(process.env.BING_SITE_VERIFICATION ? { 'msvalidate.01': process.env.BING_SITE_VERIFICATION } : {}),
     },
   },
