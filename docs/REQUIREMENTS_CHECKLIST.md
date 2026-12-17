@@ -623,7 +623,7 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 - [x] D12 BuySense priced quotes on business RFQs, owner approves before sending — apps/worker/test/procurement.int.test.ts, apps/api/test/divisions.int.test.ts
 - [x] D13 Weekly experiments measured by A61, owner keep/kill/extend — procurement.int.test.ts, divisions.int.test.ts
 - [x] D14 Procurement section in the daily A60 report (10 mandate items) — procurement.int.test.ts
-- [ ] D15 Supplier outreach by A37 (owner OK'd 20/day; awaiting owner OK of the email template)
+- [x] D15 Supplier outreach by A37 (owner: template OK, 50-75/day; ramp 25→50→75, opt-out, postal address, 2 follow-ups) — 0.9.4, apps/worker/test/outreach.int.test.ts, apps/api/test/supplier.int.test.ts
 - [x] D16 Supplier accounts, verification, CSV catalogue, supplier quotes on RFQs, buyer comparison + proceed — 0.9.2, apps/api/test/supplier.int.test.ts
 - [ ] D16b New-RFQ alerts to verified suppliers, supplier catalogue → shop import, written supplier commission terms (owner)
 - [x] D17 API keys, rate limits, metering, REST API v1, MCP server, docs — 0.9.3, apps/api/test/developer.int.test.ts

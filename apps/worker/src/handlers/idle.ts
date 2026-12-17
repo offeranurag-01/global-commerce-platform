@@ -11,6 +11,7 @@
 import { awinConfig, admitadConfig, admitadToken, admitadWebsite } from '@gacp/db';
 import type { AgentHandler } from '../context.js';
 import { saveProspects } from './procurement.js';
+import { recordOutreachReply } from './outreach.js';
 
 export const competitorResearch: AgentHandler = async (ctx) => {
   // Spread between partner offers for the same product in the same market + real drop vs its own 30-day high.
@@ -112,7 +113,7 @@ export const approvalMonitor: AgentHandler = async (ctx) => {
   const st = await ctx.getState<{ lastUid?: number }>();
   const client = new ImapFlow({ host: ctx.env.IMAP_HOST ?? 'imap.hostinger.com', port: Number(ctx.env.IMAP_PORT ?? 993), secure: true,
     auth: { user: ctx.env.IMAP_USER ?? ctx.env.SMTP_USER!, pass: ctx.env.IMAP_PASSWORD ?? ctx.env.SMTP_PASSWORD! }, logger: false, socketTimeout: 30_000 });
-  let seen = 0, flagged = 0, lastUid = st.lastUid ?? 0;
+  let seen = 0, flagged = 0, outreachReplies = 0, lastUid = st.lastUid ?? 0;
   await client.connect();
   try {
     const lock = await client.getMailboxLock('INBOX');
@@ -123,6 +124,8 @@ export const approvalMonitor: AgentHandler = async (ctx) => {
         if (m.uid <= lastUid && lastUid) continue;
         seen++; lastUid = Math.max(lastUid, m.uid);
         const from = m.envelope?.from?.[0]; const addr = `${from?.address ?? ''}`; const subject = String(m.envelope?.subject ?? '').slice(0, 200);
+        // Supplier outreach replies (A37): log them, mark the prospect replied, stop follow-ups.
+        if (addr.includes('@') && await recordOutreachReply(ctx.db, addr, subject)) { outreachReplies++; continue; }
         const net = NETWORKS.find(([re]) => re.test(addr) || re.test(from?.name ?? ''))?.[1];
         if (!net) continue;
         const sig = SIGNAL.find(([re]) => re.test(subject))?.[1];
@@ -136,5 +139,5 @@ export const approvalMonitor: AgentHandler = async (ctx) => {
     } finally { lock.release(); }
   } finally { await client.logout().catch(() => {}); }
   await ctx.setState({ lastUid, at: ctx.now.toISOString() });
-  return { emailsChecked: seen, partnerEmailsFlagged: flagged };
+  return { emailsChecked: seen, partnerEmailsFlagged: flagged, outreachReplies };
 };

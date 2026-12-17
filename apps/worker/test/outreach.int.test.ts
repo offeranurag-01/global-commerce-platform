@@ -1,0 +1,116 @@
+/** A37 supplier outreach (owner OK 17 Dec 2026: 50-75/day from info@buysense.online, ramp 25→50→75). Requires TEST_DATABASE_URL. */
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import pg from 'pg';
+import { migrate, seed, setMailTransportForTests, outreachStopToken } from '@gacp/db';
+import { supplierOutreach, recordOutreachReply, acceptableContactEmail, dailyCap, composeOutreach } from '../src/handlers/outreach.js';
+import { saveProspects } from '../src/handlers/procurement.js';
+
+const DB = process.env.TEST_DATABASE_URL!;
+const env = { DATABASE_URL: DB, SMTP_HOST: 'smtp.example.test', SMTP_USER: 'info@buysense.test', SMTP_PASSWORD: 'x', APP_ENCRYPTION_KEY: 'k', SITE_URL: 'https://buysense.online' };
+let db: pg.Pool;
+const sent: any[] = [];
+let failNext: string | null = null;
+const ctx = (now: Date) => {
+  let state: Record<string, unknown> = {};
+  return { db, env, now, runId: 'r', agent: { code: 'A37' }, flags: {},
+    log: async () => {}, recordCost: async () => {}, ownerAction: async () => true, enqueueTask: async () => {},
+    getState: async () => state, setState: async (p: Record<string, unknown>) => { state = { ...state, ...p }; } } as never;
+};
+
+beforeAll(async () => {
+  db = new pg.Pool({ connectionString: DB });
+  await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
+  await migrate(db); await seed(db);
+  setMailTransportForTests(() => ({ sendMail: async (m: any) => { if (failNext) { const e = failNext; failNext = null; throw new Error(e); } sent.push(m); return { messageId: `m${sent.length}` }; }, verify: async () => true }));
+});
+afterAll(async () => { await db?.end(); });
+
+describe('supplier outreach rules', () => {
+  it('accepts only published business addresses on the supplier domain', () => {
+    expect(acceptableContactEmail('Sales@Acme-Supply.com', 'acme-supply.com')).toBe('sales@acme-supply.com');
+    expect(acceptableContactEmail('sales@eu.acme-supply.com', 'acme-supply.com')).toBe('sales@eu.acme-supply.com');
+    expect(acceptableContactEmail('acme@gmail.com', 'acme-supply.com')).toBeNull();
+    expect(acceptableContactEmail('sales@other.com', 'acme-supply.com')).toBeNull();
+    expect(acceptableContactEmail('noreply@acme-supply.com', 'acme-supply.com')).toBeNull();
+  });
+  it('ramps 25 → 50 → 75 and never above 75', () => {
+    const s = { enabled: true, startDate: '2026-12-17', ramp: [25, 50, 75, 500], rampStepDays: 2, followUpDays: [5, 12], postalAddress: 'A', signature: 'S' };
+    expect(dailyCap(s, new Date('2026-12-16T15:00:00Z'))).toBe(0);
+    expect(dailyCap(s, new Date('2026-12-18T15:00:00Z'))).toBe(25);
+    expect(dailyCap(s, new Date('2026-12-19T15:00:00Z'))).toBe(50);
+    expect(dailyCap(s, new Date('2026-12-21T15:00:00Z'))).toBe(75);
+    expect(dailyCap(s, new Date('2027-01-30T15:00:00Z'))).toBe(75);
+  });
+  it('email is honest: no partner claim, no commitment, opt-out link and postal address', () => {
+    const s = { enabled: true, startDate: '2026-12-17', ramp: [25], rampStepDays: 2, followUpDays: [5, 12], postalAddress: 'Shashwatek Innovations Pvt Ltd, Lucknow', signature: 'BuySense sourcing team' };
+    const m = composeOutreach({ name: 'Acme', host: 'acme.com', kind: 'wholesaler', categories: ['office chairs'] }, 0, s, env, 'sales@acme.com');
+    expect(m.text).toContain("We aren't making any commitment");
+    expect(m.text).toContain('Shashwatek Innovations Pvt Ltd, Lucknow');
+    expect(m.text).toContain(`t=${outreachStopToken(env, 'sales@acme.com')}`);
+    expect(m.text).not.toMatch(/partner(ed)? with|our partner/i);
+    expect(composeOutreach({ name: 'Acme', host: 'acme.com', kind: 'wholesaler', categories: [] }, 2, s, env, 'sales@acme.com').text).toContain('last follow-up');
+  });
+});
+
+describe('A37 supplier outreach run', () => {
+  it('sends within the cap, follows up twice at most, stops on reply, suppression and opt-out', async () => {
+    // Prospects: 3 with valid published emails, 1 with an email from an off-site page (dropped), 1 affiliate programme (never emailed).
+    await saveProspects(db, 'A20', [
+      { kind: 'wholesaler', name: 'Acme Supply', website: 'https://acme-supply.com', country: 'US', categories: ['office chairs'], contactEmail: 'sales@acme-supply.com', contactSource: 'https://acme-supply.com/contact' },
+      { kind: 'distributor', name: 'Beta Dist', website: 'https://beta-dist.com', country: 'US', contactEmail: 'info@beta-dist.com', contactSource: 'https://beta-dist.com/about' },
+      { kind: 'manufacturer', name: 'Gamma Mfg', website: 'https://gamma-mfg.com', country: 'US', contactEmail: 'wholesale@gamma-mfg.com', contactSource: 'https://gamma-mfg.com/wholesale' },
+      { kind: 'manufacturer', name: 'Delta', website: 'https://delta.com', contactEmail: 'sales@delta.com', contactSource: 'https://some-directory.com/delta' },
+    ]);
+    await db.query(`INSERT INTO partner_prospects (kind, name, website, host, discovered_by, contact_email) VALUES ('affiliate_programme','Prog','https://prog.com','prog.com','A16','aff@prog.com')`);
+    expect((await db.query(`SELECT contact_email FROM partner_prospects WHERE host='delta.com'`)).rows[0].contact_email).toBeNull();
+    await db.query(`INSERT INTO outreach_suppressions (email, reason) VALUES ('info@beta-dist.com','owner')`);
+
+    const day0 = new Date('2026-12-18T15:20:00Z');
+    await db.query(`UPDATE system_settings SET value = value || '{"ramp":[2]}'::jsonb WHERE key='supplier_outreach'`);
+    const r1 = await supplierOutreach(ctx(day0));
+    expect(r1).toMatchObject({ cap: 2, sent: 1 }); // 2/8 runs left → 1 this run
+    const r2 = await supplierOutreach(ctx(new Date('2026-12-18T21:20:00Z')));
+    expect(r2).toMatchObject({ sent: 1, sentToday: 2 });
+    expect((await supplierOutreach(ctx(new Date('2026-12-18T22:20:00Z')))).sent ?? 0).toBe(0); // cap reached
+    expect(sent.map((m) => m.to).sort()).toEqual(['sales@acme-supply.com', 'wholesale@gamma-mfg.com']);
+    expect(sent[0].headers['List-Unsubscribe']).toMatch(/^<https:\/\/buysense\.online\/api\/outreach\/stop\?e=/);
+    expect((await db.query(`SELECT count(*)::int n FROM partner_prospects WHERE status='contacted'`)).rows[0].n).toBe(2);
+
+    // sent_at is now(); move the first emails back 6 days so follow-up 1 is due.
+    await db.query(`UPDATE outreach_log SET sent_at = now() - interval '6 days' WHERE direction='out'`);
+    await db.query(`UPDATE system_settings SET value = value || '{"ramp":[10]}'::jsonb WHERE key='supplier_outreach'`);
+    // Gamma replies: no more follow-ups to Gamma.
+    expect(await recordOutreachReply(db, 'Jane@Gamma-Mfg.com', 'Re: Wholesale enquiry from BuySense (US buyers)')).toBe(true);
+    expect(await recordOutreachReply(db, 'someone@unrelated.com', 'Hello')).toBe(false);
+    sent.length = 0;
+    const r3 = await supplierOutreach(ctx(new Date('2026-12-24T22:20:00Z')));
+    expect(r3).toMatchObject({ followUps: 1 });
+    expect(sent.map((m) => m.to)).toEqual(['sales@acme-supply.com']);
+    expect(sent[0].subject).toMatch(/^Re: /);
+    expect((await db.query(`SELECT status FROM partner_prospects WHERE host='gamma-mfg.com'`)).rows[0].status).toBe('replied');
+
+    // Follow-up 2 at day 12, then nothing more.
+    await db.query(`UPDATE outreach_log SET sent_at = sent_at - interval '8 days' WHERE direction='out'`);
+    sent.length = 0;
+    await supplierOutreach(ctx(new Date('2026-12-31T22:20:00Z')));
+    expect(sent).toHaveLength(1); expect(sent[0].text).toContain('last follow-up');
+    await db.query(`UPDATE outreach_log SET sent_at = sent_at - interval '30 days' WHERE direction='out'`);
+    sent.length = 0;
+    await supplierOutreach(ctx(new Date('2027-01-31T22:20:00Z')));
+    expect(sent).toHaveLength(0);
+    expect((await db.query(`SELECT count(*)::int n FROM outreach_log WHERE direction='out' AND to_email='sales@acme-supply.com'`)).rows[0].n).toBe(3);
+
+    // A rejected recipient is suppressed and never retried.
+    await saveProspects(db, 'A20', [{ kind: 'wholesaler', name: 'Epsilon', website: 'https://epsilon.com', contactEmail: 'sales@epsilon.com', contactSource: 'https://epsilon.com/contact' }]);
+    failNext = '550 5.1.1 user unknown';
+    await supplierOutreach(ctx(new Date('2027-01-31T22:20:00Z')));
+    expect((await db.query(`SELECT reason FROM outreach_suppressions WHERE email='sales@epsilon.com'`)).rows[0].reason).toBe('bounce');
+    sent.length = 0;
+    await supplierOutreach(ctx(new Date('2027-02-01T22:20:00Z')));
+    expect(sent.map((m) => m.to)).not.toContain('sales@epsilon.com');
+
+    // Disabled → nothing at all.
+    await db.query(`UPDATE system_settings SET value = value || '{"enabled":false}'::jsonb WHERE key='supplier_outreach'`);
+    expect((await supplierOutreach(ctx(new Date('2027-02-02T15:20:00Z')))).skipped).toMatch(/disabled/);
+  });
+});

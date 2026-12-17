@@ -11,13 +11,13 @@
  *   suppliers named "Supplier A, B…" until the buyer asks to proceed. "Proceed" is not a purchase: it tells BuySense
  *   to confirm the order with the supplier and send a PayPal payment request. No code here charges or pays anyone.
  */
-import { Body, Controller, Get, HttpCode, Param, Post, Put, Req, UseGuards,
+import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Req, Res, UseGuards,
   BadRequestException, ForbiddenException, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import type pg from 'pg';
 import { z } from 'zod';
-import { sendMail, smtpConfig } from '@gacp/db';
+import { sendMail, smtpConfig, outreachStopValid } from '@gacp/db';
 import { compareQuotes, type ParsedQuote } from '@gacp/core';
 import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
@@ -311,6 +311,28 @@ export class SupplierAdminController {
       FROM supplier_accounts s JOIN users u ON u.id=s.user_id ORDER BY (s.status='pending') DESC, s.created_at DESC LIMIT 200`)).rows;
   }
 
+  /** Supplier outreach (A37): today's numbers and the on/off switch for the owner. */
+  @Get('procurement/outreach')
+  async outreach() {
+    const settings = (await this.db.query(`SELECT value FROM system_settings WHERE key='supplier_outreach'`)).rows[0]?.value ?? null;
+    const n = async (sql: string) => Number((await this.db.query(sql)).rows[0].n);
+    return { settings,
+      sentToday: await n(`SELECT count(*) n FROM outreach_log WHERE direction='out' AND status='sent' AND sent_at >= date_trunc('day', now())`),
+      sent7d: await n(`SELECT count(*) n FROM outreach_log WHERE direction='out' AND status='sent' AND sent_at > now() - interval '7 days'`),
+      replies7d: await n(`SELECT count(*) n FROM outreach_log WHERE direction='in' AND created_at > now() - interval '7 days'`),
+      suppressed: await n(`SELECT count(*) n FROM outreach_suppressions`),
+      withEmail: await n(`SELECT count(*) n FROM partner_prospects WHERE contact_email IS NOT NULL AND status='prospect'`),
+      recent: (await this.db.query(`SELECT l.direction, l.to_email, l.subject, l.status, l.step, coalesce(l.sent_at, l.created_at) at, p.name FROM outreach_log l LEFT JOIN partner_prospects p ON p.id=l.prospect_id ORDER BY coalesce(l.sent_at, l.created_at) DESC LIMIT 30`)).rows };
+  }
+
+  @Post('procurement/outreach/:state') @HttpCode(200)
+  async setOutreach(@Param('state') state: string, @Req() req: { user: SessionUser; ip?: string }) {
+    if (!['on', 'off'].includes(state)) throw new BadRequestException();
+    await this.db.query(`UPDATE system_settings SET value = value || jsonb_build_object('enabled', $1::boolean), updated_at=now(), updated_by=$2 WHERE key='supplier_outreach'`, [state === 'on', req.user.id]);
+    await audit(this.db, req.user.id, `supplier_outreach_${state}`, 'system_settings', 'supplier_outreach', undefined, req.ip);
+    return { ok: true, enabled: state === 'on' };
+  }
+
   @Post('procurement/suppliers/:id/:decision') @HttpCode(200)
   async decide(@Param('id') id: string, @Param('decision') decision: string, @Body() body: unknown, @Req() req: { user: SessionUser; ip?: string }) {
     const status = ({ verify: 'verified', reject: 'rejected', suspend: 'suspended' } as Record<string, string>)[decision];
@@ -331,5 +353,30 @@ export class SupplierAdminController {
           : `Thank you for applying as a supplier with ${s.company}. We can't verify the account at the moment.${note ? `\n\nReason: ${note}` : ''}\n\nYou can reply to this email with more details.\n\n${brand()}` });
     }
     return { ok: true, status };
+  }
+}
+
+/** One-click opt-out for supplier outreach emails (link + List-Unsubscribe-Post). Valid tokens only; idempotent. */
+@Controller('outreach')
+export class OutreachController {
+  constructor(@InjectPool() private db: pg.Pool) {}
+  private async stop(e: unknown, t: unknown) {
+    const email = String(e ?? '').trim().toLowerCase();
+    if (!email.includes('@') || email.length > 254 || !outreachStopValid(process.env, email, String(t ?? ''))) return false;
+    await this.db.query(`INSERT INTO outreach_suppressions (email, reason) VALUES ($1,'opt_out') ON CONFLICT DO NOTHING`, [email]);
+    await this.db.query(`UPDATE partner_prospects SET status='not_suitable', status_evidence=coalesce(status_evidence,'') || ' Opted out of outreach.', updated_at=now()
+      WHERE contact_email=$1 AND status IN ('prospect','contacted')`, [email]);
+    return true;
+  }
+  @Get('stop')
+  async stopGet(@Query('e') e: string, @Query('t') t: string, @Res() res: Response) {
+    const ok = await this.stop(e, t);
+    res.status(ok ? 200 : 400).type('html').send(`<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><title>BuySense</title><body style="font-family:sans-serif;max-width:560px;margin:60px auto;padding:0 16px">
+      <h1>${ok ? 'You are unsubscribed' : 'This link is not valid'}</h1><p>${ok ? 'BuySense will not email this address about supplier partnerships again.' : 'Please reply "stop" to our email instead and we will remove you.'}</p></body>`);
+  }
+  @Post('stop') @HttpCode(200)
+  async stopPost(@Query('e') e: string, @Query('t') t: string) {
+    if (!(await this.stop(e, t))) throw new BadRequestException('Invalid link');
+    return { ok: true };
   }
 }
