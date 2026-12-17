@@ -154,6 +154,18 @@ describe('public catalogue and affiliate redirect', () => {
     expect(slugs.indexOf('zr-a')).toBeLessThan(slugs.indexOf('om-1'));
     await db.query(`DELETE FROM products WHERE slug IN ('zr-a','zr-b','zr-c','om-1')`);
   });
+  it('search relevance: a word only in the description never brings up an unrelated product; title matches rank first', async () => {
+    const cat = (await db.query(`SELECT id FROM categories WHERE slug='electronics--laptops'`)).rows[0].id;
+    for (const [slug, title, desc] of [['rl-stand', 'Adjustable Laptop Stand', 'Keeps your earbuds and phone tidy on the desk'], ['rl-buds', 'Wireless Earbuds with Case', 'Bluetooth 5.3'],
+      ['rl-press', 'Mug Heat Press Machine', 'Prints mugs'], ['rl-mug', 'Ceramic Coffee Mug', 'Holds 12 oz; dishwasher safe mug']] as const) {
+      const id = (await db.query(`INSERT INTO products (slug, title, description, product_type, category_id, status) VALUES ($1,$2,$3,'physical',$4,'active') RETURNING id`, [slug, title, desc, cat])).rows[0].id;
+      await db.query(`INSERT INTO offers (product_id, model, country_code, currency_code, price, status, availability, source_merchant, source_product_id, tracked_url) VALUES ($1,'affiliate','US','USD',20,'active','in_stock','shop',$2,'https://t.example/x')`, [id, slug]);
+    }
+    expect((await request(http).get('/catalog/search?q=earbuds&country=US').expect(200)).body.results.map((x: { slug: string }) => x.slug)).toEqual(['rl-buds']);
+    const gift = (await request(http).get('/catalog/search?q=earbuds%20for%20her&country=US').expect(200)).body.results.map((x: { slug: string }) => x.slug);
+    expect(gift).toEqual(['rl-buds']); // "for her" are not product words
+    await db.query(`DELETE FROM products WHERE slug LIKE 'rl-%'`);
+  });
   it('groups sizes of one product into one card ("From" price, option count) and lists the other options on the product page', async () => {
     const cat = (await db.query(`SELECT id FROM categories WHERE slug='electronics--laptops'`)).rows[0].id;
     for (const [slug, title, price] of [['sk-67', 'Satin Midi Skirt 6-7', 25], ['sk-89', 'Satin Midi Skirt 8-9 Years', 22], ['sk-xl', 'Satin Midi Skirt - XL', 30], ['ph-15', 'Phone 15', 500], ['ph-14', 'Phone 14', 400]] as const) {
