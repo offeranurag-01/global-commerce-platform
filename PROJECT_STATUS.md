@@ -1,5 +1,8 @@
 # Project status
 
+## 17 Dec 2026 — 0.9.14 $1B GMV strategy (divisions part)
+Outreach aimed at $50M–2B companies in 7 categories, US first; free sourcing pilot + India sourcing desk email; channel-partner emails; suppliers in the same categories; GMV counts only PO/invoice/supplier-confirmed orders. Weekly numbers go to the GMV strategy thread on Mondays.
+
 ## 17 Dec 2026 — 0.9.13 high-ticket B2B focus + GMV tracking
 Owner goal: USD 1B GMV in a year at ~1% take. Buyer outreach retargeted to large companies and procurement firms (same caps/countries). Daily report shows GMV (never revenue) and progress to the goal. Development freeze otherwise in force.
 

@@ -130,7 +130,8 @@ export async function reviewExperiments(ctx: AgentContext): Promise<{ measured: 
  * Owner goal (17 Dec 2026): USD 1 billion of orders (GMV) through BuySense in a year, at about a 1% take.
  * GMV is the value of orders buyers placed through BuySense. It is NEVER revenue (CLAUDE.md): BuySense earns only its
  * commission or margin on it. Counted: paid shop orders (net of processed refunds; cancelled/refunded excluded) and RFQ
- * orders where the buyer has paid the supplier (goods + shipping + tax + fees, net of refunds; cancelled excluded).
+ * orders confirmed by a purchase order, invoice or written supplier confirmation (owner's GMV strategy, migration 0053; goods +
+ * shipping + tax + fees, net of refunds; cancelled excluded).
  * Synthetic rows never count. Affiliate clicks/sales on other sites are not counted.
  */
 export const GMV_GOAL_USD = 1_000_000_000;
@@ -141,7 +142,7 @@ export async function gmvTotals(db: pg.Pool, from: Date, to: Date): Promise<{ cu
         FROM orders o WHERE o.paid_at >= $1 AND o.paid_at < $2 AND NOT o.is_synthetic AND o.status NOT IN ('cancelled','refunded')
       UNION ALL
       SELECT q.currency_code, 0, greatest(0, q.unit_price * q.quantity + q.shipping + q.tax + q.fees - q.refunded_amount)
-        FROM rfq_quotes q WHERE q.status='accepted' AND q.buyer_paid_at >= $1 AND q.buyer_paid_at < $2 AND q.cancelled_at IS NULL AND NOT q.is_synthetic
+        FROM rfq_quotes q WHERE q.status='accepted' AND q.order_confirmed_at >= $1 AND q.order_confirmed_at < $2 AND q.gmv_evidence IS NOT NULL AND q.cancelled_at IS NULL AND NOT q.is_synthetic
     ) g GROUP BY currency_code ORDER BY currency_code`, [from, to])).rows;
   return rows.map((r) => ({ currency: r.currency_code, shop: r.shop, rfq: r.rfq, total: r.shop + r.rfq }));
 }

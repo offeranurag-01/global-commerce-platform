@@ -259,6 +259,10 @@ describe('division revenue (pending commission is not revenue)', () => {
     const rev = async () => (await request(http).get('/admin/divisions/revenue').set(auth).expect(200)).body;
     expect(await rev()).toEqual([expect.objectContaining({ source: 'rfq_commission_expected', expected: 17, revenue: 0 })]);
     await request(http).post(`/admin/procurement/rfq-orders/${q}/delivered`).set(auth).send({}).expect(400); // not paid yet
+    await request(http).post(`/admin/procurement/rfq-orders/${q}/confirmed`).set(auth).send({ evidence: 'email', ref: 'x' }).expect(400); // GMV log: PO, invoice or supplier confirmation only
+    await request(http).post(`/admin/procurement/rfq-orders/${q}/confirmed`).set(auth).send({ evidence: 'purchase_order', ref: 'PO-4471' }).expect(200);
+    await request(http).post(`/admin/procurement/rfq-orders/${q}/confirmed`).set(auth).send({ evidence: 'invoice', ref: 'INV-1' }).expect(400); // once
+    expect((await db.query(`SELECT gmv_evidence, gmv_evidence_ref FROM rfq_quotes WHERE id=$1`, [q])).rows[0]).toEqual({ gmv_evidence: 'purchase_order', gmv_evidence_ref: 'PO-4471' });
     await request(http).post(`/admin/procurement/rfq-orders/${q}/paid`).set(auth).send({}).expect(200);
     await request(http).post(`/admin/procurement/rfq-orders/${q}/delivered`).set(auth).send({}).expect(200);
     expect((await rev()).every((r: any) => r.source === 'rfq_commission_expected')).toBe(true); // inside the return window
@@ -271,6 +275,6 @@ describe('division revenue (pending commission is not revenue)', () => {
     await db.query(`UPDATE rfq_quotes SET is_synthetic=true WHERE id=$1`, [q]);
     expect(await rev()).toEqual([]);
     await db.query(`UPDATE rfq_quotes SET is_synthetic=false WHERE id=$1`, [q]);
-    expect((await db.query(`SELECT count(*)::int n FROM audit_logs WHERE action LIKE 'rfq_order_%'`)).rows[0].n).toBe(3);
+    expect((await db.query(`SELECT count(*)::int n FROM audit_logs WHERE action LIKE 'rfq_order_%'`)).rows[0].n).toBe(4);
   });
 });
