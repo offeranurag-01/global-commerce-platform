@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.4 — 17 Dec 2026 — Categorisation rules v4 (R10) + India home empty state
+- The v3 re-check left the cat-paw mug in Office furniture because that category is no longer active, and the rules skipped products sitting in categories they can't see. It also put "Jersey+Shorts" football kits into Fashion accessories (one point for "shorts").
+- v4: a product in an inactive or top-level category can be moved on title evidence. A product also moves when another category clearly beats its current one (2+ title points ahead), not only when the current one scores 0. Multi-word phrases ("home kit", "power bank") count double. Sports equipment gets home/away/third/training kit phrases. CATEGORY_RULES_VERSION = 4 starts one more pass.
+- Home page in India: where the "Top picks" list was empty ("No products with offers for IN yet"), it now links to our own bonsai and terrarium products on Amazon.in (/our-products) and to Find it for me.
+
 ## 0.10.3 — 17 Dec 2026 — Phone homepage: products in the first screen (owner item 14)
 On phones the hero is shorter (no badge, lead or trust row; two example chips), the utility line is one short line (seasonal link stays on larger screens and lower on the page), and a swipeable "Top picks" row of the same ranked products sits right under the search, so items show in the first screen. Audit 160/160 on desktop and phone.
 

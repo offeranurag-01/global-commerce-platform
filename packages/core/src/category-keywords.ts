@@ -32,7 +32,7 @@ export const CATEGORY_KEYWORDS: Record<string, string[]> = {
   'Hair care': ['hair', 'comb', 'hairbrush', 'hair dryer', 'straightener', 'curler', 'wig'],
   'Grooming accessories': ['shaver', 'razor', 'trimmer', 'grooming'],
   'Personal care equipment': ['massager', 'massage', 'posture', 'electric toothbrush'],
-  'Sports equipment': ['jersey', 'soccer', 'football', 'basketball', 'baseball', 'volleyball', 'tennis', 'badminton', 'golf', 'racket', 'racquet', 'hockey', 'cricket', 'shin guard', 'goalkeeper', 'sportswear'],
+  'Sports equipment': ['jersey', 'soccer', 'football', 'basketball', 'baseball', 'volleyball', 'tennis', 'badminton', 'golf', 'racket', 'racquet', 'hockey', 'cricket', 'shin guard', 'goalkeeper', 'sportswear', 'home kit', 'away kit', 'third kit', 'football kit', 'soccer kit', 'training kit'],
   'Home entertainment': ['tv', 'television', 'projector', 'media player', 'streaming stick', 'tv stick', 'tv box', 'home theater', 'home theatre', 'remote control'],
   'Fitness accessories': ['dumbbell', 'kettlebell', 'resistance band', 'jump rope', 'fitness', 'gym', 'workout', 'exercise'],
   'Yoga products': ['yoga', 'pilates'],
@@ -53,7 +53,7 @@ export const CATEGORY_KEYWORDS: Record<string, string[]> = {
 };
 
 /** Bump when the rules change: A10 then re-checks products that already have a category. */
-export const CATEGORY_RULES_VERSION = 3;
+export const CATEGORY_RULES_VERSION = 4;
 
 /** Category-name words too broad to identify what a product is ("Home entertainment", "Office furniture", "Women's clothing"). */
 const GENERIC_NAME_WORDS = new Set(['home', 'office', 'women', 'woman', 'men', 'man', 'mens', 'womens', 'personal', 'care', 'product', 'products',
@@ -103,7 +103,8 @@ export function categoriseProduct(title: string, sourceCategory: string | null |
     let score = 0; let titleScore = 0;
     for (const tok of nameTokens(c.name)) { if (hasNameWord(t, tok)) { score += 2; titleScore += 2; } else if (hasNameWord(src, tok)) score += 1; }
     const keywords = isPet && c.name === 'Grooming accessories' ? PET_GROOMING : CATEGORY_KEYWORDS[c.name] ?? [];
-    for (const k of keywords) { if (hasWord(t, k)) { score += 1; titleScore += 1; } else if (hasWord(src, k)) score += 0.5; }
+    // A multi-word phrase ("power bank", "home kit") is more specific than a single word, so it counts double.
+    for (const k of keywords) { const w = k.includes(' ') ? 2 : 1; if (hasWord(t, k)) { score += w; titleScore += w; } else if (hasWord(src, k)) score += w / 2; }
     // A pet item with no more specific match is still a pet accessory.
     if (isPet && c.name === 'Pet accessories' && score === 0) score = 0.5;
     scores.set(c.id, score); titleScores.set(c.id, titleScore);
