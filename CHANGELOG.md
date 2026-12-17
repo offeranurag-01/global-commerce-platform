@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.8 — 17 Dec 2026 — US domestic fulfilment suppliers in the shop (owner item 10)
+Migration 0047.
+- A verified portal supplier's US-stocked items can be sold in the shop as dropship offers. The owner switches it on per supplier in Admin → Procurement → Registered suppliers and must say where the supplier's written dropship agreement is (binding: owner only; audited).
+- Only items that ship from the US, priced in USD, with the supplier's own per-unit US shipping cost (new optional CSV column `us_shipping`) and minimum order 1 qualify. They go through the normal feed importer → A10 category → A15 price from cost → A09 publish; nothing is listed at a guessed price.
+- Every catalogue re-upload re-syncs: cost and stock follow, removed or no-longer-qualifying items go stale and leave the shop. Switching off, suspending or rejecting the supplier withdraws all their items.
+- A42 "place the order" owner actions now say which supplier and SKU to order, and the portal supplier's email. Orders are still placed by the owner; nothing is ordered or paid automatically.
+- Supplier portal explains `us_shipping` and shows when their US items are in the shop.
+
 ## 0.9.7 — 17 Dec 2026 — Suppliers worldwide (owner 17 Dec 10:57 UTC: target buyers and suppliers all over the world)
 Migration 0046.
 - A20 supplier discovery rotates through 12 regions (US, UK/Ireland, EU, India, China/HK/Taiwan, Southeast Asia, Canada, Australia/NZ, Middle East, Latin America, Japan/Korea, Africa) and 7 kinds; every kind/region pair comes up within 84 days. US dropship stays US-based (US shop delivery, owner item 10). Prospects record their home country.

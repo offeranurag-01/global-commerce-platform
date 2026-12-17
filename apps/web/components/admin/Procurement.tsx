@@ -68,6 +68,19 @@ export function Procurement() {
             <input name="note" className="input max-w-md" placeholder="What you checked / reason" />
             <button className="btn-ghost">Save</button>
           </form>
+          {s.status === 'verified' && (
+            <div className="mt-2 rounded-lg bg-mist p-2 text-xs">
+              <p><b>Sell US items in the shop:</b> {s.shop_listing === 'on' ? 'on' : 'off'} · {s.us_items} qualifying items (ships from US, USD, us_shipping, MOQ 1) · {s.shop_live} live now
+                {s.shop_sync_result ? ` · last sync: ${s.shop_sync_result.listed} listed, ${s.shop_sync_result.withdrawn} withdrawn, ${s.shop_sync_result.skippedCount ?? 0} skipped` : ''}
+                {s.shop_agreement_note ? ` · agreement: ${s.shop_agreement_note}` : ''}</p>
+              {s.shop_listing === 'on'
+                ? <button className="btn-ghost mt-1" onClick={() => void post(`/admin/procurement/suppliers/${s.id}/shop/off`, {})}>Stop selling their items</button>
+                : <form className="mt-1 flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); void post(`/admin/procurement/suppliers/${s.id}/shop/on`, { agreement: String(f.get('agreement') || '') }); }}>
+                    <input name="agreement" className="input max-w-lg py-1" minLength={10} maxLength={1000} required placeholder="Where is their written dropship agreement? (date, blind shipping, price hold, returns)" />
+                    <button className="btn-ghost">Agreement recorded: sell in shop</button>
+                  </form>}
+              <p className="mt-1 text-ink-500">Items then go through category, pricing from cost (A15) and publishing (A09). You place each order with the supplier; A42 tells you whom to email.</p>
+            </div>)}
         </li>))}</ul>}
     </section>
     <section className="card">
