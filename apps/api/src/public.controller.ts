@@ -73,7 +73,10 @@ export class PublicController {
              CASE WHEN $10 = '' THEN 0 ELSE ts_rank(p.search_tsv, to_tsquery('simple', $10)) END rank, count(*) OVER() total
         FROM products p JOIN best b ON b.product_id=p.id LEFT JOIN categories c ON c.id=p.category_id LEFT JOIN demand d ON d.product_id=p.id
        WHERE p.status='active' AND p.merged_into IS NULL AND ($6 OR NOT p.is_synthetic)
-         AND ($1 = '' OR ($10 <> '' AND p.search_tsv @@ to_tsquery('simple', $10)) OR p.title ILIKE '%' || $1 || '%')
+         AND ($1 = '' OR ($10 <> '' AND p.search_tsv @@ to_tsquery('simple', $10)
+                          -- Relevance (owner's instruction 1): at least one search word must be in the product's own title, so a
+                          -- word buried in a description ("earbuds" in a laptop-stand blurb) never brings up an unrelated product.
+                          AND to_tsvector('simple', p.title) @@ to_tsquery('simple', $12)) OR p.title ILIKE '%' || $1 || '%')
          AND ($3::text IS NULL OR c.slug=$3 OR c.slug LIKE $3 || '--%')
          AND ($4::numeric IS NULL OR b.price <= $4)
          -- Variant grouping (migration 0043): sizes/colours of one product show as one card, its cheapest option.
@@ -87,8 +90,10 @@ export class PublicController {
                 CASE WHEN $11::boolean THEN (CASE WHEN b.availability='in_stock' THEN 4 ELSE 0 END) + (CASE WHEN b.price_observed_at > now() - interval '3 days' THEN 2 ELSE 0 END)
                   + (CASE WHEN b.delivery_info IS NOT NULL OR b.model IN ('dropship','digital','print_on_demand') THEN 1 ELSE 0 END) + least(coalesce(d.n, 0), 20) / 5.0
                   + (CASE WHEN EXISTS (SELECT 1 FROM product_images i WHERE i.product_id=p.id) THEN 1 ELSE 0 END) END DESC NULLS LAST,
+                -- Text searches: products whose title holds the most search words first, then the whole-text rank.
+                CASE WHEN $10 <> '' THEN ts_rank_cd(to_tsvector('simple', p.title), to_tsquery('simple', $12)) END DESC NULLS LAST,
                 CASE WHEN $1 = '' THEN p.featured_rank END NULLS LAST, rank DESC, p.published_at DESC NULLS LAST
-       LIMIT 24 OFFSET $7`, [text, country ?? null, category ?? null, maxPrice ?? null, model ?? null, includeSynthetic, (page - 1) * 24, excludeCountry ?? null, !!diverse, tsq, sort === 'recommended']);
+       LIMIT 24 OFFSET $7`, [text, country ?? null, category ?? null, maxPrice ?? null, model ?? null, includeSynthetic, (page - 1) * 24, excludeCountry ?? null, !!diverse, tsq, sort === 'recommended', buildTsQuery(text, 'any')]);
     let r = await run(buildTsQuery(text, 'all'));
     if (text && !r.rowCount) r = await run(buildTsQuery(text, 'any'));
     if (text) await this.db.query(`INSERT INTO search_history (query, country_code, results) VALUES ($1,$2,$3)`, [text.slice(0, 200), country ?? null, r.rowCount]);

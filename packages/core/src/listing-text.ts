@@ -164,14 +164,15 @@ export const SEARCH_SYNONYMS: Record<string, string[]> = {
   sneaker: ['shoe', 'trainer'], trainer: ['sneaker', 'shoe'], shoe: ['sneaker'], jumper: ['sweater'], sweater: ['jumper', 'pullover'], hoodie: ['sweatshirt'],
   makeup: ['cosmetic'], cosmetic: ['makeup'], lipstick: ['lip'], eyelash: ['lash'], lash: ['eyelash'], brow: ['eyebrow'], eyebrow: ['brow'],
   dog: ['pet', 'puppy'], cat: ['pet', 'kitten'], puppy: ['dog'], kitten: ['cat'], car: ['vehicle', 'automotive'], vehicle: ['car'],
-  desk: ['table', 'office'], chair: ['seat'], gift: ['present'], present: ['gift'], kid: ['child', 'children'], child: ['kid'], baby: ['infant'],
+  desk: ['table', 'office'], chair: ['seat'], gift: ['present'], present: ['gift'], dad: ['father'], father: ['dad'], mom: ['mother'], mum: ['mother'], mother: ['mom'],
+  earbuds: ['earbud'], airpod: ['earbud', 'earphone'], kid: ['child', 'children'], child: ['kid'], baby: ['infant'],
   fridge: ['refrigerator'], refrigerator: ['fridge'], vacuum: ['cleaner'], hoover: ['vacuum'], speaker: ['bluetooth', 'audio'], cable: ['cord', 'wire'],
 };
 
 /** Words in a shopper query, singular, with stop-words removed (≤ 8). */
 export function queryWords(q: string): string[] {
   return q.toLowerCase().normalize('NFKD').replace(/[^a-z0-9\s]/g, ' ').split(/\s+/)
-    .filter((w) => w.length > 1 && !/^(the|and|for|with|a|an|of|in|on|to|my|me|i|need|want|best|cheap|buy|under|below|new)$/.test(w))
+    .filter((w) => w.length > 1 && !/^(the|and|for|with|a|an|of|in|on|to|my|me|i|need|want|best|cheap|buy|under|below|new|her|him|his|she|he|them|someone|good|nice|some)$/.test(w))
     .map((w) => (w.length > 3 && w.endsWith('es') && /(ches|shes|xes|sses)$/.test(w) ? w.slice(0, -2) : w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w))
     .slice(0, 8);
 }

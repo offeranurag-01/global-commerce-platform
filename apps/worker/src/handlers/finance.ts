@@ -1,3 +1,4 @@
+import { gapKeyword } from './finder.js';
 import { financeSummary, catalogueCounts, trafficSummary, agentSummary, ownerActionSummary, sendMail, smtpConfig } from '@gacp/db';
 import type { AgentHandler } from '../context.js';
 import { procurementReport } from './procurement.js';
@@ -135,6 +136,18 @@ export const ownerReporting: AgentHandler = async (ctx) => {
         coalesce(sum(views) FILTER (WHERE path LIKE '/p/%'),0)::int product_views
         FROM page_views_daily WHERE day >= $1::date AND day < $2::date`);
     const srch = await one(`SELECT count(*)::int total, count(*) FILTER (WHERE results=0)::int zero FROM search_history WHERE searched_at >= $1 AND searched_at < $2`);
+    // Owner 17 Dec item 13: the day's unsuccessful searches, each with what A62 (Product Finder) did about it.
+    const zeroQ = (await ctx.db.query(`SELECT lower(trim(query)) q, count(*)::int n FROM search_history WHERE results=0 AND searched_at >= $1 AND searched_at < $2
+        GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 10`, [p.from, p.to])).rows as { q: string; n: number }[];
+    const gapRows = zeroQ.length ? (await ctx.db.query(`SELECT keyword, status, attempts, supplier_found, cardinality(supplier_added)::int added, last_error FROM product_gaps WHERE keyword = ANY($1)`,
+        [zeroQ.map((z) => gapKeyword(z.q))])).rows as { keyword: string; status: string; attempts: number; supplier_found: number; added: number; last_error: string | null }[] : [];
+    const gapText = (g?: (typeof gapRows)[number]) => !g ? 'not picked up yet (A62 runs hourly)'
+      : g.status === 'stocked' ? 'now in the catalogue'
+      : g.status === 'added' ? `${g.added} supplier item(s) added, importing`
+      : g.status === 'not_found' ? `no US supplier match after ${g.attempts} tries (on your list)`
+      : g.last_error ? `supplier search failed: ${g.last_error.slice(0, 80)}`
+      : g.attempts ? `searched ${g.attempts}x, no match yet` : 'queued for supplier search';
+    const zeroLines = zeroQ.map((z) => `    "${z.q.slice(0, 60)}" x${z.n}: ${gapText(gapRows.find((g) => g.keyword === gapKeyword(z.q)))}`);
     const checkoutLive = ctx.env.PAYPAL_ENV === 'live' && ctx.env.PAYPAL_LIVE_ENABLED === 'true';
     const ready = await one(`SELECT count(*) FILTER (WHERE model IN ('dropship','print_on_demand','digital') AND price > 0 AND cost_breakdown IS NOT NULL)::int own,
         count(*) FILTER (WHERE model='affiliate' AND tracked_url IS NOT NULL)::int partner
@@ -149,6 +162,7 @@ export const ownerReporting: AgentHandler = async (ctx) => {
       `SCORECARD yesterday (your checklist, section 11):`,
       `  Genuine visits ${pvd.visits ?? 0} (US ${pvd.us ?? 0}); product page views ${pvd.product_views ?? 0}.`,
       `  Site searches ${srch.total ?? 0}, with zero results ${srch.zero ?? 0}.`,
+      ...(zeroLines.length ? ['  Unsuccessful searches (top 10) and what the Product Finder did:', ...zeroLines] : []),
       `  Purchase-ready products: partner offers with a live link ${ready.partner ?? 0}; own products ${checkoutLive ? ready.own ?? 0 : `0 (${ready.own ?? 0} priced, checkout not live)`}.`,
       `  Checkout starts per product view ${pct(Number(ord.started ?? 0), Number(pvd.product_views ?? 0))} (no cart: Buy now goes straight to checkout); checkout completion ${pct(Number(ord.paid ?? 0), Number(ord.started ?? 0))}.`,
       `  Affiliate clicks ${t.affiliateClicks ?? 0}; affiliate conversions ${conv}; approved commissions ${fmt(fin.commissionsApproved)}.`,

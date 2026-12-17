@@ -1,5 +1,12 @@
 # Test results
 
+## 17 Dec 2026 — 0.9.5 independent API and MCP test (owner item 9)
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/api` integration | **87 / 87 pass** (8 files) | New mcp-client suite (4 tests): official MCP SDK client over real HTTP (initialize, tools/list, all read tools, error result, no-key refusal); REST over HTTP; the live smoke script run against a test server passes |
+| Root `pnpm -s build` | pass | |
+| Live | unauthenticated checks ready; keyed checks need an owner key | `node apps/api/scripts/api-smoke.mjs` (add `BUYSENSE_API_KEY=…` for the full run) |
+
 ## 17 Dec 2026 — 0.8.0 AI shopping agents (Node 22, PostgreSQL 16 + pgvector, no Redis in the sandbox)
 | Suite | Result | Covers |
 |---|---|---|
