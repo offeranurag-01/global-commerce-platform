@@ -1,5 +1,8 @@
 # Project status
 
+## 17 Dec 2026 — 0.9.4 supplier outreach
+A37 emails prospective suppliers (published business addresses on their own domain only) from info@buysense.online, weekdays in US hours, cap 25→50→75/day, opt-out + postal address, 2 follow-ups, stops on any reply. Pause/Resume in Admin → Procurement. Migration 0045. First live sends depend on prospects having a published email (A20 now records them; A37 looks up 8 per run).
+
 
 ## 17 Dec 2026 — 0.10.0 frontend redesign
 New look site-wide from the owner's concept (design system, homepage, nav, assistant, product pages, checkout, business/RFQ). Audit script: `node scripts/audit-site.mjs <base> [--submit-checkout] [--skip-images]`. Rollback point = main before the redesign merge (revert the squash commit). Next: real-photo staging preview check by the owner, then merge; re-run the audit against the live site after deploy (without --submit-checkout, since PayPal is live).

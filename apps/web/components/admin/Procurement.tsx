@@ -14,12 +14,13 @@ async function call(path: string, init?: RequestInit): Promise<{ ok: boolean; st
 
 export function Procurement() {
   const [quotes, setQuotes] = useState<Json[]>([]); const [prospects, setProspects] = useState<Json[]>([]); const [exps, setExps] = useState<Json[]>([]);
-  const [demand, setDemand] = useState<Json>(null); const [suppliers, setSuppliers] = useState<Json[]>([]); const [apiUse, setApiUse] = useState<Json>(null); const [pStatus, setPStatus] = useState(''); const [msg, setMsg] = useState('');
+  const [demand, setDemand] = useState<Json>(null); const [suppliers, setSuppliers] = useState<Json[]>([]); const [apiUse, setApiUse] = useState<Json>(null); const [outreach, setOutreach] = useState<Json>(null); const [pStatus, setPStatus] = useState(''); const [msg, setMsg] = useState('');
   const load = useCallback(() => {
     void call('/admin/procurement/quotes').then((r) => r.ok && setQuotes(r.data));
     void call(`/admin/procurement/prospects${pStatus ? `?status=${pStatus}` : ''}`).then((r) => r.ok && setProspects(r.data));
     void call('/admin/procurement/experiments').then((r) => r.ok && setExps(r.data));
     void call('/admin/procurement/suppliers').then((r) => r.ok && setSuppliers(r.data));
+    void call('/admin/procurement/outreach').then((r) => r.ok && setOutreach(r.data));
     void call('/admin/developer/usage').then((r) => r.ok && setApiUse(r.data));
     void call('/admin/divisions/summary').then((r) => r.ok && setDemand(r.data));
   }, [pStatus]);
@@ -37,6 +38,14 @@ export function Procurement() {
           <p>Price {q.unit_price.toFixed(2)}/unit · total {q.total.toFixed(2)} {q.currency_code} · our cost {q.unit_cost.toFixed(2)}/unit · margin {q.margin.toFixed(2)} · valid until {String(q.valid_until).slice(0, 10)}</p>
           {q.status === 'draft' && <div className="mt-2 flex gap-2"><button className="btn-primary" onClick={() => void post(`/admin/procurement/quotes/${q.id}/approve`)}>Approve and email buyer</button><button className="btn-ghost" onClick={() => void post(`/admin/procurement/quotes/${q.id}/decline`)}>Decline</button></div>}
         </li>))}</ul>}
+    </section>
+    <section className="card">
+      <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-base">Supplier outreach (A37)</h3>
+        {outreach?.settings && <button className="btn-ghost" onClick={() => void post(`/admin/procurement/outreach/${outreach.settings.enabled ? 'off' : 'on'}`)}>{outreach.settings.enabled ? 'Pause outreach' : 'Resume outreach'}</button>}</div>
+      <p className="mt-1 text-xs text-ink-500">From info@buysense.online, weekdays 14:20–22:20 UTC. Daily cap ramps {outreach?.settings?.ramp?.join(' → ')} (every {outreach?.settings?.rampStepDays} days). Only addresses published on the supplier's own site; opt-out link, postal address, max 2 follow-ups; any reply stops follow-ups.</p>
+      {outreach && <p className="mt-2">Status: <b>{outreach.settings?.enabled ? 'on' : 'paused'}</b> · sent today {outreach.sentToday} · 7 days {outreach.sent7d} sent, {outreach.replies7d} replies · {outreach.withEmail} prospects ready · {outreach.suppressed} suppressed</p>}
+      {outreach?.recent?.length > 0 && <ul className="mt-2 space-y-1 text-xs text-ink-600">{outreach.recent.map((l: Json, i: number) => (
+        <li key={i}>{String(l.at).slice(0, 16).replace('T', ' ')} · {l.direction === 'in' ? 'reply from' : l.step ? `follow-up ${l.step} to` : 'to'} {l.name} ({l.to_email}) · {l.status}</li>))}</ul>}
     </section>
     <section className="card">
       <h3 className="text-base">API and MCP usage (free beta)</h3>

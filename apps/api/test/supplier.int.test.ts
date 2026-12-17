@@ -9,7 +9,7 @@ process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
 process.env.APP_ENCRYPTION_KEY = randomBytes(32).toString('base64');
 process.env.RATE_LIMIT_PER_MINUTE = '10000';
 
-const { migrate, seed, setMailTransportForTests } = await import('@gacp/db');
+const { migrate, seed, setMailTransportForTests, outreachStopToken } = await import('@gacp/db');
 const { createApp } = await import('../dist/main.js');
 const { totp, hashPassword } = await import('../dist/security.js');
 const { parseCatalog } = await import('../dist/supplier.controller.js');
@@ -130,5 +130,18 @@ describe('supplier portal', () => {
     expect((await db.query(`SELECT count(*)::int n FROM orders`)).rows[0].n).toBe(0);
     // The RFQ is closed for further quotes.
     await request(http).post(`/supplier/rfqs/${rid}/quote`).set(sup2).send({ ...base, unitPrice: 70 }).expect(404);
+  });
+});
+
+describe('supplier outreach opt-out', () => {
+  it('valid link suppresses the address and closes the prospect; bad token refused; one-click POST works', async () => {
+    await db.query(`INSERT INTO partner_prospects (kind, name, website, host, discovered_by, contact_email, status) VALUES ('wholesaler','Zed','https://zed.test','zed.test','A20','sales@zed.test','contacted')`);
+    await request(http).get('/outreach/stop?e=sales@zed.test&t=wrong').expect(400);
+    const t = outreachStopToken(process.env, 'sales@zed.test');
+    const ok = await request(http).get(`/outreach/stop?e=${encodeURIComponent('Sales@Zed.test')}&t=${t}`).expect(200);
+    expect(ok.text).toContain('You are unsubscribed');
+    expect((await db.query(`SELECT reason FROM outreach_suppressions WHERE email='sales@zed.test'`)).rows[0].reason).toBe('opt_out');
+    expect((await db.query(`SELECT status FROM partner_prospects WHERE host='zed.test'`)).rows[0].status).toBe('not_suitable');
+    await request(http).post(`/outreach/stop?e=sales@zed.test&t=${t}`).expect(200);
   });
 });

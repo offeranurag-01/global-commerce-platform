@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.4 — 17 Dec 2026 — Supplier outreach by A37 (D15)
+Owner decisions 17 Dec: OK to email prospective suppliers after seeing the template; 50-75 a day from info@buysense.online. Migration 0045.
+- A37 runs hourly on weekdays 14:20–22:20 UTC (US business hours) and sends a share of the day's cap each run. Cap ramps 25 → 50 → 75 (every 2 days) to protect the new domain; never above 75. Settings in system_settings.supplier_outreach; Admin → Procurement → Supplier outreach shows numbers and a Pause/Resume switch.
+- The approved template, written by code (no AI): honest "new early-stage business", no commitment, link to /supplier, opt-out link + List-Unsubscribe header, company postal address (CAN-SPAM). Up to 2 follow-ups at 5 and 12 days.
+- Only business addresses published on the supplier's own site, on the same domain (free-mail and role addresses like noreply/privacy/hr refused). A20 now records them with the page URL; A37 looks up missing ones for up to 8 prospects per run (one web-search call).
+- Stops: any reply (A18 logs it from the inbox, prospect → replied), "stop"/"unsubscribe" subject, the opt-out link (/api/outreach/stop, HMAC-signed), or a rejected address. Suppressed addresses are never emailed again.
+- A37's weekly blog/creator research still runs once a week (Tuesday evening UTC) and only lists ideas for the owner.
+
 ## 0.10.0 — 17 Dec 2026 — Frontend redesign (R1–R8)
 Owner brief (17 Dec): premium AI-first shopping and procurement site, from the owner's concept image. No feature, URL, agent, payment flow or SEO page removed.
 - R1 Design system: deep navy + teal + white + soft grey, Manrope (display) + Inter, shared classes in globals.css (buttons, cards, chips, badges, tables), own line-icon set (components/ui/Icon.tsx). BuySense logo unchanged.

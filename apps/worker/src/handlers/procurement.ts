@@ -8,12 +8,15 @@
  */
 import type pg from 'pg';
 import type { AgentContext } from '../context.js';
+import { acceptableContactEmail } from './outreach.js';
 
 export type ProspectKind = 'manufacturer' | 'distributor' | 'wholesaler' | 'dropship' | 'print_on_demand' | 'affiliate_network' | 'affiliate_programme' | 'digital' | 'software' | 'other';
 export interface ProspectInput {
   kind: ProspectKind; name: string; website: string; country?: string | null; categories?: string[];
   apiUrl?: string | null; feedUrl?: string | null; commission?: string | null; requirements?: string | null; fulfilment?: string | null;
   howToJoin?: string | null; sourceUrl?: string | null; network?: string | null; networkId?: string | null;
+  /** Business email published on the prospect's own site (same domain) and the page showing it. */
+  contactEmail?: string | null; contactSource?: string | null;
   /** Dedupe key when many prospects share one website (programmes inside a network): e.g. "awin:12345". */
   key?: string;
 }
@@ -30,14 +33,18 @@ export async function saveProspects(db: pg.Pool, by: string, items: ProspectInpu
     const name = s(i.name, 160); if (!name) continue;
     const kind: ProspectKind = KINDS.has(i.kind) ? i.kind : 'other';
     const cc = s(i.country, 2)?.toUpperCase(); const country = cc && /^[A-Z]{2}$/.test(cc) ? cc : null;
-    const r = await db.query(`INSERT INTO partner_prospects (kind, name, website, host, country_code, categories, api_url, feed_url, commission, requirements, fulfilment, how_to_join, source_url, network, network_id, discovered_by)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
+    const hostOnly = new URL(website).hostname.replace(/^www\./, '').toLowerCase();
+    const src = httpsUrl(i.contactSource); const srcOk = !!src && (() => { const h = new URL(src).hostname.replace(/^www\./, '').toLowerCase(); return h === hostOnly || h.endsWith(`.${hostOnly}`); })();
+    const email = srcOk ? acceptableContactEmail(i.contactEmail, hostOnly) : null;
+    const r = await db.query(`INSERT INTO partner_prospects (kind, name, website, host, country_code, categories, api_url, feed_url, commission, requirements, fulfilment, how_to_join, source_url, network, network_id, discovered_by, contact_email, contact_source)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
       ON CONFLICT (host) DO UPDATE SET api_url=coalesce(partner_prospects.api_url, EXCLUDED.api_url), feed_url=coalesce(partner_prospects.feed_url, EXCLUDED.feed_url),
         commission=coalesce(partner_prospects.commission, EXCLUDED.commission), requirements=coalesce(partner_prospects.requirements, EXCLUDED.requirements),
-        fulfilment=coalesce(partner_prospects.fulfilment, EXCLUDED.fulfilment), updated_at=now()
+        fulfilment=coalesce(partner_prospects.fulfilment, EXCLUDED.fulfilment), contact_email=coalesce(partner_prospects.contact_email, EXCLUDED.contact_email),
+        contact_source=CASE WHEN partner_prospects.contact_email IS NULL THEN EXCLUDED.contact_source ELSE partner_prospects.contact_source END, updated_at=now()
       RETURNING (xmax = 0) inserted`,
       [kind, name, website, host, country, (i.categories ?? []).map((c) => s(c, 60)).filter(Boolean).slice(0, 8), httpsUrl(i.apiUrl), httpsUrl(i.feedUrl), s(i.commission, 200), s(i.requirements, 300),
-        s(i.fulfilment, 300), s(i.howToJoin, 300), httpsUrl(i.sourceUrl), s(i.network, 60), s(i.networkId, 60), by]);
+        s(i.fulfilment, 300), s(i.howToJoin, 300), httpsUrl(i.sourceUrl), s(i.network, 60), s(i.networkId, 60), by, email, email ? src : null]);
     if (r.rows[0]?.inserted) added++;
   }
   return added;

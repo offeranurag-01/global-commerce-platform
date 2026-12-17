@@ -121,3 +121,7 @@ _Run: 13 Dec 2026, build session 1, Node 22, PostgreSQL 16 + pgvector, Redis 7. 
 ## 17 Dec 2026 — 0.9.3 API + MCP
 - apps/api: 81 passed (new developer.int.test.ts 2/2: key shown once and hashed, max 3, revoke, cross-account revoke 404; search ranking relevance→price, synthetic excluded, offers totals; quote comparison; usage metering; daily and per-minute 429; MCP initialize/version negotiation, notifications 202, tools/list, tools/call results and isError, unknown tool/method errors, create_rfq sends exactly one confirmation and stays inactive, calls/errors metered).
 - packages/core 57; apps/web 19 tests, typecheck, next build OK (/developers/keys, /developers/docs).
+
+## 17 Dec 2026 — 0.9.4 supplier outreach
+- apps/worker: 135 passed (new outreach.int.test.ts 4/4: email acceptance rules, ramp 25→50→75 capped at 75, honest template with opt-out and postal address, cap per run and per day, off-site email dropped, affiliate programmes and suppressed addresses never emailed, follow-ups at 5 and 12 days then stop, reply stops follow-ups, rejected address suppressed, disabled switch).
+- apps/api: 83 passed (opt-out link: bad token 400, valid token suppresses and closes the prospect, one-click POST).
