@@ -27,7 +27,7 @@ Schedules below are defaults (UTC unless noted). The live schedule is in `agent_
 | A17 | Affiliate Registration | partnership | `0 6 * * *` | env `ADMITAD_CLIENT_ID`; env `ADMITAD_CLIENT_SECRET` | no | no | ✅ implemented |
 | A18 | Affiliate Approval Monitor | partnership | `20 */3 * * *` | env `SMTP_PASSWORD` | no | no | ✅ implemented |
 | A19 | Affiliate Link Management | partnership | `0 */6 * * *` | flag `AFFILIATE_ENABLED` | no | no | ✅ implemented |
-| A20 | Supplier Discovery | partnership | `0 7 * * 1` | env `LLM_API_KEY` | yes | no | ✅ implemented |
+| A20 | Supplier Discovery | partnership | `0 7 * * *` | env `LLM_API_KEY` | yes | no | ✅ implemented |
 | A21 | Supplier Performance | partnership | `0 */6 * * *` | flag `DROPSHIPPING_ENABLED` | no | no | ✅ implemented |
 | A22 | Commission Optimisation | partnership | `0 8 * * 1` | — | no | no | ✅ implemented |
 | A23 | Technical SEO | seo | `0 9 * * *` | — | no | no | ✅ implemented |

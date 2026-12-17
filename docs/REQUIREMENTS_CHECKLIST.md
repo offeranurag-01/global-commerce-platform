@@ -619,6 +619,13 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 - [ ] D8 Supplier reliability scores (Phase 2, needs order history)
 - [ ] D9 BuySense AI Pro subscription (awaiting owner price + terms)
 - [ ] D10 Supplier network, AI negotiation, group buying, savings fee, public API (Phase 3, awaiting partners/legal)
+- [x] D11 Partner prospect pipeline (A20 daily US-first, A16 affiliates, evidence for approval) — 0.9.1, apps/worker/test/ai.int.test.ts
+- [x] D12 BuySense priced quotes on business RFQs, owner approves before sending — apps/worker/test/procurement.int.test.ts, apps/api/test/divisions.int.test.ts
+- [x] D13 Weekly experiments measured by A61, owner keep/kill/extend — procurement.int.test.ts, divisions.int.test.ts
+- [x] D14 Procurement section in the daily A60 report (10 mandate items) — procurement.int.test.ts
+- [ ] D15 Supplier outreach by A37 (owner OK'd 20/day; awaiting owner OK of the email template)
+- [ ] D16 Supplier accounts, dashboard, CSV catalogue, supplier quotes on RFQs, A63 RFQ Desk (Phase B)
+- [ ] D17 API keys, rate limits, metering, MCP server (Phase C)
 
 ## Spec observations (found while reading)
 

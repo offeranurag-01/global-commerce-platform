@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, UseGuards, BadRequestException, NotFoundException, ServiceUnavailableException, HttpCode } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query, Req, UseGuards, BadRequestException, NotFoundException, ServiceUnavailableException, HttpCode } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { sendMail, smtpConfig, llmComplete, llmConfigured, LlmBudgetError } from '@gacp/db';
 import { DIVISION_CODES, compareQuotes, normaliseQuote, planBudget, type BudgetOption } from '@gacp/core';
@@ -6,7 +6,7 @@ import type pg from 'pg';
 import { z } from 'zod';
 import { randomBytes } from 'node:crypto';
 import { InjectPool } from './db.js';
-import { AdminGuard } from './auth.js';
+import { AdminGuard, audit, type SessionUser } from './auth.js';
 import { searchTerms } from './public.controller.js';
 
 /**
@@ -166,5 +166,86 @@ export class DivisionsAdminController {
     const rfq = (await this.db.query(`SELECT count(*)::int total, count(*) FILTER (WHERE confirmed_at IS NOT NULL)::int confirmed, count(*) FILTER (WHERE active)::int active
       FROM shopping_requests WHERE kind='business'`)).rows[0];
     return { waitlist, rfq };
+  }
+
+  /** Procurement (owner mandate 17 Dec 2026): BuySense quotes waiting for approval, prospects pipeline, experiments. */
+  @Get('procurement/quotes')
+  async quotes() {
+    return (await this.db.query(`SELECT q.id, q.status, q.quantity, q.currency_code, q.unit_price::float unit_price, q.unit_cost::float unit_cost, q.total::float total, q.margin::float margin,
+        q.valid_until, q.created_at, q.sent_at, p.title, p.slug, r.email, r.company, r.request_text, r.max_price::float max_price, r.needed_by, r.country_code
+      FROM business_quotes q JOIN products p ON p.id=q.product_id JOIN shopping_requests r ON r.id=q.request_id ORDER BY (q.status='draft') DESC, q.created_at DESC LIMIT 100`)).rows;
+  }
+
+  /** Owner approval sends the quote to the buyer. Price, quantity and total come from the stored draft: nothing is recomputed here. */
+  @Post('procurement/quotes/:id/:decision') @HttpCode(200)
+  async decideQuote(@Param('id') id: string, @Param('decision') decision: string, @Req() req: { user: SessionUser; ip?: string }) {
+    if (!/^[0-9a-f-]{36}$/.test(id) || !['approve', 'decline'].includes(decision)) throw new BadRequestException();
+    const q = (await this.db.query(`SELECT q.*, p.title, p.slug, r.email, r.request_text, r.stop_token FROM business_quotes q JOIN products p ON p.id=q.product_id JOIN shopping_requests r ON r.id=q.request_id WHERE q.id=$1`, [id])).rows[0];
+    if (!q) throw new NotFoundException();
+    if (q.status !== 'draft') throw new BadRequestException(`This quote is already ${q.status}.`);
+    if (decision === 'decline') {
+      await this.db.query(`UPDATE business_quotes SET status='withdrawn', decided_by=$2 WHERE id=$1`, [id, req.user.email]);
+      await audit(this.db, req.user.id, 'business_quote_decline', 'business_quote', id, undefined, req.ip);
+      return { ok: true, status: 'withdrawn' };
+    }
+    if (new Date(q.valid_until) < new Date()) throw new BadRequestException('This draft has expired; A40 will draft a fresh one if the offer is still live.');
+    if (!smtpConfig(process.env)) throw new ServiceUnavailableException('Email is not configured.');
+    const site = process.env.SITE_URL ?? 'https://buysense.online'; const brand = process.env.BRAND_NAME ?? 'BuySense';
+    const valid = new Date(q.valid_until).toISOString().slice(0, 10);
+    const sent = await sendMail(this.db, process.env, { kind: 'business_quote', to: q.email, relatedId: id, replyTo: process.env.SMTP_USER,
+      subject: `${brand} quote: ${q.quantity} × ${String(q.title).slice(0, 60)}`,
+      text: `Thank you for your request on ${brand}: "${q.request_text}".\n\nOur quote\nProduct: ${q.title}\n${site}/p/${q.slug}\nQuantity: ${q.quantity}\nPrice per unit: ${Number(q.unit_price).toFixed(2)} ${q.currency_code} (delivery to you included)\nTotal: ${Number(q.total).toFixed(2)} ${q.currency_code}\nValid until: ${valid}, subject to stock at the time of order.\n\nTo accept, reply to this email. We confirm stock and send you a secure PayPal payment request; nothing is charged before you pay it. To decline, just ignore this email.\n\nStop emails about this request: ${site}/api/requests/stop?token=${q.stop_token}\n\n${brand}` });
+    if (sent.status !== 'sent') throw new ServiceUnavailableException(`The email was not sent: ${'error' in sent ? sent.error : 'unknown error'}`);
+    await this.db.query(`UPDATE business_quotes SET status='sent', sent_at=now(), decided_by=$2 WHERE id=$1`, [id, req.user.email]);
+    await audit(this.db, req.user.id, 'business_quote_send', 'business_quote', id, { total: q.total, currency: q.currency_code }, req.ip);
+    return { ok: true, status: 'sent' };
+  }
+
+  @Get('procurement/prospects')
+  async prospects(@Query('status') status?: string) {
+    const st = status && /^[a-z_]{3,20}$/.test(status) ? status : null;
+    return (await this.db.query(`SELECT id, kind, name, website, country_code, categories, api_url, feed_url, commission, requirements, fulfilment, how_to_join, network, status, status_evidence, discovered_by, created_at
+      FROM partner_prospects WHERE ($1::text IS NULL OR status=$1) AND (kind NOT IN ('affiliate_programme') OR $1::text IS NOT NULL) ORDER BY created_at DESC LIMIT 200`, [st])).rows;
+  }
+
+  /** Status changes need evidence for 'approved' (where the approval was seen), so the pipeline never inflates partners. */
+  @Post('procurement/prospects/:id/status') @HttpCode(200)
+  async prospectStatus(@Param('id') id: string, @Body() body: unknown, @Req() req: { user: SessionUser; ip?: string }) {
+    const p = z.object({ status: z.enum(['prospect', 'contacted', 'replied', 'applied', 'approved', 'rejected', 'not_suitable']), evidence: z.string().trim().max(500).optional() }).safeParse(body);
+    if (!/^[0-9a-f-]{36}$/.test(id) || !p.success) throw new BadRequestException();
+    if (p.data.status === 'approved' && !p.data.evidence) throw new BadRequestException('Say where the approval was seen (e.g. "approval email 17 Dec", "network shows Joined").');
+    const r = await this.db.query(`UPDATE partner_prospects SET status=$2, status_evidence=coalesce($3, status_evidence), updated_at=now() WHERE id=$1`, [id, p.data.status, p.data.evidence ?? null]);
+    if (!r.rowCount) throw new NotFoundException();
+    await audit(this.db, req.user.id, 'prospect_status', 'partner_prospect', id, p.data, req.ip);
+    return { ok: true };
+  }
+
+  @Get('procurement/experiments')
+  async experiments() {
+    return (await this.db.query(`SELECT id, name, hypothesis, metric, starts_on::text starts_on, ends_on::text ends_on, baseline::float baseline, target::float target, result::float result, decision, notes, measured_at
+      FROM experiments ORDER BY created_at DESC LIMIT 100`)).rows;
+  }
+
+  @Post('procurement/experiments') @HttpCode(201)
+  async createExperiment(@Body() body: unknown, @Req() req: { user: SessionUser; ip?: string }) {
+    const p = z.object({ name: z.string().trim().min(3).max(120), hypothesis: z.string().trim().min(10).max(500),
+      metric: z.enum(['rfq_confirmed', 'early_access_signups', 'paid_orders', 'shopper_clicks', 'page_views_rfq', 'page_views_divisions', 'quote_requests_sent']),
+      days: z.number().int().min(1).max(28).default(7), target: z.number().min(0).optional() }).safeParse(body);
+    if (!p.success) throw new BadRequestException();
+    const id = (await this.db.query(`INSERT INTO experiments (name, hypothesis, metric, starts_on, ends_on, target) VALUES ($1,$2,$3,current_date,current_date + $4::int - 1,$5) RETURNING id`,
+      [p.data.name, p.data.hypothesis, p.data.metric, p.data.days, p.data.target ?? null])).rows[0].id;
+    await audit(this.db, req.user.id, 'experiment_create', 'experiment', id, p.data, req.ip);
+    return { id };
+  }
+
+  @Post('procurement/experiments/:id/:decision') @HttpCode(200)
+  async decideExperiment(@Param('id') id: string, @Param('decision') decision: string, @Req() req: { user: SessionUser; ip?: string }) {
+    if (!/^[0-9a-f-]{36}$/.test(id) || !['keep', 'kill', 'extend'].includes(decision)) throw new BadRequestException();
+    const r = decision === 'extend'
+      ? await this.db.query(`UPDATE experiments SET ends_on = greatest(ends_on, current_date) + 7 WHERE id=$1 AND decision='running'`, [id])
+      : await this.db.query(`UPDATE experiments SET decision=$2, decided_at=now() WHERE id=$1 AND decision='running'`, [id, decision]);
+    if (!r.rowCount) throw new BadRequestException('Not a running experiment.');
+    await audit(this.db, req.user.id, `experiment_${decision}`, 'experiment', id, undefined, req.ip);
+    return { ok: true };
   }
 }

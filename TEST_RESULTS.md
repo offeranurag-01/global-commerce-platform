@@ -102,3 +102,10 @@ _Run: 13 Dec 2026, build session 1, Node 22, PostgreSQL 16 + pgvector, Redis 7. 
 - packages/core/test/divisions.test.ts: 8 passed (division config, 15 capabilities mapped, gated features never live, quote maths, deadline, currency, budget planner).
 - apps/api/test/divisions.int.test.ts against Postgres 16 + pgvector: 5 passed (early access, alternatives, budget plan, quote analysis refusal without AI, RFQ double opt-in + A41 inbox + admin guard).
 - apps/web: typecheck, 19 tests, next build OK; pages rendered locally and checked on desktop and mobile.
+
+## 17 Dec 2026 — 0.9.1 procurement Phase A
+- Local Postgres 16 + pgvector, Redis 7.
+- apps/worker: 22 files, 130 tests passed (new procurement.int.test.ts 3/3: A40 drafts exactly one priced quote with cost and margin and emails nobody; A61 measures 3 experiments and asks the owner when a week ends; procurementReport gives the 10 mandate lines. ai.int.test.ts: A20 saves a prospect only when its site was in the search sources, reruns add 0, owner action says "not partners yet").
+- apps/api: 77 passed (new admin procurement test: approve emails the buyer once with the stored total, second approve 400, decline withdraws, prospect "approved" needs evidence, experiments keep/kill).
+- packages/core 57 passed; apps/web 19 tests, typecheck and next build OK.
+- Not yet proven live: A20 web search with the production key; first real business RFQ.

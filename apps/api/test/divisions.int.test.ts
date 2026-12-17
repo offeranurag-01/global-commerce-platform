@@ -12,6 +12,7 @@ process.env.FORM_RATE_LIMIT_PER_MINUTE = '1000';
 
 const { migrate, seed, setMailTransportForTests } = await import('@gacp/db');
 const { createApp } = await import('../dist/main.js');
+const { totp, hashPassword } = await import('../dist/security.js');
 let db: pg.Pool; let app: any; let http: any;
 
 beforeAll(async () => {
@@ -90,5 +91,39 @@ describe('divisions Phase 1', () => {
       expect((await db.query(`SELECT 1 FROM agent_tasks WHERE agent_code='A41' AND created_by='api'`)).rowCount).toBeGreaterThan(0);
     } finally { delete process.env.SMTP_USER; delete process.env.SMTP_PASSWORD; }
     await request(http).get('/admin/divisions/summary').expect(401);
+  });
+
+  it('procurement admin: owner approves a BuySense quote (email sent once), declines, and partner status needs evidence', async () => {
+    await db.query(`INSERT INTO users (email, password_hash, is_admin) VALUES ('owner@x.test',$1,true)`, [await hashPassword('correct horse battery staple')]);
+    const l = await request(http).post('/auth/login').send({ email: 'owner@x.test', password: 'correct horse battery staple' }).expect(200);
+    const auth = { Authorization: `Bearer ${l.body.token}` };
+    const e = await request(http).post('/auth/mfa/enrol').set(auth).expect(200);
+    await request(http).post('/auth/mfa/verify').set(auth).send({ code: totp(e.body.secret) }).expect(200);
+    const req = (await db.query(`SELECT id FROM shopping_requests WHERE kind='business' LIMIT 1`)).rows[0].id;
+    const off = (await db.query(`SELECT o.id, o.product_id FROM offers o JOIN products p ON p.id=o.product_id WHERE p.slug='budget-laptop-15'`)).rows[0];
+    const off2 = (await db.query(`SELECT o.id, o.product_id FROM offers o JOIN products p ON p.id=o.product_id WHERE p.slug='mid-laptop-14'`)).rows[0];
+    const ins = async (o: any) => (await db.query(`INSERT INTO business_quotes (request_id, offer_id, product_id, quantity, currency_code, unit_price, unit_cost, total, margin) VALUES ($1,$2,$3,25,'USD',140,100,3500,1000) RETURNING id`, [req, o.id, o.product_id])).rows[0].id;
+    const q1 = await ins(off), q2 = await ins(off2);
+    expect((await request(http).get('/admin/procurement/quotes').set(auth).expect(200)).body).toHaveLength(2);
+    const sent: any[] = [];
+    setMailTransportForTests(() => ({ sendMail: async (m: any) => { sent.push(m); return { messageId: `q${sent.length}` }; }, verify: async () => true }));
+    process.env.SMTP_USER = 'info@example.test'; process.env.SMTP_PASSWORD = 'not-a-real-password';
+    try {
+      await request(http).post(`/admin/procurement/quotes/${q1}/approve`).set(auth).expect(200);
+      await request(http).post(`/admin/procurement/quotes/${q1}/approve`).set(auth).expect(400); // already sent
+      expect(sent).toHaveLength(1);
+      expect(sent[0].to).toBe('buyer@biz.test');
+      expect(sent[0].text).toContain('Total: 3500.00 USD');
+      expect(sent[0].text).toMatch(/nothing is charged before you pay/);
+      await request(http).post(`/admin/procurement/quotes/${q2}/decline`).set(auth).expect(200);
+      expect((await db.query(`SELECT status FROM business_quotes ORDER BY status`)).rows.map((r) => r.status)).toEqual(['sent', 'withdrawn']);
+    } finally { delete process.env.SMTP_USER; delete process.env.SMTP_PASSWORD; }
+    const pid = (await db.query(`INSERT INTO partner_prospects (kind, name, website, host, discovered_by) VALUES ('distributor','D','https://d.example','d.example','A20') RETURNING id`)).rows[0].id;
+    await request(http).post(`/admin/procurement/prospects/${pid}/status`).set(auth).send({ status: 'approved' }).expect(400);
+    await request(http).post(`/admin/procurement/prospects/${pid}/status`).set(auth).send({ status: 'approved', evidence: 'approval email 17 Dec' }).expect(200);
+    const ex = (await request(http).get('/admin/procurement/experiments').set(auth).expect(200)).body;
+    expect(ex).toHaveLength(3);
+    await request(http).post(`/admin/procurement/experiments/${ex[0].id}/kill`).set(auth).expect(200);
+    await request(http).post(`/admin/procurement/experiments/${ex[0].id}/kill`).set(auth).expect(400);
   });
 });

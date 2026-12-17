@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.1 — 17 Dec 2026 — Procurement platform, Phase A (D11–D14)
+Owner "Autonomous CEO" mandate (17 Dec): AI procurement platform, US-first partner discovery, revenue first, weekly experiments, daily report items. Audit and plan: https://claude.ai/artifact/9BjW9QGxR9L9kskdF28zSU
+- D11 Partner pipeline (migration 0040 partner_prospects + outreach_log): A20 now runs daily 07:00 UTC, rotates focus (dropship, distributor, manufacturer, wholesaler, software, print-on-demand, digital), keeps only suppliers whose site appeared in its web-search sources, US first. A16 adds affiliate programme candidates. Status prospect → contacted → replied → applied → approved; "approved" needs evidence and is set by the owner only. Nothing is shown publicly as a partner.
+- D12 BuySense priced quotes on business RFQs (business_quotes): A40 matches confirmed business RFQs to our own in-stock offers in the same currency within the buyer's max price, only with a known supplier cost and positive margin. Each quote is a draft and an owner action; the buyer is emailed only after the owner presses Approve in Admin → Procurement (kind business_quote). Payment stays the existing PayPal flow; no LLM sets prices or charges.
+- D13 Weekly experiments (experiments table, 3 seeded): A61 measures each one from real data hourly; when a week ends it asks the owner to keep, kill or extend.
+- D14 Daily 8:30 AM report gets a PROCUREMENT section with the 10 mandate items (qualified suppliers, contacted/responses, approved partnerships, business customers, RFQs and quotes, completed transactions, revenue/costs/contribution margin, blockers, founder approvals, next-day priorities).
+- Admin → Procurement tab: quotes (approve/decline), prospects (status + evidence), experiments (keep/kill/extend), division demand.
+- Not yet: supplier outreach emails (A37 waits for the owner to OK the template; max 20/day, opt-out, 2 follow-ups), supplier accounts/portal, public API.
+
 ## 0.9.0 — 17 Dec 2026 — BuySense divisions, Phase 1
 Owner: five divisions (Shop, Business, AI, RFQ, API) "which customers can identify" plus 15 capabilities; plan approved on a card 17 Dec 1:46 PM IST.
 - Division bar above the header on every page (Shop · Business · AI · RFQ · API, current one highlighted), homepage strip "Five ways to buy with BuySense", footer column, sitemap entries.

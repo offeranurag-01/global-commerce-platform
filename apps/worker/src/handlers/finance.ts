@@ -1,5 +1,6 @@
 import { financeSummary, catalogueCounts, trafficSummary, agentSummary, ownerActionSummary, sendMail, smtpConfig } from '@gacp/db';
 import type { AgentHandler } from '../context.js';
+import { procurementReport } from './procurement.js';
 
 function yesterdayIST(now: Date) {
   // IST = UTC+5:30. Report covers the previous IST calendar day.
@@ -48,6 +49,7 @@ export const ownerReporting: AgentHandler = async (ctx) => {
   const failedRecent = (await ctx.db.query(`SELECT agent_code, error FROM agent_runs WHERE status='failed' AND started_at >= $1 AND started_at < $2 ORDER BY started_at DESC LIMIT 10`, [p.from, p.to])).rows;
   const upcoming = (await ctx.db.query(`SELECT code, name, next_run_at FROM agent_definitions WHERE next_run_at < now() + interval '24 hours' AND state NOT IN ('paused','disabled','waiting_dependency') ORDER BY next_run_at LIMIT 20`)).rows;
   const waiting = (await ctx.db.query(`SELECT code, name, unmet_requirements FROM agent_definitions WHERE state='waiting_dependency' ORDER BY code`)).rows;
+  const procurement = await procurementReport(ctx.db, p);
 
   const report = {
     reportDate: p.label, generatedAt: ctx.now.toISOString(), timezone: 'Asia/Kolkata',
@@ -82,6 +84,7 @@ export const ownerReporting: AgentHandler = async (ctx) => {
     },
     aiAgents: { ...agents, failedTasks: failedRecent, pendingDependencies: waiting },
     ownerActions: actions,
+    procurement: procurement.data,
     next24Hours: { plannedTasks: upcoming },
     dataNote: 'All figures come from recorded data. Zero means nothing was recorded, not an estimate.',
   };
@@ -164,6 +167,8 @@ export const ownerReporting: AgentHandler = async (ctx) => {
       `Paid orders yesterday: ${paidOrders}. Direct revenue: ${fmt(fin.directRevenue)}.`,
       '',
       ...scorecard,
+      '',
+      ...procurement.lines,
       '',
       `TRAFFIC yesterday: ${t.visits ?? 0} visits, ${t.pageViews ?? 0} page views. By source: ${(t.visitSources ?? []).map((x: { source: string; visits: number }) => `${x.source} ${x.visits}`).join(', ') || 'none'}.`,
       `Shopper clicks to partner stores: ${t.affiliateClicks ?? 0} (bots and our own clicks excluded).`,
