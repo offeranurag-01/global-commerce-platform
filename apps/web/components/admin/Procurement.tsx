@@ -45,8 +45,15 @@ export function Procurement() {
       <p className="mt-1 text-xs text-ink-500">From info@buysense.online, weekdays 06:20–22:20 UTC, suppliers worldwide (countries take turns). Daily cap ramps {outreach?.settings?.ramp?.join(' → ')} (every {outreach?.settings?.rampStepDays} days). Only addresses published on the supplier's own site; opt-out link, postal address, max 2 follow-ups; any reply stops follow-ups.</p>
       {outreach && <p className="mt-2">Status: <b>{outreach.settings?.enabled ? 'on' : 'paused'}</b> · sent today {outreach.sentToday} · 7 days {outreach.sent7d} sent, {outreach.replies7d} replies · {outreach.withEmail} prospects ready · {outreach.suppressed} suppressed</p>}
       {outreach?.recent?.length > 0 && <ul className="mt-2 space-y-1 text-xs text-ink-600">{outreach.recent.map((l: Json, i: number) => (
-        <li key={i}>{String(l.at).slice(0, 16).replace('T', ' ')} · {l.direction === 'in' ? 'reply from' : l.step ? `follow-up ${l.step} to` : 'to'} {l.name} ({l.to_email}) · {l.status}</li>))}</ul>}
+        <li key={i}>{String(l.at).slice(0, 16).replace('T', ' ')} · {l.audience === 'buyer' ? 'buyer ' : ''}{l.direction === 'in' ? 'reply from' : l.step ? `follow-up ${l.step} to` : 'to'} {l.name} ({l.to_email}) · {l.status}</li>))}</ul>}
     </section>
+    {outreach?.buyers && <section className="card">
+      <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-base">Buyer outreach (A37)</h3>
+        {outreach.buyers.settings && <button className="btn-ghost" onClick={() => void post(`/admin/procurement/buyer-outreach/${outreach.buyers.settings.enabled ? 'off' : 'on'}`)}>{outreach.buyers.settings.enabled ? 'Pause buyer outreach' : 'Resume buyer outreach'}</button>}</div>
+      <p className="mt-1 text-xs text-ink-500">Your decision 17 Dec: up to {outreach.buyers.settings?.ramp?.[0] ?? 25} a day to businesses in {outreach.buyers.settings?.countries?.join(', ')} (no EU), at the address on their own website, about the free RFQ and quote tools. One follow-up at most; any reply or opt-out stops it; shares the supplier suppression list.</p>
+      <p className="mt-2">Status: <b>{outreach.buyers.settings?.enabled ? 'on' : 'paused'}</b> · sent today {outreach.buyers.sentToday} · 7 days {outreach.buyers.sent7d} sent, {outreach.buyers.replies7d} replies · {outreach.buyers.waiting} businesses ready</p>
+      {outreach.buyers.byCountry?.length > 0 && <p className="mt-1 text-xs text-ink-600">By country: {outreach.buyers.byCountry.map((c: Json) => `${c.country_code} ${c.contacted}/${c.prospects}`).join(' · ')} (contacted/found)</p>}
+    </section>}
     <section className="card">
       <h3 className="text-base">API and MCP usage (free beta)</h3>
       <p className="mt-1 text-xs text-ink-500">Keys created at /developers/keys. Calls are metered per key for future usage pricing (your decision).</p>
@@ -63,6 +70,15 @@ export function Procurement() {
           <p className="text-xs text-ink-600">{s.kind} · {s.contact_name} · {s.email}{s.phone ? ` · ${s.phone}` : ''}{s.website ? <> · <a className="underline" href={s.website} target="_blank" rel="noreferrer nofollow">{s.website}</a></> : null}</p>
           <p className="text-xs text-ink-600">Categories: {s.categories?.join(', ') || '-'} · ships to: {s.ships_to?.join(', ') || 'any'} · {s.items} catalogue items · {s.quotes} quotes{s.status_note ? ` · note: ${s.status_note}` : ''}</p>
           {s.description && <p className="text-xs text-ink-600">{s.description}</p>}
+          <p className="text-xs text-ink-600"><b>Supplier terms:</b> {s.terms_accepted_at ? `accepted ${String(s.terms_accepted_at).slice(0, 10)} (version ${s.terms_version})` : 'not accepted yet (cannot quote or sell in the shop)'}
+            {' '}· commission RFQ {((s.rfq_rate ?? 0.01) * 100).toFixed(2)}% · Business {((s.business_rate ?? 0.015) * 100).toFixed(2)}%{s.rate_agreement_ref ? ` (agreed: ${s.rate_agreement_ref})` : ' (standard)'}</p>
+          <form className="mt-1 flex flex-wrap items-end gap-2 text-xs" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); const num = (k: string) => { const v = String(f.get(k) || '').trim(); return v ? Number(v) : null; };
+            void post(`/admin/procurement/suppliers/${s.id}/rates`, { rfqPercent: num('rfq'), businessPercent: num('business'), agreement: String(f.get('agreement') || '') }); }}>
+            <label>RFQ %<input name="rfq" type="number" step="0.05" min="0.5" max="1" className="input ml-1 w-20 py-1" placeholder="1.00" /></label>
+            <label>Business %<input name="business" type="number" step="0.05" min="1" max="2" className="input ml-1 w-20 py-1" placeholder="1.50" /></label>
+            <input name="agreement" className="input max-w-xs py-1" maxLength={500} placeholder="Where is the written rate agreement?" />
+            <button className="btn-ghost">Save agreed rate</button>
+          </form>
           <form className="mt-1 flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); void post(`/admin/procurement/suppliers/${s.id}/${f.get('decision')}`, { note: String(f.get('note') || '') }); }}>
             <select name="decision" className="input w-auto" defaultValue={s.status === 'verified' ? 'suspend' : 'verify'}><option value="verify">Verify</option><option value="reject">Reject</option><option value="suspend">Suspend</option></select>
             <input name="note" className="input max-w-md" placeholder="What you checked / reason" />

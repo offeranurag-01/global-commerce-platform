@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { SupplierPortal } from '@/components/procurement/SupplierPortal';
 
 export const metadata: Metadata = {
@@ -12,7 +13,7 @@ export default function SupplierPage() {
       <h1 className="text-2xl">Supplier portal</h1>
       <p className="mt-1 max-w-2xl text-sm text-ink-600">
         Sell to business buyers through BuySense RFQ. Register your company, we verify it, and then you can quote on open requests.
-        Registering is free. BuySense earns a commission only on orders it arranges, agreed with you in writing first.
+        Registering and quoting are free. BuySense earns a commission only on completed orders it arranges, under our <Link href="/supplier/terms" className="underline">supplier terms</Link>.
       </p>
       <ol className="mt-4 grid gap-3 text-sm sm:grid-cols-3">
         <li className="card"><strong>1. Register</strong><p className="mt-1 text-ink-600">Sign in with a BuySense account and tell us about your business.</p></li>

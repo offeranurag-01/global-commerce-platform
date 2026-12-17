@@ -1,14 +1,16 @@
 'use client';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
+import { SUPPLIER_TERMS_VERSION } from '@gacp/core';
 import { ApiError, api, day, money } from './api';
 
 /** Supplier portal: register → owner verification → catalogue upload, open RFQs and quotes. Everything shown is real data. */
 
 type Supplier = { id: string; company: string; website: string | null; country_code: string; contact_name: string; kind: string; categories: string[]; ships_to: string[];
-  status: 'pending' | 'verified' | 'rejected' | 'suspended'; status_note: string | null; created_at: string; shop_listing?: 'on' | 'off';
+  status: 'pending' | 'verified' | 'rejected' | 'suspended'; status_note: string | null; created_at: string; shop_listing?: 'on' | 'off'; rfq_alerts?: boolean;
   shop_sync_result?: { listed: number; skippedCount?: number } | null };
-type Me = { email: string; supplier: Supplier | null; counts: { items: number; quotes: number } | null };
+type Terms = { current: string; accepted: boolean; acceptedAt: string | null; rates: { rfq: number; business: number } };
+type Me = { email: string; supplier: Supplier | null; counts: { items: number; quotes: number } | null; terms: Terms | null };
 type Rfq = { id: string; request_text: string; details: string | null; quantity: number | null; needed_by: string | null; country_code: string | null; created_at: string;
   quote_id: string | null; quote_status: string | null; quote_unit_price: number | null; quote_currency: string | null };
 type MyQuote = { id: string; status: string; unit_price: number; quantity: number; currency_code: string; shipping: number; tax: number; fees: number; lead_days: number;
@@ -58,8 +60,14 @@ export function SupplierPortal() {
         <p className="mt-2 text-sm text-ink-600">{STATUS_TEXT[s.status]}</p>
         {s.status_note && s.status !== 'verified' && <p className="mt-1 text-sm text-ink-600">Note: {s.status_note}</p>}
         <p className="mt-2 text-xs text-ink-500">{me.counts?.items ?? 0} catalogue items · {me.counts?.quotes ?? 0} quotes · registered {day(s.created_at)}</p>
+        {s.status === 'verified' && (
+          <label className="mt-3 flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={s.rfq_alerts !== false} onChange={async (e) => { await api('supplier/alerts', { method: 'PUT', body: { on: e.target.checked } }); void load(); }} />
+            Email me new requests for quotation that match what I sell (at most one email a day)
+          </label>)}
       </div>
-      {s.status === 'verified' && <OpenRfqs />}
+      {(s.status === 'pending' || s.status === 'verified') && me.terms && <TermsCard terms={me.terms} onDone={load} />}
+      {s.status === 'verified' && <OpenRfqs canQuote={!!me.terms?.accepted} />}
       {(s.status === 'pending' || s.status === 'verified') && <Catalogue shopOn={s.status === 'verified' && s.shop_listing === 'on'} />}
       <MyQuotes />
     </div>
@@ -91,7 +99,7 @@ function Register({ email, onDone }: { email: string; onDone: () => void }) {
       <label className="text-sm">Ship to countries (comma separated)<input name="shipsTo" placeholder="US, CA" className="input mt-1" /></label>
       <label className="text-sm sm:col-span-2">About your business (optional)<textarea name="description" maxLength={2000} rows={3} className="input mt-1" /></label>
       <label className="flex items-start gap-2 text-sm sm:col-span-2"><input type="checkbox" name="acceptTerms" required className="mt-1" />
-        <span>I confirm the details are true, that I may quote for this business, and that quotes I send are real offers valid until the date I give. BuySense earns a commission on orders it arranges; terms are agreed in writing before any order.</span></label>
+        <span>I confirm the details are true, that I may quote for this business, and that quotes I send are real offers valid until the date I give. BuySense earns a commission only on completed orders it arranges, under the supplier terms you accept before quoting.</span></label>
       {err && <p role="alert" className="text-sm text-danger sm:col-span-2">{err}</p>}
       <div className="sm:col-span-2"><button disabled={busy} className="btn-primary">{busy ? 'Sending…' : 'Register for verification'}</button></div>
     </form>
@@ -130,7 +138,33 @@ function Catalogue({ shopOn }: { shopOn: boolean }) {
   );
 }
 
-function OpenRfqs() {
+function TermsCard({ terms, onDone }: { terms: Terms; onDone: () => void }) {
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  const pct = (r: number) => `${(r * 100).toFixed(r * 100 % 1 ? 2 : 1)}%`;
+  if (terms.accepted) return (
+    <div className="card text-sm text-ink-600">
+      <p>Supplier terms accepted on {day(terms.acceptedAt!)} (<Link href="/supplier/terms" className="underline">read them</Link>). Your commission: RFQ {pct(terms.rates.rfq)}, Business {pct(terms.rates.business)}, only on completed orders, invoiced monthly after the 30-day return window.</p>
+    </div>
+  );
+  async function accept(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault(); setBusy(true); setErr('');
+    try { await api('supplier/terms/accept', { body: { version: SUPPLIER_TERMS_VERSION, accept: true } }); onDone(); }
+    catch (e2) { setErr((e2 as Error).message); } finally { setBusy(false); }
+  }
+  return (
+    <form onSubmit={accept} className="card space-y-3">
+      <h2 className="text-lg">Supplier terms</h2>
+      <p className="text-sm text-ink-600">Before you send quotes or sell in the BuySense shop, please read and accept our <Link href="/supplier/terms" target="_blank" className="underline">supplier terms</Link> (version {terms.current}).
+        In short: registering, listing and quoting are free; you pay a commission only on completed orders (RFQ {pct(terms.rates.rfq)}, Business {pct(terms.rates.business)}), never two fees on one order; dropship suppliers pay no commission.</p>
+      <label className="flex items-start gap-2 text-sm"><input type="checkbox" required className="mt-1" />
+        <span>I have read the supplier terms and accept them for my company.</span></label>
+      {err && <p role="alert" className="text-sm text-danger">{err}</p>}
+      <button disabled={busy} className="btn-primary">{busy ? 'Saving…' : 'Accept the supplier terms'}</button>
+    </form>
+  );
+}
+
+function OpenRfqs({ canQuote }: { canQuote: boolean }) {
   const [rfqs, setRfqs] = useState<Rfq[] | null>(null); const [open, setOpen] = useState<string | null>(null);
   const load = useCallback(async () => setRfqs(await api<Rfq[]>('supplier/rfqs').catch(() => [])), []);
   useEffect(() => { void load(); }, [load]);
@@ -138,6 +172,7 @@ function OpenRfqs() {
     <div className="card space-y-3">
       <h2 className="text-lg">Open requests for quotation</h2>
       <p className="text-sm text-ink-600">Real requests from business buyers. The buyer's identity is shared once they choose to proceed with your quote.</p>
+      {!canQuote && <p className="text-sm text-ink-500">Accept the supplier terms above to send quotes.</p>}
       {rfqs === null && <p className="text-sm text-ink-500">Loading…</p>}
       {rfqs?.length === 0 && <p className="text-sm text-ink-500">No open requests for your delivery countries right now. New ones appear here as buyers post them.</p>}
       {rfqs?.map((r) => (
@@ -149,7 +184,7 @@ function OpenRfqs() {
           {r.details && <p className="mt-1 whitespace-pre-line text-sm text-ink-600">{r.details}</p>}
           {r.quote_id && <p className="mt-1 text-sm">Your quote: {r.quote_unit_price != null && r.quote_currency ? `${money(r.quote_unit_price, r.quote_currency)} per unit` : ''} ({r.quote_status})</p>}
           {open === r.id ? <QuoteForm rfq={r} onDone={() => { setOpen(null); void load(); }} />
-            : r.quote_status !== 'accepted' && <button onClick={() => setOpen(r.id)} className="btn-ghost mt-2">{r.quote_id ? 'Update quote' : 'Send a quote'}</button>}
+            : r.quote_status !== 'accepted' && <button onClick={() => setOpen(r.id)} disabled={!canQuote} title={canQuote ? undefined : 'Accept the supplier terms above first'} className="btn-ghost mt-2">{r.quote_id ? 'Update quote' : 'Send a quote'}</button>}
         </div>
       ))}
     </div>

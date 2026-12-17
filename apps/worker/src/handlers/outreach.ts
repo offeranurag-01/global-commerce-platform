@@ -88,7 +88,7 @@ export async function supplierOutreach(ctx: AgentContext): Promise<Record<string
   if (!s.postalAddress) return { skipped: 'no postal address set (required in every email)' };
   if (!smtpConfig(ctx.env)) return { skipped: 'email not configured' };
   const cap = dailyCap(s, ctx.now);
-  const sentToday = Number((await ctx.db.query(`SELECT count(*) n FROM outreach_log WHERE direction='out' AND status='sent' AND sent_at >= date_trunc('day', now())`)).rows[0].n);
+  const sentToday = Number((await ctx.db.query(`SELECT count(*) n FROM outreach_log WHERE direction='out' AND status='sent' AND buyer_prospect_id IS NULL AND sent_at >= date_trunc('day', now())`)).rows[0].n);
   const hour = ctx.now.getUTCHours(); const runsLeft = Math.max(1, 22 - Math.max(6, hour) + 1); // runs 06:20-22:20 UTC: Asia, Europe and US business hours
   const quota = Math.max(0, Math.min(cap - sentToday, Math.ceil((cap - sentToday) / runsLeft)));
   if (quota <= 0) return { cap, sentToday, sent: 0 };

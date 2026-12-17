@@ -1,5 +1,11 @@
 # Project status
 
+## 17 Dec 2026 — 0.9.11 supplier terms + buyer outreach
+Owner items 8 and 6. /supplier/terms published (founder-approved defaults), portal acceptance required to quote or sell in the shop, per-supplier agreed rates in Admin, expected commission stored on accepted quotes. A37 buyer outreach 25/day to businesses in 8 non-EU countries (migration 0050). Next: division revenue view (subscriptions, commissions net of refunds) for the build thread's finance tracking; PayPal subscriptions per plan after founder OK.
+
+## 17 Dec 2026 — 0.9.10 RFQ alerts for verified suppliers
+Owner item 4: A40 sends verified suppliers one daily digest of matching new RFQs (no buyer details); opt-out in the portal. Migration 0048.
+
 ## 17 Dec 2026 — 0.9.9 pricing plan step 1
 Owner monetization plan: plans and fee rules in packages/core/src/monetization.ts, public /pricing (paid plans 'planned, not charged yet'), A61 30-day pricing review. Next: PayPal subscriptions, live only per plan after founder approval (system_settings.pricing_live).
 
