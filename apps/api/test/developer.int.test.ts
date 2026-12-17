@@ -66,6 +66,8 @@ describe('developer API keys', () => {
     expect(s.body.results[1]).toMatchObject({ lowestPrice: 1150, offers: 2, soldBy: 'partner store', url: expect.stringContaining('/p/pro-laptop-15') });
     const p = (await request(http).get('/v1/products/pro-laptop-15').set('x-api-key', k.body.key).expect(200)).body;
     expect(p.offers.map((o: any) => o.total)).toEqual([1200, 1230]);
+    // When to buy (purchasing intelligence): fresh test offers have under 14 days of prices, so the API says so instead of guessing.
+    expect(p.buyTiming).toMatchObject({ verdict: 'not_enough_data', current: 1150, currency: 'USD', windowDays: 90 });
     await request(http).get('/v1/products/fake-laptop').set(auth).expect(404);
     const c = (await request(http).post('/v1/quotes/compare').set(auth).send({ quantity: 10, quotes: [
       { supplier: 'A', currency: 'USD', unitPrice: 100, quantity: 10, shipping: 50 }, { supplier: 'B', currency: 'USD', unitPrice: 95, quantity: 10, shipping: 200 }] }).expect(200)).body;

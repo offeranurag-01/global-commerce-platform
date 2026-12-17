@@ -226,7 +226,8 @@ export class PublicController {
   @Get('catalog/products/:slug/price-history')
   async history(@Param('slug') slug: string) {
     if (!/^[a-z0-9-]{1,200}$/.test(slug)) throw new BadRequestException();
-    return (await this.db.query(`SELECT h.observed_at, h.price::float, h.currency_code, o.country_code FROM price_history h JOIN offers o ON o.id=h.offer_id
+    return (await this.db.query(`SELECT h.observed_at, h.price::float, h.currency_code, o.country_code, o.id offer_id,
+      CASE WHEN o.status='active' THEN NULL ELSE coalesce(o.price_observed_at, h.observed_at) END valid_until FROM price_history h JOIN offers o ON o.id=h.offer_id
       JOIN products p ON p.id=o.product_id WHERE p.slug=$1 ORDER BY h.observed_at DESC LIMIT 500`, [slug])).rows;
   }
 

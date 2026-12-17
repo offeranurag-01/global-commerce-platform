@@ -208,7 +208,7 @@ Each tool must be functional, create genuine value, and recommend real catalogue
 |---|---|---|---|
 | T1 | AI product comparison | catalogue + AI | ☑ /compare: up to 4 products, spec union (missing = "not listed", never guessed), best current offer |
 | T2 | Lowest available price finder | catalogue | ◐ built; uses catalogue (empty until imports) |
-| T3 | Price history checker | catalogue (authorised history) | ◐ built; uses catalogue (empty until imports) |
+| T3 | Price history checker | catalogue (authorised history) | ◐ built; 0.11.0 adds the deterministic buy-now-or-wait verdict (`packages/core/test/buy-timing.test.ts`, API `developer.int.test.ts`) |
 | T4 | Price-drop alert | catalogue + notifications | ◐ built; uses catalogue (empty until imports) |
 | T5 | AI laptop selector | wizard + catalogue | ☑ use/budget wizard → spec advice + laptops from catalogue |
 | T6 | Smartphone comparison | catalogue | ◐ built; uses catalogue (empty until imports) |

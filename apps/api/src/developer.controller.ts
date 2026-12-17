@@ -18,7 +18,7 @@ import type { Request, Response } from 'express';
 import type pg from 'pg';
 import { z } from 'zod';
 import { randomBytes } from 'node:crypto';
-import { compareQuotes, normaliseQuote } from '@gacp/core';
+import { compareQuotes, normaliseQuote, buyTiming } from '@gacp/core';
 import { InjectPool } from './db.js';
 import { AdminGuard } from './auth.js';
 import { sha256 } from './security.js';
@@ -115,11 +115,20 @@ export async function getProduct(db: pg.Pool, slug: string) {
   if (!p) throw new NotFoundException('No such product.');
   const offers = (await db.query(`SELECT o.price::float price, o.shipping_price::float shipping, o.currency_code currency, o.country_code country, o.availability,
       o.price_observed_at, o.model, o.source_merchant FROM offers o WHERE o.product_id=$1 AND o.status='active' ORDER BY o.currency_code, o.price + coalesce(o.shipping_price,0)`, [p.id])).rows;
+  // When to buy: lowest live offer vs the daily lows we recorded (same rules as the product page; no prediction).
+  const hist = (await db.query(`SELECT h.price::float price, h.currency_code currency, h.observed_at, o.id offer_id,
+      CASE WHEN o.status='active' THEN NULL ELSE coalesce(o.price_observed_at, h.observed_at) END valid_until
+      FROM price_history h JOIN offers o ON o.id=h.offer_id WHERE o.product_id=$1 AND h.observed_at > now() - interval '120 days' ORDER BY h.observed_at DESC LIMIT 2000`, [p.id])).rows;
+  const cheapest = [...offers].sort((a, b) => a.price - b.price)[0];
+  const timing = buyTiming(hist.map((h) => ({ price: h.price, currency: h.currency, observedAt: h.observed_at, offerId: h.offer_id, validUntil: h.valid_until })),
+    cheapest ? { price: cheapest.price, currency: cheapest.currency } : null);
   return { slug: p.slug, title: p.title, description: p.description, category: p.category, url: `${site()}/p/${p.slug}`,
+    buyTiming: { verdict: timing.verdict, headline: timing.headline, reason: timing.reason, currency: timing.currency, current: timing.current, low: timing.low, high: timing.high,
+      median: timing.median, vsMedianPct: timing.vsMedianPct, daysTracked: timing.daysTracked, windowDays: timing.windowDays },
     offers: offers.map((o) => ({ price: o.price, shipping: o.shipping, total: o.shipping == null ? null : Math.round((o.price + o.shipping) * 100) / 100, currency: o.currency,
       country: o.country, availability: o.availability, priceCheckedAt: o.price_observed_at,
       seller: ['dropship', 'print_on_demand', 'digital'].includes(o.model) ? 'BuySense' : (o.source_merchant ?? 'partner store') })),
-    note: 'Offers ordered by price plus known shipping, per currency. Buy on the product page; this API never places orders.' };
+    note: 'Offers ordered by price plus known shipping, per currency. buyTiming compares today\'s lowest price with the prices we recorded; it is not a forecast. Buy on the product page; this API never places orders.' };
 }
 
 const CompareIn = z.object({ quotes: z.array(z.record(z.string(), z.unknown())).min(2).max(20), quantity: z.number().int().positive().optional(), neededWithinDays: z.number().int().min(0).optional() });
@@ -160,7 +169,7 @@ export const MCP_TOOLS = [
       max_price: { type: 'number', description: 'Highest acceptable price' }, limit: { type: 'integer', minimum: 1, maximum: 50 } }, required: ['query'] },
     annotations: { readOnlyHint: true } },
   { name: 'get_product', title: 'Get product offers',
-    description: 'All live offers for one product (price, shipping, currency, seller, when the price was checked) and its page URL.',
+    description: 'All live offers for one product (price, shipping, currency, seller, when the price was checked), its page URL, and buyTiming: whether today\'s lowest price is a good price, typical or high against the prices recorded over the last 90 days (answers "should I buy now or wait?"; never a forecast).',
     inputSchema: { type: 'object', properties: { slug: { type: 'string', description: 'Product slug from search_products' } }, required: ['slug'] },
     annotations: { readOnlyHint: true } },
   { name: 'compare_quotes', title: 'Compare supplier quotes',

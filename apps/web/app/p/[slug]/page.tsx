@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { cleanTitle, cleanDescription, listingSummary } from '@gacp/core';
+import { cleanTitle, cleanDescription, listingSummary, buyTiming } from '@gacp/core';
 import { api, money, ago, SITE_URL, type SearchResult } from '@/lib/api';
 import { ProductGrid } from '@/components/ProductGrid';
 import { PriceAlertForm } from '@/components/PriceAlertForm';
@@ -45,7 +45,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
   const d = await load(slug);
   if (!d) notFound();
   const { product: p, specs, images, offers } = d;
-  const history = (await api<{ observed_at: string; price: number; currency_code: string }[]>(`/catalog/products/${p.slug}/price-history`, { revalidate: 3600 })) ?? [];
+  const history = (await api<{ observed_at: string; price: number; currency_code: string; offer_id?: string; valid_until?: string | null }[]>(`/catalog/products/${p.slug}/price-history`, { revalidate: 3600 })) ?? [];
   // Replacement finder (BuySense AI, capability 15): cheaper products in the same category that share a product word.
   const cheaper = (await api<{ results: (SearchResult & { saving: number })[] }>(`/catalog/products/${p.slug}/alternatives`, { revalidate: 600 }))?.results ?? [];
   const title = cleanTitle(p.title);
@@ -56,6 +56,9 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
   const best = offers[0];
   const hasAffiliate = offers.some(PARTNER);
   const lows = history.map((h) => h.price);
+  // When to buy: today's lowest price against the daily lows we recorded (deterministic, no prediction, no commission input).
+  const timing = buyTiming(history.map((h) => ({ price: h.price, currency: h.currency_code, observedAt: h.observed_at, offerId: h.offer_id, validUntil: h.valid_until })), best ? { price: best.price, currency: best.currency_code } : null);
+  const TIMING_STYLE: Record<string, string> = { good_price: 'bg-teal-50 text-teal-800', typical: 'bg-mist text-ink-700', high: 'bg-amber-100 text-ink-800', not_enough_data: 'bg-mist text-ink-600' };
   const jsonLd = {
     '@context': 'https://schema.org', '@type': 'Product', name: title, description: listingSummary(p.description, 500) || undefined, brand: p.brand ? { '@type': 'Brand', name: p.brand } : undefined,
     image: images.map((i) => i.url), url: `${SITE_URL}/p/${p.slug}`,
@@ -94,6 +97,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
                 <div>
                   <p className="font-display text-3xl font-extrabold tabular text-ink-900 md:text-4xl">{money(best.price, best.currency_code)}</p>
                   <p className="mt-1 text-xs text-ink-500">{offers.length > 1 ? `Lowest of ${offers.length} offers · ` : ''}price checked {ago(best.price_observed_at)}</p>
+                  {timing.verdict !== 'not_enough_data' && <a href="#history" className={`mt-2 inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${TIMING_STYLE[timing.verdict]}`}>{timing.verdict === 'good_price' ? 'Good time to buy: ' : timing.verdict === 'high' ? 'Consider waiting: ' : ''}{timing.headline}</a>}
                 </div>
                 <span className={`badge px-2.5 py-1 ${(AVAIL[best.availability] ?? AVAIL.unknown!)[1]}`}>{(AVAIL[best.availability] ?? AVAIL.unknown!)[0]}</span>
               </div>
@@ -159,7 +163,9 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
         </div>
         <aside className="space-y-6">
           <section className="card" aria-labelledby="history">
-            <h2 id="history" className="text-lg">Price history</h2>
+            <h2 id="history" className="text-lg">Buy now or wait?</h2>
+            <div className={`mt-2 rounded-xl p-3 text-sm ${TIMING_STYLE[timing.verdict]}`}><p className="font-semibold">{timing.headline}</p><p className="mt-1">{timing.reason}</p></div>
+            <h3 className="mt-4 text-sm font-semibold text-ink-700">Price history</h3>
             {history.length ? (<>
               <p className="mt-1 text-sm text-ink-600">Lowest recorded {money(Math.min(...lows), history[0]!.currency_code)} · highest {money(Math.max(...lows), history[0]!.currency_code)}</p>
               <ul className="mt-3 divide-y divide-line text-sm tabular">{history.slice(0, 8).map((h, i) => <li key={i} className="flex justify-between py-1.5"><span className="text-ink-500">{new Date(h.observed_at).toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric' })}</span><span>{money(h.price, h.currency_code)}</span></li>)}</ul>
