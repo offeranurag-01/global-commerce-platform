@@ -1,5 +1,14 @@
 # Test results
 
+## 17 Dec 2026 — 0.9.9 pricing plan step 1
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/core` unit | **79 / 79 pass** | owner prices; paid plans never live without approval; one fee per transaction (RFQ vs Business, savings replaces commission); out-of-range rates and missing agreements refused; 30-day review |
+| `@gacp/api` divisions | **8 / 8 pass** | GET /pricing statuses before and after pricing_live |
+| `@gacp/worker` procurement | **4 / 4 pass** | A61 pricing review once per 30 days, real numbers, no price change |
+| `@gacp/web` | **20 / 20 pass**; root build pass | /pricing renders per request |
+
+
 ## 17 Dec 2026 — 0.9.8 US supplier items in the shop (owner item 10)
 | Suite | Result | Covers |
 |---|---|---|

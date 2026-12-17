@@ -7,7 +7,7 @@
  */
 import type { AgentHandler } from '../context.js';
 import { readSignals } from './signals.js';
-import { reviewExperiments } from './procurement.js';
+import { reviewExperiments, pricingReview } from './procurement.js';
 
 const GROWTH = 0.15; // weekly growth target over last week's actual
 const MILESTONES: Record<string, number> = { sessions: 100, product_views: 50, outbound_clicks: 10, paid_orders: 1, live_products: 50 };
@@ -130,7 +130,8 @@ export const growth: AgentHandler = async (ctx) => {
       dedupeKey: `a61-daily:${ctx.now.toISOString().slice(0, 10)}` });
   // Weekly experiments (owner mandate 17 Dec 2026): measured from real rows; ended ones go to the owner to keep or kill.
   const experiments = await reviewExperiments(ctx);
-  return { ...out, experiments };
+  const pricing = await pricingReview(ctx).catch(async (e) => { await ctx.log('warn', 'pricing review failed', { error: (e as Error).message }); return { due: false }; });
+  return { ...out, experiments, pricing };
 };
 
 /** USD value of an amount, from the latest stored rate (base USD). Null when no rate is stored. */

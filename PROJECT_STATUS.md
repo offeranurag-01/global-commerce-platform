@@ -1,5 +1,8 @@
 # Project status
 
+## 17 Dec 2026 — 0.9.9 pricing plan step 1
+Owner monetization plan: plans and fee rules in packages/core/src/monetization.ts, public /pricing (paid plans 'planned, not charged yet'), A61 30-day pricing review. Next: PayPal subscriptions, live only per plan after founder approval (system_settings.pricing_live).
+
 ## 17 Dec 2026 — 0.9.8 US supplier items in the shop
 Owner item 10: verified portal suppliers' US-stocked items sell in the shop once the owner records their written dropship agreement (Admin → Procurement). Migration 0047. Owner places orders (A42 names supplier + SKU + email).
 

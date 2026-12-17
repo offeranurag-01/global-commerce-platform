@@ -631,6 +631,8 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 - [x] D18 Quotation PDF upload + comparison export (CSV, print/PDF) — 0.9.6, apps/api/test/divisions.int.test.ts, apps/web/test/web.test.ts
 - [x] D15b Supplier discovery and outreach worldwide (12 regions, country rotation) — 0.9.7, apps/worker/test/outreach.int.test.ts
 - [x] D16c US domestic fulfilment: portal supplier US items → shop after owner-recorded dropship agreement — 0.9.8, apps/api/test/supplier.int.test.ts
+- [x] D19 Monetization plan step 1: plans, one-fee rule, public pricing, 30-day review — 0.9.9, packages/core/test/monetization.test.ts
+- [ ] D19b Paid plans via PayPal subscriptions (awaiting founder OK per plan)
 - [ ] D17b Usage-based API pricing and billing (awaiting owner price decision)
 
 ## Frontend redesign (owner 17 Dec 2026)
