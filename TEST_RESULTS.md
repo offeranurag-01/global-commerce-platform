@@ -26,6 +26,13 @@ _Run: 13 Dec 2026, build session 1, Node 22, PostgreSQL 16 + pgvector, Redis 7. 
 | Manual: live local stack | pass | Home, tools, assistant, sitemap return 200; run-now tasks for A52, A57, A23, A56 succeeded; A56 filed "Business legal details needed" owner action |
 | Manual: screenshots | pass | Desktop + mobile home and a tool page render on-brand (see project files) |
 
+## 17 Dec 2026 — buyer accounts (0.7.7)
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/api` all integration | **64 / 64 pass** (19 new in account.int.test.ts) | Sign-up only after email code; code stored as HMAC, details encrypted; wrong code counts down, 5 tries then locked; expired code refused; codes single-use; 60 s resend wait; 6 codes/email/hour; existing email gets a notice, never a working code; wrong password sends no code; email lockout; staff accounts refused; forgot password for unknown email sends nothing; reset ends old sessions; buyer cookie rejected by admin API; orders by verified email (synthetic and unpaid drafts hidden); encrypted addresses, owner-only delete; alerts, vouchers; change password; logout; delete account |
+| `@gacp/web` unit + `next build` | **17 / 17 pass**, build pass | /account, /account/login, /account/signup, /account/forgot compile |
+| Manual browser run (Playwright, local server + local mail sink) | pass | Sign-up → emailed code → dashboard; add address; sign out; wrong password and wrong code messages; login with code; forgot password on a phone-size screen; old session rejected after reset. Screenshots in project files screens/account/ |
+
 ## Production checks (13 Dec 2026, Hostinger + Neon)
 - buysense.online deployed as one Hostinger Web App; Neon Postgres 18.
 - Agent tick: 21 agents ran, 0 failed.

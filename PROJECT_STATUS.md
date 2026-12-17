@@ -1,5 +1,8 @@
 # Project status
 
+## 17 Dec 2026 — 0.7.7 buyer accounts
+Sign-up with profile, password + emailed 6-digit code login, forgot password, buyer dashboard at /account (orders, profile, addresses, price alerts, rewards, security). Migration 0031. Uses the live SMTP mailbox; no new env vars (optional: BUYER_SESSION_DAYS, ACCOUNT_CODES_PER_EMAIL_PER_HOUR, ACCOUNT_CODES_PER_HOUR). Next: prefill checkout from the saved address, wishlists.
+
 _Last updated: 13 Dec 2026 (end of build session 1). Update this file at the end of every session; the next session starts here._
 
 ## 17 Dec 2026 — 0.8.0 AI shopping agents
