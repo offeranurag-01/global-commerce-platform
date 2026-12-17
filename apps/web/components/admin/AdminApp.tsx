@@ -1,5 +1,6 @@
 'use client';
 import { Fragment, useCallback, useEffect, useState } from 'react';
+import { Procurement } from './Procurement';
 
 /* Admin control centre (S21). Every figure is read from the API, which reads the DB.
    Buttons call real endpoints; nothing here is decorative. */
@@ -563,7 +564,7 @@ function Marketing() {
   </div>);
 }
 
-const TABS = ['Overview', 'Orders', 'Growth', 'Marketing', 'Agents', 'Programmes', 'Feeds', 'Support', 'Owner actions', 'Failed tasks', 'Reports', 'Settings'] as const;
+const TABS = ['Overview', 'Orders', 'Procurement', 'Growth', 'Marketing', 'Agents', 'Programmes', 'Feeds', 'Support', 'Owner actions', 'Failed tasks', 'Reports', 'Settings'] as const;
 
 export function AdminApp() {
   const [authed, setAuthed] = useState<boolean | null>(null); const [tab, setTab] = useState<(typeof TABS)[number]>('Overview'); const [ov, setOv] = useState<Json>(null);
@@ -586,6 +587,7 @@ export function AdminApp() {
       <div className="mt-6">
         {tab === 'Overview' && ov && <Overview d={ov} />}
         {tab === 'Orders' && <Orders />}
+        {tab === 'Procurement' && <Procurement />}
         {tab === 'Growth' && <Growth />}
         {tab === 'Marketing' && <Marketing />}
         {tab === 'Agents' && <Agents />}

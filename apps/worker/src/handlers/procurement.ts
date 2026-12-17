@@ -1,0 +1,159 @@
+/**
+ * Procurement platform, Phase A (owner's "Autonomous CEO" mandate, 17 Dec 2026). Shared helpers used by existing agents:
+ * - savePropects(): A20 / A16 write discovered suppliers and programmes to partner_prospects, with evidence. Never "partners".
+ * - draftBusinessQuotes(): A40 prices BuySense's own quote on business RFQs from live own-product offers (deterministic: the
+ *   site price, positive margin only). Drafts wait for the owner; nothing is emailed until the owner approves in Admin.
+ * - reviewExperiments(): A61 measures running weekly experiments from real rows and asks the owner to keep or kill them.
+ * - procurementReport(): the 10 items the owner asked for in the 8:30 AM email. Real rows only; 0 means none recorded.
+ */
+import type pg from 'pg';
+import type { AgentContext } from '../context.js';
+
+export type ProspectKind = 'manufacturer' | 'distributor' | 'wholesaler' | 'dropship' | 'print_on_demand' | 'affiliate_network' | 'affiliate_programme' | 'digital' | 'software' | 'other';
+export interface ProspectInput {
+  kind: ProspectKind; name: string; website: string; country?: string | null; categories?: string[];
+  apiUrl?: string | null; feedUrl?: string | null; commission?: string | null; requirements?: string | null; fulfilment?: string | null;
+  howToJoin?: string | null; sourceUrl?: string | null; network?: string | null; networkId?: string | null;
+  /** Dedupe key when many prospects share one website (programmes inside a network): e.g. "awin:12345". */
+  key?: string;
+}
+const KINDS = new Set<ProspectKind>(['manufacturer', 'distributor', 'wholesaler', 'dropship', 'print_on_demand', 'affiliate_network', 'affiliate_programme', 'digital', 'software', 'other']);
+const s = (v: unknown, n: number) => { const t = String(v ?? '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, n); return t && !/^(n\/?a|none|not stated|unknown)$/i.test(t) ? t : null; };
+const httpsUrl = (v: unknown) => { try { const u = new URL(String(v)); return u.protocol === 'https:' ? u.toString().slice(0, 500) : null; } catch { return null; } };
+
+/** Inserts new prospects (one row per website host); existing rows keep their status and are only filled in where empty. */
+export async function saveProspects(db: pg.Pool, by: string, items: ProspectInput[]): Promise<number> {
+  let added = 0;
+  for (const i of items) {
+    const website = httpsUrl(i.website); if (!website) continue;
+    const host = (i.key ?? new URL(website).hostname.replace(/^www\./, '')).toLowerCase().slice(0, 200);
+    const name = s(i.name, 160); if (!name) continue;
+    const kind: ProspectKind = KINDS.has(i.kind) ? i.kind : 'other';
+    const cc = s(i.country, 2)?.toUpperCase(); const country = cc && /^[A-Z]{2}$/.test(cc) ? cc : null;
+    const r = await db.query(`INSERT INTO partner_prospects (kind, name, website, host, country_code, categories, api_url, feed_url, commission, requirements, fulfilment, how_to_join, source_url, network, network_id, discovered_by)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
+      ON CONFLICT (host) DO UPDATE SET api_url=coalesce(partner_prospects.api_url, EXCLUDED.api_url), feed_url=coalesce(partner_prospects.feed_url, EXCLUDED.feed_url),
+        commission=coalesce(partner_prospects.commission, EXCLUDED.commission), requirements=coalesce(partner_prospects.requirements, EXCLUDED.requirements),
+        fulfilment=coalesce(partner_prospects.fulfilment, EXCLUDED.fulfilment), updated_at=now()
+      RETURNING (xmax = 0) inserted`,
+      [kind, name, website, host, country, (i.categories ?? []).map((c) => s(c, 60)).filter(Boolean).slice(0, 8), httpsUrl(i.apiUrl), httpsUrl(i.feedUrl), s(i.commission, 200), s(i.requirements, 300),
+        s(i.fulfilment, 300), s(i.howToJoin, 300), httpsUrl(i.sourceUrl), s(i.network, 60), s(i.networkId, 60), by]);
+    if (r.rows[0]?.inserted) added++;
+  }
+  return added;
+}
+
+/**
+ * BuySense quotes on confirmed business RFQs: own-product offers (dropship / print on demand) that match the request, are in
+ * stock, in the RFQ currency, at or under the buyer's max unit price, and leave a positive margin over supplier cost + delivery.
+ * The quote price is the live site price (already set by the pricing engine): no discounts are invented here.
+ */
+export async function draftBusinessQuotes(ctx: AgentContext): Promise<{ drafted: number; rfqsChecked: number }> {
+  const rfqs = (await ctx.db.query(`SELECT id, email, request_text, terms, max_price::float max_price, currency_code, country_code, quantity, company
+      FROM shopping_requests WHERE kind='business' AND active AND confirmed_at IS NOT NULL AND expires_at > now() ORDER BY created_at LIMIT 50`)).rows;
+  let drafted = 0;
+  for (const r of rfqs) {
+    const offers = (await ctx.db.query(`
+      SELECT o.id offer_id, p.id product_id, p.title, p.slug, o.price::float price,
+             (coalesce((o.cost_breakdown->'fixed'->>'supplierCost')::float, 0) + coalesce((o.cost_breakdown->'fixed'->>'shipping')::float, 0)) unit_cost,
+             o.cost_breakdown IS NOT NULL has_cost, o.min_price::float min_price
+        FROM offers o JOIN products p ON p.id=o.product_id
+       WHERE o.status='active' AND o.availability='in_stock' AND o.model IN ('dropship','print_on_demand') AND NOT o.is_synthetic AND NOT p.is_synthetic
+         AND p.status='active' AND o.currency_code=$2 AND ($3::char(2) IS NULL OR o.country_code=$3) AND o.price <= $4
+         AND (p.search_tsv @@ plainto_tsquery('simple', $1) OR p.title ILIKE '%' || $1 || '%')
+       ORDER BY o.price LIMIT 3`, [r.terms, r.currency_code, r.country_code, r.max_price])).rows;
+    for (const o of offers) {
+      if (!o.has_cost || o.unit_cost <= 0) continue; // unknown cost = unknown margin: never quote blind
+      const marginUnit = Math.round((o.price - o.unit_cost) * 100) / 100;
+      if (marginUnit <= 0 || (o.min_price != null && o.price < o.min_price)) continue;
+      const qty = Number(r.quantity ?? 1);
+      const ins = await ctx.db.query(`INSERT INTO business_quotes (request_id, offer_id, product_id, quantity, currency_code, unit_price, unit_cost, total, margin)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (request_id, offer_id) DO NOTHING RETURNING id`,
+        [r.id, o.offer_id, o.product_id, qty, r.currency_code, o.price, o.unit_cost, Math.round(o.price * qty * 100) / 100, Math.round(marginUnit * qty * 100) / 100]);
+      if (!ins.rowCount) continue;
+      drafted++;
+      await ctx.ownerAction({ kind: 'authorisation', service: 'business_quotes', urgency: 'normal',
+        title: `Approve BuySense quote: ${qty} × ${String(o.title).slice(0, 60)} for ${r.company || r.email}`,
+        reason: `RFQ "${String(r.request_text).slice(0, 120)}" (max ${r.max_price} ${r.currency_code} per unit). Our quote: ${o.price.toFixed(2)} ${r.currency_code} per unit, total ${(o.price * qty).toFixed(2)}; supplier cost + delivery ${o.unit_cost.toFixed(2)} per unit; margin ${(marginUnit * qty).toFixed(2)} ${r.currency_code}. Check the supplier has ${qty} in stock before approving.`,
+        recommendedResponse: 'Admin → Procurement → Quotes: Approve sends this quote to the buyer by email (they reply to accept; you then send a PayPal payment request). Decline keeps it unsent.',
+        dedupeKey: `bq-${ins.rows[0].id}` });
+    }
+  }
+  return { drafted, rfqsChecked: rfqs.length };
+}
+
+/** Measures a metric over [from, to) from real rows. */
+export async function measureMetric(db: pg.Pool, metric: string, from: string, to: string): Promise<number> {
+  const q = async (sql: string) => Number((await db.query(sql, [from, to])).rows[0]?.n ?? 0);
+  switch (metric) {
+    case 'rfq_confirmed': return q(`SELECT count(*) n FROM shopping_requests WHERE kind='business' AND confirmed_at >= $1 AND confirmed_at < $2`);
+    case 'early_access_signups': return q(`SELECT count(*) n FROM division_waitlist WHERE created_at >= $1 AND created_at < $2`);
+    case 'paid_orders': return q(`SELECT count(*) n FROM orders WHERE paid_at >= $1 AND paid_at < $2 AND NOT is_synthetic`);
+    case 'shopper_clicks': return q(`SELECT count(*) n FROM affiliate_clicks WHERE clicked_at >= $1 AND clicked_at < $2 AND NOT coalesce(is_bot,false) AND NOT coalesce(internal,false)`);
+    case 'page_views_rfq': return q(`SELECT coalesce(sum(views),0) n FROM page_views_daily WHERE path LIKE '/rfq%' AND source <> 'internal' AND day >= $1::date AND day < $2::date`);
+    case 'page_views_divisions': return q(`SELECT coalesce(sum(views),0) n FROM page_views_daily WHERE (path IN ('/business','/ai','/rfq','/developers') OR path LIKE '/rfq/%' OR path LIKE '/ai/%') AND source <> 'internal' AND day >= $1::date AND day < $2::date`);
+    case 'quote_requests_sent': return q(`SELECT count(*) n FROM business_quotes WHERE sent_at >= $1 AND sent_at < $2`);
+    default: return 0;
+  }
+}
+
+/** A61: fills each running experiment's result from real rows; once it has ended, asks the owner to keep, kill or extend. */
+export async function reviewExperiments(ctx: AgentContext): Promise<{ measured: number; awaitingDecision: number }> {
+  const rows = (await ctx.db.query(`SELECT id, name, metric, starts_on::text starts_on, ends_on::text ends_on, baseline::float baseline, target::float target FROM experiments WHERE decision='running'`)).rows;
+  let awaiting = 0;
+  for (const e of rows) {
+    const to = new Date(Math.min(ctx.now.getTime(), new Date(`${e.ends_on}T00:00:00Z`).getTime() + 86_400_000)).toISOString();
+    const result = await measureMetric(ctx.db, e.metric, `${e.starts_on}T00:00:00Z`, to);
+    await ctx.db.query(`UPDATE experiments SET result=$2, measured_at=now() WHERE id=$1`, [e.id, result]);
+    if (new Date(`${e.ends_on}T23:59:59Z`) < ctx.now) {
+      awaiting++;
+      const hit = e.target != null ? result >= e.target : null;
+      await ctx.ownerAction({ kind: 'other', service: 'experiments', urgency: 'normal',
+        title: `Experiment ended: ${String(e.name).slice(0, 80)} (${result} ${e.metric.replace(/_/g, ' ')})`,
+        reason: `Result ${result}${e.target != null ? ` vs target ${e.target}` : ''}${e.baseline != null ? `, baseline ${e.baseline}` : ''}. ${hit === true ? 'Target met: suggest keep.' : hit === false ? 'Target missed: suggest kill unless there is a reason to extend.' : 'No target set.'}`,
+        recommendedResponse: 'Admin → Procurement → Experiments: Keep, Kill or Extend.', dedupeKey: `exp-${e.id}` });
+    }
+  }
+  return { measured: rows.length, awaitingDecision: awaiting };
+}
+
+/** The owner's 10 daily items (mandate 17 Dec 2026), for the 8:30 AM email. Every number is a count of real rows. */
+export async function procurementReport(db: pg.Pool, p: { from: Date; to: Date }): Promise<{ lines: string[]; data: Record<string, unknown> }> {
+  const n = async (sql: string, args: unknown[] = [p.from, p.to]) => Number((await db.query(sql, args)).rows[0]?.n ?? 0);
+  const data = {
+    suppliersDiscovered: await n(`SELECT count(*) n FROM partner_prospects WHERE kind NOT IN ('affiliate_network','affiliate_programme') AND created_at >= $1 AND created_at < $2`),
+    programmesDiscovered: await n(`SELECT count(*) n FROM partner_prospects WHERE kind IN ('affiliate_network','affiliate_programme') AND created_at >= $1 AND created_at < $2`),
+    contacted: await n(`SELECT count(*) n FROM outreach_log WHERE direction='out' AND status='sent' AND sent_at >= $1 AND sent_at < $2`),
+    responses: await n(`SELECT count(*) n FROM outreach_log WHERE direction='in' AND created_at >= $1 AND created_at < $2`),
+    approvedPartners: await n(`SELECT count(*) n FROM partner_prospects WHERE status='approved' AND updated_at >= $1 AND updated_at < $2`),
+    approvedPartnersTotal: await n(`SELECT count(*) n FROM partner_prospects WHERE status='approved'`, []),
+    businessCustomers: await n(`SELECT count(DISTINCT email) n FROM shopping_requests WHERE kind='business' AND confirmed_at >= $1 AND confirmed_at < $2`),
+    rfqs: await n(`SELECT count(*) n FROM shopping_requests WHERE kind='business' AND confirmed_at >= $1 AND confirmed_at < $2`),
+    quotesDrafted: await n(`SELECT count(*) n FROM business_quotes WHERE created_at >= $1 AND created_at < $2`),
+    quotesSent: await n(`SELECT count(*) n FROM business_quotes WHERE sent_at >= $1 AND sent_at < $2`),
+    quotesAwaitingOwner: await n(`SELECT count(*) n FROM business_quotes WHERE status='draft' AND valid_until > now()`, []),
+    earlyAccess: await n(`SELECT count(*) n FROM division_waitlist WHERE created_at >= $1 AND created_at < $2`),
+  };
+  const orders = (await db.query(`SELECT count(*)::int n, o.currency_code, coalesce(sum(o.total),0)::float revenue,
+      coalesce(sum((SELECT sum(l.quantity * coalesce(l.unit_cost, (coalesce((f.cost_breakdown->'fixed'->>'supplierCost')::float,0) + coalesce((f.cost_breakdown->'fixed'->>'shipping')::float,0))))
+                     FROM order_items l JOIN offers f ON f.id=l.offer_id WHERE l.order_id=o.id)),0)::float cost
+      FROM orders o WHERE o.paid_at >= $1 AND o.paid_at < $2 AND NOT o.is_synthetic GROUP BY o.currency_code`, [p.from, p.to])).rows;
+  const aiUsd = Number((await db.query(`SELECT coalesce(sum(cost_usd),0)::float n FROM agent_costs WHERE incurred_at >= $1 AND incurred_at < $2`, [p.from, p.to])).rows[0].n);
+  const experiments = (await db.query(`SELECT name, metric, result::float result, target::float target, decision FROM experiments WHERE decision='running' OR decided_at >= $1 ORDER BY created_at`, [p.from])).rows;
+  const blockers = (await db.query(`SELECT code FROM agent_definitions WHERE code IN ('A16','A20','A37','A40','A61') AND state='waiting_dependency'`)).rows.map((r) => r.code);
+  const orderLine = orders.length ? orders.map((o) => `${o.n} paid (${o.currency_code} ${o.revenue.toFixed(2)} revenue, supplier cost ${o.cost.toFixed(2)}, contribution before fees ${(o.revenue - o.cost).toFixed(2)})`).join('; ') : '0 paid orders';
+  const lines = [
+    'PROCUREMENT (your 17 Dec mandate). Real rows only; 0 means none recorded.',
+    `  1. New qualified prospects: ${data.suppliersDiscovered} suppliers, ${data.programmesDiscovered} affiliate programmes (prospects, not partners).`,
+    `  2. Suppliers contacted ${data.contacted}; responses ${data.responses}.`,
+    `  3. Approved partnerships yesterday ${data.approvedPartners} (total approved from the pipeline ${data.approvedPartnersTotal}).`,
+    `  4. New business customers (confirmed RFQ senders) ${data.businessCustomers}; early-access sign-ups ${data.earlyAccess}.`,
+    `  5. Genuine RFQs ${data.rfqs}; BuySense quotes drafted ${data.quotesDrafted}, sent ${data.quotesSent}, waiting for your approval ${data.quotesAwaitingOwner}.`,
+    `  6. Completed transactions: ${orderLine}.`,
+    `  7. Costs yesterday: AI $${aiUsd.toFixed(2)} (ad spend is in the scorecard above).`,
+    `  8. Blockers: ${blockers.length ? `${blockers.join(', ')} waiting on a dependency` : 'none on the procurement agents'}.`,
+    `  9. Your approvals: ${data.quotesAwaitingOwner} quotes; see YOUR OPEN ACTIONS below.`,
+    `  10. Experiments: ${experiments.length ? experiments.map((e) => `${e.name} (${e.metric.replace(/_/g, ' ')} ${e.result ?? 0}${e.target != null ? `/${e.target}` : ''}, ${e.decision})`).join('; ') : 'none running'}.`,
+  ];
+  return { lines, data: { ...data, orders, aiUsd, experiments, blockers } };
+}

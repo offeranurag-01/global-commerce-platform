@@ -1,0 +1,74 @@
+'use client';
+import { useCallback, useEffect, useState } from 'react';
+
+/* Admin → Procurement (owner mandate 17 Dec 2026): BuySense quotes waiting for approval, partner prospects with evidence,
+   weekly experiments and division demand. Every row comes from the database; buttons call real endpoints. */
+type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+async function call(path: string, init?: RequestInit): Promise<{ ok: boolean; status: number; data: Json }> {
+  let res: Response;
+  try { res = await fetch(`/api${path}`, { credentials: 'same-origin', headers: { 'content-type': 'application/json' }, ...init }); }
+  catch { return { ok: false, status: 0, data: null }; }
+  let data: Json = null; try { data = await res.json(); } catch { /* empty */ }
+  return { ok: res.ok, status: res.status, data };
+}
+
+export function Procurement() {
+  const [quotes, setQuotes] = useState<Json[]>([]); const [prospects, setProspects] = useState<Json[]>([]); const [exps, setExps] = useState<Json[]>([]);
+  const [demand, setDemand] = useState<Json>(null); const [pStatus, setPStatus] = useState(''); const [msg, setMsg] = useState('');
+  const load = useCallback(() => {
+    void call('/admin/procurement/quotes').then((r) => r.ok && setQuotes(r.data));
+    void call(`/admin/procurement/prospects${pStatus ? `?status=${pStatus}` : ''}`).then((r) => r.ok && setProspects(r.data));
+    void call('/admin/procurement/experiments').then((r) => r.ok && setExps(r.data));
+    void call('/admin/divisions/summary').then((r) => r.ok && setDemand(r.data));
+  }, [pStatus]);
+  useEffect(load, [load]);
+  const post = async (path: string, body?: Json) => { const r = await call(path, { method: 'POST', body: body ? JSON.stringify(body) : undefined }); setMsg(r.ok ? 'Done.' : `Not done: ${r.data?.message ?? `HTTP ${r.status}`}`); if (r.ok) load(); };
+  return (<div className="space-y-6 text-sm">
+    {msg && <p role="status" className="text-ink-700">{msg}</p>}
+    <section className="card">
+      <h3 className="text-base">BuySense quotes on RFQs</h3>
+      <p className="mt-1 text-xs text-ink-500">Prepared by A40 from our own products at the live site price, only with a known positive margin. Approve emails the quote to the buyer; they reply to accept and you send a PayPal payment request. Check supplier stock first.</p>
+      {!quotes.length ? <p className="mt-3 text-ink-600">No quotes yet. They appear when a confirmed RFQ matches one of our own products.</p> : <ul className="mt-3 space-y-3">{quotes.map((q) => (
+        <li key={q.id} className="border-t border-ink-100 pt-3">
+          <div className="flex flex-wrap justify-between gap-2"><b>{q.quantity} × <a className="underline" href={`/p/${q.slug}`} target="_blank" rel="noreferrer">{q.title}</a></b><span>{q.status}</span></div>
+          <p className="text-xs text-ink-600">For {q.company || q.email} · asked “{q.request_text}” (max {q.max_price} {q.currency_code}/unit){q.needed_by ? ` · needed by ${String(q.needed_by).slice(0, 10)}` : ''}</p>
+          <p>Price {q.unit_price.toFixed(2)}/unit · total {q.total.toFixed(2)} {q.currency_code} · our cost {q.unit_cost.toFixed(2)}/unit · margin {q.margin.toFixed(2)} · valid until {String(q.valid_until).slice(0, 10)}</p>
+          {q.status === 'draft' && <div className="mt-2 flex gap-2"><button className="btn-primary" onClick={() => void post(`/admin/procurement/quotes/${q.id}/approve`)}>Approve and email buyer</button><button className="btn-ghost" onClick={() => void post(`/admin/procurement/quotes/${q.id}/decline`)}>Decline</button></div>}
+        </li>))}</ul>}
+    </section>
+    <section className="card">
+      <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-base">Partner prospects</h3>
+        <select aria-label="Status" className="input w-44 py-1" value={pStatus} onChange={(e) => setPStatus(e.target.value)}>
+          <option value="">New suppliers (all statuses)</option>{['prospect', 'contacted', 'replied', 'applied', 'approved', 'rejected', 'not_suitable'].map((s) => <option key={s}>{s}</option>)}</select></div>
+      <p className="mt-1 text-xs text-ink-500">Found by A20 (suppliers) and A16 (affiliate programmes) with evidence. A prospect is never shown as a partner; “approved” needs a note saying where the approval was seen.</p>
+      {!prospects.length ? <p className="mt-3 text-ink-600">None yet.</p> : <ul className="mt-3 space-y-3">{prospects.map((p) => (
+        <li key={p.id} className="border-t border-ink-100 pt-3">
+          <div className="flex flex-wrap justify-between gap-2"><b><a className="underline" href={p.website} target="_blank" rel="noreferrer noopener">{p.name}</a> <span className="font-normal text-ink-500">{p.kind.replace(/_/g, ' ')}{p.country_code ? ` · ${p.country_code}` : ''}{p.network ? ` · ${p.network}` : ''}</span></b><span>{p.status}</span></div>
+          <p className="text-xs text-ink-600">{[p.api_url && `API: ${p.api_url}`, p.feed_url && `Feed: ${p.feed_url}`, p.commission && `Terms: ${p.commission}`, p.requirements && `Needs: ${p.requirements}`, p.fulfilment && `Fulfilment: ${p.fulfilment}`, p.how_to_join && `Join: ${p.how_to_join}`].filter(Boolean).join(' · ') || 'No details stated on the source page.'}</p>
+          {p.status_evidence && <p className="text-xs">Evidence: {p.status_evidence}</p>}
+          <form className="mt-1 flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); void post(`/admin/procurement/prospects/${p.id}/status`, { status: f.get('status'), evidence: String(f.get('evidence') || '') || undefined }); }}>
+            <select name="status" className="input w-36 py-1" defaultValue={p.status}>{['prospect', 'contacted', 'replied', 'applied', 'approved', 'rejected', 'not_suitable'].map((s) => <option key={s}>{s}</option>)}</select>
+            <input name="evidence" className="input w-64 py-1" placeholder="Evidence (required for approved)" maxLength={500} />
+            <button className="btn-ghost">Save</button></form>
+        </li>))}</ul>}
+    </section>
+    <section className="card">
+      <h3 className="text-base">Weekly experiments</h3>
+      <p className="mt-1 text-xs text-ink-500">A61 measures each one from real rows. When one ends you get an owner action: keep, kill or extend.</p>
+      <ul className="mt-3 space-y-3">{exps.map((x) => (
+        <li key={x.id} className="border-t border-ink-100 pt-3">
+          <div className="flex flex-wrap justify-between gap-2"><b>{x.name}</b><span>{x.decision}</span></div>
+          <p className="text-xs text-ink-600">{x.hypothesis}</p>
+          <p>{x.metric.replace(/_/g, ' ')}: {x.result ?? 0}{x.target != null ? ` of ${x.target}` : ''} · {x.starts_on} to {x.ends_on}</p>
+          {x.decision === 'running' && <div className="mt-1 flex gap-2">{['keep', 'kill', 'extend'].map((d) => <button key={d} className="btn-ghost" onClick={() => void post(`/admin/procurement/experiments/${x.id}/${d}`)}>{d[0]!.toUpperCase() + d.slice(1)}</button>)}</div>}
+        </li>))}</ul>
+    </section>
+    <section className="card">
+      <h3 className="text-base">Division demand</h3>
+      {!demand ? <p className="mt-2 text-ink-600">Loading…</p> : <>
+        <p className="mt-2">Business RFQs: {demand.rfq.total} posted, {demand.rfq.confirmed} confirmed, {demand.rfq.active} active.</p>
+        <ul className="mt-2 list-disc pl-5">{demand.waitlist.length ? demand.waitlist.map((w: Json) => <li key={`${w.division}-${w.feature}`}>{w.division} / {w.feature}: {w.signups} sign-ups</li>) : <li>No early-access sign-ups yet.</li>}</ul>
+      </>}
+    </section>
+  </div>);
+}

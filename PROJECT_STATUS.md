@@ -1,5 +1,8 @@
 # Project status
 
+## 17 Dec 2026 — 0.9.1 procurement Phase A
+Owner's "Autonomous CEO" mandate. Migration 0040: partner_prospects/outreach_log (A20 daily US-first supplier research, A16 affiliate candidates; never called partners until the owner approves with evidence), business_quotes (A40 drafts priced quotes on business RFQs from our own offers with known cost and positive margin; owner approves in Admin → Procurement before the buyer is emailed), experiments (A61 measures weekly experiments; owner keeps/kills). A60 daily email has a PROCUREMENT section. Next: Phase B (supplier outreach template for owner OK, supplier accounts/portal, A63 RFQ Desk), Phase C (API keys/MCP), Phase D (landed cost, recurring, group buying, ratings, AI Pro).
+
 ## 17 Dec 2026 — 0.9.0 BuySense divisions, Phase 1
 Division bar + /business, /ai, /rfq, /developers with honest status badges; early access lists (migration 0039); RFQ form; AI quotation analyser; budget planner; cheaper alternatives on product pages. Plan doc: https://claude.ai/artifact/X6BFLEhzBoskaXgAG7QFKZ. Next (Phase 2): business accounts, reorder-for-approval, multi-store list optimiser, landed-cost estimates, supplier scores, AI Pro via PayPal Subscriptions once the owner sets price and terms. Phase 3 needs partners/legal: supplier portal + negotiation, group buying, savings-fee contracts, public API.
 

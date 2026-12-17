@@ -46,14 +46,18 @@ describe('AI agents', () => {
     expect((await db.query(`SELECT status FROM articles`)).rows[0].status).toBe('published');
   });
 
-  it('A20 keeps only suppliers whose site appeared in the search results and lists them for the owner', async () => {
-    reply = msg('```json\n{"items":[{"name":"RealSupplier","url":"https://www.realsupplier.com/api","what":"Wholesale with API","fit":"Ships US","howToJoin":"Sign up form"},{"name":"Made Up","url":"https://invented.example","what":"x","fit":"y","howToJoin":"z"}]}\n```',
+  it('A20 keeps only suppliers whose site appeared in the search results, saves them as prospects with evidence and tells the owner', async () => {
+    reply = msg('```json\n{"items":[{"name":"RealSupplier","url":"https://www.realsupplier.com/api","kind":"wholesaler","country":"us","api":"https://realsupplier.com/docs","commission":"n/a","what":"Wholesale with API","howToJoin":"Sign up form"},{"name":"Made Up","url":"https://invented.example","what":"x","howToJoin":"z"}]}\n```',
       { searches: 3, content: [{ type: 'web_search_tool_result', content: [{ type: 'web_search_result', url: 'https://realsupplier.com/', title: 'RealSupplier' }] }] });
     const r = await run('A20');
-    expect(r).toMatchObject({ found: 1, dropped: 1, webSearches: 3 });
+    expect(r).toMatchObject({ found: 1, added: 1, dropped: 1, webSearches: 3 });
     expect(requests.at(-1).tools[0]).toMatchObject({ type: 'web_search_20260318', max_uses: 5 });
-    const oa = (await db.query(`SELECT reason FROM owner_actions WHERE title LIKE 'Supplier ideas%'`)).rows[0];
+    const pr = (await db.query(`SELECT kind, host, country_code, api_url, commission, status, discovered_by FROM partner_prospects`)).rows;
+    expect(pr).toEqual([{ kind: 'wholesaler', host: 'realsupplier.com', country_code: 'US', api_url: 'https://realsupplier.com/docs', commission: null, status: 'prospect', discovered_by: 'A20' }]);
+    const oa = (await db.query(`SELECT reason, title FROM owner_actions WHERE created_by='A20'`)).rows[0];
+    expect(oa.title).toMatch(/not partners yet/);
     expect(oa.reason).toContain('RealSupplier'); expect(oa.reason).not.toContain('Made Up');
+    expect((await run('A20')).added).toBe(0); // same site again: no duplicate
   });
 
   it('stops at the daily AI budget', async () => {

@@ -10,6 +10,7 @@
  */
 import { awinConfig, admitadConfig, admitadToken, admitadWebsite } from '@gacp/db';
 import type { AgentHandler } from '../context.js';
+import { saveProspects } from './procurement.js';
 
 export const competitorResearch: AgentHandler = async (ctx) => {
   // Spread between partner offers for the same product in the same market + real drop vs its own 30-day high.
@@ -84,13 +85,16 @@ export const affiliateDiscovery: AgentHandler = async (ctx) => {
   const retail = /retail|fashion|home|electronic|sport|beauty|garden|toys|pets|department|shopping/i;
   candidates.sort((a, b) => Number(retail.test(b.sector ?? b.name)) - Number(retail.test(a.sector ?? a.name)));
   const top = candidates.slice(0, 15);
+  // Shared pipeline (owner mandate 17 Dec 2026): every candidate is a prospect until the network shows it joined.
+  const added = await saveProspects(ctx.db, 'A16', candidates.slice(0, 300).map((c) => ({ kind: 'affiliate_programme' as const, name: c.name, website: c.link, network: c.network, networkId: c.id,
+    key: `${c.network}:${c.id}`, country: c.region.length === 2 ? c.region : null, categories: c.sector ? [c.sector] : [], sourceUrl: c.link })));
   await ctx.setState({ market, candidates: candidates.slice(0, 100), at: ctx.now.toISOString() });
   if (top.length) await ctx.ownerAction({ kind: 'agreement', service: 'affiliate', urgency: 'normal',
     title: `${candidates.length} ${market} affiliate programmes you can join (top ${top.length} listed)`,
     reason: top.map((c) => `${c.network}: ${c.name}${c.sector ? ` (${c.sector})` : ''} ${c.link}`).join('\n').slice(0, 1900),
     recommendedResponse: 'Open each link, read the programme terms and press Join/Apply yourself. Approved programmes and their feeds are picked up automatically.',
     dedupeKey: `a16-${market}-${ctx.now.toISOString().slice(0, 10)}` });
-  return { market, candidates: candidates.length, listed: top.length, notes };
+  return { market, candidates: candidates.length, listed: top.length, prospectsAdded: added, notes };
 };
 
 const NETWORKS: [RegExp, string][] = [[/awin\.com|zanox/i, 'Awin'], [/admitad|mitgo/i, 'Admitad'], [/amazon\./i, 'Amazon'], [/(^|\.)cj\.com|commission junction/i, 'CJ Affiliate'],
