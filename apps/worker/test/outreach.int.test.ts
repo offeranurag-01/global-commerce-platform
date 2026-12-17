@@ -4,6 +4,7 @@ import pg from 'pg';
 import { migrate, seed, setMailTransportForTests, outreachStopToken } from '@gacp/db';
 import { supplierOutreach, recordOutreachReply, acceptableContactEmail, dailyCap, composeOutreach } from '../src/handlers/outreach.js';
 import { saveProspects } from '../src/handlers/procurement.js';
+import { discoveryFocus, REGIONS } from '../src/handlers/ai.js';
 
 const DB = process.env.TEST_DATABASE_URL!;
 const env = { DATABASE_URL: DB, SMTP_HOST: 'smtp.example.test', SMTP_USER: 'info@buysense.test', SMTP_PASSWORD: 'x', APP_ENCRYPTION_KEY: 'k', SITE_URL: 'https://buysense.online' };
@@ -49,6 +50,22 @@ describe('supplier outreach rules', () => {
     expect(m.text).toContain(`t=${outreachStopToken(env, 'sales@acme.com')}`);
     expect(m.text).not.toMatch(/partner(ed)? with|our partner/i);
     expect(composeOutreach({ name: 'Acme', host: 'acme.com', kind: 'wholesaler', categories: [] }, 2, s, env, 'sales@acme.com').text).toContain('last follow-up');
+  });
+  it('worldwide wording for non-US suppliers, US wording for US suppliers (owner 17 Dec: worldwide)', () => {
+    const s = { enabled: true, startDate: '2026-12-17', ramp: [25], rampStepDays: 2, followUpDays: [5, 12], postalAddress: 'Shashwatek Innovations Pvt Ltd, Lucknow', signature: 'BuySense sourcing team' };
+    const de = composeOutreach({ name: 'Kraft', host: 'kraft.de', kind: 'manufacturer', categories: ['tools'], country_code: 'DE' }, 0, s, env, 'sales@kraft.de');
+    expect(de.subject).toBe('Wholesale enquiry from BuySense');
+    expect(de.text).toMatch(/Which countries do you ship to/);
+    expect(de.text).not.toMatch(/US shoppers/);
+    expect(de.text).toContain("We aren't making any commitment");
+    const us = composeOutreach({ name: 'Acme', host: 'acme.com', kind: 'wholesaler', categories: [], country_code: 'US' }, 0, s, env, 'sales@acme.com');
+    expect(us.subject).toBe('Wholesale enquiry from BuySense (US buyers)');
+  });
+  it('A20 discovery rotates through every region and every focus; dropship stays US (US delivery)', () => {
+    const seen = new Set<string>(); const day = 86_400_000;
+    for (let d = 0; d < 7 * REGIONS.length; d++) { const f = discoveryFocus(new Date(d * day)); seen.add(`${f.kind}|${f.region}`); if (f.kind === 'dropship') expect(f.region).toBe('the United States'); }
+    expect(new Set([...seen].map((x) => x.split('|')[1])).size).toBe(REGIONS.length);
+    expect(seen.size).toBe(6 * REGIONS.length + 1);
   });
 });
 

@@ -37,14 +37,22 @@ export function dailyCap(s: OutreachSettings, now: Date): number {
   return Math.max(0, Math.min(75, s.ramp[step] ?? 0));
 }
 
-export function composeOutreach(p: { name: string; host: string; kind: string; categories: string[] }, step: number, s: OutreachSettings, env: Record<string, string | undefined>, to: string) {
+export function composeOutreach(p: { name: string; host: string; kind: string; categories: string[]; country_code?: string | null }, step: number, s: OutreachSettings, env: Record<string, string | undefined>, to: string) {
   const what = p.categories.length ? p.categories.slice(0, 3).join(', ') : (KIND_WORD[p.kind] ?? 'products');
   const stop = `${site(env)}/api/outreach/stop?e=${encodeURIComponent(to)}&t=${outreachStopToken(env, to)}`;
   const footer = `\n\nIf you'd rather not hear from us, reply "stop" or use this link and we won't contact you again: ${stop}\n\n${s.signature}\nBuySense · info@buysense.online · ${site(env).replace(/^https?:\/\//, '')}\n${s.postalAddress}`;
-  if (step === 0) return { stop, subject: 'Wholesale enquiry from BuySense (US buyers)',
-    text: `Hello ${p.name} team,\n\nI'm writing from BuySense (${site(env).replace(/^https?:\/\//, '')}), a new online store and procurement service for US shoppers and small businesses. We're looking for suppliers of ${what} who can ship to the US.\n\nWe found you on your website (${p.host}). We'd like to know:\n1. Do you offer wholesale or dropship pricing, and what is the minimum order?\n2. Can you ship to US addresses, and roughly how long does it take?\n3. Do you have a product feed, CSV catalogue or API?\n\nWe're an early-stage business. We aren't making any commitment or order with this email.\n\nIf you'd like to talk, just reply to this email. Suppliers can also register at ${site(env)}/supplier to see business requests for quotation.${footer}` };
-  return { stop, subject: 'Re: Wholesale enquiry from BuySense (US buyers)',
-    text: `Hello ${p.name} team,\n\nA short follow-up to my earlier email about supplying ${what} to US buyers through BuySense. If wholesale or dropship works for you, a reply with your minimum order and US shipping times would be very helpful.${step === 2 ? ' This is my last follow-up.' : ''}${footer}` };
+  const host = site(env).replace(/^https?:\/\//, '');
+  // Owner 17 Dec 10:57 UTC: suppliers and buyers worldwide. US suppliers get the US-delivery wording (US shop, item 10); everyone else the worldwide one.
+  if (p.country_code === 'US') {
+    if (step === 0) return { stop, subject: 'Wholesale enquiry from BuySense (US buyers)',
+      text: `Hello ${p.name} team,\n\nI'm writing from BuySense (${host}), a new online store and procurement service for US shoppers and small businesses. We're looking for suppliers of ${what} who can ship to the US.\n\nWe found you on your website (${p.host}). We'd like to know:\n1. Do you offer wholesale or dropship pricing, and what is the minimum order?\n2. Can you ship to US addresses, and roughly how long does it take?\n3. Do you have a product feed, CSV catalogue or API?\n\nWe're an early-stage business. We aren't making any commitment or order with this email.\n\nIf you'd like to talk, just reply to this email. Suppliers can also register at ${site(env)}/supplier to see business requests for quotation.${footer}` };
+    return { stop, subject: 'Re: Wholesale enquiry from BuySense (US buyers)',
+      text: `Hello ${p.name} team,\n\nA short follow-up to my earlier email about supplying ${what} to US buyers through BuySense. If wholesale or dropship works for you, a reply with your minimum order and US shipping times would be very helpful.${step === 2 ? ' This is my last follow-up.' : ''}${footer}` };
+  }
+  if (step === 0) return { stop, subject: 'Wholesale enquiry from BuySense',
+    text: `Hello ${p.name} team,\n\nI'm writing from BuySense (${host}), a new online store and procurement platform where shoppers and business buyers in many countries compare products and request quotations. We're looking for suppliers of ${what}.\n\nWe found you on your website (${p.host}). We'd like to know:\n1. Do you offer wholesale, export or dropship pricing, and what is the minimum order?\n2. Which countries do you ship to (including the US), and roughly how long does delivery take?\n3. Do you have a product feed, CSV catalogue or API?\n\nWe're an early-stage business. We aren't making any commitment or order with this email.\n\nIf you'd like to talk, just reply to this email. Suppliers can also register at ${site(env)}/supplier to see business requests for quotation.${footer}` };
+  return { stop, subject: 'Re: Wholesale enquiry from BuySense',
+    text: `Hello ${p.name} team,\n\nA short follow-up to my earlier email about supplying ${what} to buyers through BuySense. If wholesale, export or dropship works for you, a reply with your minimum order and the countries you ship to would be very helpful.${step === 2 ? ' This is my last follow-up.' : ''}${footer}` };
 }
 
 async function settings(ctx: AgentContext): Promise<OutreachSettings | null> {
@@ -57,7 +65,7 @@ async function lookUpContacts(ctx: AgentContext, limit: number): Promise<number>
   if (!llmConfigured(ctx.env)) return 0;
   const rows = (await ctx.db.query(`SELECT id, name, website, host FROM partner_prospects
     WHERE contact_email IS NULL AND contact_lookup_at IS NULL AND status='prospect' AND kind NOT IN ('affiliate_network','affiliate_programme')
-    ORDER BY (country_code='US') DESC NULLS LAST, created_at LIMIT $1`, [limit])).rows;
+    ORDER BY created_at LIMIT $1`, [limit])).rows;
   if (!rows.length) return 0;
   await ctx.db.query(`UPDATE partner_prospects SET contact_lookup_at=now() WHERE id = ANY($1)`, [rows.map((r) => r.id)]);
   const res = await llmComplete(ctx.db, ctx.env, 'A37', { runId: ctx.runId, effort: 'low', maxTokens: 1500, webSearch: { maxUses: 4 },
@@ -81,13 +89,13 @@ export async function supplierOutreach(ctx: AgentContext): Promise<Record<string
   if (!smtpConfig(ctx.env)) return { skipped: 'email not configured' };
   const cap = dailyCap(s, ctx.now);
   const sentToday = Number((await ctx.db.query(`SELECT count(*) n FROM outreach_log WHERE direction='out' AND status='sent' AND sent_at >= date_trunc('day', now())`)).rows[0].n);
-  const hour = ctx.now.getUTCHours(); const runsLeft = Math.max(1, 22 - Math.max(14, hour) + 1);
+  const hour = ctx.now.getUTCHours(); const runsLeft = Math.max(1, 22 - Math.max(6, hour) + 1); // runs 06:20-22:20 UTC: Asia, Europe and US business hours
   const quota = Math.max(0, Math.min(cap - sentToday, Math.ceil((cap - sentToday) / runsLeft)));
   if (quota <= 0) return { cap, sentToday, sent: 0 };
 
-  // Follow-ups first (due, no reply, not suppressed), then new prospects with a published business email, US first.
+  // Follow-ups first (due, no reply, not suppressed), then new prospects with a published business email, one country at a time in turn so every region gets mail (owner: worldwide).
   const follow = (await ctx.db.query(`
-    SELECT p.id, p.name, p.host, p.kind, p.categories, p.contact_email, last.step + 1 next_step
+    SELECT p.id, p.name, p.host, p.kind, p.categories, p.country_code, p.contact_email, last.step + 1 next_step
       FROM partner_prospects p
       JOIN LATERAL (SELECT step, sent_at FROM outreach_log l WHERE l.prospect_id=p.id AND l.direction='out' AND l.status='sent' ORDER BY sent_at DESC LIMIT 1) last ON true
      WHERE p.status='contacted' AND p.contact_email IS NOT NULL AND last.step < 2
@@ -96,15 +104,16 @@ export async function supplierOutreach(ctx: AgentContext): Promise<Record<string
        AND last.sent_at <= now() - make_interval(days => (($2::int[])[last.step + 1] - coalesce(($2::int[])[last.step], 0)))
      ORDER BY last.sent_at LIMIT $1`, [quota, s.followUpDays])).rows;
   let fresh = (await ctx.db.query(`
-    SELECT p.id, p.name, p.host, p.kind, p.categories, p.contact_email, 0 next_step FROM partner_prospects p
+    SELECT * FROM (SELECT p.id, p.name, p.host, p.kind, p.categories, p.country_code, p.contact_email, 0 next_step, p.created_at,
+           row_number() OVER (PARTITION BY coalesce(p.country_code, '--') ORDER BY p.created_at) turn FROM partner_prospects p
      WHERE p.status='prospect' AND p.contact_email IS NOT NULL AND p.kind NOT IN ('affiliate_network','affiliate_programme')
        AND NOT EXISTS (SELECT 1 FROM outreach_suppressions x WHERE x.email=p.contact_email)
-       AND NOT EXISTS (SELECT 1 FROM outreach_log l WHERE l.prospect_id=p.id AND l.direction='out')
-     ORDER BY (p.country_code='US') DESC NULLS LAST, p.created_at LIMIT $1`, [Math.max(0, quota - follow.length)])).rows;
+       AND NOT EXISTS (SELECT 1 FROM outreach_log l WHERE l.prospect_id=p.id AND l.direction='out')) q
+     ORDER BY turn, created_at LIMIT $1`, [Math.max(0, quota - follow.length)])).rows;
   let looked = 0;
   if (follow.length + fresh.length < quota) {
     looked = await lookUpContacts(ctx, 8).catch(async (e) => { await ctx.log('warn', 'contact lookup failed', { error: (e as Error).message }); return 0; });
-    if (looked) fresh = fresh.concat((await ctx.db.query(`SELECT p.id, p.name, p.host, p.kind, p.categories, p.contact_email, 0 next_step FROM partner_prospects p
+    if (looked) fresh = fresh.concat((await ctx.db.query(`SELECT p.id, p.name, p.host, p.kind, p.categories, p.country_code, p.contact_email, 0 next_step FROM partner_prospects p
       WHERE p.status='prospect' AND p.contact_email IS NOT NULL AND NOT (p.id = ANY($2)) AND p.kind NOT IN ('affiliate_network','affiliate_programme')
         AND NOT EXISTS (SELECT 1 FROM outreach_suppressions x WHERE x.email=p.contact_email)
         AND NOT EXISTS (SELECT 1 FROM outreach_log l WHERE l.prospect_id=p.id AND l.direction='out')
@@ -114,7 +123,7 @@ export async function supplierOutreach(ctx: AgentContext): Promise<Record<string
   let sent = 0, failed = 0;
   for (const p of [...follow, ...fresh].slice(0, quota)) {
     const to = String(p.contact_email);
-    const m = composeOutreach({ name: p.name, host: p.host, kind: p.kind, categories: p.categories ?? [] }, Number(p.next_step), s, ctx.env, to);
+    const m = composeOutreach({ name: p.name, host: p.host, kind: p.kind, categories: p.categories ?? [], country_code: p.country_code }, Number(p.next_step), s, ctx.env, to);
     const log = (await ctx.db.query(`INSERT INTO outreach_log (prospect_id, direction, subject, body, status, created_by, to_email, step) VALUES ($1,'out',$2,$3,'draft','A37',$4,$5) RETURNING id`,
       [p.id, m.subject, m.text, to, p.next_step])).rows[0].id;
     const r = await sendMail(ctx.db, ctx.env, { kind: 'supplier_outreach', to, subject: m.subject, text: m.text, replyTo: ctx.env.SMTP_USER, relatedId: log, listUnsubscribe: m.stop });

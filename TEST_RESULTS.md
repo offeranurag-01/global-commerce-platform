@@ -1,5 +1,11 @@
 # Test results
 
+## 17 Dec 2026 — 0.9.7 suppliers worldwide
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/worker` integration | **138 / 138 pass** (24 files) | worldwide vs US email wording; A20 rotation covers all 12 regions × kinds, dropship stays US; existing A37 cap/follow-up/opt-out suite unchanged |
+| `@gacp/core` unit | **70 / 70 pass** | |
+
 ## 17 Dec 2026 — 0.9.6 quotation PDF upload + export (owner item 12)
 | Suite | Result | Covers |
 |---|---|---|

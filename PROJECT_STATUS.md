@@ -1,5 +1,8 @@
 # Project status
 
+## 17 Dec 2026 — 0.9.7 suppliers worldwide
+Owner: buyers and suppliers worldwide. A20 discovery rotates 12 regions, A37 outreach takes countries in turn 06:20–22:20 UTC weekdays, worldwide email wording for non-US suppliers. Migration 0046.
+
 ## 17 Dec 2026 — 0.9.6 quotation PDF upload + export
 Owner item 12 done: upload PDFs on /rfq/analyse (text layer only, not stored), download the comparison as CSV or print/save as PDF.
 
