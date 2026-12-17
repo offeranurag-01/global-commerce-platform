@@ -249,6 +249,8 @@ describe('A23 indexability', () => {
 describe('A30 page posts', () => {
   it('shares the newest guide page from the sitemap once, with its own title and image', async () => {
     await db.query(`DELETE FROM social_posts`);
+    // The business pages (quote tool, supplier, business, developers, AI) were shared yesterday, so none is due yet.
+    await db.query(`INSERT INTO social_posts (platform, content, disclosure_included, created_by, status, created_at) VALUES ${['/rfq/analyse','/supplier','/business','/developers','/ai'].map((p) => `('facebook', '{"page":"${p}","text":"x"}', false, 'A30', 'published', now() - interval '21 hours')`).join(',')}`);
     vi.stubGlobal('fetch', async (u: string) => {
       if (String(u).endsWith('/sitemap.xml')) return new Response('<urlset><url><loc>https://buysense.test/guides/old-guide</loc><lastmod>2026-12-01</lastmod></url><url><loc>https://buysense.test/guides/best-gifts-for-dad</loc><lastmod>2026-12-15</lastmod></url><url><loc>https://buysense.test/p/kettle</loc></url></urlset>');
       if (String(u).endsWith('/guides/best-gifts-for-dad')) return new Response('<html><head><title>Best gifts for Dad under $50 | BuySense</title><meta property="og:image" content="https://buysense.test/og/dad.png"></head></html>');
@@ -257,18 +259,26 @@ describe('A30 page posts', () => {
     try {
       const r = await run('A30');
       expect(r.pagePosts).toBe(3);
-      const p = (await db.query(`SELECT content FROM social_posts WHERE content ? 'page' AND platform='facebook'`)).rows[0].content;
+      const p = (await db.query(`SELECT content FROM social_posts WHERE content->>'page' LIKE '/guides/%' AND platform='facebook'`)).rows[0].content;
       expect(p).toMatchObject({ page: '/guides/best-gifts-for-dad', title: 'Best gifts for Dad under $50', imageUrl: 'https://buysense.test/og/dad.png' });
       expect(p.link).toMatch(/utm_campaign=a30-page/);
       expect(p.text).toMatch(/#ad/);
       await db.query(`UPDATE social_posts SET created_at = now() - interval '1 day'`);
       expect((await run('A30')).pagePosts).toBe(3); // next day: the older guide, never the same page again
-      expect((await db.query(`SELECT count(DISTINCT content->>'page')::int n, count(*)::int c FROM social_posts WHERE content ? 'page'`)).rows[0]).toEqual({ n: 2, c: 6 });
+      expect((await db.query(`SELECT count(DISTINCT content->>'page')::int n, count(*)::int c FROM social_posts WHERE content ? 'page'`)).rows[0]).toEqual({ n: 7, c: 11 }); // 2 guides + the 5 earlier business-page posts
       // Pinterest publisher paused (app on Trial access, 16 Dec): no Pinterest drafts until it is resumed.
       await db.query(`UPDATE agent_definitions SET paused=true WHERE code='A34'`);
       await db.query(`DELETE FROM social_posts`);
       expect((await run('A30')).pagePosts).toBe(2);
       expect((await db.query(`SELECT count(*)::int n FROM social_posts WHERE platform='pinterest'`)).rows[0].n).toBe(0);
+      // Owner item 7: with no quote-tool post in 3 days, it leads the page post, framed for B2B buyers.
+      const rfq = (await db.query(`SELECT content FROM social_posts WHERE content->>'page'='/rfq/analyse' AND platform='facebook'`)).rows[0].content;
+      expect(rfq.text).toMatch(/supplier quotes/); expect(rfq.link).toMatch(/utm_campaign=a30-rfq/);
+      // Next day the next business page in the rotation, with the worldwide supplier copy and its own image.
+      await db.query(`UPDATE social_posts SET created_at = now() - interval '1 day'`);
+      await run('A30');
+      const sup = (await db.query(`SELECT content FROM social_posts WHERE content->>'page'='/supplier' AND platform='facebook'`)).rows[0].content;
+      expect(sup.link).toMatch(/utm_campaign=a30-b2b-supplier/); expect(sup.imageUrl).toMatch(/\/ads\/supplier-1080\.png$/); expect(sup.text).toMatch(/#b2b/);
     } finally { vi.unstubAllGlobals(); await db.query(`UPDATE agent_definitions SET paused=false WHERE code='A34'`); }
   });
 });

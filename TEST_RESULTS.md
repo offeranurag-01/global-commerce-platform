@@ -1,5 +1,18 @@
 # Test results
 
+## 17 Dec 2026 — 0.9.7 suppliers worldwide
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/worker` integration | **138 / 138 pass** (24 files) | worldwide vs US email wording; A20 rotation covers all 12 regions × kinds, dropship stays US; existing A37 cap/follow-up/opt-out suite unchanged |
+| `@gacp/core` unit | **70 / 70 pass** | |
+
+## 17 Dec 2026 — 0.9.6 quotation PDF upload + export (owner item 12)
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/api` integration | **88 / 88 pass** | PDF built in the test → text returned (1 page, numbers intact); non-PDF, JSON body, blank (scan-like), broken PDF → 400 with plain messages; >5 MB → 413 |
+| `@gacp/web` | **20 / 20 pass**, typecheck pass | comparisonCsv: rank order, quoting, totals, formula cells neutralised |
+| Root `pnpm -s build` | pass | |
+
 ## 17 Dec 2026 — 0.9.5 independent API and MCP test (owner item 9)
 | Suite | Result | Covers |
 |---|---|---|

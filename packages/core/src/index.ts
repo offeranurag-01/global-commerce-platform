@@ -8,6 +8,7 @@ export * from './dedupe.js';
 export * from './affiliate-links.js';
 export * from './payments.js';
 export * from './feeds.js';
+export * from './specs.js';
 export * from './compliance.js';
 export * from './affiliate.js';
 export * from './content.js';

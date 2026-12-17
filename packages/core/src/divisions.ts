@@ -34,7 +34,7 @@ export const DIVISIONS: Division[] = [
     revenue: 'When Business checkout opens, we will charge suppliers a transaction commission. Until then the tools on this page are free.',
     features: [
       { key: 'bulk-request', name: 'Bulk purchase request', text: 'Tell us what you need, how many and by when. Our agents look for it and suppliers can quote.', status: 'beta', href: '/rfq/new', capability: 1 },
-      { key: 'quote-analysis', name: 'AI quotation analysis', text: 'Paste supplier quotes and see the best commercial offer, with the arithmetic shown.', status: 'beta', href: '/rfq/analyse', capability: 12 },
+      { key: 'quote-analysis', name: 'AI quotation analysis', text: 'Upload supplier PDFs or paste quotes, see the best commercial offer with the arithmetic shown, and download it as CSV.', status: 'beta', href: '/rfq/analyse', capability: 12 },
       { key: 'budget', name: 'Budget planner', text: 'Give a budget and a shopping list; get the cheapest set of real products that fits.', status: 'beta', href: '/ai/budget', capability: 7 },
       { key: 'recurring', name: 'Recurring procurement', text: 'Saved lists that prepare repeat orders for your approval. Nothing is ever paid automatically.', status: 'early_access', capability: 8 },
       { key: 'multi-cart', name: 'Multi-supplier cart', text: 'One shopping list, split across stores at the lowest total cost.', status: 'early_access', capability: 11 },
@@ -61,7 +61,7 @@ export const DIVISIONS: Division[] = [
     revenue: 'Once the supplier network opens, suppliers will pay a fee or commission on won orders. Buyers pay nothing to post.',
     features: [
       { key: 'post', name: 'Post a request for quotation', text: 'Describe the product, quantity, deadline and budget. Approved suppliers can respond.', status: 'beta', href: '/rfq/new', capability: 1 },
-      { key: 'analyse', name: 'AI quotation analysis', text: 'Paste 2 to 5 quotes. AI reads them; plain arithmetic picks the best total offer.', status: 'beta', href: '/rfq/analyse', capability: 12 },
+      { key: 'analyse', name: 'AI quotation analysis', text: 'Upload or paste 2 to 5 quotes. AI reads them; plain arithmetic picks the best total offer. Export to CSV or PDF.', status: 'beta', href: '/rfq/analyse', capability: 12 },
       { key: 'scoring', name: 'Supplier reliability scores', text: 'Delivery record, authenticity and complaints from real orders. Shown once a supplier has enough orders to be fair.', status: 'in_development', capability: 6 },
       { key: 'negotiation', name: 'AI-assisted negotiation', text: 'AI asks suppliers for better prices and terms. It never accepts terms or pays: you do.', status: 'early_access', capability: 3 },
       { key: 'suppliers', name: 'Supplier network', text: 'Suppliers apply and are reviewed before they can quote.', status: 'early_access', href: '/sell' },

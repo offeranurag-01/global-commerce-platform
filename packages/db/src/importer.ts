@@ -7,7 +7,7 @@
  */
 import type pg from 'pg';
 import { createHash } from 'node:crypto';
-import { canonicalKey, normaliseGtin, normaliseText, screenProduct, SCREEN_VERSION, type FeedItem } from '@gacp/core';
+import { extractSpecs, canonicalKey, normaliseGtin, normaliseText, screenProduct, SCREEN_VERSION, type FeedItem } from '@gacp/core';
 import { slugify } from './seed.js';
 
 export interface FeedRow {
@@ -153,6 +153,9 @@ export async function importFeedItems(db: pg.Pool, feed: FeedRow, items: FeedIte
             if (it.deliveryInfo) await client.query(`UPDATE offers SET delivery_info=$2 WHERE id=$1`, [offerId, it.deliveryInfo.slice(0, 200)]);
           }
           await client.query(`UPDATE products SET description=COALESCE(description,$2), updated_at=now() WHERE id=$1`, [productId, it.description ?? null]);
+          // Owner item 3: technical specs, only facts labelled in the supplier's own text (never overwrites a spec already set).
+          for (const sp of extractSpecs(it.description))
+            await client.query(`INSERT INTO product_specs (product_id, key, value, unit, source) VALUES ($1,$2,$3,$4,'supplier_text') ON CONFLICT DO NOTHING`, [productId, sp.key, sp.value, sp.unit ?? null]);
           if (feed.image_usage_rights && it.imageUrl)
             await client.query(`INSERT INTO product_images (product_id, url, alt_text, usage_rights)
               SELECT $1,$2,$3,$4 WHERE NOT EXISTS (SELECT 1 FROM product_images WHERE product_id=$1)`, [productId, it.imageUrl, it.title.slice(0, 200), feed.image_usage_rights]);

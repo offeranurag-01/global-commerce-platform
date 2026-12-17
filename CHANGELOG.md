@@ -3,6 +3,18 @@
 ## 0.10.2 — 17 Dec 2026 — Categorisation rules v3 (R10)
 The v2 re-check moved football shirts into Home entertainment because the feed category "Sports & Entertainment" matched the word "entertainment". v3: broad feed words (sports, entertainment) never decide; Sports equipment (jersey, soccer, football…) and Home entertainment (tv, projector…) get their own words; the re-check moves a product only on evidence in its own title and ignores feed text when judging its current category, so the jerseys move to Sports equipment on the next A10 run. Examples now show "from → to".
 
+## 0.9.7 — 17 Dec 2026 — Suppliers worldwide (owner 17 Dec 10:57 UTC: target buyers and suppliers all over the world)
+Migration 0046.
+- A20 supplier discovery rotates through 12 regions (US, UK/Ireland, EU, India, China/HK/Taiwan, Southeast Asia, Canada, Australia/NZ, Middle East, Latin America, Japan/Korea, Africa) and 7 kinds; every kind/region pair comes up within 84 days. US dropship stays US-based (US shop delivery, owner item 10). Prospects record their home country.
+- A37 outreach: countries take turns so every region gets mail; runs 06:20–22:20 UTC on weekdays (Asia afternoon, Europe, US) instead of US hours only. Cap unchanged (25 → 50 → 75).
+- Email: non-US suppliers get the worldwide version (same honest template, asks which countries they ship to, including the US). US suppliers keep the approved US wording.
+- Shop checkout stays US-only; buyer outreach waits for the owner's decision (item 6).
+
+## 0.9.6 — 17 Dec 2026 — Quotation PDF upload and comparison export (owner item 12, capability 12)
+- /rfq/analyse: each quote has an "Upload PDF" button. The file (max 5 MB, 20 pages) goes to the new `POST /api/rfq/extract-pdf` (raw application/pdf body), which reads only the PDF's text layer with `unpdf` (eval off, nothing stored, no AI) and returns it into the quote box so the buyer can check and correct it before comparing. Scanned/photo PDFs, password-protected or broken files and non-PDFs get a plain message instead of a guess.
+- Result export: "Download CSV" (ranked rows, all numbers, reasons and warnings; cells starting with = + - @ are neutralised for spreadsheets) and "Print or save as PDF" (the input form is hidden in print).
+- Division texts updated to say upload + export.
+
 ## 0.9.5 — 17 Dec 2026 — Independent API and MCP testing (owner item 9, D17)
 - New integration test `apps/api/test/mcp-client.int.test.ts` drives the MCP server with the official MCP TypeScript SDK client (`@modelcontextprotocol/sdk`, dev dependency) over real HTTP, the way Claude Desktop or any other MCP client connects: initialize, tools/list (4 tools), search_products, get_product, compare_quotes, error result for an unknown product, and refusal without a key. It also checks the REST API over HTTP (rate-limit headers, input errors, 401 without a key).
 - New `apps/api/scripts/api-smoke.mjs`: a standalone check of the live API and MCP server that uses nothing but HTTP and the SDK client. Without a key it checks that everything refuses (401); with `BUYSENSE_API_KEY` (created by the owner at /developers/keys) it runs search, product detail, quote comparison and the MCP tools. The integration test runs this same script against a test server, so the script itself is tested.
