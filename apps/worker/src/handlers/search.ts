@@ -2,15 +2,15 @@
  * A28 Search Performance and A24 Keyword Research, from the owner's Google Search Console property.
  * Only real Search Console data; nothing is estimated. Search Console data lags 2-3 days.
  */
-import { gscConfig, gscQuery, gscSitemaps, gscSubmitSitemap } from '@gacp/db';
+import { gscConfig, gscConfigFor, gscQuery, gscSitemaps, gscSubmitSitemap } from '@gacp/db';
 import type { AgentHandler } from '../context.js';
 
 const day = (d: Date) => d.toISOString().slice(0, 10);
 const daysAgo = (now: Date, n: number) => day(new Date(now.getTime() - n * 86400_000));
 
 const searchPerformanceRun: AgentHandler = async (ctx) => {
-  const c = gscConfig(ctx.env);
-  if (!c) throw new Error('GOOGLE_SEARCH_CONSOLE_CREDENTIALS is not a valid service-account JSON key');
+  const c = await gscConfigFor(ctx.db, ctx.env);
+  if (!c) throw new Error('Search Console not connected: connect it with your Google account in Admin, or set GOOGLE_SEARCH_CONSOLE_CREDENTIALS');
   const rows = await gscQuery(c, { startDate: daysAgo(ctx.now, 30), endDate: daysAgo(ctx.now, 1), dimensions: ['date'] });
   for (const r of rows) await ctx.db.query(`INSERT INTO search_performance_daily (day, clicks, impressions, ctr, position) VALUES ($1,$2,$3,$4,$5)
       ON CONFLICT (day) DO UPDATE SET clicks=EXCLUDED.clicks, impressions=EXCLUDED.impressions, ctr=EXCLUDED.ctr, position=EXCLUDED.position, fetched_at=now()`,
@@ -32,8 +32,8 @@ const searchPerformanceRun: AgentHandler = async (ctx) => {
 };
 
 const keywordResearchRun: AgentHandler = async (ctx) => {
-  const c = gscConfig(ctx.env);
-  if (!c) throw new Error('GOOGLE_SEARCH_CONSOLE_CREDENTIALS is not a valid service-account JSON key');
+  const c = await gscConfigFor(ctx.db, ctx.env);
+  if (!c) throw new Error('Search Console not connected: connect it with your Google account in Admin, or set GOOGLE_SEARCH_CONSOLE_CREDENTIALS');
   const start = daysAgo(ctx.now, 28), end = daysAgo(ctx.now, 1);
   const rows = await gscQuery(c, { startDate: start, endDate: end, dimensions: ['query', 'page'], rowLimit: 5000 });
   const byQuery = new Map<string, { page: string; pageImpr: number; clicks: number; impressions: number; posW: number }>();
@@ -78,9 +78,11 @@ function waitingForAccess(run: AgentHandler): AgentHandler {
       const msg = String((e as Error).message);
       if (!NO_ACCESS.test(msg)) throw e;
       const sa = gscConfig(ctx.env)?.email ?? '';
-      await ctx.ownerAction({ kind: 'credentials', service: 'search console', title: 'Search Console: add the BuySense service account as a user',
+      const signIn = !!(ctx.env.GOOGLE_OAUTH_CLIENT_ID && ctx.env.GOOGLE_OAUTH_CLIENT_SECRET);
+      await ctx.ownerAction({ kind: 'credentials', service: 'search console', title: signIn ? 'Search Console: connect it with your Google account' : 'Search Console: add the BuySense service account as a user',
         reason: `Search Console refused access: ${msg.slice(0, 300)}`, officialLink: 'https://search.google.com/search-console/users',
-        recommendedResponse: `Search Console → Settings → Users and permissions → Add user: ${sa || 'the service-account email in GOOGLE_SEARCH_CONSOLE_CREDENTIALS'}, permission Full. A24 and A28 start working on their next run.`,
+        recommendedResponse: signIn ? `While signed in to Admin, open ${(ctx.env.SITE_URL ?? 'https://buysense.online').replace(/\/$/, '')}/api/admin/gsc/oauth/start and click Allow with the Google account that owns the property.`
+          : `Search Console → Settings → Users and permissions → Add user: ${sa || 'the service-account email in GOOGLE_SEARCH_CONSOLE_CREDENTIALS'}, permission Full. A24 and A28 start working on their next run.`,
         dedupeKey: `gsc-access:${day(ctx.now)}` });
       return { waiting: 'Search Console access not granted yet (owner action raised)', error: msg.slice(0, 200) };
     }

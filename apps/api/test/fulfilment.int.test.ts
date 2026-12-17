@@ -191,3 +191,29 @@ describe('owner sandbox test purchase (rectification checklist 1)', () => {
     } finally { process.env.NODE_ENV = prev; }
   });
 });
+
+describe('Search Console via the owner\'s Google sign-in', () => {
+  it('start needs the admin, redirects to Google with a state; callback stores the token encrypted; replays are refused', async () => {
+    const tok = http.createServer((req, res) => { let b = ''; req.on('data', (c) => (b += c)); req.on('end', () => {
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify(new URLSearchParams(b).get('code') === 'good' ? { access_token: 'at', refresh_token: 'rt-secret', expires_in: 3600 } : { error: 'invalid_grant' })); }); });
+    await new Promise<void>((r) => tok.listen(0, '127.0.0.1', () => r()));
+    Object.assign(process.env, { GOOGLE_OAUTH_CLIENT_ID: 'cid', GOOGLE_OAUTH_CLIENT_SECRET: 'csec', GOOGLE_OAUTH_TOKEN_URL: `http://127.0.0.1:${(tok.address() as any).port}/token` });
+    try {
+      await request(srv).get('/admin/gsc/oauth/start').expect(401);
+      const s = await admin('get', '/admin/gsc/oauth/start').expect(302);
+      const u = new URL(s.headers.location);
+      expect(u.searchParams.get('scope')).toContain('webmasters');
+      expect(u.searchParams.get('access_type')).toBe('offline');
+      const state = u.searchParams.get('state')!;
+      await request(srv).get(`/gsc/oauth/callback?code=good&state=wrong`).expect(400);
+      const c = await request(srv).get(`/gsc/oauth/callback?code=good&state=${state}`).expect(302);
+      expect(c.headers.location).toBe('/admin?gsc=connected');
+      const v = (await db.query(`SELECT value FROM system_settings WHERE key='gsc_oauth'`)).rows[0].value;
+      expect(JSON.stringify(v)).not.toContain('rt-secret');
+      const { gscConfigFor } = await import('@gacp/db');
+      expect((await gscConfigFor(db, process.env))?.oauth?.refreshToken).toBe('rt-secret');
+      await request(srv).get(`/gsc/oauth/callback?code=good&state=${state}`).expect(400); // one-time state
+    } finally { tok.close(); delete process.env.GOOGLE_OAUTH_CLIENT_ID; delete process.env.GOOGLE_OAUTH_CLIENT_SECRET; delete process.env.GOOGLE_OAUTH_TOKEN_URL; }
+  });
+});
