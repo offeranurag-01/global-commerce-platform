@@ -1,5 +1,13 @@
 # Test results
 
+## 17 Dec 2026 — 0.9.10 RFQ alerts for verified suppliers (owner item 4)
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/worker` integration | **141 / 141 pass** (25 files) | matching by ships-to and category/catalogue words; one digest a day; only verified suppliers with alerts on; unconfirmed RFQs left out; no buyer email, company or budget |
+| `@gacp/api` integration | **92 / 92 pass** | PUT /supplier/alerts on/off |
+| `@gacp/web` | **20 / 20 pass**; root build pass | |
+
+
 ## 17 Dec 2026 — 0.9.9 pricing plan step 1
 | Suite | Result | Covers |
 |---|---|---|

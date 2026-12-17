@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.10 — 17 Dec 2026 — RFQ alerts for verified suppliers (owner item 4)
+Migration 0048.
+- A40 now emails each verified portal supplier at most one digest a day of new confirmed business RFQs (last 7 days) that match what it sells (categories or catalogue words) and where it ships. Never includes the buyer's email, company or budget; suppliers quote through /supplier. RFQs they already quoted on are left out.
+- Suppliers switch alerts on or off in the portal (PUT /api/supplier/alerts).
+
 ## 0.9.9 — 17 Dec 2026 — Pricing plan, step 1 (owner monetization plan, 17 Dec 11:07 UTC)
 - `packages/core/src/monetization.ts`: every plan and price from the owner's plan (AI free/Pro $2.99/Premium $5.99/Business AI $9.99; Business tools $9.99; RFQ supplier dashboard $4.99 and analysis $2.99; API Free 1,000/month, Starter $4.99/10k, Professional $14.99/50k, Business $49.99/200k, Enterprise custom), commission ranges (Business 1–2%, RFQ 0.5–1%, savings 5%) and `transactionFee()`: at most one fee per transaction (savings fee replaces commission; RFQ before Business; never both), only with a written agreement and only inside the approved ranges.
 - Paid plans are `planned` (not charged) until the founder approves each one; approved ids go in system_settings.pricing_live. Nothing in this release takes a payment.

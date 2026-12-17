@@ -191,7 +191,10 @@ describe('US supplier items in the shop (owner item 10)', () => {
     expect(offers[0].supplier).toMatch(/^US Goods LLC/);
     const sl = (await request(http).get('/admin/procurement/suppliers').set(auth).expect(200)).body.find((x: any) => x.id === id);
     expect(sl).toMatchObject({ shop_listing: 'on', us_items: 2, shop_live: 0 });
-    expect((await request(http).get('/supplier/me').set(sup).expect(200)).body.supplier.shop_listing).toBe('on');
+    expect((await request(http).get('/supplier/me').set(sup).expect(200)).body.supplier).toMatchObject({ shop_listing: 'on', rfq_alerts: true });
+    await request(http).put('/supplier/alerts').set(sup).send({ on: 'no' }).expect(400);
+    await request(http).put('/supplier/alerts').set(sup).send({ on: false }).expect(200);
+    expect((await request(http).get('/supplier/me').set(sup).expect(200)).body.supplier.rfq_alerts).toBe(false);
 
     // Supplier updates the catalogue: U2 dropped, U1 cost up → U2 leaves the shop, U1 cost follows (price stays ours: A15 reprices).
     const up = (await request(http).put('/supplier/catalog').set(sup).send({ csv: 'sku,title,unit_price,currency,moq,lead_days,stock,ships_from,us_shipping\nU1,Stainless water bottle 750 ml,7.25,USD,1,2,40,US,4.95\nU2,Bamboo desk organiser,9,USD,1,3,,CN,5.5\n' }).expect(200)).body;

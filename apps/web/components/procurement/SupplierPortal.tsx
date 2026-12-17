@@ -6,7 +6,7 @@ import { ApiError, api, day, money } from './api';
 /** Supplier portal: register → owner verification → catalogue upload, open RFQs and quotes. Everything shown is real data. */
 
 type Supplier = { id: string; company: string; website: string | null; country_code: string; contact_name: string; kind: string; categories: string[]; ships_to: string[];
-  status: 'pending' | 'verified' | 'rejected' | 'suspended'; status_note: string | null; created_at: string; shop_listing?: 'on' | 'off';
+  status: 'pending' | 'verified' | 'rejected' | 'suspended'; status_note: string | null; created_at: string; shop_listing?: 'on' | 'off'; rfq_alerts?: boolean;
   shop_sync_result?: { listed: number; skippedCount?: number } | null };
 type Me = { email: string; supplier: Supplier | null; counts: { items: number; quotes: number } | null };
 type Rfq = { id: string; request_text: string; details: string | null; quantity: number | null; needed_by: string | null; country_code: string | null; created_at: string;
@@ -58,6 +58,11 @@ export function SupplierPortal() {
         <p className="mt-2 text-sm text-ink-600">{STATUS_TEXT[s.status]}</p>
         {s.status_note && s.status !== 'verified' && <p className="mt-1 text-sm text-ink-600">Note: {s.status_note}</p>}
         <p className="mt-2 text-xs text-ink-500">{me.counts?.items ?? 0} catalogue items · {me.counts?.quotes ?? 0} quotes · registered {day(s.created_at)}</p>
+        {s.status === 'verified' && (
+          <label className="mt-3 flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={s.rfq_alerts !== false} onChange={async (e) => { await api('supplier/alerts', { method: 'PUT', body: { on: e.target.checked } }); void load(); }} />
+            Email me new requests for quotation that match what I sell (at most one email a day)
+          </label>)}
       </div>
       {s.status === 'verified' && <OpenRfqs />}
       {(s.status === 'pending' || s.status === 'verified') && <Catalogue shopOn={s.status === 'verified' && s.shop_listing === 'on'} />}

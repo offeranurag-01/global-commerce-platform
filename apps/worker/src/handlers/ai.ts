@@ -12,6 +12,7 @@ import { llmComplete, llmConfigured, parseJsonFromText, sendMail, smtpConfig } f
 import type { AgentContext, AgentHandler } from '../context.js';
 import { readSignals } from './signals.js';
 import { saveProspects, draftBusinessQuotes, type ProspectKind } from './procurement.js';
+import { rfqSupplierAlerts } from './rfq-alerts.js';
 import { supplierOutreach, acceptableContactEmail } from './outreach.js';
 
 const day = (d: Date) => d.toISOString().slice(0, 10);
@@ -148,7 +149,8 @@ export const shoppingAssistant: AgentHandler = async (ctx) => {
   const r = (await ctx.db.query(`SELECT count(*)::int answers, coalesce(sum(cost_usd),0)::float cost FROM agent_costs WHERE agent_code='A40' AND incurred_at > now() - interval '24 hours'`)).rows[0];
   const requests = await workShoppingRequests(ctx);
   const quotes = await draftBusinessQuotes(ctx);
-  return { businessQuotesDrafted: quotes.drafted, businessRfqsChecked: quotes.rfqsChecked, aiEnabled: llmConfigured(ctx.env), answers24h: r.answers, costUsd24h: Math.round(r.cost * 10000) / 10000, dailyAnswerCap: Number(ctx.env.ASSISTANT_DAILY_ANSWERS ?? 200), ...requests };
+  const alerts = await rfqSupplierAlerts(ctx).catch(async (e) => { await ctx.log('warn', 'RFQ supplier alerts failed', { error: (e as Error).message }); return null; });
+  return { supplierRfqAlerts: alerts, businessQuotesDrafted: quotes.drafted, businessRfqsChecked: quotes.rfqsChecked, aiEnabled: llmConfigured(ctx.env), answers24h: r.answers, costUsd24h: Math.round(r.cost * 10000) / 10000, dailyAnswerCap: Number(ctx.env.ASSISTANT_DAILY_ANSWERS ?? 200), ...requests };
 };
 
 /** Shopping requests: at most one email a day per request, only products not sent before, only real active offers at or under budget. */

@@ -127,7 +127,7 @@ export class SupplierController {
   @Get('supplier/me')
   async me(@Req() req: Request) {
     const u = await this.user(req);
-    const s = (await this.db.query(`SELECT id, company, website, country_code, contact_name, phone, kind, categories, ships_to, description, status, status_note, shop_listing, shop_synced_at, shop_sync_result, created_at
+    const s = (await this.db.query(`SELECT id, company, website, country_code, contact_name, phone, kind, categories, ships_to, description, status, status_note, shop_listing, shop_synced_at, shop_sync_result, rfq_alerts, created_at
       FROM supplier_accounts WHERE user_id=$1`, [u.id])).rows[0] ?? null;
     const counts = s ? (await this.db.query(`SELECT (SELECT count(*)::int FROM supplier_catalog_items WHERE supplier_id=$1) items,
       (SELECT count(*)::int FROM rfq_quotes WHERE supplier_id=$1) quotes`, [s.id])).rows[0] : null;
@@ -183,6 +183,16 @@ export class SupplierController {
     // Item 10: if the owner switched shop listing on for this supplier, the shop follows the new catalogue (cost, stock, items).
     const shop = s.shop_listing === 'on' ? await syncSupplierShop(this.db, s.id) : null;
     return { saved: rows.length, errors: [], shop };
+  }
+
+  /** Daily RFQ alert emails on/off (owner item 4). */
+  @Put('supplier/alerts') @HttpCode(200)
+  async setAlerts(@Body() body: unknown, @Req() req: Request) {
+    const { s } = await this.supplier(req);
+    const p = z.object({ on: z.boolean() }).safeParse(body);
+    if (!p.success) throw new BadRequestException();
+    await this.db.query(`UPDATE supplier_accounts SET rfq_alerts=$2, updated_at=now() WHERE id=$1`, [s.id, p.data.on]);
+    return { ok: true, rfqAlerts: p.data.on };
   }
 
   @Get('supplier/catalog')

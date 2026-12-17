@@ -1,5 +1,8 @@
 # Project status
 
+## 17 Dec 2026 — 0.9.10 RFQ alerts for verified suppliers
+Owner item 4: A40 sends verified suppliers one daily digest of matching new RFQs (no buyer details); opt-out in the portal. Migration 0048.
+
 ## 17 Dec 2026 — 0.9.9 pricing plan step 1
 Owner monetization plan: plans and fee rules in packages/core/src/monetization.ts, public /pricing (paid plans 'planned, not charged yet'), A61 30-day pricing review. Next: PayPal subscriptions, live only per plan after founder approval (system_settings.pricing_live).
 
