@@ -2,7 +2,7 @@ import { ReferralForm } from '@/components/ReferralForm';
 import { BRAND, api } from '@/lib/api';
 
 export const metadata = { title: `Refer a friend | ${BRAND}`, description: `Give a friend money off their first ${BRAND} order and get a voucher when it arrives.`, alternates: { canonical: '/refer' } };
-export const revalidate = 3600;
+export const dynamic = 'force-dynamic'; // data pages render per request (api() caches the data); build-time renders had no API and stayed empty
 
 interface Terms { enabled: boolean; friendPct: number; friendMaxUsd: number; referrerPct: number; referrerMaxUsd: number; holdDays: number; voucherDays: number }
 

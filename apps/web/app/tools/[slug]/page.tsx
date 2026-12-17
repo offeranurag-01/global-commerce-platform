@@ -8,7 +8,7 @@ import Link from 'next/link';
 import { api, type SearchResult } from '@/lib/api';
 import { breadcrumbLd, guidesForTool, ldJson } from '@/lib/seo';
 
-export function generateStaticParams() { return TOOLS.filter((t) => toolHref(t) && !t.href).map((t) => ({ slug: t.slug })); }
+export const dynamic = 'force-dynamic'; // some tools read live data; build-time renders had no API
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const t = TOOLS.find((x) => x.slug === slug);

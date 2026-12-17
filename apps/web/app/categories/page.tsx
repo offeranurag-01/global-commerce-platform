@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { CATEGORIES } from '@gacp/core';
 import { categoryCounts } from '@/lib/category-counts';
 export const metadata = { title: 'All categories', description: 'Browse every BuySense category, from electronics and home to software, AI tools, travel and gifts.', alternates: { canonical: '/categories' } };
-export const revalidate = 300;
+export const dynamic = 'force-dynamic'; // data pages render per request (api() caches the data); build-time renders had no API and stayed empty
 export default async function Categories() {
   const counts = new Map((await categoryCounts()).map((c) => [c.slug, c.total]));
   const sorted = [...CATEGORIES].sort((a, b) => (counts.get(b.slug) ?? 0) - (counts.get(a.slug) ?? 0));

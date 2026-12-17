@@ -6,7 +6,7 @@ import { LEGAL } from '@/lib/legal';
 import { GUIDES } from '@/lib/guides';
 import { GIFT_COLLECTIONS, NEW_YEAR_COLLECTIONS } from '@/lib/christmas';
 
-export const revalidate = 900;
+export const dynamic = 'force-dynamic'; // data pages render per request (api() caches the data); build-time renders had no API and stayed empty
 
 /** Only eligible pages: static pages, categories, available tools, and products the SEO agent marked indexable (S16.5, AC22). */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {

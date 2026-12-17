@@ -9,7 +9,7 @@ export const metadata = {
   alternates: { canonical: '/guides' },
 };
 
-export const revalidate = 900;
+export const dynamic = 'force-dynamic'; // data pages render per request (api() caches the data); build-time renders had no API and stayed empty
 
 export default async function Guides() {
   const latest = (await api<{ articles: { slug: string; title: string }[] }>('/catalog/articles', { revalidate: 900 }))?.articles ?? [];

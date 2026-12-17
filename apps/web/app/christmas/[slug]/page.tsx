@@ -7,8 +7,7 @@ import { ChristmasDelivery } from '@/components/ChristmasDelivery';
 import { breadcrumbLd, ldJson } from '@/lib/seo';
 import { SITE_URL } from '@/lib/api';
 
-export const revalidate = 900;
-export function generateStaticParams() { return GIFT_COLLECTIONS.map((g) => ({ slug: g.slug })); }
+export const dynamic = 'force-dynamic'; // data pages render per request (api() caches the data); build-time renders had no API and stayed empty
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const g = giftBySlug(slug);

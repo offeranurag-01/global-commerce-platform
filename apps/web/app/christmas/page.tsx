@@ -6,7 +6,7 @@ import { ChristmasDelivery } from '@/components/ChristmasDelivery';
 import { breadcrumbLd, ldJson } from '@/lib/seo';
 import { OwnProductsStrip } from '@/components/OwnProductsStrip';
 
-export const revalidate = 900;
+export const dynamic = 'force-dynamic'; // data pages render per request (api() caches the data); build-time renders had no API and stayed empty
 export const metadata = {
   title: `Christmas gift guide ${CHRISTMAS_YEAR}: ideas by budget and interest`,
   description: `Christmas ${CHRISTMAS_YEAR} gift ideas by budget and interest from approved US sellers, with checked prices, honest delivery information and instant digital gifts.`,

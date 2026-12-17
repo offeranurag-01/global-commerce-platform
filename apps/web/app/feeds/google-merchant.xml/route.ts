@@ -1,7 +1,7 @@
 import { api, SITE_URL, BRAND } from '@/lib/api';
 
 // Google Merchant Center free listings feed (RSS 2.0 with the g: namespace). Rebuilt at most once an hour.
-export const revalidate = 3600;
+export const dynamic = 'force-dynamic'; // data pages render per request (api() caches the data); build-time renders had no API and stayed empty
 
 type Item = { id: string; slug: string; title: string; description: string | null; brand: string | null; category: string | null; price: number; currency_code: string; shipping: number; image: string };
 const esc = (s: string) => s.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

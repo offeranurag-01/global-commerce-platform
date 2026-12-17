@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { api } from '@/lib/api';
 import { Markdown } from '@/lib/md';
 
-export const revalidate = 900;
+export const dynamic = 'force-dynamic'; // data pages render per request (api() caches the data); build-time renders had no API and stayed empty
 interface Article { slug: string; title: string; kind: string; body_md: string; published_at: string; updated_at: string }
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {

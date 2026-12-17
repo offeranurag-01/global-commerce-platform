@@ -5,7 +5,7 @@ import { GIFT_COLLECTIONS, CHRISTMAS_YEAR, NEW_YEAR_COLLECTIONS, NEW_YEAR } from
 import { TOOLS, toolHref } from '@/lib/tools';
 import { LEGAL } from '@/lib/legal';
 
-export const revalidate = 3600;
+export const dynamic = 'force-dynamic'; // data pages render per request (api() caches the data); build-time renders had no API and stayed empty
 
 /** llms.txt (https://llmstxt.org): a plain map of the site for AI assistants and answer engines (S16, AI visibility). */
 export function GET() {
