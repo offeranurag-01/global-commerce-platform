@@ -13,3 +13,4 @@ export * from './affiliate.js';
 export * from './content.js';
 export * from './category-keywords.js';
 export * from './referral.js';
+export * from './divisions.js';

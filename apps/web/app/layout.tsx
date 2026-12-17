@@ -12,6 +12,8 @@ import { ReferralCapture } from '@/components/ReferralCapture';
 import { AnalyticsConsent } from '@/components/AnalyticsConsent';
 import { CategoryBar } from '@/components/CategoryBar';
 import { AccountLink } from '@/components/AccountLink';
+import { DivisionBar } from '@/components/divisions/DivisionBar';
+import { DIVISIONS } from '@gacp/core';
 import { christmasActive, CHRISTMAS_YEAR, newYearActive, NEW_YEAR } from '@/lib/christmas';
 
 const sora = Sora({ subsets: ['latin'], weight: ['600'], variable: '--font-sora', display: 'swap' });
@@ -51,6 +53,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" className={`${sora.variable} ${inter.variable}`}>
       <body className="font-sans min-h-screen flex flex-col">
         <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:p-2 focus:bg-white">Skip to content</a>
+        <DivisionBar />
         <header className="border-b border-ink-100 bg-white">
           <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-4 px-4 py-3">
             <Link href="/" aria-label={`${BRAND} home`} className="shrink-0">
@@ -91,7 +94,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <ReferralCapture />
         <AnalyticsConsent />
         <footer className="mt-16 bg-ink-900 text-ink-200">
-          <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:grid-cols-2 md:grid-cols-4 text-sm">
+          <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:grid-cols-2 md:grid-cols-5 text-sm">
             <div>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src="/brand/buysense-logo-dark.svg" alt={BRAND} width={140} height={32} className="h-8 w-auto" />
@@ -99,6 +102,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <NewsletterForm />
             </div>
             <div><h2 className="mb-2 text-white text-sm">Shop</h2><ul className="space-y-1"><li><Link href="/categories">Categories</Link></li><li><Link href="/tools">Free tools</Link></li><li><Link href="/guides">Buying guides</Link></li><li><Link href="/assistant">AI assistant</Link></li><li><Link href="/our-products">Our bonsai &amp; terrariums (India)</Link></li><li><Link href="/refer">Refer a friend</Link></li><li><Link href="/account">My account</Link></li><li><Link href="/sell">Sell on {BRAND}</Link></li></ul></div>
+            <div><h2 className="mb-2 text-white text-sm">{BRAND} divisions</h2><ul className="space-y-1">{DIVISIONS.map((d) => <li key={d.code}><Link href={d.code === 'shop' ? '/categories' : d.href}>{d.name}</Link></li>)}</ul></div>
             <div><h2 className="mb-2 text-white text-sm">Company</h2><ul className="space-y-1"><li><Link href="/legal/about">About us</Link></li><li><Link href="/legal/contact">Contact</Link></li><li><Link href="/legal/editorial-methodology">How we rank</Link></li><li><Link href="/legal/responsible-ai">Responsible AI</Link></li></ul></div>
             <div><h2 className="mb-2 text-white text-sm">Policies</h2><ul className="space-y-1"><li><Link href="/legal/privacy">Privacy</Link></li><li><Link href="/legal/terms">Terms</Link></li><li><Link href="/legal/affiliate-disclosure">Affiliate disclosure</Link></li><li><Link href="/legal">All policies</Link></li></ul></div>
           </div>

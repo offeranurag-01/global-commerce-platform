@@ -97,3 +97,8 @@ _Run: 13 Dec 2026, build session 1, Node 22, PostgreSQL 16 + pgvector, Redis 7. 
 - apps/worker 100 passed, 10 skipped; new security.int.test.ts 3/3 (A55 hourly, burst clicks marked bot, shopper untouched, one owner action, lockout critical). orchestrator.int.test.ts needs Redis (not available here; unchanged code).
 - `pnpm audit --prod`: no known vulnerabilities. Git history scanned for API keys, DB URLs, tokens and private keys: none found.
 
+
+## 17 Dec 2026 — 0.9.0 divisions Phase 1
+- packages/core/test/divisions.test.ts: 8 passed (division config, 15 capabilities mapped, gated features never live, quote maths, deadline, currency, budget planner).
+- apps/api/test/divisions.int.test.ts against Postgres 16 + pgvector: 5 passed (early access, alternatives, budget plan, quote analysis refusal without AI, RFQ double opt-in + A41 inbox + admin guard).
+- apps/web: typecheck, 19 tests, next build OK; pages rendered locally and checked on desktop and mobile.

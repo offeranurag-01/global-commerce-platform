@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { OwnProductsStrip } from '@/components/OwnProductsStrip';
+import { DivisionStrip } from '@/components/divisions/DivisionPage';
 import { api, market, type Markets, type SearchResult, BRAND } from '@/lib/api';
 import { ProductGrid } from '@/components/ProductGrid';
 import { TOOLS, toolHref } from '@/lib/tools';
@@ -32,6 +33,7 @@ export default async function Home() {
         <div className="flex items-end justify-between"><h2 className="text-2xl">Top picks <span className="text-base font-normal text-ink-500">for {country}</span></h2><Link href="/search" className="text-sm text-teal-700">See all</Link></div>
         <div className="mt-6"><ProductGrid market={country} items={latest.slice(0, 16)} empty={<>No products with offers for {country} yet. We only list products from approved partners, with checked prices. More are being added every hour.</>} /></div>
       </section>
+      <DivisionStrip />
       {bands.filter((b) => b.items.length >= 4).map((b) => (
         <section key={b.max} className="mx-auto max-w-7xl px-4 py-6">
           <div className="flex items-end justify-between"><h2 className="text-2xl">Under {({ USD: '$', GBP: '£', EUR: '€', INR: '₹' } as Record<string, string>)[b.items[0]!.currency_code] ?? ''}{b.max}{({ USD: 1, GBP: 1, EUR: 1, INR: 1 } as Record<string, number>)[b.items[0]!.currency_code] ? '' : ` ${b.items[0]!.currency_code}`} <span className="text-base font-normal text-ink-500">for {country}</span></h2><Link href={`/search?maxPrice=${b.max}`} className="text-sm text-teal-700">See all</Link></div>
