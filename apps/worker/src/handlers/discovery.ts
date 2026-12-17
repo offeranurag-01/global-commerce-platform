@@ -85,8 +85,12 @@ export const productDiscovery: AgentHandler = async (ctx) => {
         const parsed = parseFeed(f.format as FeedFormat, text, { mapping: f.field_mapping as FieldMapping, defaultCurrency: f.default_currency, jsonPath: f.json_path ?? undefined });
         stats.rejected = parsed.rejected.length;
         stats.errors.push(...parsed.rejected.slice(0, 50).map((r) => ({ reason: `row ${r.index}: ${r.reason}` })));
-        startAt = f.resume_offset >= parsed.items.length ? 0 : f.resume_offset;
-        slice = parsed.items.slice(startAt, startAt + f.max_rows_per_run); total = parsed.items.length;
+        // Large feeds take days at max_rows_per_run per run: import the items shoppers can use first (photo, in stock,
+        // under $100), then the rest. A stable sort keeps the same order on every run, so resume offsets stay valid.
+        const rank = (it: import('@gacp/core').FeedItem) => (it.imageUrl ? 0 : 2) + (it.availability === 'out_of_stock' ? 2 : 0) + (it.price > 0 && it.price <= 100 ? 0 : 1);
+        const items = parsed.items.map((it, i) => ({ it, i, r: rank(it) })).sort((a, b) => a.r - b.r || a.i - b.i).map((x) => x.it);
+        startAt = f.resume_offset >= items.length ? 0 : f.resume_offset;
+        slice = items.slice(startAt, startAt + f.max_rows_per_run); total = items.length;
       }
       const passStart: Date = startAt === 0 ? new Date() : f.pass_started_at ?? new Date();
       await importFeedItems(ctx.db, f as FeedRow, slice, batchId, stats);

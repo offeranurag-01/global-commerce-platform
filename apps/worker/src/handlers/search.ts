@@ -8,7 +8,7 @@ import type { AgentHandler } from '../context.js';
 const day = (d: Date) => d.toISOString().slice(0, 10);
 const daysAgo = (now: Date, n: number) => day(new Date(now.getTime() - n * 86400_000));
 
-export const searchPerformance: AgentHandler = async (ctx) => {
+const searchPerformanceRun: AgentHandler = async (ctx) => {
   const c = gscConfig(ctx.env);
   if (!c) throw new Error('GOOGLE_SEARCH_CONSOLE_CREDENTIALS is not a valid service-account JSON key');
   const rows = await gscQuery(c, { startDate: daysAgo(ctx.now, 30), endDate: daysAgo(ctx.now, 1), dimensions: ['date'] });
@@ -31,7 +31,7 @@ export const searchPerformance: AgentHandler = async (ctx) => {
   return { days: rows.length, clicks30d: t.clicks, impressions30d: t.impressions, sitemap: ours, sitemapSubmittedNow: submitted, sitemapUrls: submittedUrls ?? null, sitemapIndexed: indexed ?? null, sitemapErrors: errors };
 };
 
-export const keywordResearch: AgentHandler = async (ctx) => {
+const keywordResearchRun: AgentHandler = async (ctx) => {
   const c = gscConfig(ctx.env);
   if (!c) throw new Error('GOOGLE_SEARCH_CONSOLE_CREDENTIALS is not a valid service-account JSON key');
   const start = daysAgo(ctx.now, 28), end = daysAgo(ctx.now, 1);
@@ -65,3 +65,26 @@ export const keywordResearch: AgentHandler = async (ctx) => {
   }
   return { queries: byQuery.size, opportunities: opps, top: top.slice(0, 5).map((t) => `${t.query} (${t.opportunity}, pos ${t.position.toFixed(1)}, ${t.impressions} impr.)`), note: byQuery.size ? undefined : 'No search queries yet: a new site takes days to weeks to show impressions.' };
 };
+
+/**
+ * Search Console has not given the service account access yet (owner step: add it as a user of the property). That is a
+ * missing permission, not a broken agent: one owner action a day, and the agent reports "waiting" instead of failing
+ * every run (owner saw A24/A28 as failed, 17 Dec). It retries on schedule and works as soon as access is granted.
+ */
+const NO_ACCESS = /\b(401|403)\b|permission|not (a verified|an owner)|forbidden|does not have/i;
+function waitingForAccess(run: AgentHandler): AgentHandler {
+  return async (ctx) => {
+    try { return await run(ctx); } catch (e) {
+      const msg = String((e as Error).message);
+      if (!NO_ACCESS.test(msg)) throw e;
+      const sa = gscConfig(ctx.env)?.email ?? '';
+      await ctx.ownerAction({ kind: 'credentials', service: 'search console', title: 'Search Console: add the BuySense service account as a user',
+        reason: `Search Console refused access: ${msg.slice(0, 300)}`, officialLink: 'https://search.google.com/search-console/users',
+        recommendedResponse: `Search Console → Settings → Users and permissions → Add user: ${sa || 'the service-account email in GOOGLE_SEARCH_CONSOLE_CREDENTIALS'}, permission Full. A24 and A28 start working on their next run.`,
+        dedupeKey: `gsc-access:${day(ctx.now)}` });
+      return { waiting: 'Search Console access not granted yet (owner action raised)', error: msg.slice(0, 200) };
+    }
+  };
+}
+export const searchPerformance = waitingForAccess(searchPerformanceRun);
+export const keywordResearch = waitingForAccess(keywordResearchRun);

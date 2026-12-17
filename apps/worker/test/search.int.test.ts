@@ -9,7 +9,7 @@ const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 20
 const keyJson = JSON.stringify({ type: 'service_account', client_email: 'robot@buysense.iam.gserviceaccount.com', private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }) });
 const DB = process.env.TEST_DATABASE_URL!;
 const env: Record<string, string> = { DATABASE_URL: DB, SITE_URL: 'https://buysense.online', GOOGLE_SEARCH_CONSOLE_CREDENTIALS: Buffer.from(keyJson).toString('base64') };
-let db: pg.Pool; const puts: string[] = []; let sitemaps: any[] = [];
+let db: pg.Pool; const puts: string[] = []; let sitemaps: any[] = []; let denied = false;
 const run = (code: string, e = env) => processJob(db, e, { id: `t-${Date.now()}-${Math.random()}`, data: { agentCode: code, trigger: 'manual' }, attemptsMade: 0, opts: { attempts: 1 } } as never) as Promise<any>;
 
 beforeAll(async () => {
@@ -28,6 +28,7 @@ beforeAll(async () => {
     }
     expect((init?.headers as any).Authorization).toBe('Bearer gtok');
     expect(u.pathname).toContain('/sites/sc-domain%3Abuysense.online');
+    if (denied) return json({ error: { code: 403, message: "User does not have sufficient permission for site 'sc-domain:buysense.online'." } }, 403);
     if (u.pathname.endsWith('/searchAnalytics/query')) {
       const b = JSON.parse(String(init?.body));
       if (b.dimensions[0] === 'date') return json({ rows: [{ keys: ['2026-12-13'], clicks: 2, impressions: 40, ctr: 0.05, position: 14.2 }, { keys: ['2026-12-14'], clicks: 1, impressions: 60, ctr: 0.0167, position: 11 }] });
@@ -68,5 +69,16 @@ describe('Search Console agents', () => {
     expect(q['garden hose']).toMatchObject({ top_page: 'https://buysense.online/p/a', impressions: 60, opportunity: 'page_two' });
     expect(q['steel mug'].opportunity).toBe('low_ctr');
     expect(q['buysense'].opportunity).toBeNull();
+  });
+  it('without Search Console access, A24 and A28 wait with one owner action instead of failing', async () => {
+    denied = true;
+    try {
+      const a = await run('A28'); const b = await run('A24');
+      expect(a.waiting).toMatch(/not granted/); expect(b.waiting).toMatch(/not granted/);
+      const acts = (await db.query(`SELECT recommended_response FROM owner_actions WHERE title LIKE 'Search Console: add the BuySense service account%'`)).rows;
+      expect(acts).toHaveLength(1);
+      expect(acts[0].recommended_response).toContain('robot@buysense.iam.gserviceaccount.com');
+      expect((await db.query(`SELECT count(*)::int n FROM agent_runs WHERE agent_code IN ('A24','A28') AND status='failed'`)).rows[0].n).toBe(0);
+    } finally { denied = false; }
   });
 });
