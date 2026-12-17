@@ -18,7 +18,7 @@ import type { Request, Response } from 'express';
 import type pg from 'pg';
 import { z } from 'zod';
 import { sendMail, smtpConfig, outreachStopValid, syncSupplierShop } from '@gacp/db';
-import { compareQuotes, type ParsedQuote, SUPPLIER_TERMS_VERSION, SUPPLIER_DEFAULT_RATES, termsAccepted, supplierFeeAgreement, transactionFee } from '@gacp/core';
+import { compareQuotes, type ParsedQuote, FEE_SCHEDULES, SUPPLIER_TERMS_VERSIONS, currentSupplierTermsVersion, upcomingSupplierTermsVersion, supplierStandardRates, termsAccepted, supplierFeeAgreement, transactionFee } from '@gacp/core';
 import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
 import { loadBuyer, type BuyerUser } from './account.controller.js';
@@ -107,6 +107,12 @@ async function ownerAction(db: pg.Pool, a: { kind: string; title: string; reason
     [a.kind, a.title, a.reason, a.service, a.dedupeKey, a.recommended]);
 }
 
+/** Today for choosing the supplier terms version. Tests may pin it (SUPPLIER_TERMS_TODAY, test mode only) so results do not change on 1 Jan. */
+export function termsToday(): Date {
+  const pinned = process.env.NODE_ENV === 'test' ? process.env.SUPPLIER_TERMS_TODAY : undefined;
+  return pinned ? new Date(`${pinned}T12:00:00Z`) : new Date();
+}
+
 @Controller()
 export class SupplierController {
   constructor(@InjectPool() private db: pg.Pool) {}
@@ -132,8 +138,12 @@ export class SupplierController {
       FROM supplier_accounts WHERE user_id=$1`, [u.id])).rows[0] ?? null;
     const counts = s ? (await this.db.query(`SELECT (SELECT count(*)::int FROM supplier_catalog_items WHERE supplier_id=$1) items,
       (SELECT count(*)::int FROM rfq_quotes WHERE supplier_id=$1) quotes`, [s.id])).rows[0] : null;
-    const terms = s ? { current: SUPPLIER_TERMS_VERSION, accepted: termsAccepted(s), acceptedAt: s.terms_accepted_at,
-      rates: { rfq: s.rfq_rate ?? SUPPLIER_DEFAULT_RATES.rfq, business: s.business_rate ?? SUPPLIER_DEFAULT_RATES.business } } : null;
+    // Suppliers keep the version they accepted; one who has not accepted yet sees the version current today.
+    const cur = currentSupplierTermsVersion(termsToday()); const next = upcomingSupplierTermsVersion(termsToday());
+    const std = (s && supplierStandardRates(s)) ?? cur.rates;
+    const terms = s ? { current: cur.version, accepted: termsAccepted(s), acceptedVersion: termsAccepted(s) ? s.terms_version : null, acceptedAt: s.terms_accepted_at,
+      upcoming: next ? { version: next.version, effectiveFrom: next.effectiveFrom } : null,
+      rates: { rfq: s.rfq_rate ?? std.rfq ?? null, business: s.business_rate ?? std.business ?? null, indiaDesk: std.india_desk ?? null } } : null;
     return { email: u.email, supplier: s, counts, terms };
   }
 
@@ -143,11 +153,12 @@ export class SupplierController {
     const { u, s } = await this.supplier(req);
     const p = z.object({ version: z.string(), accept: z.literal(true) }).safeParse(body);
     if (!p.success) throw new BadRequestException('Tick the box to accept the supplier terms.');
-    if (p.data.version !== SUPPLIER_TERMS_VERSION) throw new BadRequestException('The terms have changed. Please reload the page and read the current version.');
+    const version = currentSupplierTermsVersion(termsToday()).version;
+    if (p.data.version !== version) throw new BadRequestException('The terms have changed. Please reload the page and read the current version.');
     if (s.status === 'rejected' || s.status === 'suspended') throw new ForbiddenException('This supplier account cannot accept terms.');
-    await this.db.query(`UPDATE supplier_accounts SET terms_version=$2, terms_accepted_at=now(), terms_accepted_by=$3, updated_at=now() WHERE id=$1`, [s.id, SUPPLIER_TERMS_VERSION, u.id]);
-    await audit(this.db, u.id, 'supplier_terms_accepted', 'supplier_account', s.id, { version: SUPPLIER_TERMS_VERSION }, req.ip);
-    return { ok: true, version: SUPPLIER_TERMS_VERSION };
+    await this.db.query(`UPDATE supplier_accounts SET terms_version=$2, terms_accepted_at=now(), terms_accepted_by=$3, updated_at=now() WHERE id=$1`, [s.id, version, u.id]);
+    await audit(this.db, u.id, 'supplier_terms_accepted', 'supplier_account', s.id, { version }, req.ip);
+    return { ok: true, version };
   }
 
   @Post('supplier/register') @HttpCode(201) @Throttle(FORM_LIMIT)
@@ -488,15 +499,24 @@ export class SupplierAdminController {
     if (!p.success) throw new BadRequestException('Give rates as percentages, e.g. 0.75.');
     const rfq = p.data.rfqPercent == null ? null : p.data.rfqPercent / 100;
     const business = p.data.businessPercent == null ? null : p.data.businessPercent / 100;
-    if (rfq != null && !(rfq >= 0.005 && rfq <= 0.01)) throw new BadRequestException('RFQ commission must be between 0.5% and 1%.');
-    if (business != null && !(business >= 0.01 && business <= 0.02)) throw new BadRequestException('Business commission must be between 1% and 2%.');
+    // Ranges come from the terms version the supplier accepted (or today's version if none yet): suppliers keep their version.
+    const sv = (await this.db.query(`SELECT terms_version, terms_accepted_at FROM supplier_accounts WHERE id=$1`, [id])).rows[0];
+    if (!sv) throw new NotFoundException();
+    const tv = termsAccepted(sv) ? SUPPLIER_TERMS_VERSIONS[sv.terms_version]! : currentSupplierTermsVersion(termsToday());
+    const ranges = FEE_SCHEDULES[tv.schedule]!.ranges;
+    const fmt = (n: number) => `${+(n * 100).toFixed(2)}%`;
+    for (const [k, v, label] of [['rfq', rfq, 'RFQ'], ['business', business, 'Business']] as const) {
+      const r = ranges[k]; if (v == null || !r) continue;
+      if (r.min === r.max && v !== r.min) throw new BadRequestException(`${label} commission is fixed at ${fmt(r.min)} under supplier terms ${tv.version}.`);
+      if (!(v >= r.min && v <= r.max)) throw new BadRequestException(`${label} commission must be between ${fmt(r.min)} and ${fmt(r.max)} under supplier terms ${tv.version}.`);
+    }
     const note = p.data.agreement ?? '';
     if ((rfq != null || business != null) && note.length < 10) throw new BadRequestException('Say where the written rate agreement is (e.g. "email 19 Dec, 0.75% RFQ for 12 months").');
     const r = await this.db.query(`UPDATE supplier_accounts SET rfq_rate=$2, business_rate=$3, rate_agreement_ref=$4, updated_at=now() WHERE id=$1 RETURNING id`,
       [id, rfq, business, rfq != null || business != null ? note : null]);
     if (!r.rowCount) throw new NotFoundException();
     await audit(this.db, req.user.id, 'supplier_rates_set', 'supplier_account', id, { rfq, business, agreement: note || null }, req.ip);
-    return { ok: true, rfqRate: rfq ?? SUPPLIER_DEFAULT_RATES.rfq, businessRate: business ?? SUPPLIER_DEFAULT_RATES.business };
+    return { ok: true, termsVersion: tv.version, rfqRate: rfq ?? tv.rates.rfq ?? null, businessRate: business ?? tv.rates.business ?? null };
   }
 
   @Post('procurement/suppliers/:id/:decision') @HttpCode(200)
