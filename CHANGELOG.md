@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.5 — 17 Dec 2026 — Independent API and MCP testing (owner item 9, D17)
+- New integration test `apps/api/test/mcp-client.int.test.ts` drives the MCP server with the official MCP TypeScript SDK client (`@modelcontextprotocol/sdk`, dev dependency) over real HTTP, the way Claude Desktop or any other MCP client connects: initialize, tools/list (4 tools), search_products, get_product, compare_quotes, error result for an unknown product, and refusal without a key. It also checks the REST API over HTTP (rate-limit headers, input errors, 401 without a key).
+- New `apps/api/scripts/api-smoke.mjs`: a standalone check of the live API and MCP server that uses nothing but HTTP and the SDK client. Without a key it checks that everything refuses (401); with `BUYSENSE_API_KEY` (created by the owner at /developers/keys) it runs search, product detail, quote comparison and the MCP tools. The integration test runs this same script against a test server, so the script itself is tested.
+
 ## 0.10.1 — 17 Dec 2026 — Product categorisation fix (A10 rules v2, R10)
 Owner rectification checklist: products were landing in the wrong category (a mug under Office furniture, a wallet under Women's clothing, curtains under Home entertainment, a pet hair glove under Hair care).
 - `categoriseProduct()` in @gacp/core (category-keywords.ts): whole-word matching only; generic category-name words (home, office, women, men, fashion…) never decide; gender words are no longer clothing keywords; pet items are scoped to Pet Products only when the title says the item is for an animal (a "cat paw mug" stays a mug); pet grooming has its own words.
