@@ -98,7 +98,19 @@ async function christmasPicks(ctx: AgentContext, limit: number, maxPrice = 50, s
  * (traffic thread, 15 Dec: "posts should also link to new guide pages"). Pages come from our own sitemap and articles table;
  * the title and image come from the page's own <title> and og:image, falling back to the brand image.
  */
-const RFQ_PAGE = '/rfq/analyse';
+/** Business pages A30 rotates through (owner's divisions plan, 17 Dec). Copy states only what the pages offer. */
+const B2B_PAGES = [
+  { path: '/rfq/analyse', everyHours: 70, campaign: 'a30-rfq', image: '/og-image-1200x630.png', title: 'Compare supplier quotes for free',
+    text: 'Buying for your business? Paste 2-5 supplier quotes and see the total-cost maths (unit price, shipping, duties, fees) and the best offer.\nFree, and your quotes are not stored.' },
+  { path: '/supplier', everyHours: 94, campaign: 'a30-b2b-supplier', image: '/ads/supplier-1080.png', title: 'Sell to business buyers worldwide',
+    text: 'Manufacturers, wholesalers and distributors anywhere in the world: register free, get verified, then quote on buyer requests (RFQs).\nNo listing fee. Commission only on orders we arrange, agreed in writing.' },
+  { path: '/business', everyHours: 94, campaign: 'a30-b2b-business', image: '/ads/buyer-1080.png', title: 'Post what you need. Compare quotes.',
+    text: 'Buying for a company? Post the product, quantity, deadline and max price, then compare supplier quotes side by side on total cost, delivery, warranty and payment terms.\nFree to use.' },
+  { path: '/developers', everyHours: 94, campaign: 'a30-b2b-developers', image: '/og-image-1200x630.png', title: 'Product and quote data for apps and AI agents',
+    text: 'Building an app or AI agent that shops or buys? BuySense is building purchasing infrastructure for it: product search, price comparison and quotation analysis by API and MCP.\nIn development; join the waitlist.' },
+  { path: '/ai', everyHours: 94, campaign: 'a30-b2b-ai', image: '/og-image-1200x630.png', title: 'Your personal purchasing assistant',
+    text: 'An AI assistant that finds, compares and plans purchases within your budget. You always decide and pay.\nFree tier live now.' },
+];
 async function pagePost(ctx: AgentContext, auto: boolean): Promise<number> {
   const done = Number((await ctx.db.query(`SELECT count(*) n FROM social_posts WHERE created_by='A30' AND content ? 'page' AND created_at > now() - interval '20 hours'`)).rows[0].n);
   if (done) return 0;
@@ -116,21 +128,25 @@ async function pagePost(ctx: AgentContext, auto: boolean): Promise<number> {
     }
     paths.push(...found.sort((a, b) => b.t - a.t).map((f) => f.u));
   } catch { /* the sitemap is best-effort; articles still work */ }
-  // Owner item 7 (17 Dec, traffic thread): the free quote comparison tool leads the page post once every 3 days, framed for B2B buyers.
-  const rfqDue = !Number((await ctx.db.query(`SELECT count(*) n FROM social_posts WHERE created_by='A30' AND content->>'page'='${RFQ_PAGE}' AND created_at > now() - interval '70 hours'`)).rows[0].n);
-  if (rfqDue) {
+  // Owner 17 Dec ("promotion should be according to our new plan", worldwide buyers and suppliers): the day's page post rotates
+  // through the business pages before guides; the quote tool (item 7) every 3 days, the others every 4. Worldwide copy, no numbers.
+  const recent = new Map((await ctx.db.query(`SELECT content->>'page' p, max(created_at) t FROM social_posts WHERE created_by='A30' AND content->>'page' = ANY($1) GROUP BY 1`,
+    [B2B_PAGES.map((b) => b.path)])).rows.map((r) => [r.p, new Date(r.t).getTime()]));
+  const due = B2B_PAGES.filter((b) => (recent.get(b.path) ?? 0) < ctx.now.getTime() - b.everyHours * 3600_000)
+    .sort((a, b) => (recent.get(a.path) ?? 0) - (recent.get(b.path) ?? 0))[0];
+  if (due) {
     let n = 0;
     for (const platform of await draftPlatforms(ctx)) {
-      const link = utm(`${base}${RFQ_PAGE}`, platform, 'social', 'a30-rfq');
-      const text = `Buying for your business? Paste 2-5 supplier quotes and see the total-cost maths (unit price, shipping, duties, fees) and the best offer.\nFree, and your quotes are not stored.\n${link}`;
+      const link = utm(`${base}${due.path}`, platform, 'social', due.campaign);
+      const text = `${due.text}\n${link}\n#b2b #suppliers #wholesale #procurement`;
       await ctx.db.query(`INSERT INTO social_posts (platform, product_id, content, disclosure_included, created_by, status, approved_at) VALUES ($1,NULL,$2,false,'A30',$3,$4)`,
-        [platform, JSON.stringify({ text, link, title: 'Compare supplier quotes for free', imageUrl: `${base}/og-image-1200x630.png`, page: RFQ_PAGE }), auto ? 'approved' : 'draft', auto ? ctx.now : null]);
+        [platform, JSON.stringify({ text, link, title: due.title, imageUrl: `${base}${due.image}`, page: due.path }), auto ? 'approved' : 'draft', auto ? ctx.now : null]);
       n++;
     }
     if (n) return n;
   }
   const posted = new Set((await ctx.db.query(`SELECT content->>'page' p FROM social_posts WHERE content ? 'page' AND created_at > now() - interval '30 days'`)).rows.map((r) => r.p));
-  const path = paths.find((x) => !posted.has(x) && x !== RFQ_PAGE);
+  const path = paths.find((x) => !posted.has(x) && !B2B_PAGES.some((b) => b.path === x));
   if (!path) return 0;
   let title = path.split('/').pop()!.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase());
   let image = `${base}/og-image-1200x630.png`;

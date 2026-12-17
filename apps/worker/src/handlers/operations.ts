@@ -12,7 +12,7 @@ import {
   scoreProduct, SCORING_PROFILES, DEFAULT_PUBLISH_THRESHOLD, DEFAULT_TARGET_MARGINS, decideDirectSale, sumFixed, sumVariable,
   normaliseText, type ScoringProfileName, type FixedCosts, type VariableRates,
 } from '@gacp/core';
-import { categoriseProduct, CATEGORY_RULES_VERSION, screenProduct, SCREEN_VERSION } from '@gacp/core';
+import { extractSpecs, categoriseProduct, CATEGORY_RULES_VERSION, screenProduct, SCREEN_VERSION } from '@gacp/core';
 import type { AgentHandler } from '../context.js';
 
 // ─── A52 Website health ───
@@ -236,6 +236,17 @@ export const dataQuality: AgentHandler = async (ctx) => {
 
 // ─── A09 Product validation ───
 export const productValidation: AgentHandler = async (ctx) => {
+  // Owner item 3 (17 Dec): fill technical specs for products imported before the importer extracted them. Each product is
+  // read once (compliance.specs marks it); only facts labelled in the supplier's own text are kept.
+  let specsAdded = 0;
+  const bare = (await ctx.db.query(`SELECT id, description FROM products p WHERE description IS NOT NULL AND NOT (coalesce(compliance,'{}'::jsonb) ? 'specs')
+      AND NOT EXISTS (SELECT 1 FROM product_specs s WHERE s.product_id=p.id) ORDER BY (status='active') DESC, updated_at DESC LIMIT 500`)).rows;
+  for (const b of bare) {
+    for (const sp of extractSpecs(b.description)) {
+      specsAdded += (await ctx.db.query(`INSERT INTO product_specs (product_id, key, value, unit, source) VALUES ($1,$2,$3,$4,'supplier_text') ON CONFLICT DO NOTHING`, [b.id, sp.key, sp.value, sp.unit ?? null])).rowCount ?? 0;
+    }
+    await ctx.db.query(`UPDATE products SET compliance = coalesce(compliance,'{}'::jsonb) || '{"specs":1}'::jsonb WHERE id=$1`, [b.id]);
+  }
   const thresholdRow = await ctx.db.query(`SELECT value::float v FROM business_targets WHERE key='publish_threshold'`);
   const threshold = thresholdRow.rows[0]?.v ?? DEFAULT_PUBLISH_THRESHOLD;
   const capRow = await ctx.db.query(`SELECT value::int v FROM business_targets WHERE key='daily_validate_cap'`);
@@ -337,7 +348,7 @@ export const productValidation: AgentHandler = async (ctx) => {
   const waitingAffiliate = ctx.flags.AFFILIATE_ENABLED ? 0 : Number((await ctx.db.query(`SELECT count(*) n FROM offers WHERE status='pending' AND model IN ('affiliate','software_affiliate','lead_gen')`)).rows[0].n);
   // New live products go into the sitemap on the next tick, not at tomorrow's scheduled SEO run.
   if (published > 0) await ctx.enqueueTask('A23', 'run_now', {}, `a23-after-a09-${ctx.now.toISOString().slice(0, 15)}`);
-  return { evaluated: rows.length, published, ownProductsPublishedByOwnerDecision: ownLive.rowCount, needsReview: review, keptInResearch: research, threshold, rescreened, clearedByRescreen: cleared,
+  return { specsAdded, specsChecked: bare.length, evaluated: rows.length, published, ownProductsPublishedByOwnerDecision: ownLive.rowCount, needsReview: review, keptInResearch: research, threshold, rescreened, clearedByRescreen: cleared,
     offersActivated: { affiliate: aff.rowCount, direct: direct.rowCount }, supplierOffersGate: supplierGateOpen ? 'open' : 'closed (DROPSHIPPING_ENABLED + Admin → Settings readiness)', supplierOffersWithdrawn: withheld.rowCount, affiliateOffersWaitingForAFFILIATE_ENABLED: waitingAffiliate };
 };
 
