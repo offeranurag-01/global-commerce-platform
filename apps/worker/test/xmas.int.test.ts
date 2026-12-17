@@ -60,6 +60,19 @@ describe('Christmas push', () => {
     expect(own.text).not.toMatch(/christmas/i);
     await db.query(`DELETE FROM social_posts`);
   });
+  it('while a30_focus is active, the carousel-ad product leads with utm_campaign=a30-newyear and "A New Year treat", even if posted recently', async () => {
+    const live = { ...base, DROPSHIPPING_ENABLED: 'true', PAYPAL_CLIENT_ID: 'id', PAYPAL_CLIENT_SECRET: 'secret', PAYPAL_ENV: 'live', PAYPAL_LIVE_ENABLED: 'true' };
+    await db.query(`UPDATE system_settings SET value = jsonb_build_object('slugSuffixes','["curtain"]'::jsonb,'campaign','a30-newyear','delivery','usually 1-2 weeks','until','2099-01-01T00:00:00Z') WHERE key='a30_focus'`);
+    await db.query(`INSERT INTO social_posts (platform, product_id, content, disclosure_included, created_by, status, created_at) SELECT 'facebook', id, '{}', false, 'A30', 'published', now() - interval '2 days' FROM products WHERE slug='cj-shower-curtain'`);
+    const r = await run('A30', live);
+    expect(r.adFocus).toBe('cj-shower-curtain');
+    const own = (await db.query(`SELECT s.content FROM social_posts s JOIN products p ON p.id=s.product_id WHERE p.slug='cj-shower-curtain' AND s.platform='facebook' AND s.content ? 'link'`)).rows[0].content;
+    expect(own.link).toMatch(/\/p\/cj-shower-curtain\?utm_source=facebook&utm_medium=social&utm_campaign=a30-newyear$/);
+    expect(own.text).toMatch(/^A New Year treat: cj-shower-curtain/);
+    expect(own.text).toMatch(/Delivery: usually 1-2 weeks\./);
+    await db.query(`UPDATE system_settings SET value = value || '{"until":"2000-01-01T00:00:00Z"}' WHERE key='a30_focus'`);
+    await db.query(`DELETE FROM social_posts`);
+  });
   it('A39 replaces an old product draft with one US Christmas ad for approval', async () => {
     const env = { ...base, PAID_ADVERTISING_ENABLED: 'true', META_ADS_ACCESS_TOKEN: 't', META_AD_ACCOUNT_ID: '123', META_PAGE_ID: '42' };
     await db.query(`INSERT INTO campaigns (name, channel, kind, status, payload, daily_budget, currency_code, created_by) VALUES ('old','meta','meta_ads','draft','{"title":"old"}',100,'INR','A39')`);

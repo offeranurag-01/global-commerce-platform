@@ -141,13 +141,13 @@ async function draftPlatforms(ctx: AgentContext): Promise<('facebook' | 'instagr
   return [...(paused.has('A33') ? [] : ['facebook', 'instagram'] as const), ...(paused.has('A34') ? [] : ['pinterest'] as const)];
 }
 const affiliate = (model: string) => model === 'affiliate' || model === 'software_affiliate';
-function copy(ctx: AgentContext, p: Record<string, any>, platform: string) {
-  const link = utm(`${site(ctx)}/p/${p.slug}`, platform, 'social', 'a30');
+function copy(ctx: AgentContext, p: Record<string, any>, platform: string, focus?: { campaign: string; delivery: string }) {
+  const link = utm(`${site(ctx)}/p/${p.slug}`, platform, 'social', focus?.campaign ?? 'a30');
   const deal = p.deal && p.deal >= 5 ? ` Now ${Math.round(p.deal)}% below its highest price in the last 30 days.` : '';
   const own = p.model === 'dropship' || p.model === 'print_on_demand';
   // Own (dropship/POD) items: honest timing, never "by Christmas" (supplier delivery is usually 7-15 days). Traffic thread 16 Dec.
-  const ship = own ? ` Delivery: ${p.delivery_info ? String(p.delivery_info).replace(/\.$/, '').slice(0, 120) : 'estimate shown on the product page before you pay'}.` : '';
-  const angle = own ? (Math.floor(ctx.now.getTime() / 86400_000) % 2 ? 'A New Year gift' : 'Treat yourself') : '';
+  const ship = own ? ` Delivery: ${focus && !p.delivery_info ? focus.delivery.replace(/\.$/, '') : p.delivery_info ? String(p.delivery_info).replace(/\.$/, '').slice(0, 120) : 'estimate shown on the product page before you pay'}.` : '';
+  const angle = focus ? 'A New Year treat' : own ? (Math.floor(ctx.now.getTime() / 86400_000) % 2 ? 'A New Year gift' : 'Treat yourself') : '';
   const text = own ? `${angle}: ${p.title}\n${money(p.price, p.cur)}, sold and shipped by BuySense.${ship} Order on BuySense.`
     : `${p.title}\n${money(p.price, p.cur)} at ${p.merchant ?? 'the seller'}.${deal} Compare offers and price history on BuySense.`;
   return { link, text: affiliate(p.model) ? `${text}\n${DISCLOSURE}` : text };
@@ -168,7 +168,25 @@ export const socialManager: AgentHandler = async (ctx) => {
   const ownLead = already || !gifts.length ? [] : (await promotable(ctx, 4, 'US'))
     .filter((p) => (p.model === 'dropship' || p.model === 'print_on_demand') && p.cur === 'USD' && p.price <= 25 && p.image && p.legal_ok && !screenProduct(p.title).flagged
       && selectPaymentProvider('US', ctx.flags, ctx.env).mode === 'live').slice(0, 1);
-  const products = already ? [] : gifts.length ? [...ownLead, ...gifts].slice(0, perDay)
+  // Ad support (traffic thread 17 Dec): while system_settings.a30_focus is active, one of the carousel-ad products
+  // (rotating daily) leads the own-product slot, even if posted recently, with its own utm_campaign.
+  const focusCfg = (await ctx.db.query(`SELECT value FROM system_settings WHERE key='a30_focus'`)).rows[0]?.value as { slugSuffixes?: string[]; campaign?: string; until?: string; delivery?: string } | undefined;
+  const focusOn = !already && !!focusCfg?.slugSuffixes?.length && !!focusCfg.until && ctx.now < new Date(focusCfg.until) && selectPaymentProvider('US', ctx.flags, ctx.env).mode === 'live';
+  const focusPick = focusOn ? await (async () => {
+    const sfx = focusCfg!.slugSuffixes!;
+    const want = sfx[Math.floor(ctx.now.getTime() / 86400_000) % sfx.length]!;
+    const row = (await ctx.db.query(`SELECT p.id, p.slug, p.title, p.deal_pct::float deal,
+        (SELECT url FROM product_images i WHERE i.product_id=p.id ORDER BY sort_order LIMIT 1) image,
+        o.price::float price, o.currency_code cur, o.model, o.country_code, o.delivery_info, o.source_merchant merchant,
+        (coalesce(p.compliance->>'legal','true') = 'true' AND coalesce(p.compliance->>'safety','true') = 'true') legal_ok
+      FROM products p JOIN offers o ON o.product_id=p.id AND o.status='active' AND o.availability='in_stock' AND o.country_code='US' AND o.model IN ('dropship','print_on_demand')
+      WHERE p.status='active' AND p.slug LIKE '%-' || $1 ORDER BY o.price LIMIT 1`, [want])).rows[0];
+    return row && row.legal_ok && !screenProduct(row.title).flagged ? row : null;
+  })() : null;
+  const focus = focusPick ? { campaign: focusCfg!.campaign ?? 'a30-newyear', delivery: focusCfg!.delivery ?? 'usually 1-2 weeks' } : undefined;
+  const lead = focusPick ? [focusPick] : ownLead;
+  const products = already ? [] : focusPick ? [focusPick, ...(gifts.length ? gifts : ownLead).filter((g) => g.id !== focusPick.id)].slice(0, perDay)
+    : gifts.length ? [...lead, ...gifts].slice(0, perDay)
     // Market first (owner: first sale in the US): products with an offer in DEFAULT_MARKET; other markets only if none are left.
     : await (async () => {
       const ok = (rows: Awaited<ReturnType<typeof promotable>>) => rows.filter((p) => p.legal_ok && !screenProduct(p.title).flagged);
@@ -193,7 +211,7 @@ export const socialManager: AgentHandler = async (ctx) => {
   for (const p of products) {
     for (const platform of await draftPlatforms(ctx)) {
       if (platform !== 'facebook' && !p.image) continue;
-      const c = copy(ctx, p, platform);
+      const c = copy(ctx, p, platform, focusPick && p.id === focusPick.id ? focus : undefined);
       await ctx.db.query(`INSERT INTO social_posts (platform, product_id, content, disclosure_included, created_by, status, approved_at) VALUES ($1,$2,$3,$4,'A30',$5,$6)`,
         [platform, p.id, JSON.stringify({ text: c.text, link: c.link, title: p.title, imageUrl: p.image ?? null }), affiliate(p.model), auto ? 'approved' : 'draft', auto ? ctx.now : null]);
       drafted++; if (auto) autoApproved++;
@@ -209,7 +227,7 @@ export const socialManager: AgentHandler = async (ctx) => {
     reason: `New drafts for ${products.map((p) => p.title).join(', ')}. Nothing is posted until you approve it.`,
     recommendedResponse: 'Admin → Marketing: approve, edit or reject each post. Without platform tokens you can copy the text and post it yourself, then press "I posted it".',
     dedupeKey: `a30-drafts:${day(ctx.now)}` });
-  return { drafted, autoApproved, videoPosts: videos, collectionPosts, pagePosts, christmas: !!gifts.length, autoPublish: auto, products: products.length, waiting, expired: expired.rowCount ?? 0, platformsConnected: socialConfig(ctx.env) };
+  return { drafted, autoApproved, adFocus: focusPick?.slug ?? null, videoPosts: videos, collectionPosts, pagePosts, christmas: !!gifts.length, autoPublish: auto, products: products.length, waiting, expired: expired.rowCount ?? 0, platformsConnected: socialConfig(ctx.env) };
 };
 
 /**
