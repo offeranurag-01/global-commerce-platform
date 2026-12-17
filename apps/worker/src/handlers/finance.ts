@@ -125,6 +125,35 @@ export const ownerReporting: AgentHandler = async (ctx) => {
     const gaps = ((await ctx.db.query(`SELECT value FROM system_settings WHERE key='tick_gaps'`)).rows[0]?.value ?? [] as { from: string; to: string; minutes: number }[])
       .filter((g: { to: string }) => new Date(g.to).getTime() > ctx.now.getTime() - 86_400_000);
     const metaBlock = (await ctx.db.query(`SELECT value FROM system_settings WHERE key='meta_blocked'`)).rows[0]?.value as { since?: string; error?: string } | undefined;
+    // Owner's rectification checklist, section 11: one scorecard. "n/a" = not tracked yet; never an estimate.
+    const na = 'n/a until tracked';
+    const one = async (sql: string, args: unknown[] = [p.from, p.to]) => (await ctx.db.query(sql, args)).rows[0] ?? {};
+    const pvd = await one(`SELECT coalesce(sum(views) FILTER (WHERE source <> 'internal'),0)::int visits, coalesce(sum(views) FILTER (WHERE source <> 'internal' AND country_code='US'),0)::int us,
+        coalesce(sum(views) FILTER (WHERE path LIKE '/p/%'),0)::int product_views
+        FROM page_views_daily WHERE day >= $1::date AND day < $2::date`);
+    const srch = await one(`SELECT count(*)::int total, count(*) FILTER (WHERE results=0)::int zero FROM search_history WHERE searched_at >= $1 AND searched_at < $2`);
+    const checkoutLive = ctx.env.PAYPAL_ENV === 'live' && ctx.env.PAYPAL_LIVE_ENABLED === 'true';
+    const ready = await one(`SELECT count(*) FILTER (WHERE model IN ('dropship','print_on_demand','digital') AND price > 0 AND cost_breakdown IS NOT NULL)::int own,
+        count(*) FILTER (WHERE model='affiliate' AND tracked_url IS NOT NULL)::int partner
+        FROM offers WHERE status='active' AND availability='in_stock' AND NOT is_synthetic`, []);
+    const ord = await one(`SELECT count(*)::int started, count(*) FILTER (WHERE paid_at IS NOT NULL)::int paid FROM orders WHERE NOT is_synthetic AND created_at >= $1 AND created_at < $2`);
+    const aiUsd = Number((await one(`SELECT coalesce(sum(cost_usd),0)::float usd FROM agent_costs WHERE incurred_at >= $1 AND incurred_at < $2`)).usd ?? 0);
+    const adInr = Number(ads.find((a) => a.d === p.label)?.spend ?? 0);
+    const conv = Number(t.affiliateConversions ?? 0);
+    const done = (await ctx.db.query(`SELECT agent_code, count(*)::int n FROM agent_runs WHERE status='succeeded' AND started_at >= $1 AND started_at < $2 GROUP BY 1 ORDER BY 2 DESC LIMIT 12`, [p.from, p.to])).rows;
+    const pct = (a: number, b: number) => (b ? `${((a / b) * 100).toFixed(1)}%` : na);
+    const scorecard = [
+      `SCORECARD yesterday (your checklist, section 11):`,
+      `  Genuine visits ${pvd.visits ?? 0} (US ${pvd.us ?? 0}); product page views ${pvd.product_views ?? 0}.`,
+      `  Site searches ${srch.total ?? 0}, with zero results ${srch.zero ?? 0}.`,
+      `  Purchase-ready products: partner offers with a live link ${ready.partner ?? 0}; own products ${checkoutLive ? ready.own ?? 0 : `0 (${ready.own ?? 0} priced, checkout not live)`}.`,
+      `  Checkout starts per product view ${pct(Number(ord.started ?? 0), Number(pvd.product_views ?? 0))} (no cart: Buy now goes straight to checkout); checkout completion ${pct(Number(ord.paid ?? 0), Number(ord.started ?? 0))}.`,
+      `  Affiliate clicks ${t.affiliateClicks ?? 0}; affiliate conversions ${conv}; approved commissions ${fmt(fin.commissionsApproved)}.`,
+      `  Direct sales ${paidOrders} (${fmt(fin.directRevenue)}).`,
+      `  Ad spend Rs ${adInr.toFixed(2)}; AI cost $${aiUsd.toFixed(2)}; CAC ${paidOrders + conv ? `Rs ${(adInr / (paidOrders + conv)).toFixed(2)} per sale` : na}.`,
+      `  Operating profit (recorded income minus recorded costs) ${fmt(fin.operatingProfit)}; contribution margin per order ${paidOrders ? 'see Admin, Orders (supplier cost per line)' : na}.`,
+      `  Agent tasks completed: ${done.map((d) => `${d.agent_code} ${d.n}`).join(', ') || 'none recorded'}.`,
+    ];
     const lines = [
       `BuySense daily report for ${p.label} (IST). All figures are recorded data; 0 means nothing was recorded.`,
       ...(metaBlock ? ['', `ALERT: Meta API blocked since ${new Date(metaBlock.since ?? ctx.now).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })} IST. Facebook/Instagram posts and the ads agent are on hold until you confirm your account on developers.facebook.com. Meta says: ${String(metaBlock.error ?? '').slice(0, 200)}`] : []),
@@ -132,6 +161,8 @@ export const ownerReporting: AgentHandler = async (ctx) => {
       `REVENUE ${monthIso.slice(0, 7)}: ${rev ? `$${rev.actual.toFixed(2)} of $${rev.target.toFixed(0)}; $${Number(rev.detail?.neededPerDay ?? 0).toFixed(0)}/day needed for the remaining ${rev.detail?.daysLeft ?? '?'} days; projection $${Number(rev.detail?.projectedUsd ?? 0).toFixed(0)}` : 'not computed yet'}.`,
       `Commissions yesterday: approved ${fmt(fin.commissionsApproved)}; pending ${fmt(fin.commissionsPending)}. Month to date: approved ${fmt(mtd.commissionsApproved)}; pending ${fmt(mtd.commissionsPending)}; reversed ${fmt(mtd.commissionsReversed)}.`,
       `Paid orders yesterday: ${paidOrders}. Direct revenue: ${fmt(fin.directRevenue)}.`,
+      '',
+      ...scorecard,
       '',
       `TRAFFIC yesterday: ${t.visits ?? 0} visits, ${t.pageViews ?? 0} page views. By source: ${(t.visitSources ?? []).map((x: { source: string; visits: number }) => `${x.source} ${x.visits}`).join(', ') || 'none'}.`,
       `Shopper clicks to partner stores: ${t.affiliateClicks ?? 0} (bots and our own clicks excluded).`,

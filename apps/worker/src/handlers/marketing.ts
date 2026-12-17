@@ -44,7 +44,12 @@ async function promotable(ctx: AgentContext, limit: number, country?: string) {
         (coalesce(p.compliance->>'legal','true') = 'true' AND coalesce(p.compliance->>'safety','true') = 'true') legal_ok
       FROM products p
       JOIN LATERAL (SELECT * FROM offers o WHERE o.product_id=p.id AND o.status='active' AND o.availability='in_stock' AND o.price > 0
-                     AND ($2::char(2) IS NULL OR o.country_code=$2) ORDER BY o.price LIMIT 1) o ON true
+                     AND ($2::char(2) IS NULL OR o.country_code=$2)
+                     -- Owner's checklist 1: promote only purchase-ready items. Own items only once real checkout is live;
+                     -- partner items only with a working link.
+                     AND (o.model NOT IN ('dropship','print_on_demand','digital') OR $4)
+                     AND (o.model NOT IN ('affiliate','software_affiliate') OR coalesce(o.tracked_url, o.destination_url) IS NOT NULL)
+                   ORDER BY o.price LIMIT 1) o ON true
       LEFT JOIN merchants m ON m.id=o.merchant_id
       WHERE p.status='active' AND NOT p.is_synthetic AND p.merged_into IS NULL
         AND NOT EXISTS (SELECT 1 FROM social_posts s WHERE s.product_id=p.id AND s.created_at > now() - interval '30 days')

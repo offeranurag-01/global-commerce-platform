@@ -63,3 +63,16 @@ describe('A45 price alerts', () => {
     expect((await run('A45', SMTP)).emailsSent).toBe(0);
   });
 });
+
+describe('A60 daily owner email scorecard (rectification checklist 11)', () => {
+  it('lists every section 11 metric from recorded data, with n/a where nothing is tracked', async () => {
+    sent.length = 0;
+    const r = await run('A60', { SMTP_USER: 'info@example.test', SMTP_PASSWORD: 'x', MAIL_DAILY_LIMIT: '50', OWNER_REPORT_EMAIL: 'owner@example.test' });
+    expect(r.emailed).toBe('sent');
+    const text = sent.find((m) => m.to === 'owner@example.test')?.text as string;
+    expect(text).toContain('SCORECARD');
+    for (const k of ['Genuine visits', 'zero results', 'Purchase-ready products', 'checkout completion', 'Affiliate clicks', 'Direct sales', 'AI cost', 'CAC', 'Operating profit', 'Agent tasks completed'])
+      expect(text).toContain(k);
+    expect(text).toContain('n/a until tracked');
+  });
+});
