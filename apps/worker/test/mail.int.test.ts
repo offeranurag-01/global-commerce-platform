@@ -78,6 +78,7 @@ describe('A60 daily owner email scorecard (rectification checklist 11)', () => {
         VALUES ('b@example.test','US','USD',40,40,'paid',$1,$2, now() - interval '24 hours') RETURNING id`, [`cm-${synthetic}`, synthetic])).rows[0].id;
       await db.query(`INSERT INTO order_items (order_id, offer_id, quantity, unit_price, unit_cost) VALUES ($1,$2,2,20,13.28)`, [o, off]);
     }
+    await db.query(`INSERT INTO system_settings (key, value) VALUES ('daily_tactic', $1) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now()`, [JSON.stringify({ today: 'Pin 4 gifts under $25', yesterdayResult: '2 LinkedIn visits' })]);
     const r = await run('A60', { SMTP_USER: 'info@example.test', SMTP_PASSWORD: 'x', MAIL_DAILY_LIMIT: '50', OWNER_REPORT_EMAIL: 'owner@example.test' });
     expect(r.emailed).toBe('sent');
     const text = sent.find((m) => m.to === 'owner@example.test')?.text as string;
@@ -90,6 +91,7 @@ describe('A60 daily owner email scorecard (rectification checklist 11)', () => {
     expect(text).toContain('Unsuccessful searches (top 10)');
     expect(text).toContain('"mini projector" x2: no US supplier match after 3 tries');
     expect(text).toContain('"gift for her" x1: not picked up yet');
+    expect(text).toContain("TODAY'S TACTIC: Pin 4 gifts under $25. YESTERDAY'S RESULT: 2 LinkedIn visits.");
     expect(text).toContain('NEW CHANNELS AND EARNING IDEAS TESTED, AND WHAT WORKED:');
   });
 });

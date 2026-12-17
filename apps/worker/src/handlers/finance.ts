@@ -199,6 +199,8 @@ export const ownerReporting: AgentHandler = async (ctx) => {
       { day?: string; items?: { division: string; type: string; idea: string; cost?: string; url: string }[] } | null;
     const chan = (await ctx.db.query(`SELECT source, sum(views)::int n FROM page_views_daily WHERE day >= $1::date AND day < $2::date
         AND source NOT IN ('internal','direct') GROUP BY 1 ORDER BY 2 DESC LIMIT 12`, [p.from, p.to])).rows as { source: string; n: number }[];
+    const tactic = (await ctx.db.query(`SELECT value FROM system_settings WHERE key='daily_tactic' AND updated_at > $1::timestamptz - interval '36 hours'`, [ctx.now])).rows[0]?.value as { today?: string; yesterdayResult?: string } | undefined;
+    const tacticLine = `TODAY'S TACTIC: ${tactic?.today || 'none set in the last 36 h'}. YESTERDAY'S RESULT: ${tactic?.yesterdayResult || 'not recorded'}.`;
     const ideasBlock = [
       'NEW CHANNELS AND EARNING IDEAS TESTED, AND WHAT WORKED:',
       `  Visits yesterday from each channel other than direct: ${chan.map((c) => `${c.source} ${c.n}`).join(', ') || 'none recorded'}. A channel with 0 is not working yet.`,
@@ -213,6 +215,8 @@ export const ownerReporting: AgentHandler = async (ctx) => {
       `REVENUE ${monthIso.slice(0, 7)}: ${rev ? `$${rev.actual.toFixed(2)} of $${rev.target.toFixed(0)}; $${Number(rev.detail?.neededPerDay ?? 0).toFixed(0)}/day needed for the remaining ${rev.detail?.daysLeft ?? '?'} days; projection $${Number(rev.detail?.projectedUsd ?? 0).toFixed(0)}` : 'not computed yet'}.`,
       `Commissions yesterday: approved ${fmt(fin.commissionsApproved)}; pending ${fmt(fin.commissionsPending)}. Month to date: approved ${fmt(mtd.commissionsApproved)}; pending ${fmt(mtd.commissionsPending)}; reversed ${fmt(mtd.commissionsReversed)}.`,
       `Paid orders yesterday: ${paidOrders}. Direct revenue: ${fmt(fin.directRevenue)}.`,
+      '',
+      tacticLine,
       '',
       ...scorecard,
       '',
