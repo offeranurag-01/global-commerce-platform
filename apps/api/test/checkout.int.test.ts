@@ -94,6 +94,16 @@ describe('checkout gates', () => {
   });
 });
 
+describe('order line cost (owner item 15: contribution margin per order)', () => {
+  it('records fixed costs plus the percentage costs of the price paid, and nothing without a breakdown', async () => {
+    const { unitCost } = await import('../dist/checkout.controller.js');
+    const cb = { fixed: { supplierCost: 6, shipping: 4, packaging: 0.5, paymentFixedFee: 0.3, dutiesAndTaxes: 0 },
+      rates: { paymentProcessingRate: 0.044, fxRate: 0.03, returnProvisionRate: 0.03, replacementProvisionRate: 0.01, riskReserveRate: 0.01 } };
+    expect(unitCost(cb, 20)).toBe(13.28); // 10.80 fixed + 20 x 12.4%
+    expect(unitCost(null, 20)).toBeNull();
+  });
+});
+
 describe('PayPal flow', () => {
   let id: string;
   it('creates an order with server-side totals and an idempotent PayPal request', async () => {
