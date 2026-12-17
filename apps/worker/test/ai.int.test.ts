@@ -60,6 +60,20 @@ describe('AI agents', () => {
     expect((await run('A20')).added).toBe(0); // same site again: no duplicate
   });
 
+  it('A37 finds promotion and earning ideas once a day, keeps only sourced ones, and tells the owner', async () => {
+    reply = msg('{"items":[{"division":"rfq","type":"promotion","idea":"List on a free B2B sourcing board.","why":"Buyers post there.","cost":"free","url":"https://b2bboard.com/submit"},{"division":"shop","type":"earning","idea":"Invented","why":"x","cost":"free","url":"https://made-up.example"},{"division":"nope","type":"promotion","idea":"bad division","url":"https://b2bboard.com/x"}]}',
+      { searches: 2, content: [{ type: 'web_search_tool_result', content: [{ type: 'web_search_result', url: 'https://www.b2bboard.com/', title: 'Board' }] }] });
+    const r = await run('A37');
+    expect(r.ideas).toMatchObject({ ideas: 1, dropped: 2 });
+    const oa = (await db.query(`SELECT title, reason FROM owner_actions WHERE created_by='A37' AND title LIKE 'New promotion%'`)).rows;
+    expect(oa).toHaveLength(1);
+    expect(oa[0].reason).toContain('[RFQ · promotion] List on a free B2B sourcing board.');
+    expect(oa[0].reason).not.toContain('made-up');
+    const n = requests.length;
+    expect((await run('A37')).ideas).toBeUndefined(); // once a day only
+    expect(requests.length).toBe(n);
+  });
+
   it('stops at the daily AI budget', async () => {
     await db.query(`UPDATE budgets SET amount=0.01 WHERE key='ai_daily_usd'`);
     await expect(llmComplete(db, env, 'A37', { system: 's', prompt: 'p' })).rejects.toBeInstanceOf(LlmBudgetError);

@@ -194,6 +194,17 @@ export const ownerReporting: AgentHandler = async (ctx) => {
       ...orderLines,
       `  Agent tasks completed: ${done.map((d) => `${d.agent_code} ${d.n}`).join(', ') || 'none recorded'}.`,
     ];
+    // Owner 17 Dec 2026 14:37 UTC: agents keep finding new promotion channels and earning ideas; report what was found and what brought visitors.
+    const ideaState = ((await ctx.db.query(`SELECT persistent_state->'ideas' v FROM agent_definitions WHERE code='A37'`)).rows[0]?.v ?? null) as
+      { day?: string; items?: { division: string; type: string; idea: string; cost?: string; url: string }[] } | null;
+    const chan = (await ctx.db.query(`SELECT source, sum(views)::int n FROM page_views_daily WHERE day >= $1::date AND day < $2::date
+        AND source NOT IN ('internal','direct') GROUP BY 1 ORDER BY 2 DESC LIMIT 12`, [p.from, p.to])).rows as { source: string; n: number }[];
+    const ideasBlock = [
+      'NEW CHANNELS AND EARNING IDEAS TESTED, AND WHAT WORKED:',
+      `  Visits yesterday from each channel other than direct: ${chan.map((c) => `${c.source} ${c.n}`).join(', ') || 'none recorded'}. A channel with 0 is not working yet.`,
+      ...(ideaState?.items?.length ? [`  New ideas found by web research on ${ideaState.day} (ideas only; nothing is signed up, paid or sent without your OK; your open actions list has them too):`,
+        ...ideaState.items.map((i) => `    [${i.division} · ${i.type}] ${i.idea} (${i.cost || 'cost not stated'}) ${i.url}`)] : ['  No new ideas recorded yet (A37 researches once a day).']),
+    ];
     const lines = [
       `BuySense daily report for ${p.label} (IST). All figures are recorded data; 0 means nothing was recorded.`,
       ...(targets.north_star_valuation_usd ? [`NORTH STAR (your goal, 17 Dec): a $${(targets.north_star_valuation_usd / 1e9).toFixed(0)} billion company by Dec 2027. Every agent reads it in the team signals; spend caps and your approvals are unchanged.`] : []),
@@ -206,6 +217,8 @@ export const ownerReporting: AgentHandler = async (ctx) => {
       ...scorecard,
       '',
       ...procurement.lines,
+      '',
+      ...ideasBlock,
       '',
       `TRAFFIC yesterday: ${t.visits ?? 0} visits, ${t.pageViews ?? 0} page views. By source: ${(t.visitSources ?? []).map((x: { source: string; visits: number }) => `${x.source} ${x.visits}`).join(', ') || 'none'}.`,
       `Shopper clicks to partner stores: ${t.affiliateClicks ?? 0} (bots and our own clicks excluded).`,
