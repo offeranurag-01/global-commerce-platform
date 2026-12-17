@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.12 — 17 Dec 2026 — Division revenue view (owner monetization plan; finance split with item 15)
+Migration 0051.
+- View `division_revenue_monthly` (month, source, currency_code, revenue, expected, transactions). An RFQ commission is revenue only after the buyer paid, the order was delivered and the 30-day return window closed, net of refunds (`rfq_commission`). Until then it is shown as `rfq_commission_expected` and never counted. Cancelled and synthetic (`is_synthetic`) rows never count. Subscriptions and API tiers will be added when a paid plan goes live with founder approval.
+- Admin → Procurement → "Agreed RFQ orders and commission": the owner records buyer paid, delivered, refund or cancelled (audited; nothing moves money). GET /api/admin/divisions/revenue.
+
 ## 0.11.0 — 17 Dec 2026 — Purchasing intelligence step 1: "Buy now or wait?" (owner direction 17 Dec)
 - New deterministic `buyTiming` in `packages/core/src/buy-timing.ts`: compares today's lowest live price with the daily lows we recorded over the last 90 days (price history stores changes only, so each offer's price is carried forward; delisted offers stop counting after they were last seen). Verdicts: good price (at or within 2% of the low), typical, high (10%+ above the median), or "still learning" under 14 days of data. Never a forecast, never uses commission.
 - Product page: verdict chip under the price and a "Buy now or wait?" box above the price history, with a price-alert path for "high".

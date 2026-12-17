@@ -14,13 +14,15 @@ async function call(path: string, init?: RequestInit): Promise<{ ok: boolean; st
 
 export function Procurement() {
   const [quotes, setQuotes] = useState<Json[]>([]); const [prospects, setProspects] = useState<Json[]>([]); const [exps, setExps] = useState<Json[]>([]);
-  const [demand, setDemand] = useState<Json>(null); const [suppliers, setSuppliers] = useState<Json[]>([]); const [apiUse, setApiUse] = useState<Json>(null); const [outreach, setOutreach] = useState<Json>(null); const [pStatus, setPStatus] = useState(''); const [msg, setMsg] = useState('');
+  const [demand, setDemand] = useState<Json>(null); const [suppliers, setSuppliers] = useState<Json[]>([]); const [apiUse, setApiUse] = useState<Json>(null); const [outreach, setOutreach] = useState<Json>(null); const [orders, setOrders] = useState<Json[]>([]); const [revenue, setRevenue] = useState<Json[]>([]); const [pStatus, setPStatus] = useState(''); const [msg, setMsg] = useState('');
   const load = useCallback(() => {
     void call('/admin/procurement/quotes').then((r) => r.ok && setQuotes(r.data));
     void call(`/admin/procurement/prospects${pStatus ? `?status=${pStatus}` : ''}`).then((r) => r.ok && setProspects(r.data));
     void call('/admin/procurement/experiments').then((r) => r.ok && setExps(r.data));
     void call('/admin/procurement/suppliers').then((r) => r.ok && setSuppliers(r.data));
     void call('/admin/procurement/outreach').then((r) => r.ok && setOutreach(r.data));
+    void call('/admin/procurement/rfq-orders').then((r) => r.ok && setOrders(r.data));
+    void call('/admin/divisions/revenue').then((r) => r.ok && setRevenue(r.data));
     void call('/admin/developer/usage').then((r) => r.ok && setApiUse(r.data));
     void call('/admin/divisions/summary').then((r) => r.ok && setDemand(r.data));
   }, [pStatus]);
@@ -46,6 +48,23 @@ export function Procurement() {
       {outreach && <p className="mt-2">Status: <b>{outreach.settings?.enabled ? 'on' : 'paused'}</b> · sent today {outreach.sentToday} · 7 days {outreach.sent7d} sent, {outreach.replies7d} replies · {outreach.withEmail} prospects ready · {outreach.suppressed} suppressed</p>}
       {outreach?.recent?.length > 0 && <ul className="mt-2 space-y-1 text-xs text-ink-600">{outreach.recent.map((l: Json, i: number) => (
         <li key={i}>{String(l.at).slice(0, 16).replace('T', ' ')} · {l.audience === 'buyer' ? 'buyer ' : ''}{l.direction === 'in' ? 'reply from' : l.step ? `follow-up ${l.step} to` : 'to'} {l.name} ({l.to_email}) · {l.status}</li>))}</ul>}
+    </section>
+    <section className="card">
+      <h3 className="text-base">Agreed RFQ orders and commission</h3>
+      <p className="mt-1 text-xs text-ink-500">Orders where a buyer chose a supplier's quote. Record what really happens: commission counts as revenue only once the buyer has paid, the order is delivered and the 30-day return window has closed, minus refunds. Expected commission is never revenue.</p>
+      {revenue.length > 0 && <ul className="mt-2 text-xs text-ink-700">{revenue.map((r: Json) => <li key={`${r.month}-${r.source}-${r.currency_code}`}>{String(r.month).slice(0, 7)} · {r.source === 'rfq_commission' ? 'earned' : 'expected (not revenue)'} · {(r.revenue || r.expected).toFixed(2)} {r.currency_code} · {r.transactions} orders</li>)}</ul>}
+      {!orders.length ? <p className="mt-3 text-ink-600">No agreed orders yet.</p> : <ul className="mt-3 space-y-2">{orders.map((o: Json) => (
+        <li key={o.id} className="border-t border-ink-100 pt-2">
+          <p><b>{o.quantity} × {o.request_text}</b> from {o.company} · {(o.unit_price * o.quantity).toFixed(2)} {o.currency_code} · commission {o.commission_kind ? `${(o.commission_rate * 100).toFixed(2)}% = ${o.commission_amount.toFixed(2)}` : 'none'}</p>
+          <p className="text-xs text-ink-600">Agreed {String(o.decided_at).slice(0, 10)} · {o.cancelled_at ? 'cancelled' : `paid ${o.buyer_paid_at ? String(o.buyer_paid_at).slice(0, 10) : 'not yet'} · delivered ${o.delivered_at ? String(o.delivered_at).slice(0, 10) : 'not yet'}`}{o.refunded_amount ? ` · refunded ${o.refunded_amount.toFixed(2)}` : ''}</p>
+          {!o.cancelled_at && <div className="mt-1 flex flex-wrap gap-2 text-xs">
+            {!o.buyer_paid_at && <button className="btn-ghost" onClick={() => void post(`/admin/procurement/rfq-orders/${o.id}/paid`)}>Buyer has paid</button>}
+            {o.buyer_paid_at && !o.delivered_at && <button className="btn-ghost" onClick={() => void post(`/admin/procurement/rfq-orders/${o.id}/delivered`)}>Delivered</button>}
+            {!o.delivered_at && <button className="btn-ghost" onClick={() => void post(`/admin/procurement/rfq-orders/${o.id}/cancelled`)}>Cancelled</button>}
+            {o.buyer_paid_at && <form className="flex gap-1" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); void post(`/admin/procurement/rfq-orders/${o.id}/refund`, { amount: Number(f.get('amount')) }); }}>
+              <input name="amount" type="number" step="0.01" min="0.01" required className="input w-24 py-1" placeholder="Refund" /><button className="btn-ghost">Record refund</button></form>}
+          </div>}
+        </li>))}</ul>}
     </section>
     {outreach?.buyers && <section className="card">
       <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-base">Buyer outreach (A37)</h3>

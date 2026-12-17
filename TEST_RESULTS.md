@@ -1,5 +1,12 @@
 # Test results
 
+## 17 Dec 2026 — 0.9.12 division revenue view
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/api` integration | **94 / 94 pass** | expected (not revenue) until paid + delivered + 30 days; refund nets the commission; refund capped at goods value; delivered can't be cancelled; synthetic excluded; audited |
+| `@gacp/worker` | **147 / 147 pass** | |
+| `@gacp/web` | **20 / 20 pass**; root build pass | |
+
 ## 17 Dec 2026 — 0.9.11 supplier terms + buyer outreach (owner items 8, 6)
 | Suite | Result | Covers |
 |---|---|---|

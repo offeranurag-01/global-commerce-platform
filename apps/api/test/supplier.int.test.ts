@@ -247,3 +247,30 @@ describe('supplier commission rates (owner item 8)', () => {
     expect((await request(http).post(`/admin/procurement/suppliers/${id}/rates`).set(auth).send({}).expect(200)).body.rfqRate).toBe(0.01);
   });
 });
+
+describe('division revenue (pending commission is not revenue)', () => {
+  it('commission counts only after paid + delivered + 30 days, net of refunds; synthetic never counts', async () => {
+    await db.query(`INSERT INTO users (email, password_hash, is_admin) VALUES ('owner4@x.test',$1,true)`, [await hashPassword('correct horse battery staple')]);
+    const l = await request(http).post('/auth/login').send({ email: 'owner4@x.test', password: 'correct horse battery staple' }).expect(200);
+    const auth = { Authorization: `Bearer ${l.body.token}` };
+    const e = await request(http).post('/auth/mfa/enrol').set(auth).expect(200);
+    await request(http).post('/auth/mfa/verify').set(auth).send({ code: totp(e.body.secret) }).expect(200);
+    const q = (await db.query(`SELECT id FROM rfq_quotes WHERE status='accepted' AND commission_kind='rfq'`)).rows[0].id;
+    const rev = async () => (await request(http).get('/admin/divisions/revenue').set(auth).expect(200)).body;
+    expect(await rev()).toEqual([expect.objectContaining({ source: 'rfq_commission_expected', expected: 17, revenue: 0 })]);
+    await request(http).post(`/admin/procurement/rfq-orders/${q}/delivered`).set(auth).send({}).expect(400); // not paid yet
+    await request(http).post(`/admin/procurement/rfq-orders/${q}/paid`).set(auth).send({}).expect(200);
+    await request(http).post(`/admin/procurement/rfq-orders/${q}/delivered`).set(auth).send({}).expect(200);
+    expect((await rev()).every((r: any) => r.source === 'rfq_commission_expected')).toBe(true); // inside the return window
+    await request(http).post(`/admin/procurement/rfq-orders/${q}/refund`).set(auth).send({ amount: 5000 }).expect(400); // more than goods value
+    await request(http).post(`/admin/procurement/rfq-orders/${q}/refund`).set(auth).send({ amount: 200 }).expect(200);
+    await request(http).post(`/admin/procurement/rfq-orders/${q}/cancelled`).set(auth).send({}).expect(400); // delivered: refund, not cancel
+    await db.query(`UPDATE rfq_quotes SET delivered_at = now() - interval '31 days', buyer_paid_at = now() - interval '35 days' WHERE id=$1`, [q]);
+    const earned = await rev();
+    expect(earned).toEqual([expect.objectContaining({ source: 'rfq_commission', revenue: 15, expected: 0, transactions: 1 })]); // 17 - 1% of 200
+    await db.query(`UPDATE rfq_quotes SET is_synthetic=true WHERE id=$1`, [q]);
+    expect(await rev()).toEqual([]);
+    await db.query(`UPDATE rfq_quotes SET is_synthetic=false WHERE id=$1`, [q]);
+    expect((await db.query(`SELECT count(*)::int n FROM audit_logs WHERE action LIKE 'rfq_order_%'`)).rows[0].n).toBe(3);
+  });
+});

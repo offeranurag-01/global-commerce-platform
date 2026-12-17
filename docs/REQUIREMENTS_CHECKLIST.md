@@ -632,6 +632,7 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 - [x] D15b Supplier discovery and outreach worldwide (12 regions, country rotation) — 0.9.7, apps/worker/test/outreach.int.test.ts
 - [x] D16c US domestic fulfilment: portal supplier US items → shop after owner-recorded dropship agreement — 0.9.8, apps/api/test/supplier.int.test.ts
 - [x] D19 Monetization plan step 1: plans, one-fee rule, public pricing, 30-day review — 0.9.9, packages/core/test/monetization.test.ts
+- [x] D19c Division revenue view: earned vs expected commission, excludes pending/synthetic — 0.9.12, apps/api/test/supplier.int.test.ts
 - [ ] D19b Paid plans via PayPal subscriptions (awaiting founder OK per plan)
 - [x] D16d RFQ alerts to verified suppliers (daily digest, opt-out) — 0.9.10, apps/worker/test/rfq-alerts.int.test.ts
 - [x] D16e Supplier terms published + portal acceptance + agreed rates + expected commission on accepted quotes (owner item 8) — 0.9.11, packages/core/test/supplier-terms.test.ts, apps/api/test/supplier.int.test.ts

@@ -1,5 +1,8 @@
 # Project status
 
+## 17 Dec 2026 — 0.9.12 division revenue view
+View division_revenue_monthly: earned vs expected RFQ commission (earned only after paid + delivered + 30 days, net of refunds). Owner records order progress in Admin → Procurement. Build thread (item 15) can join it with shop revenue. Next: PayPal subscriptions per plan after founder OK.
+
 ## 17 Dec 2026 — 0.11.0 purchasing intelligence, step 1 (when to buy)
 Owner direction: BuySense becomes a purchasing intelligence layer above marketplaces (what, where, when to buy, how to save). Step 1: deterministic "Buy now or wait?" verdict on product pages, API v1 and MCP get_product. Strategy and channel plan in the project thread. Next (no owner input): MCP directory listings prep, "where to buy" cross-store comparison pages, browser extension source (publishing needs the owner's Chrome Web Store account).
 
