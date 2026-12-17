@@ -5,6 +5,9 @@
 - Product page: verdict chip under the price and a "Buy now or wait?" box above the price history, with a price-alert path for "high".
 - API v1 `GET /v1/products/:slug` and MCP `get_product` return `buyTiming`, so AI assistants can answer "should I buy now?" from real data.
 - Tests: 9 core unit tests; developer integration test checks `buyTiming` on the API.
+## 0.10.5 — 17 Dec 2026 — Category pages show every product (owner: "612 products but only a few")
+- Cause: category pages showed only the first 24 products with no next page, and in a market with no local offers (India) only one page of 24 from other countries. The categories list also counted every size and colour as a separate product, while the shop shows them as one card.
+- Fix: category and search pages page through everything (Previous / Next, "Showing 25–48 of N"); subcategory chips (Bags, Watches, Jewellery…) now filter the list; in a market with no local offers the page pages through other countries' offers. Category counts now count cards (product families), so the number matches what shoppers can page through. Audit 160/160 on staging.
 
 ## 0.10.4 — 17 Dec 2026 — Categorisation rules v4 (R10) + India home empty state
 - The v3 re-check left the cat-paw mug in Office furniture because that category is no longer active, and the rules skipped products sitting in categories they can't see. It also put "Jersey+Shorts" football kits into Fashion accessories (one point for "shorts").
