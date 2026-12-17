@@ -79,7 +79,7 @@ describe('agent runs do real work against the database', () => {
     const r: any = await runAgent('A60');
     const rep = await db.query(`SELECT report FROM financial_reports WHERE period='daily' AND period_start=$1`, [r.reportDate]);
     expect(rep.rowCount).toBe(1);
-    expect(rep.rows[0].report.aiAgents.totalAgents).toBe(61);
+    expect(rep.rows[0].report.aiAgents.totalAgents).toBe(62);
     expect(rep.rows[0].report.ownerActions.outstanding).toBeGreaterThan(0);
   });
 
