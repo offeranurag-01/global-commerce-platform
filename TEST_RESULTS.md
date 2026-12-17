@@ -1,5 +1,12 @@
 # Test results
 
+## 17 Dec 2026 — 0.9.16 free company finder + mailbox split
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/worker` | **163 / 163 pass**; root build pass | robots.txt rules, role emails only (no personal/free-mail), no-harvest notices, MX check, industry → role/segment, Wikidata → crawl → buyer + supplier prospects with catalogue link (faked network); 250 cap and warm-up for both streams; supplier input-sourcing line |
+| `@gacp/api` integration | **95 / 95 pass** | |
+| `@gacp/web` | **20 / 20 pass** | |
+
 ## 17 Dec 2026 — 0.9.15 RFQ first answer + email ramp
 | Suite | Result | Covers |
 |---|---|---|

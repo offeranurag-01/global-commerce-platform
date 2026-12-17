@@ -13,40 +13,17 @@
  */
 import { llmComplete, llmConfigured, outreachStopToken, parseJsonFromText, sendMail, smtpConfig } from '@gacp/db';
 import type { AgentContext } from '../context.js';
+import { crawlCandidates, refillCandidates } from './company-crawler.js';
+import { holdRamp, linearCap, mailboxRoom, rampHealthProblem, sentYesterday, streamHealth, THROTTLE, type LinearRamp, type RampHealth, type RampHold } from './ramp.js';
 import { acceptableContactEmail, dailyCap, type OutreachSettings } from './outreach.js';
 
 export interface BuyerOutreachSettings extends OutreachSettings {
   countries: string[];
-  linear?: { startDate: string; start: number; perDay: number; max: number };
-  health?: { maxBounceRate: number; maxComplaintRate: number; minSample: number; mailboxDailyLimit: number; mailboxReserve: number };
-  rampHeld?: { at: string; cap: number; reason: string } | null;
+  linear?: LinearRamp; health?: RampHealth; rampHeld?: RampHold | null;
 }
-/** Absolute code ceiling (owner 17 Dec 17:39 UTC: up to 300-500 a day). */
-export const BUYER_HARD_CEILING = 500;
-
-/**
- * Owner ramp (17 Dec 17:39 UTC): 75 a day from the start date, +5 a day, up to max. Before the start date the earlier
- * flat cap applies. If the ramp is held (bounces, complaints or throttling), the cap stays at the held level.
- */
-export function buyerDailyCap(s: BuyerOutreachSettings, now: Date): number {
-  const l = s.linear;
-  let cap: number;
-  if (l && now.getTime() >= new Date(`${l.startDate}T00:00:00Z`).getTime()) {
-    const days = Math.floor((now.getTime() - new Date(`${l.startDate}T00:00:00Z`).getTime()) / 86_400_000);
-    cap = Math.min(l.max, l.start + l.perDay * days);
-  } else cap = dailyCap(s, now);
-  if (s.rampHeld) cap = Math.min(cap, s.rampHeld.cap);
-  return Math.max(0, Math.min(BUYER_HARD_CEILING, cap));
-}
-
-/** Deliverability check over the last 7 days of buyer emails. Returns a reason to hold the ramp, or null. */
-export function rampHealthProblem(h: { sent: number; bounces: number; complaints: number }, cfg: NonNullable<BuyerOutreachSettings['health']>): string | null {
-  if (h.sent < cfg.minSample) return null;
-  if (h.bounces / h.sent > cfg.maxBounceRate) return `bounce rate ${(100 * h.bounces / h.sent).toFixed(1)}% (limit ${(cfg.maxBounceRate * 100).toFixed(0)}%)`;
-  if (h.complaints / h.sent > cfg.maxComplaintRate) return `spam complaints ${(100 * h.complaints / h.sent).toFixed(2)}% (limit ${(cfg.maxComplaintRate * 100).toFixed(1)}%)`;
-  return null;
-}
-const THROTTLE = /\b(421|450|451|452|454)\b|rate limit|too many|throttl|quota|sending limit|try again later/i;
+/** Owner ramp (17 Dec): 75 a day from the start date, +5 a day, up to 250 (owner split 17:54 UTC); before it, the flat cap. */
+export function buyerDailyCap(s: BuyerOutreachSettings, now: Date): number { return linearCap(s.linear, s.rampHeld, now, dailyCap(s, now)); }
+export { rampHealthProblem };
 /**
  * Owner-approved $1B GMV strategy (17 Dec 2026, https://claude.ai/artifact/U6bMkVnGt1dh4e9ZA3jbp3 sections 3-5):
  * companies with about USD 50M-2B revenue, reaching procurement or sourcing heads, in seven categories; US first, then
@@ -78,18 +55,6 @@ export function composeBuyerOutreach(p: { name: string; audience?: string }, ste
 async function settings(ctx: AgentContext): Promise<BuyerOutreachSettings | null> {
   const v = (await ctx.db.query(`SELECT value FROM system_settings WHERE key='buyer_outreach'`)).rows[0]?.value;
   return v ? { ...v, ramp: v.ramp ?? [25], followUpDays: v.followUpDays ?? [7], rampStepDays: Number(v.rampStepDays ?? 14), countries: v.countries ?? [] } as BuyerOutreachSettings : null;
-}
-
-/** Hold the ramp at its current level and tell the owner once (owner: pause automatically and tell me). */
-async function holdRamp(ctx: AgentContext, s: BuyerOutreachSettings, cap: number, reason: string) {
-  if (s.rampHeld) return;
-  const held = { at: ctx.now.toISOString(), cap, reason };
-  await ctx.db.query(`UPDATE system_settings SET value = value || jsonb_build_object('rampHeld', $1::jsonb), updated_at=now() WHERE key='buyer_outreach'`, [JSON.stringify(held)]);
-  s.rampHeld = held;
-  await ctx.ownerAction({ kind: 'risk', service: 'outreach', urgency: 'urgent', title: `Buyer email ramp held at ${cap} a day: ${reason}`,
-    reason: `To protect info@buysense.online from being marked as spam, buyer emails stay at ${cap} a day instead of rising by 5 a day. Cause: ${reason}.`,
-    recommendedResponse: 'Admin → Procurement → Buyer outreach shows the numbers. Once the cause is fixed, "Resume ramp" there lets it rise again. A second sending domain or inbox costs money: ask for the exact price before buying.',
-    dedupeKey: `buyer-ramp-held-${held.at.slice(0, 10)}` });
 }
 
 /** Country and segment for this run: US on every other hour, the other priority countries take turns; every fourth day is channel partners. */
@@ -143,22 +108,12 @@ export async function buyerOutreach(ctx: AgentContext): Promise<Record<string, u
   if (!s.postalAddress) return { skipped: 'no postal address set (required in every email)' };
   if (!s.countries.length) return { skipped: 'no countries allowed' };
   if (!smtpConfig(ctx.env)) return { skipped: 'email not configured' };
-  let cap = buyerDailyCap(s, ctx.now); // owner ramp 75 +5/day to 400 (hard ceiling 500)
+  let cap = buyerDailyCap(s, ctx.now); // owner ramp 75 +5/day to 250
   // Deliverability guard (owner: without being marked as spam).
   if (s.health) {
-    const h = (await ctx.db.query(`SELECT
-        (SELECT count(*) FROM outreach_log WHERE direction='out' AND status='sent' AND buyer_prospect_id IS NOT NULL AND sent_at > now() - interval '7 days')::int sent,
-        (SELECT count(*) FROM outreach_suppressions x WHERE x.reason='bounce' AND x.created_at > now() - interval '7 days'
-            AND EXISTS (SELECT 1 FROM buyer_prospects b WHERE b.contact_email=x.email))::int bounces,
-        (SELECT count(*) FROM outreach_suppressions x WHERE x.reason='complaint' AND x.created_at > now() - interval '7 days'
-            AND EXISTS (SELECT 1 FROM buyer_prospects b WHERE b.contact_email=x.email))::int complaints`)).rows[0];
-    const problem = rampHealthProblem(h, s.health);
-    const yesterday = Number((await ctx.db.query(`SELECT count(*) n FROM outreach_log WHERE direction='out' AND status='sent' AND buyer_prospect_id IS NOT NULL AND sent_at >= date_trunc('day', now()) - interval '1 day' AND sent_at < date_trunc('day', now())`)).rows[0].n);
-    if (problem) { await holdRamp(ctx, s, Math.max(25, yesterday), problem); cap = buyerDailyCap(s, ctx.now); }
-    // The mailbox allows mailboxDailyLimit messages per 24 h for everything (orders, suppliers, buyers): keep a reserve.
-    const all24h = Number((await ctx.db.query(`SELECT count(*) n FROM email_log WHERE status='sent' AND sent_at > now() - interval '24 hours'`)).rows[0].n);
-    const room = s.health.mailboxDailyLimit - s.health.mailboxReserve - all24h;
-    if (room <= 0) return { cap, sent: 0, skipped: 'mailbox 24-hour limit reached (reserve kept for order emails)' };
+    const problem = rampHealthProblem(await streamHealth(ctx, 'buyer'), s.health);
+    if (problem) { await holdRamp(ctx, 'buyer', s, Math.max(25, await sentYesterday(ctx, 'buyer')), problem); cap = buyerDailyCap(s, ctx.now); }
+    if (await mailboxRoom(ctx, s.health) <= 0) return { cap, sent: 0, skipped: 'mailbox 24-hour limit reached (250 kept for replies)' };
   }
   const sentToday = Number((await ctx.db.query(`SELECT count(*) n FROM outreach_log WHERE direction='out' AND status='sent' AND buyer_prospect_id IS NOT NULL AND sent_at >= date_trunc('day', now())`)).rows[0].n);
   const hour = ctx.now.getUTCHours(); const runsLeft = Math.max(1, 22 - Math.max(6, hour) + 1);
@@ -180,12 +135,18 @@ export async function buyerOutreach(ctx: AgentContext): Promise<Record<string, u
         AND NOT EXISTS (SELECT 1 FROM outreach_log l WHERE l.buyer_prospect_id=p.id AND l.direction='out')) q
       ORDER BY (country_code = 'US') DESC, turn, created_at LIMIT $1`; // US first (GMV strategy)
   let fresh = (await ctx.db.query(freshSql, [Math.max(0, quota - follow.length), s.countries])).rows;
-  let discovered = 0;
+  let discovered = 0; let crawlStats: Record<string, number> | null = null;
   const st = await ctx.getState<{ lastBuyerDiscoveryAt?: string }>();
   const waiting = Number((await ctx.db.query(`SELECT count(*) n FROM buyer_prospects WHERE status='prospect' AND contact_email IS NOT NULL`)).rows[0].n);
   if (waiting < cap && (!st.lastBuyerDiscoveryAt || ctx.now.getTime() - new Date(st.lastBuyerDiscoveryAt).getTime() > 50 * 60_000)) {
     await ctx.setState({ lastBuyerDiscoveryAt: ctx.now.toISOString() });
-    discovered = await discoverBuyers(ctx, s).catch(async (e) => { await ctx.log('warn', 'buyer discovery failed', { error: (e as Error).message }); return 0; });
+    // Free first (owner 17 Dec 17:49 UTC): open company data + each company's own contact page, no AI cost.
+    const refill = await refillCandidates(ctx).catch(async (e) => { await ctx.log('warn', 'company source refill failed', { error: (e as Error).message }); return { added: 0 }; });
+    const crawl = await crawlCandidates(ctx).catch(async (e) => { await ctx.log('warn', 'company crawl failed', { error: (e as Error).message }); return { crawled: 0, found: 0, buyers: 0, suppliers: 0 }; });
+    discovered = crawl.buyers;
+    crawlStats = { ...crawl, sourced: refill.added };
+    // The paid AI search only tops up when the free crawl found nothing this run.
+    if (!discovered) discovered = await discoverBuyers(ctx, s).catch(async (e) => { await ctx.log('warn', 'buyer discovery failed', { error: (e as Error).message }); return 0; });
     if (discovered && follow.length + fresh.length < quota) fresh = (await ctx.db.query(freshSql, [Math.max(0, quota - follow.length), s.countries])).rows;
   }
 
@@ -204,12 +165,12 @@ export async function buyerOutreach(ctx: AgentContext): Promise<Record<string, u
       failed++;
       await ctx.db.query(`UPDATE outreach_log SET status='failed' WHERE id=$1`, [log]);
       const err = 'error' in r ? String(r.error) : '';
-      if (THROTTLE.test(err)) { await holdRamp(ctx, s, Math.max(25, sentToday + sent), `mail server is throttling (${err.slice(0, 80)})`); break; }
+      if (THROTTLE.test(err)) { await holdRamp(ctx, 'buyer', s, Math.max(25, sentToday + sent), `mail server is throttling (${err.slice(0, 80)})`); break; }
       if (/recipient|mailbox|user unknown|does not exist|550|553/i.test(err)) await ctx.db.query(`INSERT INTO outreach_suppressions (email, reason) VALUES ($1,'bounce') ON CONFLICT DO NOTHING`, [to]);
       else break;
     }
   }
-  return { cap, sentToday: sentToday + sent, sent, failed, followUps: follow.length, newProspects: fresh.length, discovered };
+  return { cap, sentToday: sentToday + sent, sent, failed, followUps: follow.length, newProspects: fresh.length, discovered, crawl: crawlStats };
 }
 
 /** A reply from a contacted buyer prospect: logged, marked replied (stops the follow-up); "stop" words suppress the address. */

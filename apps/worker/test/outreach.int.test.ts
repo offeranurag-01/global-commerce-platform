@@ -2,7 +2,8 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import pg from 'pg';
 import { migrate, seed, setMailTransportForTests, outreachStopToken } from '@gacp/db';
-import { supplierOutreach, recordOutreachReply, acceptableContactEmail, dailyCap, composeOutreach } from '../src/handlers/outreach.js';
+import { linearCap } from '../src/handlers/ramp.js';
+import { supplierOutreach, recordOutreachReply, acceptableContactEmail, dailyCap, composeOutreach, inputsLine } from '../src/handlers/outreach.js';
 import { saveProspects } from '../src/handlers/procurement.js';
 import { discoveryFocus, REGIONS } from '../src/handlers/ai.js';
 
@@ -34,6 +35,22 @@ describe('supplier outreach rules', () => {
     expect(acceptableContactEmail('sales@other.com', 'acme-supply.com')).toBeNull();
     expect(acceptableContactEmail('noreply@acme-supply.com', 'acme-supply.com')).toBeNull();
   });
+  it('owner warm-up from 18 Dec: 75, +5 a day, up to 250 (mailbox split 17 Dec 17:54 UTC)', async () => {
+    const v = (await db.query(`SELECT value FROM system_settings WHERE key='supplier_outreach'`)).rows[0].value;
+    expect(v.linear).toEqual({ startDate: '2026-12-18', start: 75, perDay: 5, max: 250 });
+    expect(linearCap(v.linear, null, new Date('2026-12-18T10:00:00Z'), 25)).toBe(75);
+    expect(linearCap(v.linear, null, new Date('2026-12-28T10:00:00Z'), 25)).toBe(125);
+    expect(linearCap(v.linear, null, new Date('2027-03-01T10:00:00Z'), 25)).toBe(250);
+    expect(linearCap(v.linear, { at: 'x', cap: 80, reason: 'r' }, new Date('2027-03-01T10:00:00Z'), 25)).toBe(80);
+  });
+
+  it('a supplier is also offered sourcing for its own inputs in the same email (owner 17 Dec 17:58 UTC)', () => {
+    const s = { enabled: true, startDate: '2026-12-17', ramp: [25], rampStepDays: 2, followUpDays: [5, 12], postalAddress: 'A', signature: 'S' };
+    const m = composeOutreach({ name: 'Delta Mills', host: 'deltamills.example', kind: 'manufacturer', categories: ['textile manufacturing'], country_code: 'IN' }, 0, s, { SITE_URL: 'https://buysense.online', APP_ENCRYPTION_KEY: 'k' }, 'export@deltamills.example');
+    expect(m.text).toContain('BuySense can also help you buy: if you source yarn, fabric, dyes, trims and packaging, you can post a free request for quotation at https://buysense.online/rfq/new');
+    expect(inputsLine({ kind: 'software', categories: [] })).toBe('');
+  });
+
   it('ramps 25 → 50 → 75 and never above 75', () => {
     const s = { enabled: true, startDate: '2026-12-17', ramp: [25, 50, 75, 500], rampStepDays: 2, followUpDays: [5, 12], postalAddress: 'A', signature: 'S' };
     expect(dailyCap(s, new Date('2026-12-16T15:00:00Z'))).toBe(0);
@@ -83,7 +100,7 @@ describe('A37 supplier outreach run', () => {
     await db.query(`INSERT INTO outreach_suppressions (email, reason) VALUES ('info@beta-dist.com','owner')`);
 
     const day0 = new Date('2026-12-18T15:20:00Z');
-    await db.query(`UPDATE system_settings SET value = value || '{"ramp":[2]}'::jsonb WHERE key='supplier_outreach'`);
+    await db.query(`UPDATE system_settings SET value = (value - 'linear') || '{"ramp":[2]}'::jsonb WHERE key='supplier_outreach'`);
     const r1 = await supplierOutreach(ctx(day0));
     expect(r1).toMatchObject({ cap: 2, sent: 1 }); // 2/8 runs left → 1 this run
     const r2 = await supplierOutreach(ctx(new Date('2026-12-18T21:20:00Z')));
