@@ -10,8 +10,8 @@ import { promisify } from 'node:util';
 
 const scrypt = promisify(_scrypt) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
 
-export async function hashPassword(pw: string): Promise<string> {
-  if (pw.length < 12) throw new Error('password must be at least 12 characters');
+export async function hashPassword(pw: string, minLength = 12): Promise<string> {
+  if (pw.length < minLength) throw new Error(`password must be at least ${minLength} characters`);
   const salt = randomBytes(16);
   const key = await scrypt(pw, salt, 64);
   return `scrypt$${salt.toString('base64')}$${key.toString('base64')}`;

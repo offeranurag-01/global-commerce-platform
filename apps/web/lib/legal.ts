@@ -23,7 +23,7 @@ export const LEGAL: Record<string, LegalDoc> = {
     `Grievance officer (India): ${BUSINESS.grievanceOfficer}, ${CONTACT}, ${BUSINESS.phone}. Complaints are acknowledged within 48 hours and resolved within one month.`] },
   privacy: { title: 'Privacy policy', body: [
     `This policy explains what personal data ${B} collects, why, and your rights. Controller: ${ENTITY}.`,
-    'What we collect: account details you give us (email, password hash), saved items and alerts, orders you place with us directly, and, only with your consent, analytics about how you use the site.',
+    'What we collect: account details you give us (name, email, password hash, country, optional phone number, saved delivery addresses stored encrypted), one-time sign-in codes (kept only as a scrambled value and valid for 10 minutes), saved items and alerts, orders you place with us directly, and, only with your consent, analytics about how you use the site.',
     'What we do not do: we never store card details (payments are processed by PayPal), and we do not sell your personal data.',
     'Partner links: when you click to a partner store, that store receives a referral identifier from us. Their own privacy policy then applies.',
     'Retention: we keep data only as long as needed for the purpose or as the law requires. You can delete your account at any time.',
@@ -42,7 +42,7 @@ export const LEGAL: Record<string, LegalDoc> = {
     'Any paid placement, featured seller listing or sponsored product is labelled “Sponsored” where it appears.',
     'Sponsored placements are kept separate from our ranked results.'] },
   cookies: { title: 'Cookie policy', body: [
-    'Essential cookies: sign-in session, country selection and security. These are needed for the site to work.',
+    'Essential cookies: sign-in session, country selection and security. These are needed for the site to work. If you sign in to a shopper account we set a session cookie (bsid, up to 30 days) and a small marker (bs_in) that only tells the page to show “My account”.',
     'Analytics cookies: used only after you agree. You can change your choice at any time.',
     'Partner stores set their own cookies after you leave our site.'] },
   shipping: { title: 'Shipping policy', body: [

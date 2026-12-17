@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.7 — 17 Dec 2026 — Buyer accounts: sign-up, email-code login, forgot password, dashboard (S18.1)
+Owner: "make a login page and buyer dashboard. In login email otp required and forgot password should be there and also if new user they can make their profile".
+- /account/signup: name, email, country, optional phone, password (8+), optional deals emails. The account is created only after the 6-digit code emailed to the buyer is entered; details wait encrypted until then.
+- /account/login: email + password, then a 6-digit email code every time. /account/forgot: email code, then a new password; all other sessions end and a "password changed" email is sent.
+- /account dashboard: overview, orders (matched to the verified email, including orders placed before sign-up; tracking links), profile, saved addresses (encrypted, default address), price alerts (stop), rewards (referral link, vouchers), change password, delete account.
+- Header shows "Sign in" / "My account"; footer link; /account kept out of search engines (robots + noindex). Privacy and cookie policy updated.
+- Security: codes stored only as an HMAC, 10-min expiry, 5 tries, 60 s resend wait, 6 codes per email per hour, 120 per hour site-wide, 10/min/IP; 10 wrong passwords lock an email for 15 min; no account discovery (same answers for unknown emails); buyer sessions use their own cookie (`bsid`) and session kind and never pass admin checks; staff accounts cannot use buyer login or reset.
+- Migration 0031 (users.phone/email_verified_at, sessions.kind, email_otps, buyer_addresses, email kinds account_code/account_notice). New API controller apps/api/src/account.controller.ts; 19 integration tests.
+- Needs SMTP (already live). Without SMTP the forms say codes can't be sent; nothing is faked.
+
 ## 0.7.6 — 16 Dec 2026 — Products first, categories in one line (S4/S5 storefront)
 Owner: "when we click at any category no products are showing"; "make categories in dropdown in one liner"; "customers can see the products in front page ... like in amazon or flipkart".
 - Found live: 12 of 18 categories had no products (sports, auto, pet, office, industrial, AI, SaaS, digital, education, travel, services, garden, hobbies).
