@@ -67,6 +67,8 @@ describe('A45 price alerts', () => {
 describe('A60 daily owner email scorecard (rectification checklist 11)', () => {
   it('lists every section 11 metric from recorded data, with n/a where nothing is tracked', async () => {
     sent.length = 0;
+    await db.query(`INSERT INTO search_history (query, results, searched_at) VALUES ('Mini Projector', 0, now() - interval '24 hours'), ('mini projector', 0, now() - interval '24 hours'), ('gift for her', 0, now() - interval '24 hours')`);
+    await db.query(`INSERT INTO product_gaps (keyword, searches, status, attempts) VALUES ('mini projector', 2, 'not_found', 3)`);
     const r = await run('A60', { SMTP_USER: 'info@example.test', SMTP_PASSWORD: 'x', MAIL_DAILY_LIMIT: '50', OWNER_REPORT_EMAIL: 'owner@example.test' });
     expect(r.emailed).toBe('sent');
     const text = sent.find((m) => m.to === 'owner@example.test')?.text as string;
@@ -74,5 +76,8 @@ describe('A60 daily owner email scorecard (rectification checklist 11)', () => {
     for (const k of ['Genuine visits', 'zero results', 'Purchase-ready products', 'checkout completion', 'Affiliate clicks', 'Direct sales', 'AI cost', 'CAC', 'Operating profit', 'Agent tasks completed'])
       expect(text).toContain(k);
     expect(text).toContain('n/a until tracked');
+    expect(text).toContain('Unsuccessful searches (top 10)');
+    expect(text).toContain('"mini projector" x2: no US supplier match after 3 tries');
+    expect(text).toContain('"gift for her" x1: not picked up yet');
   });
 });

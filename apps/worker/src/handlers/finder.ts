@@ -45,7 +45,7 @@ export const productFinder: AgentHandler = async (ctx) => {
   // 2) Gaps the catalogue now covers are closed (A06 imported something, or a feed brought it).
   const stocked = (await ctx.db.query(`UPDATE product_gaps g SET status='stocked', updated_at=now() WHERE g.status IN ('open','added')
       AND EXISTS (SELECT 1 FROM products p JOIN offers o ON o.product_id=p.id AND o.status='active' WHERE p.status='active' AND NOT p.is_synthetic
-                   AND (p.search_tsv @@ plainto_tsquery('simple', g.keyword) OR p.title ILIKE '%' || g.keyword || '%')) RETURNING keyword`)).rows.map((r) => r.keyword);
+                   AND (to_tsvector('simple', p.title) @@ plainto_tsquery('simple', g.keyword) OR p.title ILIKE '%' || g.keyword || '%')) RETURNING keyword`)).rows.map((r) => r.keyword);
 
   // 3) Look for open gaps at the supplier: shopper requests first, then the most searched. CJ allows 1 call a second, so few per run.
   const perRun = Number(ctx.env.PRODUCT_FINDER_PER_RUN ?? 4), dailyCap = Number(ctx.env.PRODUCT_FINDER_DAILY_ADDS ?? 300);
