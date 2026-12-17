@@ -366,8 +366,7 @@ export const productCategorisation: AgentHandler = async (ctx) => {
     else await ctx.db.query(`UPDATE products SET status='needs_review', updated_at=now() WHERE id=$1 AND status='research'`, [p.id]);
   }
   // When the rules improve, products placed by older rules are re-checked (500 a run, resuming from a cursor). A product
-  // moves only when the new rules find nothing for its current category and a keyword match elsewhere, so a
-  // sensible existing choice is never overridden.
+  // moves only on clear evidence in its own title (see below), so a sensible existing choice is not overridden.
   const state = (await ctx.db.query(`SELECT value FROM system_settings WHERE key='category_recheck'`)).rows[0]?.value ?? {};
   let recheck: { checked: number; moved: number; done: boolean; examples: string[] } = { checked: 0, moved: 0, done: true, examples: [] };
   if (Number(state.version ?? 1) < CATEGORY_RULES_VERSION || state.cursor) {
@@ -379,12 +378,14 @@ export const productCategorisation: AgentHandler = async (ctx) => {
       const best = categoriseProduct(p.title, p.source_category, cats);
       // Only the product's own title counts as evidence here: a feed's broad category text ("Sports & Entertainment")
       // neither justifies a move nor protects a wrong placement.
-      if (!best || best.id === p.category_id || best.titleScore <= 0 || (best.titleScores.get(p.category_id) ?? 0) > 0) continue;
-      // A category the rules can't see (inactive, or a top-level one) is left alone.
-      if (!cats.some((c) => c.id === p.category_id)) continue;
+      // A product moves when its title has words for another category and either none for its current one (including a
+      // current category that is inactive or top-level, which the rules can't score) or clearly fewer (2+ points behind).
+      if (!best || best.id === p.category_id || best.titleScore <= 0) continue;
+      const current = best.titleScores.get(p.category_id) ?? 0;
+      if (current > 0 && best.titleScore < current + 2) continue;
       await ctx.db.query(`UPDATE products SET category_id=$2, updated_at=now() WHERE id=$1`, [p.id, best.id]);
       recheck.moved++;
-      if (recheck.examples.length < 5) recheck.examples.push(`${String(p.title).slice(0, 60)}: ${cats.find((c) => c.id === p.category_id)?.name ?? '?'} → ${best.name}`);
+      if (recheck.examples.length < 5) recheck.examples.push(`${String(p.title).slice(0, 60)}: ${cats.find((c) => c.id === p.category_id)?.name ?? 'inactive category'} → ${best.name}`);
     }
     const next = recheck.done ? { version: CATEGORY_RULES_VERSION, cursor: null, finishedAt: ctx.now.toISOString() }
       : { version: Number(state.version ?? 1), cursor: batch[batch.length - 1].id };
