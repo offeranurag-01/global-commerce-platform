@@ -1,16 +1,33 @@
 import Link from 'next/link';
 import { RfqForm } from '@/components/divisions/RfqForm';
-import { StatusBadge } from '@/components/divisions/StatusBadge';
+import { PageHero } from '@/components/ui/PageHero';
+import { Icon } from '@/components/ui/Icon';
 
 export const metadata = { title: 'Post a request for quotation (RFQ)', description: 'Tell BuySense what your business needs, how many and by when. Our agents look for it and suppliers can quote. Free for buyers.', alternates: { canonical: '/rfq/new' } };
 
 export default function NewRfq() {
   return (
-    <div className="mx-auto max-w-3xl px-4 py-10">
-      <p className="flex items-center gap-2 text-sm font-medium text-teal-700"><Link href="/rfq">BuySense RFQ</Link> <StatusBadge status="beta" /></p>
-      <h1 className="mt-1 text-3xl">Post a request for quotation</h1>
-      <p className="mt-2 text-ink-600">Our agents check our catalogue every hour and email real matches at or under your price per unit. Our team may also invite suppliers to quote. When you have quotes, compare them with the <Link href="/rfq/analyse" className="text-teal-700 underline">AI quotation analyser</Link>.</p>
-      <div className="mt-6"><RfqForm /></div>
-    </div>
+    <>
+      <PageHero parent={{ href: '/rfq', label: 'BuySense RFQ' }} status="beta" title="Request quotations" lead="Four fields and you are done. Agents check approved stores every hour and email real matches at or under your price per unit; our team may also invite suppliers to quote." />
+      <div className="container-page grid gap-8 py-10 lg:grid-cols-[1fr_340px]">
+        <RfqForm />
+        <aside className="space-y-4">
+          <div className="panel">
+            <h2 className="text-base">Already have quotes?</h2>
+            <p className="mt-1 text-sm text-ink-600">Paste 2 to 5 supplier quotes and see the best total offer, with the arithmetic shown.</p>
+            <Link href="/rfq/analyse" className="btn-ghost mt-3">Compare quotes<Icon name="arrow" size={16} /></Link>
+          </div>
+          <div className="panel">
+            <h2 className="text-base">Are you a supplier?</h2>
+            <p className="mt-1 text-sm text-ink-600">Apply to sell to BuySense buyers. Suppliers are reviewed before they can quote.</p>
+            <Link href="/supplier" className="btn-ghost mt-3">Become a supplier<Icon name="arrow" size={16} /></Link>
+          </div>
+          <ul className="space-y-2 px-1 text-sm text-ink-600">
+            <li className="flex gap-2"><Icon name="shield" size={18} className="text-teal-700" />We never buy, pay or accept a quote for you.</li>
+            <li className="flex gap-2"><Icon name="bell" size={18} className="text-teal-700" />At most one email a day, for 30 days. Stop any time.</li>
+          </ul>
+        </aside>
+      </div>
+    </>
   );
 }

@@ -6,7 +6,7 @@ import type pg from 'pg';
 import { z } from 'zod';
 import { randomBytes } from 'node:crypto';
 import { InjectPool } from './db.js';
-import { flagsFromEnv, selectPaymentProvider } from '@gacp/core';
+import { flagsFromEnv, selectPaymentProvider, buildTsQuery } from '@gacp/core';
 import { loadSession } from './auth.js';
 
 const Country = z.string().regex(/^[A-Z]{2}$/);
@@ -51,27 +51,40 @@ export class PublicController {
       // Browsing lists (home page): at most one product per brand/family first, so near-identical variants of one
       // brand cannot fill the page (owner 17 Dec: 16 near-identical jewellery listings on the US home page).
       diverse: z.enum(['1', 'true']).optional(),
+      sort: z.enum(['recommended']).optional(),
     }).safeParse(q);
     if (!p.success) throw new BadRequestException('invalid query');
-    const { q: text, country, excludeCountry, category, maxPrice, model, page, diverse } = p.data;
+    const { q: text, country, excludeCountry, category, maxPrice, model, page, diverse, sort } = p.data;
     const includeSynthetic = process.env.NODE_ENV !== 'production' && process.env.SHOW_SYNTHETIC === 'true';
-    const r = await this.db.query(`
+    // Search matching (redesign brief: synonyms): every word or one of its synonyms, prefix-matched; when nothing matches all
+    // words, any word ranks results (closest first). The title ILIKE keeps exact phrases working as before.
+    const run = (tsq: string) => this.db.query(`
       WITH best AS (
-        SELECT DISTINCT ON (o.product_id) o.product_id, o.price, o.currency_code, o.model, o.price_observed_at, o.country_code
+        SELECT DISTINCT ON (o.product_id) o.product_id, o.price, o.currency_code, o.model, o.price_observed_at, o.country_code, o.availability, o.delivery_info
           FROM offers o WHERE o.status='active' AND ($2::char(2) IS NULL OR o.country_code=$2) AND ($8::char(2) IS NULL OR o.country_code<>$8)
            AND ($5::text IS NULL OR ($5='affiliate' AND o.model IN ('affiliate','software_affiliate')) OR ($5='direct' AND o.model IN ('dropship','digital','print_on_demand')))
-         ORDER BY o.product_id, o.price)
-      SELECT p.id, p.slug, p.title, c.slug category, b.price::float, b.currency_code, b.model, b.price_observed_at, b.country_code,
+         ORDER BY o.product_id, (o.availability='in_stock') DESC, o.price),
+      demand AS (
+        SELECT o.product_id, count(*) n FROM affiliate_clicks k JOIN offers o ON o.id=k.offer_id WHERE k.clicked_at > now() - interval '30 days' GROUP BY 1)
+      SELECT p.id, p.slug, p.title, c.slug category, b.price::float, b.currency_code, b.model, b.price_observed_at, b.country_code, b.availability, b.delivery_info,
              (SELECT i.url FROM product_images i WHERE i.product_id=p.id ORDER BY i.sort_order LIMIT 1) image,
-             ts_rank(p.search_tsv, plainto_tsquery('simple', $1)) rank, count(*) OVER() total
-        FROM products p JOIN best b ON b.product_id=p.id LEFT JOIN categories c ON c.id=p.category_id
+             CASE WHEN $10 = '' THEN 0 ELSE ts_rank(p.search_tsv, to_tsquery('simple', $10)) END rank, count(*) OVER() total
+        FROM products p JOIN best b ON b.product_id=p.id LEFT JOIN categories c ON c.id=p.category_id LEFT JOIN demand d ON d.product_id=p.id
        WHERE p.status='active' AND p.merged_into IS NULL AND ($6 OR NOT p.is_synthetic)
-         AND ($1 = '' OR p.search_tsv @@ plainto_tsquery('simple', $1) OR p.title ILIKE '%' || $1 || '%')
+         AND ($1 = '' OR ($10 <> '' AND p.search_tsv @@ to_tsquery('simple', $10)) OR p.title ILIKE '%' || $1 || '%')
          AND ($3::text IS NULL OR c.slug=$3 OR c.slug LIKE $3 || '--%')
          AND ($4::numeric IS NULL OR b.price <= $4)
        ORDER BY CASE WHEN $9::boolean THEN row_number() OVER (PARTITION BY coalesce(p.brand_id::text, lower(split_part(p.title, ' ', 1) || ' ' || split_part(p.title, ' ', 2)))
-                                ORDER BY p.featured_rank NULLS LAST, p.published_at DESC NULLS LAST) END, CASE WHEN $1 = '' THEN p.featured_rank END NULLS LAST, rank DESC, p.published_at DESC NULLS LAST
-       LIMIT 24 OFFSET $7`, [text, country ?? null, category ?? null, maxPrice ?? null, model ?? null, includeSynthetic, (page - 1) * 24, excludeCountry ?? null, !!diverse]);
+                                ORDER BY p.featured_rank NULLS LAST, p.published_at DESC NULLS LAST) END,
+                -- Recommended order (home page): verified value first. In stock, a recent price check, a known delivery estimate,
+                -- shoppers' clicks in the last 30 days, then a photo. Commission is never an input (hard rule).
+                CASE WHEN $11::boolean THEN (CASE WHEN b.availability='in_stock' THEN 4 ELSE 0 END) + (CASE WHEN b.price_observed_at > now() - interval '3 days' THEN 2 ELSE 0 END)
+                  + (CASE WHEN b.delivery_info IS NOT NULL OR b.model IN ('dropship','digital','print_on_demand') THEN 1 ELSE 0 END) + least(coalesce(d.n, 0), 20) / 5.0
+                  + (CASE WHEN EXISTS (SELECT 1 FROM product_images i WHERE i.product_id=p.id) THEN 1 ELSE 0 END) END DESC NULLS LAST,
+                CASE WHEN $1 = '' THEN p.featured_rank END NULLS LAST, rank DESC, p.published_at DESC NULLS LAST
+       LIMIT 24 OFFSET $7`, [text, country ?? null, category ?? null, maxPrice ?? null, model ?? null, includeSynthetic, (page - 1) * 24, excludeCountry ?? null, !!diverse, tsq, sort === 'recommended']);
+    let r = await run(buildTsQuery(text, 'all'));
+    if (text && !r.rowCount) r = await run(buildTsQuery(text, 'any'));
     if (text) await this.db.query(`INSERT INTO search_history (query, country_code, results) VALUES ($1,$2,$3)`, [text.slice(0, 200), country ?? null, r.rowCount]);
     return { total: Number(r.rows[0]?.total ?? 0), page, results: r.rows.map(({ total, rank, ...x }) => x) };
   }
@@ -174,7 +187,8 @@ export class PublicController {
     const images = (await this.db.query(`SELECT url, alt_text FROM product_images WHERE product_id=$1 ORDER BY sort_order`, [p.id])).rows;
     const seo = (await this.db.query(`SELECT title, description FROM seo_metadata WHERE entity_type='product' AND entity_id=$1 AND locale='en'`, [p.id])).rows[0] ?? null;
     // Related products from the Internal Linking agent (A27); only live products with a current offer.
-    const related = (await this.db.query(`SELECT r.id, r.slug, r.title, c.name category, best.price::float price, best.currency_code, best.model, best.price_observed_at, l.reason
+    const related = (await this.db.query(`SELECT r.id, r.slug, r.title, c.name category, best.price::float price, best.currency_code, best.model, best.price_observed_at, l.reason,
+             (SELECT i.url FROM product_images i WHERE i.product_id=r.id ORDER BY i.sort_order LIMIT 1) image
         FROM product_links l JOIN products r ON r.id=l.related_id AND r.status='active' LEFT JOIN categories c ON c.id=r.category_id
         JOIN LATERAL (SELECT price, currency_code, model, price_observed_at FROM offers WHERE product_id=r.id AND status='active' ORDER BY price LIMIT 1) best ON true
        WHERE l.product_id=$1 ORDER BY l.score DESC LIMIT 6`, [p.id])).rows;

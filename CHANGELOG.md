@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.10.0 — 17 Dec 2026 — Frontend redesign (R1–R8)
+Owner brief (17 Dec): premium AI-first shopping and procurement site, from the owner's concept image. No feature, URL, agent, payment flow or SEO page removed.
+- R1 Design system: deep navy + teal + white + soft grey, Manrope (display) + Inter, shared classes in globals.css (buttons, cards, chips, badges, tables), own line-icon set (components/ui/Icon.tsx). BuySense logo unchanged.
+- R2 Header and nav: one sticky header (logo, Shop, Business, AI assistant, Get quotes, Developers "Soon", search, account, market), mobile menu, slim utility line with the affiliate disclosure. The separate division bar is folded into the main nav. Checkout gets its own minimal header and footer.
+- R3 Homepage: navy hero with the AI purchase search and examples, six entry tiles (Shop, Business, Ask AI, Get quotes, For sellers → /supplier, Developers), divisions, photo category cards, top picks for the visitor's country ranked by verified value (in stock, recently checked price, known delivery, real clicks; never commission), one deduplicated "under $25" row, business band (Request quotations, Become a supplier).
+- R4 Search: synonyms and plurals (cups → mug, earbuds → headphones…), all-words first then any-word fallback, `sort=recommended`.
+- R5 AI assistant: chat-style answer, "Best match within budget" / "Lowest price" cards, side-by-side table (price, budget fit, seller, delivery, stock, checked time), store price table; when nothing matches it says so and offers "Find it for me". Nothing invented.
+- R6 Business/RFQ: division pages split "Available now" from "Coming next"; RFQ form down to 4 required fields with the rest optional, then a progress view; quote analyser restyled. Links to /supplier and My RFQs (/account/rfqs).
+- R7 Product pages: supplier titles and descriptions rewritten from the listing itself (cleanTitle/cleanDescription in @gacp/core: drops HTML, logistics notes, keyword stuffing; pulls "Key: value" specs into the table), gallery, buy box with price, stock, seller, shipping, delivery, returns, real offer comparison, alternatives. No reviews, badges or discounts added.
+- R8 Checkout: two columns (form, sticky order summary with total, shipping, taxes, expected delivery), numbered steps, address autocomplete; PayPal flow and payload unchanged.
+- Audit: scripts/audit-site.mjs (Playwright) checks every page found (up to 150) on desktop and phone: status, JS errors, image alt text, one h1, sideways scroll, forms, searches and the checkout journey (submits only against a sandbox/test PayPal).
+
 ## 0.9.2 — 17 Dec 2026 — Supplier portal and buyer quote comparison (D16)
 Phase B of the owner's procurement mandate. Migration 0041 (supplier_accounts, supplier_catalog_items, rfq_quotes; email kinds supplier_notice, rfq_quote).
 - /supplier: a supplier signs in with a normal BuySense account, registers the company (terms checkbox), and waits for the owner to verify it. Registration creates an owner action; a matching partner prospect moves to "applied".

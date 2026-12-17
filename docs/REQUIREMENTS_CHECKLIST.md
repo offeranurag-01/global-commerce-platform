@@ -628,6 +628,17 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 - [ ] D16b New-RFQ alerts to verified suppliers, supplier catalogue → shop import, written supplier commission terms (owner)
 - [ ] D17 API keys, rate limits, metering, MCP server (Phase C)
 
+## Frontend redesign (owner 17 Dec 2026)
+- [x] R1 Design system (navy/teal, Manrope + Inter, shared components) — 0.10.0
+- [x] R2 Simpler header/nav, minimal checkout chrome — 0.10.0
+- [x] R3 AI-first homepage with divisions, entry tiles, category cards, country-ranked picks (no commission input) — 0.10.0
+- [x] R4 Search synonyms + any-word fallback — packages/core/test/listing-text.test.ts, apps/api tests
+- [x] R5 AI assistant comparison cards and tables, honest no-match + sourcing request — 0.10.0, audit
+- [x] R6 B2B/RFQ pages, simpler RFQ form, live vs coming-next — 0.10.0
+- [x] R7 Product page cleanup from verified listing text, gallery, buy box, offer comparison — listing-text tests
+- [x] R8 Two-column checkout with persistent summary — audit checkout journey (PayPal test double)
+- [ ] R9 Founder approval of the merge after before/after review
+
 ## Spec observations (found while reading)
 
 1. **S5 totals verified.** The 18 category targets sum to exactly 50,000 (checked in code). The planner rescales them proportionally for each milestone (1k, 5k, 10k, 25k).
