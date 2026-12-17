@@ -374,7 +374,8 @@ export const dynamicPricing: AgentHandler = async (ctx) => {
       if (cb.targetMargin == null || cb.minimumMargin == null) {
         // Feed-imported costs: margins come from the product's category (S10.3)
         // Print-on-demand items are personalised goods by nature, so their margin band is known even before A10 finds a category.
-        const key = o.margin_key ?? (o.model === 'print_on_demand' ? 'personalised' : null);
+        // Supplier items whose category has no margin band use the accessories band (25-40%), so they are not left unpriced.
+        const key = o.margin_key ?? (o.model === 'print_on_demand' ? 'personalised' : o.model === 'dropship' ? 'accessories' : null);
         const m = key ? DEFAULT_TARGET_MARGINS[key as string] : undefined;
         if (!m) { results.awaitingCategory++; continue; }
         cb.targetMargin = (m.min + m.max) / 2; cb.minimumMargin = m.min;

@@ -85,7 +85,9 @@ export class CheckoutController {
     if (route.provider !== 'paypal') throw new ConflictException({ reasons: ['BillDesk checkout is not built yet: awaiting merchant approval and API documentation'] });
 
     const offers = (await this.db.query(`
-      SELECT o.id, o.model, o.price::float price, o.shipping_price::float shipping, o.min_price::float min_price, o.currency_code, o.country_code,
+      SELECT o.id, o.model, o.price::float price,
+             -- Our own (supplier/POD) prices already include delivery (A15 prices over supplier cost + shipping): never charge it twice.
+             (CASE WHEN o.model IN ('dropship','print_on_demand') AND o.cost_breakdown IS NOT NULL THEN 0 ELSE o.shipping_price END)::float shipping, o.min_price::float min_price, o.currency_code, o.country_code,
              o.availability, o.status, o.is_synthetic, o.location_eligibility
         FROM offers o WHERE o.id = ANY($1::uuid[])`, [o.items.map((i) => i.offerId)])).rows;
     if (offers.length !== new Set(o.items.map((i) => i.offerId)).size) throw new NotFoundException('offer not found');

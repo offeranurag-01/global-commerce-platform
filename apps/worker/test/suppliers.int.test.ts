@@ -108,7 +108,9 @@ describe('Supplier APIs', () => {
     expect(offers).toHaveLength(3);
     expect(offers.every((o) => o.price === 0)).toBe(true);
     expect(offers.find((o) => o.model === 'print_on_demand')!.cost_breakdown.fixed.supplierCost).toBe(6.5);
-    expect(offers.filter((o) => o.cost_breakdown == null)).toHaveLength(1); // CJ P2: delivery unknown, not priceable
+    // CJ P2: delivery unknown, so it is costed over the flat US estimate (17 Dec) and marked as estimated.
+    expect(offers.filter((o) => o.cost_breakdown == null)).toHaveLength(0);
+    expect(offers.filter((o) => o.cost_breakdown?.shippingEstimated && o.cost_breakdown.fixed.shipping === 12)).toHaveLength(1);
 
     // a completed pass waits 6 hours before the next one
     expect((await run({ ...base, DROPSHIPPING_ENABLED: 'true' })).feeds).toBe(0);
@@ -129,7 +131,7 @@ describe('Supplier APIs', () => {
     // A published product that A14 marked out_of_stock while its offers waited still comes back once the gate opens.
     await db.query(`UPDATE products SET status='out_of_stock', published_at=now() WHERE id IN (SELECT product_id FROM offers WHERE cost_breakdown IS NOT NULL LIMIT 1)`);
     await job(liveEnv());
-    expect((await db.query(`SELECT count(*)::int n FROM offers WHERE status='active'`)).rows[0].n).toBe(2);
+    expect((await db.query(`SELECT count(*)::int n FROM offers WHERE status='active'`)).rows[0].n).toBe(3);
   });
 
   it('pipeline: imported supplier products get a category (A10), a price (A15) and go live (A09) once the gate is open', async () => {
@@ -142,14 +144,14 @@ describe('Supplier APIs', () => {
     expect(cats.find((r) => r.title.startsWith('LED desk lamp'))!.name).toBe('Lighting');
     expect(cats.find((r) => r.title === 'Mug')!.name).toBe('Cookware');
     const a15 = await job('A15');
-    expect(a15.repriced).toBe(2); // the CJ item with unknown delivery cost stays unpriced
+    expect(a15.repriced).toBe(3); // the CJ item with unknown delivery cost is priced over the flat estimate
     const priced = (await db.query(`SELECT price::float price, (cost_breakdown->'fixed'->>'supplierCost')::float cost, shipping_price::float ship FROM offers WHERE price > 0`)).rows;
     expect(priced.every((o) => o.price > o.cost + o.ship)).toBe(true);
     const a09 = await job('A09');
     expect(a09.threshold).toBe(40);
-    expect(a09.offersActivated.direct).toBe(2);
+    expect(a09.offersActivated.direct).toBe(3);
     const live = (await db.query(`SELECT p.title FROM products p JOIN offers o ON o.product_id=p.id AND o.status='active' WHERE p.status='active' ORDER BY 1`)).rows.map((r) => r.title);
-    expect(live).toEqual(['LED desk lamp P1', 'Mug']);
+    expect(live).toEqual(['LED desk lamp P1', 'LED desk lamp P2', 'Mug']);
   });
 
   it('owner "make all products live": own products priced above their floor go live even below the score threshold; unpriced ones do not', async () => {
@@ -160,9 +162,9 @@ describe('Supplier APIs', () => {
       await db.query(`INSERT INTO product_images (product_id, url, usage_rights) SELECT id, 'https://img.test/' || id || '.jpg', 'supplier' FROM products p
         WHERE NOT EXISTS (SELECT 1 FROM product_images i WHERE i.product_id=p.id)`);
       const r = await processJob(db, liveEnv(), { id: `o-${Math.random()}`, data: { agentCode: 'A09', trigger: 'manual' }, attemptsMade: 0, opts: { attempts: 1 } } as never) as any;
-      expect(r.ownProductsPublishedByOwnerDecision).toBe(2);
+      expect(r.ownProductsPublishedByOwnerDecision).toBe(3);
       const live = (await db.query(`SELECT p.title FROM products p JOIN offers o ON o.product_id=p.id AND o.status='active' WHERE p.status='active' ORDER BY 1`)).rows.map((x) => x.title);
-      expect(live).toEqual(['LED desk lamp P1', 'Mug']);
+      expect(live).toEqual(['LED desk lamp P1', 'LED desk lamp P2', 'Mug']);
     } finally { await db.query(`UPDATE business_targets SET value='40' WHERE key='publish_threshold'`); }
   });
 

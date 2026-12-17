@@ -92,14 +92,14 @@ export class PublicController {
   @Get('catalog/merchant-feed')
   async merchantFeed() {
     const r = await this.db.query(`
-      SELECT DISTINCT ON (p.id) p.id, p.slug, p.title, p.description, b.name brand, c.name category, o.price::float price, o.currency_code, o.shipping_price::float shipping,
+      SELECT DISTINCT ON (p.id) p.id, p.slug, p.title, p.description, b.name brand, c.name category, o.price::float price, o.currency_code, (CASE WHEN o.model IN ('dropship','print_on_demand') AND o.cost_breakdown IS NOT NULL THEN 0 ELSE o.shipping_price END)::float shipping,
              (SELECT i.url FROM product_images i WHERE i.product_id=p.id ORDER BY i.sort_order LIMIT 1) image
         FROM products p JOIN offers o ON o.product_id=p.id LEFT JOIN brands b ON b.id=p.brand_id LEFT JOIN categories c ON c.id=p.category_id
        WHERE p.status='active' AND p.merged_into IS NULL AND NOT p.is_synthetic
          AND o.status='active' AND o.model IN ('dropship','print_on_demand') AND o.country_code='US' AND o.currency_code='USD'
-         AND o.availability='in_stock' AND o.shipping_price IS NOT NULL AND o.price > 0
+         AND o.availability='in_stock' AND o.cost_breakdown IS NOT NULL AND o.price > 0
          AND EXISTS (SELECT 1 FROM product_images i WHERE i.product_id=p.id)
-       ORDER BY p.id, o.price + o.shipping_price
+       ORDER BY p.id, o.price
        LIMIT 5000`);
     return { items: r.rows };
   }
@@ -161,7 +161,7 @@ export class PublicController {
       LEFT JOIN categories c ON c.id=p.category_id LEFT JOIN brands b ON b.id=p.brand_id WHERE p.slug=$1 AND p.status IN ('active','out_of_stock')`, [slug])).rows[0];
     if (!p) throw new NotFoundException();
     const { embedding, search_tsv, ...product } = p;
-    const offers = (await this.db.query(`SELECT o.id, o.model, o.price::float, o.currency_code, o.list_price::float, o.availability, o.delivery_info, o.shipping_price::float shipping_price,
+    const offers = (await this.db.query(`SELECT o.id, o.model, o.price::float, o.currency_code, o.list_price::float, o.availability, o.delivery_info, (CASE WHEN o.model IN ('dropship','print_on_demand') AND o.cost_breakdown IS NOT NULL THEN 0 ELSE o.shipping_price END)::float shipping_price,
         o.price_observed_at, o.country_code, m.name merchant, m.rating::float merchant_rating, o.source_url
         FROM offers o LEFT JOIN merchants m ON m.id=o.merchant_id
        WHERE o.product_id=$1 AND o.status='active' AND ($2::char(2) IS NULL OR o.country_code=$2) ORDER BY o.price`, [p.id, country && Country.safeParse(country).success ? country : null])).rows;

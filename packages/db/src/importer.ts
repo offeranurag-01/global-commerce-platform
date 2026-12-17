@@ -13,7 +13,7 @@ import { slugify } from './seed.js';
 export interface FeedRow {
   id: string; name: string; merchant_name: string; programme_id: string | null; supplier_id: string | null;
   model: string; country_code: string; default_currency: string; links_are_tracked: boolean;
-  usage_authorisation: string; image_usage_rights: string | null; default_commission_rate: number | string | null;
+  usage_authorisation: string; image_usage_rights: string | null; default_commission_rate: number | string | null; source?: string | null;
 }
 
 const DIRECT = ['dropship', 'print_on_demand'];
@@ -29,10 +29,17 @@ async function costDefaults(db: pg.Pool) {
 }
 
 /** Supplier feeds give OUR COST, not a selling price. The selling price is set later by dynamic pricing (A15). */
-function costBreakdown(it: FeedItem, d: Awaited<ReturnType<typeof costDefaults>>) {
-  if (it.shipping == null) return null; // delivery cost unknown → cannot price (S7.6)
+function costBreakdown(it: FeedItem, d: Awaited<ReturnType<typeof costDefaults>>, model?: string, source?: string | null) {
+  // Delivery cost unknown: CJdropshipping items (its freight quote often fails) are priced over a conservative flat
+  // estimate, SUPPLIER_FALLBACK_SHIPPING_USD (default 12), so they can be sold; the price includes delivery (17 Dec, owner:
+  // "make all products live"). Other feeds stay unpriced (S7.6).
+  const fallback = Number(process.env.SUPPLIER_FALLBACK_SHIPPING_USD ?? 12);
+  const estimated = it.shipping == null && model === 'dropship' && source === 'api:cj' && it.currency === 'USD' && fallback > 0;
+  if (it.shipping == null && !estimated) return null;
+  const shipping = estimated ? fallback : it.shipping!;
   return {
-    fixed: { supplierCost: it.price, shipping: it.shipping, packaging: d.packaging, paymentFixedFee: d.paymentFixedFee, dutiesAndTaxes: d.dutiesAndTaxes },
+    ...(estimated ? { shippingEstimated: true } : {}),
+    fixed: { supplierCost: it.price, shipping, packaging: d.packaging, paymentFixedFee: d.paymentFixedFee, dutiesAndTaxes: d.dutiesAndTaxes },
     rates: { paymentProcessingRate: d.paymentProcessingRate, fxRate: d.fxRate, returnProvisionRate: d.returnProvisionRate, replacementProvisionRate: d.replacementProvisionRate, riskReserveRate: d.riskReserveRate },
     targetMargin: null, minimumMargin: null, // filled from the product's category by A15
     source: 'feed + direct_cost_defaults',
@@ -117,7 +124,7 @@ export async function importFeedItems(db: pg.Pool, feed: FeedRow, items: FeedIte
 
           const tracked = feed.links_are_tracked ? it.url : null;
           const direct = DIRECT.includes(feed.model);
-          const cb = direct ? costBreakdown(it, defaults) : null;
+          const cb = direct ? costBreakdown(it, defaults, feed.model, feed.source) : null;
           if (existing && it.category) await client.query(`UPDATE products SET source_category=$2 WHERE id=$1 AND source_category IS NULL`, [existing.product_id, it.category.slice(0, 300)]);
           if (existing && direct) {
             // Price is ours (A15); the feed updates cost and stock only.
