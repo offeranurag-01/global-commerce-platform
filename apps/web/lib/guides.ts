@@ -378,6 +378,10 @@ export const GUIDES: Guide[] = [
         'India exports textiles and garments, home textiles, handicrafts and home decor, leather goods, jewellery, engineering and auto parts, chemicals, spices and packaged food, among much else. Many suppliers are small and medium manufacturers who also make for overseas brands, so minimum order quantities can be lower than buyers expect.',
         'Quality, lead times and paperwork vary a great deal between suppliers, so the checks below matter more than where you found the supplier.',
       ] },
+      { h: 'US importers and tariffs in 2026–27', p: [
+        'Many US importers are moving some sourcing from China to India or adding India as a second source. US tariff rates on Indian and Chinese goods changed several times during 2025 and 2026, so any figure you read in an article may already be out of date.',
+        'Before you order, look up the current duty for your product’s HTS code in the official Harmonized Tariff Schedule (hts.usitc.gov) and check U.S. Customs and Border Protection (cbp.gov) for any extra duties that apply to the country of origin, or ask a licensed customs broker. Then put that duty into your landed-cost comparison rather than comparing unit prices.',
+      ] },
       { h: 'Step 1: Shortlist and verify suppliers', p: [
         'Collect three to five suppliers for the same product. Then confirm that each is a real, registered business before you share drawings or pay anything:',
       ], list: [
