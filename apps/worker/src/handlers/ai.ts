@@ -202,7 +202,7 @@ export const shoppingAssistant: AgentHandler = async (ctx) => {
 /** Shopping requests: at most one email a day per request, only products not sent before, only real active offers at or under budget. */
 async function workShoppingRequests(ctx: AgentContext) {
   const expired = (await ctx.db.query(`UPDATE shopping_requests SET active=false WHERE active AND expires_at < now() RETURNING id`)).rowCount ?? 0;
-  const due = (await ctx.db.query(`SELECT id, email, request_text, terms, max_price::float max_price, currency_code, country_code, stop_token, sent_product_ids
+  const due = (await ctx.db.query(`SELECT id, email, request_text, terms, max_price::float max_price, currency_code, country_code, stop_token, sent_product_ids, brand, expires_at
       FROM shopping_requests WHERE active AND confirmed_at IS NOT NULL AND (last_notified_at IS NULL OR last_notified_at < now() - interval '20 hours')
      ORDER BY last_notified_at NULLS FIRST LIMIT 200`)).rows;
   const site = ctx.env.SITE_URL ?? 'https://buysense.online'; const brand = ctx.env.BRAND_NAME ?? 'BuySense';
@@ -216,13 +216,14 @@ async function workShoppingRequests(ctx: AgentContext) {
        WHERE p.status='active' AND p.merged_into IS NULL AND NOT p.is_synthetic AND NOT (p.id = ANY($5::uuid[]))
          AND (p.search_tsv @@ plainto_tsquery('simple', $1) OR p.title ILIKE '%' || $1 || '%')
          AND b.price <= $2
-       ORDER BY b.price LIMIT 5`, [q.terms, q.max_price, q.currency_code, q.country_code, q.sent_product_ids])).rows;
+         AND ($6::text IS NULL OR EXISTS (SELECT 1 FROM brands br WHERE br.id=p.brand_id AND br.name ILIKE $6) OR p.title ILIKE '%' || $6 || '%')
+       ORDER BY b.price LIMIT 5`, [q.terms, q.max_price, q.currency_code, q.country_code, q.sent_product_ids, q.brand ? String(q.brand).replace(/[%_\\]/g, '') : null])).rows;
     if (!matches.length) { noMatch++; continue; }
     const stop = `${site}/api/requests/stop?token=${q.stop_token}`;
     const lines = matches.map((m, i) => `${i + 1}. ${m.title}\n   From ${m.price} ${m.currency_code}${m.stores > 1 ? ` (compared across ${m.stores} stores)` : ''}\n   ${site}/p/${m.slug}`).join('\n\n');
     const res = await sendMail(ctx.db, ctx.env, { kind: 'request_match', to: q.email, relatedId: q.id, listUnsubscribe: stop,
       subject: `${matches.length} new match${matches.length > 1 ? 'es' : ''} for "${clean(q.request_text, 60)}"`,
-      text: `You asked ${brand} to look for: "${clean(q.request_text, 300)}" up to ${q.max_price} ${q.currency_code}.\n\nThese products in our catalogue match right now:\n\n${lines}\n\nNothing has been bought. Open a product to see every store's current price and decide for yourself. Prices come from partner stores and can change at any time; we may earn a commission if you buy, which never changes the order shown.\n\nStop this request: ${stop}\n\n${brand}`,
+      text: `You asked ${brand} to look for: "${clean(q.request_text, 300)}"${q.brand ? ` (brand: ${clean(q.brand, 60)})` : ''} up to ${q.max_price} ${q.currency_code}${q.country_code ? `, delivered to ${q.country_code}` : ''}. This watch runs until ${new Date(q.expires_at).toISOString().slice(0, 10)}.\n\nThese products in our catalogue match right now:\n\n${lines}\n\nNothing has been bought. Open a product to see every store's current price and decide for yourself. Prices come from partner stores and can change at any time; we may earn a commission if you buy, which never changes the order shown.\n\nStop this request: ${stop}\n\n${brand}`,
     });
     if (res.status === 'sent') {
       emailed++;

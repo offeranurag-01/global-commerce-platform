@@ -3,10 +3,12 @@ const nextConfig = {
   transpilePackages: ['@gacp/core'],
   poweredByHeader: false,
   async headers() {
-    return [{ source: '/:path*', headers: [
-      { key: 'X-Frame-Options', value: 'DENY' },
-      { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
-    ] }];
+    // Every page refuses to be framed, except the free embeddable widgets under /embed (owner 18 Dec 2026), which other
+    // websites show in an iframe. Those pages hold no account, checkout or admin features.
+    return [
+      { source: '/:path*', headers: [{ key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' }] },
+      { source: '/((?!embed(?:/|$)).*)', headers: [{ key: 'X-Frame-Options', value: 'DENY' }] },
+    ];
   },
   async rewrites() {
     // In development the browser talks to the API through Next; in production Caddy routes /api and /go.

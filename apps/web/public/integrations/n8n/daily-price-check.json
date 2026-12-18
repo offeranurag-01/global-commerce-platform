@@ -1,0 +1,135 @@
+{
+  "name": "BuySense: daily price check (buy now or wait)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 24
+            }
+          ]
+        }
+      },
+      "name": "Every day",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "a1"
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ [{\"slug\":\"replace-with-product-slug\"}] }}",
+        "options": {}
+      },
+      "name": "Products to check",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ],
+      "id": "a2"
+    },
+    {
+      "parameters": {
+        "url": "=https://buysense.online/api/v1/products/{{ $json.slug }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-API-Key",
+              "value": "={{ $env.BUYSENSE_API_KEY }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "BuySense product",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "id": "a3"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.buyTiming.verdict }}",
+              "rightValue": "good_price",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Good price today?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        0
+      ],
+      "id": "a4"
+    }
+  ],
+  "connections": {
+    "Every day": {
+      "main": [
+        [
+          {
+            "node": "Products to check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Products to check": {
+      "main": [
+        [
+          {
+            "node": "BuySense product",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "BuySense product": {
+      "main": [
+        [
+          {
+            "node": "Good price today?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "pinData": {}
+}

@@ -24,6 +24,7 @@ import { AdminGuard } from './auth.js';
 import { sha256 } from './security.js';
 import { loadBuyer } from './account.controller.js';
 import { DivisionsController } from './divisions.controller.js';
+import { PublicController } from './public.controller.js';
 
 const MAX_KEYS = 3;
 const site = () => (process.env.SITE_URL ?? 'https://buysense.online').replace(/\/$/, '');
@@ -156,6 +157,8 @@ export class ApiV1Controller {
   @Post('quotes/compare') @HttpCode(200) compare(@Body() body: unknown) { return compareQuotesApi(body); }
   /** Same as the /rfq/new form: the buyer gets a confirmation email; nothing happens until they confirm. */
   @Post('rfqs') @HttpCode(201) rfq(@Body() body: unknown) { return new DivisionsController(this.db).rfq(body); }
+  /** Price Watch (owner 18 Dec 2026): same as /watch; the shopper confirms by email before anything is sent. */
+  @Post('watches') @HttpCode(201) watch(@Body() body: unknown) { return new PublicController(this.db).shoppingRequest(body, true); }
   @Get('usage') me(@Req() req: KeyedRequest) { return usage(this.db, req.apiKey!.keyId); }
 }
 
@@ -183,6 +186,12 @@ export const MCP_TOOLS = [
     inputSchema: { type: 'object', properties: { email: { type: 'string' }, product: { type: 'string' }, quantity: { type: 'integer' }, max_unit_price: { type: 'number' },
       currency: { type: 'string', description: '3 letters, e.g. USD' }, needed_by: { type: 'string', description: 'YYYY-MM-DD' }, country: { type: 'string' }, company: { type: 'string' }, details: { type: 'string' } },
       required: ['email', 'product', 'quantity', 'max_unit_price', 'currency'] },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true } },
+  { name: 'create_price_watch', title: 'Start a BuySense Price Watch',
+    description: 'Watch for a product for your user: BuySense checks live offers from authorised stores every hour and emails matches at or under the maximum price (optionally a preferred brand and delivery country) for 30, 60 or 90 days. Only with the user\'s consent: they receive an email and must confirm it. Nothing is bought or charged.',
+    inputSchema: { type: 'object', properties: { email: { type: 'string' }, product: { type: 'string', description: 'What to watch for, e.g. "27-inch 4K monitor"' }, max_price: { type: 'number' },
+      currency: { type: 'string', description: '3 letters, e.g. USD' }, brand: { type: 'string' }, country: { type: 'string', description: '2-letter delivery country' }, days: { type: 'integer', enum: [30, 60, 90] } },
+      required: ['email', 'product', 'max_price', 'currency'] },
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true } },
 ];
 
@@ -218,7 +227,7 @@ export class McpController {
         const asked = String(body.params?.protocolVersion ?? '');
         return void reply({ protocolVersion: MCP_VERSIONS.includes(asked) ? asked : MCP_VERSIONS[0], capabilities: { tools: { listChanged: false } },
           serverInfo: { name: 'buysense', title: 'BuySense', version: '1.0.0' },
-          instructions: 'BuySense product search, offers, quote comparison and RFQs. Read-only except create_rfq, which needs the user\'s email confirmation. Never buys or pays.' });
+          instructions: 'BuySense product search, offers, quote comparison and RFQs. Read-only except create_rfq and create_price_watch, which need the user\'s email confirmation. Never buys or pays.' });
       }
       case 'ping': return void reply({});
       case 'tools/list': return void reply({ tools: MCP_TOOLS });
@@ -229,6 +238,8 @@ export class McpController {
           const out = name === 'search_products' ? await searchProducts(this.db, { q: a.query, country: a.country, maxPrice: a.max_price, limit: a.limit })
             : name === 'get_product' ? await getProduct(this.db, String(a.slug ?? ''))
             : name === 'compare_quotes' ? compareQuotesApi({ quotes: a.quotes, quantity: a.quantity, neededWithinDays: a.needed_within_days })
+            : name === 'create_price_watch' ? await new PublicController(this.db).shoppingRequest({ email: a.email, request: a.product, maxPrice: a.max_price, currency: typeof a.currency === 'string' ? a.currency.toUpperCase() : a.currency,
+                brand: a.brand, country: typeof a.country === 'string' ? a.country.toUpperCase() : undefined, days: a.days }, true)
             : await new DivisionsController(this.db).rfq({ email: a.email, product: a.product, quantity: a.quantity, maxUnitPrice: a.max_unit_price, currency: typeof a.currency === 'string' ? a.currency.toUpperCase() : a.currency,
                 neededBy: a.needed_by, country: typeof a.country === 'string' ? a.country.toUpperCase() : undefined, company: a.company, details: a.details });
           return void reply({ content: [{ type: 'text', text: JSON.stringify(out) }], structuredContent: out, isError: false });

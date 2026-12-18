@@ -1,0 +1,356 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "BuySense",
+    "version": "1.1.0",
+    "description": "Search products with live offers, check whether today's price is good or high versus the last 90 days, and compare supplier quotes by total cost.\n\n**You need your own free BuySense API key.** Create it at https://buysense.online/developers/keys and send it in the X-API-Key header. Free beta: 1,000 calls a day, 60 a minute per key.\n\nDocs: https://buysense.online/developers/docs . MCP server for AI agents: https://buysense.online/api/mcp"
+  },
+  "servers": [
+    {
+      "url": "https://buysense.online/api"
+    }
+  ],
+  "paths": {
+    "/v1/products": {
+      "get": {
+        "summary": "Search products",
+        "description": "Products matching a query with their lowest live offer, ranked by relevance then price.",
+        "operationId": "searchProducts",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ApiKey"
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "example": "mesh office chair"
+            },
+            "description": "What to find"
+          },
+          {
+            "name": "country",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "example": "US"
+            },
+            "description": "2-letter delivery country"
+          },
+          {
+            "name": "maxPrice",
+            "in": "query",
+            "schema": {
+              "type": "number",
+              "example": 200
+            },
+            "description": "Highest acceptable price"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 10
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Search results"
+          }
+        }
+      }
+    },
+    "/v1/products/{slug}": {
+      "get": {
+        "summary": "Product offers and buy timing",
+        "description": "All live offers for one product (price, shipping, currency, seller, when the price was checked) and buyTiming: whether today's lowest price is good, typical or high against the last 90 days. Not a forecast.",
+        "operationId": "getProduct",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ApiKey"
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Product slug from Search products"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Product with offers"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/v1/quotes/compare": {
+      "post": {
+        "summary": "Compare supplier quotes",
+        "description": "Total-cost comparison of 2-20 supplier quotes with a delivery deadline check. No currency conversion: quotes in a minority currency are not ranked.",
+        "operationId": "compareQuotes",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "quotes"
+                ],
+                "properties": {
+                  "quantity": {
+                    "type": "integer"
+                  },
+                  "neededWithinDays": {
+                    "type": "integer"
+                  },
+                  "quotes": {
+                    "type": "array",
+                    "minItems": 2,
+                    "maxItems": 20,
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "supplier": {
+                          "type": "string"
+                        },
+                        "currency": {
+                          "type": "string"
+                        },
+                        "unitPrice": {
+                          "type": "number"
+                        },
+                        "quantity": {
+                          "type": "number"
+                        },
+                        "shipping": {
+                          "type": "number"
+                        },
+                        "tax": {
+                          "type": "number"
+                        },
+                        "otherFees": {
+                          "type": "number"
+                        },
+                        "deliveryDays": {
+                          "type": "number"
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "example": {
+                "quantity": 100,
+                "neededWithinDays": 21,
+                "quotes": [
+                  {
+                    "supplier": "A",
+                    "currency": "USD",
+                    "unitPrice": 12.5,
+                    "quantity": 100,
+                    "shipping": 80,
+                    "tax": 0,
+                    "otherFees": 0,
+                    "deliveryDays": 14
+                  },
+                  {
+                    "supplier": "B",
+                    "currency": "USD",
+                    "unitPrice": 11.9,
+                    "quantity": 100,
+                    "shipping": 160,
+                    "deliveryDays": 30
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Ranked comparison"
+          },
+          "400": {
+            "description": "Invalid quotes"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ApiKey"
+          }
+        ]
+      }
+    },
+    "/v1/rfqs": {
+      "post": {
+        "summary": "Post a request for quotation",
+        "operationId": "createRfq",
+        "description": "The buyer receives an email and must confirm; verified suppliers can then quote. Nothing is bought or charged.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ApiKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "email",
+                  "product",
+                  "quantity",
+                  "maxUnitPrice",
+                  "currency"
+                ],
+                "properties": {
+                  "email": {
+                    "type": "string"
+                  },
+                  "product": {
+                    "type": "string"
+                  },
+                  "quantity": {
+                    "type": "integer"
+                  },
+                  "maxUnitPrice": {
+                    "type": "number"
+                  },
+                  "currency": {
+                    "type": "string",
+                    "example": "USD"
+                  },
+                  "neededBy": {
+                    "type": "string",
+                    "example": "2027-02-01"
+                  },
+                  "country": {
+                    "type": "string"
+                  },
+                  "company": {
+                    "type": "string"
+                  },
+                  "details": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created; confirmation email sent"
+          }
+        }
+      }
+    },
+    "/v1/watches": {
+      "post": {
+        "summary": "Start a Price Watch",
+        "operationId": "createPriceWatch",
+        "description": "BuySense checks live offers from authorised stores every hour and emails matches at or under maxPrice (optional brand and delivery country) for 30, 60 or 90 days. The shopper must confirm by email first.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ApiKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "email",
+                  "request",
+                  "maxPrice",
+                  "currency"
+                ],
+                "properties": {
+                  "email": {
+                    "type": "string"
+                  },
+                  "request": {
+                    "type": "string",
+                    "example": "27-inch 4K monitor"
+                  },
+                  "maxPrice": {
+                    "type": "number"
+                  },
+                  "currency": {
+                    "type": "string",
+                    "example": "USD"
+                  },
+                  "brand": {
+                    "type": "string"
+                  },
+                  "country": {
+                    "type": "string",
+                    "example": "US"
+                  },
+                  "days": {
+                    "type": "integer",
+                    "enum": [
+                      30,
+                      60,
+                      90
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created; confirmation email sent"
+          }
+        }
+      }
+    },
+    "/v1/usage": {
+      "get": {
+        "summary": "Your key's usage",
+        "operationId": "usage",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ApiKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Usage today"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "ApiKey": {
+        "name": "X-API-Key",
+        "in": "header",
+        "required": true,
+        "description": "Your own free BuySense API key. Create one in a minute at https://buysense.online/developers/keys (free beta: 1,000 calls a day).",
+        "schema": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

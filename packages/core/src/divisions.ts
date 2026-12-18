@@ -49,7 +49,7 @@ export const DIVISIONS: Division[] = [
     revenue: 'The free tier stays free. A paid monthly plan (BuySense AI Pro) is planned; nothing is charged today.',
     features: [
       { key: 'assistant', name: 'AI shopping assistant', text: 'Ask in plain words. It searches our partner stores and compares their real prices.', status: 'live', href: '/assistant', capability: 2 },
-      { key: 'request', name: 'Universal purchase request', text: 'Describe anything you want to buy and a budget; agents watch for real matches for 30 days.', status: 'live', href: '/assistant#find-it', capability: 1 },
+      { key: 'request', name: 'Price Watch', text: 'Product, maximum price, preferred brand and delivery country: agents check partner stores hourly and email matches for up to 90 days.', status: 'live', href: '/watch', capability: 1 },
       { key: 'budget', name: 'AI budget manager', text: 'Your budget plus your list gives the best set of products that fits.', status: 'beta', href: '/ai/budget', capability: 7 },
       { key: 'alternatives', name: 'Replacement finder', text: 'Compatible, cheaper alternatives to expensive products.', status: 'live', href: '/search', capability: 15 },
       { key: 'personal', name: 'Personal purchasing agent (Pro)', text: 'Learns your preferences and buying history (only if you opt in) to shortlist what suits you.', status: 'early_access', capability: 14 },
@@ -76,6 +76,7 @@ export const DIVISIONS: Division[] = [
       { key: 'quotes', name: 'Quotation analysis API', text: 'Send supplier quotes, get a total-cost comparison.', status: 'beta', capability: 12, href: '/developers/docs' },
       { key: 'mcp', name: 'MCP server for AI agents', text: 'Connect Claude or any MCP client to search products, compare quotes and post RFQs (the user confirms by email).', status: 'beta', href: '/developers/docs' },
       { key: 'keys', name: 'Self-serve API keys', text: 'Create and revoke keys from your BuySense account and see your usage.', status: 'beta', href: '/developers/keys' },
+      { key: 'integrations', name: 'SDK, n8n templates and widgets', text: 'JavaScript SDK, OpenAPI file, ready n8n workflows, Claude/ChatGPT MCP setup and free website widgets.', status: 'beta', href: '/developers/integrations' },
       { key: 'agents', name: 'Agent checkout standards', text: 'Support for agent purchasing standards such as the Agentic Commerce Protocol is planned.', status: 'in_development' },
     ],
   },

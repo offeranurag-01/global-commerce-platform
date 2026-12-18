@@ -7,6 +7,8 @@ import { usePathname } from 'next/navigation';
  */
 export function ChromeSwitch({ full, minimal, hideOn = ['/checkout'] }: { full: React.ReactNode; minimal?: React.ReactNode; hideOn?: string[] }) {
   const path = usePathname() ?? '/';
+  // Embeddable widgets (owner 18 Dec 2026) render inside other websites' iframes: no site chrome at all there.
+  if (path === '/embed' || path.startsWith('/embed/')) return null;
   const hidden = hideOn.some((p) => path === p || path.startsWith(`${p}/`));
   return <>{hidden ? minimal ?? null : full}</>;
 }

@@ -59,6 +59,10 @@ describe('single-process server', () => {
     expect(page.headers['x-content-type-options']).toBe('nosniff');
     expect(page.headers['content-security-policy']).toContain("frame-ancestors 'none'");
     expect(page.headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
+    // Free widgets (owner 18 Dec 2026) may be framed by other websites; nothing else may.
+    const embed = await request(app).get('/embed/quote').set('X-Forwarded-For', '198.51.100.7');
+    expect(embed.headers['content-security-policy']).toContain('frame-ancestors *');
+    expect((await request(app).get('/embedded').set('X-Forwarded-For', '198.51.100.7')).headers['content-security-policy']).toContain("frame-ancestors 'none'");
     const scanner = { 'X-Forwarded-For': '203.0.113.66', 'user-agent': 'zgrab/0.x' };
     for (const p of ['/.env', '/wp-login.php', '/.git/config', '/phpmyadmin/', '/vendor/phpunit/x']) await request(app).get(p).set(scanner).expect(404);
     await request(app).get('/categories').set(scanner).expect(403);            // blocked after 5 probes

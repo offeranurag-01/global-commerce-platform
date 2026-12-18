@@ -96,3 +96,12 @@ Accounts exist (14 Dec) for CJdropshipping, Printful and Printify under info@buy
 | 7.3 🟠 | Printify personal access token; create a shop of type "API / custom integration" and your products in it | Printify → My account → Connections → Personal access tokens | `PRINTIFY_API_TOKEN` (+ `PRINTIFY_SHOP_ID` if several shops) |
 | 7.4 🟠 | After each key: redeploy, then Admin → Settings → **Test CJdropshipping / Printful / Printify**; send me the result lines | Admin | — |
 | 7.5 🟠 | Products import only after `DROPSHIPPING_ENABLED=true` (needs 4.3 and 4.3a first). Selling prices are set by the pricing agent from cost + delivery; products with unknown delivery cost stay unpriced | Hostinger env | `DROPSHIPPING_ENABLED`, optional `SUPPLIER_SHIP_TO` (default US) |
+
+## 8. Distribution: extension, AI platforms (owner 18 Dec 2026)
+| # | Action | Why | Where | Cost |
+|---|---|---|---|---|
+| 8.1 🟢 | Register a Chrome Web Store developer account (owner's Google login), then upload `apps/web/public/downloads/buysense-extension.zip`, fill the privacy practices form (data: product name + store country only) and add 3 screenshots | Puts the BuySense extension in the Chrome store (installs today need "Load unpacked") | chrome.google.com/webstore/devconsole | One-time USD 5 |
+| 8.2 🟢 | Microsoft Edge Add-ons: Partner Center account, upload the same zip | Edge users | partner.microsoft.com → Edge | Free |
+| 8.3 🟢 | Firefox Add-ons (AMO) account; tell Claude so it adds the Firefox id to the manifest first | Firefox users | addons.mozilla.org/developers | Free |
+| 8.4 🟢 | Apply as a merchant for ChatGPT product discovery / Instant Checkout (business identity, product feed, payments) | Products shown inside ChatGPT shopping answers | chatgpt.com/merchants | Free to apply; OpenAI decides eligibility |
+| 8.5 🟢 | npm account (or org `buysense`) if you want the SDK published to npm; the SDK already downloads from /sdk/buysense.mjs | Developers install with `npm i` | npmjs.com | Free |
