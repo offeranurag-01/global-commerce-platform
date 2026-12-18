@@ -110,6 +110,11 @@ const B2B_PAGES = [
     text: 'Building an app or AI agent that shops or buys? BuySense is building purchasing infrastructure for it: product search, price comparison and quotation analysis by API and MCP.\nIn development; join the waitlist.' },
   { path: '/ai', everyHours: 94, campaign: 'a30-b2b-ai', image: '/og-image-1200x630.png', title: 'Your personal purchasing assistant',
     text: 'An AI assistant that finds, compares and plans purchases within your budget. You always decide and pay.\nFree tier live now.' },
+  // Traffic thread 18 Dec 2026: new live pages join the rotation.
+  { path: '/watch', everyHours: 94, campaign: 'a30-watch', image: '/og-image-1200x630.png', title: 'Get emailed when the right offer appears',
+    text: 'Tell BuySense the product, your maximum price, brand and delivery country. We check partner stores every hour and email you when a matching offer appears.\nFree.' },
+  { path: '/widgets', everyHours: 94, campaign: 'a30-widgets', image: '/og-image-1200x630.png', title: 'Free shopping widgets for your website',
+    text: 'Run a blog or website? Add free BuySense widgets: price comparison, product picks, a budget calculator, a supplier quote calculator and Price Watch sign-up.\nCopy, paste, done.' },
 ];
 async function pagePost(ctx: AgentContext, auto: boolean): Promise<number> {
   const done = Number((await ctx.db.query(`SELECT count(*) n FROM social_posts WHERE created_by='A30' AND content ? 'page' AND created_at > now() - interval '20 hours'`)).rows[0].n);

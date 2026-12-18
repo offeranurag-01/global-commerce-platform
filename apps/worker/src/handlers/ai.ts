@@ -176,10 +176,12 @@ export const partnershipMarketing: AgentHandler = async (ctx) => {
   const outreach = await supplierOutreach(ctx);
   // Buyer outreach (owner item 6, approved 17 Dec 2026: 25 a day worldwide, no EU). A failure here never stops supplier outreach.
   const buyers = await buyerOutreach(ctx).catch(async (e) => { await ctx.log('warn', 'buyer outreach failed', { error: (e as Error).message }); return { error: (e as Error).message }; });
-  const st = await ctx.getState<{ lastResearchAt?: string; ideasTried?: string }>();
+  const st = await ctx.getState<{ lastResearchAt?: string; ideasTried?: string; ideasTries?: number; ideasDone?: string }>();
   // Daily growth ideas (owner 17 Dec 2026), one attempt per UTC day; a failure never stops outreach.
-  const ideas = st.ideasTried === day(ctx.now) || !llmConfigured(ctx.env) ? undefined
-    : await ctx.setState({ ideasTried: day(ctx.now) }).then(() => growthIdeas(ctx)).catch(async (e) => { await ctx.log('warn', 'growth ideas failed', { error: (e as Error).message }); return { error: (e as Error).message }; });
+  // A failed attempt (e.g. AI credit ran out) is retried next hour; at most 3 tries a day.
+  const tries = st.ideasTried === day(ctx.now) ? (st.ideasTries ?? 1) : 0;
+  const ideas = st.ideasDone === day(ctx.now) || tries >= 3 || !llmConfigured(ctx.env) ? undefined
+    : await ctx.setState({ ideasTried: day(ctx.now), ideasTries: tries + 1 }).then(() => growthIdeas(ctx)).then(async (r) => { await ctx.setState({ ideasDone: day(ctx.now) }); return r; }).catch(async (e) => { await ctx.log('warn', 'growth ideas failed', { error: (e as Error).message }); return { error: (e as Error).message }; });
   const due = ctx.now.getUTCDay() === 2 && ctx.now.getUTCHours() >= 21 && (!st.lastResearchAt || ctx.now.getTime() - new Date(st.lastResearchAt).getTime() > 6 * 86_400_000);
   if (!due) return { outreach, buyers, ideas };
   const cats = (await ctx.db.query(`SELECT c.name FROM categories c JOIN products p ON p.category_id=c.id AND p.status='active' WHERE c.parent_id IS NULL GROUP BY c.name ORDER BY count(*) DESC LIMIT 3`)).rows.map((r) => r.name as string);

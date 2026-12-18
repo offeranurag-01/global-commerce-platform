@@ -70,7 +70,7 @@ describe('AI agents', () => {
     expect(oa[0].reason).toContain('[RFQ · promotion] List on a free B2B sourcing board.');
     expect(oa[0].reason).not.toContain('made-up');
     const n = requests.length;
-    expect((await run('A37')).ideas).toBeUndefined(); // once a day only
+    expect((await run('A37')).ideas).toBeUndefined(); // once a day after a success
     expect(requests.length).toBe(n);
   });
 

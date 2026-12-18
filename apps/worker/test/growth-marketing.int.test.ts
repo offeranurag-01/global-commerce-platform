@@ -250,7 +250,7 @@ describe('A30 page posts', () => {
   it('shares the newest guide page from the sitemap once, with its own title and image', async () => {
     await db.query(`DELETE FROM social_posts`);
     // The business pages (quote tool, supplier, business, developers, AI) were shared yesterday, so none is due yet.
-    await db.query(`INSERT INTO social_posts (platform, content, disclosure_included, created_by, status, created_at) VALUES ${['/rfq/analyse','/supplier','/business','/developers','/ai'].map((p) => `('facebook', '{"page":"${p}","text":"x"}', false, 'A30', 'published', now() - interval '21 hours')`).join(',')}`);
+    await db.query(`INSERT INTO social_posts (platform, content, disclosure_included, created_by, status, created_at) VALUES ${['/rfq/analyse','/supplier','/business','/developers','/ai','/watch','/widgets'].map((p) => `('facebook', '{"page":"${p}","text":"x"}', false, 'A30', 'published', now() - interval '21 hours')`).join(',')}`);
     vi.stubGlobal('fetch', async (u: string) => {
       if (String(u).endsWith('/sitemap.xml')) return new Response('<urlset><url><loc>https://buysense.test/guides/old-guide</loc><lastmod>2026-12-01</lastmod></url><url><loc>https://buysense.test/guides/best-gifts-for-dad</loc><lastmod>2026-12-15</lastmod></url><url><loc>https://buysense.test/p/kettle</loc></url></urlset>');
       if (String(u).endsWith('/guides/best-gifts-for-dad')) return new Response('<html><head><title>Best gifts for Dad under $50 | BuySense</title><meta property="og:image" content="https://buysense.test/og/dad.png"></head></html>');
@@ -265,7 +265,7 @@ describe('A30 page posts', () => {
       expect(p.text).toMatch(/#ad/);
       await db.query(`UPDATE social_posts SET created_at = now() - interval '1 day'`);
       expect((await run('A30')).pagePosts).toBe(3); // next day: the older guide, never the same page again
-      expect((await db.query(`SELECT count(DISTINCT content->>'page')::int n, count(*)::int c FROM social_posts WHERE content ? 'page'`)).rows[0]).toEqual({ n: 7, c: 11 }); // 2 guides + the 5 earlier business-page posts
+      expect((await db.query(`SELECT count(DISTINCT content->>'page')::int n, count(*)::int c FROM social_posts WHERE content ? 'page'`)).rows[0]).toEqual({ n: 9, c: 13 }); // 2 guides + the 7 earlier business-page posts
       // Pinterest publisher paused (app on Trial access, 16 Dec): no Pinterest drafts until it is resumed.
       await db.query(`UPDATE agent_definitions SET paused=true WHERE code='A34'`);
       await db.query(`DELETE FROM social_posts`);

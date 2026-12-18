@@ -25,7 +25,7 @@ beforeAll(async () => {
   }) as typeof fetch);
   await db.query(`UPDATE system_settings SET value='true'::jsonb WHERE key='social_auto_publish'`);
   // The every-3-days quote-tool page post is covered in growth-marketing tests; mark it recently shared so it stays out of this one.
-  await db.query(`INSERT INTO social_posts (platform, content, disclosure_included, created_by, status, created_at) VALUES ${['/rfq/analyse','/supplier','/business','/developers','/ai'].map((p) => `('facebook', '{"page":"${p}","text":"x"}', false, 'A30', 'published', now() - interval '21 hours')`).join(',')}`);
+  await db.query(`INSERT INTO social_posts (platform, content, disclosure_included, created_by, status, created_at) VALUES ${['/rfq/analyse','/supplier','/business','/developers','/ai','/watch','/widgets'].map((p) => `('facebook', '{"page":"${p}","text":"x"}', false, 'A30', 'published', now() - interval '21 hours')`).join(',')}`);
   const p = (await db.query(`INSERT INTO products (slug, title, product_type, status, compliance) VALUES ('logo-mug','BuySense Logo Mug','physical','active','{}') RETURNING id`)).rows[0].id;
   await db.query(`INSERT INTO offers (product_id, model, country_code, currency_code, price, status, availability, source_merchant, source_product_id) VALUES ($1,'print_on_demand','US','USD',14.99,'active','in_stock','Printify','m1')`, [p]);
 });
