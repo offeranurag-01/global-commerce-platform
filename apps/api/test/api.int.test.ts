@@ -317,6 +317,15 @@ describe('public catalogue and affiliate redirect', () => {
     } finally { delete process.env.SMTP_USER; delete process.env.SMTP_PASSWORD; }
   });
 
+  it('research request (owner 18 Dec): no comparison yet -> product agents list with an expected time', async () => {
+    await request(http).post('/catalog/research').send({ query: 'x' }).expect(400);
+    const a = (await request(http).post('/catalog/research').send({ query: 'Acme Turbo Juicer 900W', country: 'US' }).expect(202)).body;
+    expect(a.keyword).toBe('acme turbo juicer 900w'); expect(a.status).toBe('open'); expect(a.hours).toBe(48);
+    expect(new Date(a.expectedBy).getTime()).toBeGreaterThan(Date.now() + 47 * 3600_000);
+    await request(http).post('/catalog/research').send({ query: 'Acme Turbo Juicer 900W' }).expect(202);
+    expect((await db.query(`SELECT requests FROM product_gaps WHERE keyword='acme turbo juicer 900w'`)).rows[0].requests).toBe(2);
+  });
+
   it('seller applications reach the support inbox for A41; the AI listing writer refuses honestly without AI set up', async () => {
     await request(http).post('/sellers/apply').send({ email: 'shop@example.test', business: 'Green Pots', products: 'short' }).expect(400);
     await request(http).post('/sellers/apply').send({ email: 'shop@example.test', business: 'Green Pots', products: 'Handmade ceramic planters, $15-40', company: 'bot' }).expect(400);

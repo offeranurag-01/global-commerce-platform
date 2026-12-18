@@ -2,20 +2,44 @@
   "manifest_version": 3,
   "name": "BuySense: compare before you buy",
   "short_name": "BuySense",
-  "version": "0.1.0",
-  "description": "See other stores' prices, total delivered cost, cheaper alternatives and price history while you shop. Set a Price Watch in one click.",
+  "version": "0.2.1",
+  "description": "Compare prices on any shopping site: other stores' offers, cheaper alternatives, price history and total delivered cost. One-click Price Watch.",
   "homepage_url": "https://buysense.online/extension",
-  "icons": { "16": "icons/icon-16.png", "32": "icons/icon-32.png", "48": "icons/icon-48.png", "128": "icons/icon-128.png" },
-  "action": { "default_popup": "popup.html", "default_title": "BuySense" },
-  "background": { "service_worker": "background.js" },
-  "permissions": ["storage"],
-  "host_permissions": ["https://buysense.online/*"],
-  "content_scripts": [{
-    "matches": [
-      "https://www.amazon.com/*", "https://www.amazon.in/*", "https://www.amazon.co.uk/*", "https://www.amazon.ca/*", "https://www.amazon.com.au/*",
-      "https://www.walmart.com/*", "https://www.bestbuy.com/*", "https://www.target.com/*", "https://www.ebay.com/*", "https://www.flipkart.com/*", "https://www.etsy.com/*"
-    ],
-    "js": ["lib.js", "content.js"],
-    "run_at": "document_idle"
-  }]
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "BuySense"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "permissions": [
+    "storage",
+    "activeTab"
+  ],
+  "host_permissions": [
+    "https://buysense.online/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*/*",
+        "http://*/*"
+      ],
+      "exclude_matches": [
+        "https://buysense.online/*",
+        "https://*.buysense.online/*"
+      ],
+      "js": [
+        "lib.js",
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
 }

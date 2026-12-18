@@ -4,13 +4,25 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 
 const root = path.resolve(__dirname, '../../..');
-type Lib = { countryFor(h: string): string | null; searchQuery(t: string, b?: string | null): string; parsePrice(t: string): number | null; currencyFor(t: string, c: string | null): string; productFromJsonLd(b: string[]): { title: string; brand: string | null; price: number | null; currency: string | null } | null };
+type Lib = { matchScore(q: string, t: string): number; countryFor(h: string): string | null; knownStore(h: string): boolean; looksLikeProduct(ld: unknown, meta: Record<string, unknown>): boolean; searchQuery(t: string, b?: string | null): string; parsePrice(t: string): number | null; currencyFor(t: string, c: string | null): string; productFromJsonLd(b: string[]): { title: string; brand: string | null; price: number | null; currency: string | null } | null };
 let L: Lib;
 beforeAll(async () => { await import(path.join(root, 'extension/lib.js')); L = (globalThis as unknown as { BuySenseLib: Lib }).BuySenseLib; });
 
 describe('browser extension helpers (owner 18 Dec item 5)', () => {
   it('maps store hosts to countries', () => {
     expect(L.countryFor('www.amazon.in')).toBe('IN'); expect(L.countryFor('www.walmart.com')).toBe('US'); expect(L.countryFor('example.com')).toBeNull();
+    expect(L.countryFor('shop.example.co.uk')).toBe('GB'); expect(L.countryFor('www.myshop.in')).toBe('IN'); expect(L.countryFor('store.com.au')).toBe('AU');
+  });
+  it('only counts close matches as a comparison', () => {
+    expect(L.matchScore('Sony WH-1000XM5 Wireless Headphones', 'Sony WH-1000XM5 wireless noise cancelling headphones')).toBe(1);
+    expect(L.matchScore('Sony WH-1000XM5 Wireless Headphones', 'Sony Bravia 55 inch TV')).toBeLessThan(0.6);
+  });
+  it('works on any website, but only acts on pages marked up as products (owner 18 Dec)', () => {
+    expect(L.knownStore('www.amazon.com')).toBe(true); expect(L.knownStore('anyshop.com')).toBe(false);
+    expect(L.looksLikeProduct({ title: 'Lamp' }, {})).toBe(true);
+    expect(L.looksLikeProduct(null, { ogType: 'product' })).toBe(true);
+    expect(L.looksLikeProduct(null, { priceAmount: '19.99' })).toBe(true);
+    expect(L.looksLikeProduct(null, { ogType: 'article' })).toBe(false);
   });
   it('shortens store titles to a search query, brand first', () => {
     const q = L.searchQuery('Sony WH-1000XM5 Wireless Noise Canceling Headphones (Black) with Alexa Built-in, 30 Hour Battery', 'Sony');
@@ -24,9 +36,10 @@ describe('browser extension helpers (owner 18 Dec item 5)', () => {
     const p = L.productFromJsonLd(['not json', JSON.stringify({ '@graph': [{ '@type': 'WebPage' }, { '@type': 'Product', name: 'Desk lamp', brand: { name: 'Lumi' }, offers: { price: '24.50', priceCurrency: 'usd' } }] })]);
     expect(p).toEqual({ title: 'Desk lamp', brand: 'Lumi', price: 24.5, currency: 'USD' });
   });
-  it('only talks to buysense.online and never asks for tabs/history permissions', () => {
+  it('only talks to buysense.online and never asks for tabs/history/cookies permissions', () => {
     const m = JSON.parse(readFileSync(path.join(root, 'extension/manifest.json'), 'utf8'));
-    expect(m.manifest_version).toBe(3); expect(m.host_permissions).toEqual(['https://buysense.online/*']); expect(m.permissions).toEqual(['storage']);
+    expect(m.manifest_version).toBe(3); expect(m.host_permissions).toEqual(['https://buysense.online/*']); expect(m.permissions).toEqual(['storage', 'activeTab']);
+    expect(m.content_scripts[0].matches).toEqual(['https://*/*', 'http://*/*']); expect(m.content_scripts[0].exclude_matches).toContain('https://buysense.online/*');
   });
   it('the downloadable zip holds the current manifest version', () => {
     const zip = path.join(root, 'apps/web/public/downloads/buysense-extension.zip');

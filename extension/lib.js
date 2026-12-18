@@ -4,9 +4,20 @@
   var COUNTRY_BY_HOST = { 'amazon.com': 'US', 'amazon.in': 'IN', 'amazon.co.uk': 'GB', 'amazon.ca': 'CA', 'amazon.com.au': 'AU', 'walmart.com': 'US', 'bestbuy.com': 'US', 'target.com': 'US', 'ebay.com': 'US', 'flipkart.com': 'IN', 'etsy.com': 'US' };
   var STOP = { new: 1, with: 1, for: 1, and: 1, the: 1, a: 1, an: 1, of: 1, in: 1, to: 1, by: 1, pack: 1, set: 1, count: 1, pcs: 1, piece: 1, pieces: 1, edition: 1, version: 1, latest: 1, model: 1 };
 
+  // Any other shop: guess the delivery country from the domain ending (.in, .co.uk, .com.au …); .com and others stay unknown.
+  var COUNTRY_BY_TLD = [['.co.uk', 'GB'], ['.uk', 'GB'], ['.com.au', 'AU'], ['.au', 'AU'], ['.co.in', 'IN'], ['.in', 'IN'], ['.ca', 'CA'], ['.co.nz', 'NZ'], ['.nz', 'NZ'], ['.sg', 'SG'], ['.ae', 'AE'], ['.de', 'DE'], ['.fr', 'FR'], ['.it', 'IT'], ['.es', 'ES'], ['.nl', 'NL'], ['.ie', 'IE'], ['.us', 'US']];
   function countryFor(host) {
     var h = String(host || '').toLowerCase().replace(/^www\./, '');
-    return COUNTRY_BY_HOST[h] || null;
+    if (COUNTRY_BY_HOST[h]) return COUNTRY_BY_HOST[h];
+    for (var i = 0; i < COUNTRY_BY_TLD.length; i++) if (h.slice(-COUNTRY_BY_TLD[i][0].length) === COUNTRY_BY_TLD[i][0]) return COUNTRY_BY_TLD[i][1];
+    return null;
+  }
+  function knownStore(host) { return !!COUNTRY_BY_HOST[String(host || '').toLowerCase().replace(/^www\./, '')]; }
+  /** Does this page look like a product page? Any site: schema.org Product data, or Open Graph product tags. */
+  function looksLikeProduct(ld, meta) {
+    if (ld && ld.title) return true;
+    var m = meta || {};
+    return m.ogType === 'product' || m.ogType === 'og:product' || !!m.priceAmount || m.itemtypeProduct === true;
   }
   /** Turn a long store title into a short search query: brand first, then up to 7 meaningful words. */
   function searchQuery(title, brand) {
@@ -50,5 +61,13 @@
     }
     return null;
   }
-  g.BuySenseLib = { countryFor: countryFor, searchQuery: searchQuery, parsePrice: parsePrice, currencyFor: currencyFor, productFromJsonLd: productFromJsonLd };
+  /** Share of the query's words (3+ letters) found in a result title. A comparison is shown only for close matches. */
+  function matchScore(query, title) {
+    var words = String(query || '').toLowerCase().split(/[^a-z0-9.+-]+/).filter(function (w) { return w.length >= 3; });
+    if (!words.length) return 0;
+    var t = ' ' + String(title || '').toLowerCase().replace(/[^a-z0-9.+-]+/g, ' ') + ' ';
+    var hit = 0; for (var i = 0; i < words.length; i++) if (t.indexOf(' ' + words[i]) !== -1) hit++;
+    return hit / words.length;
+  }
+  g.BuySenseLib = { matchScore: matchScore, countryFor: countryFor, knownStore: knownStore, looksLikeProduct: looksLikeProduct, searchQuery: searchQuery, parsePrice: parsePrice, currencyFor: currencyFor, productFromJsonLd: productFromJsonLd };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
