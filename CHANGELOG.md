@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.5 — 18 Dec 2026 — Admin → Directory: every supplier, customer, business and lead in one place (owner 18 Dec)
+No migration.
+- D20 New Admin tab "Directory": counts for each division (Shop, Business, AI, RFQ, API), each figure opens the records behind it. Lists: customers (accounts + guest buyers, paid orders and spend), newsletter, affiliate programmes found, business RFQs, business buyer leads, AI shopping requests / Price Watches, registered suppliers, supplier leads, companies in the crawler (SAM.gov/Wikidata), API developers, early-access sign-ups.
+- Search, filters (status, country, kind/role/source/division), 50 per page, CSV export (max 20,000 rows, formula-safe). Clicking a row shows every field plus linked data: outreach emails sent and replies, supplier quotes and catalogue, orders and saved addresses, API usage.
+- Read-only (GET /admin/directory/*, admin + MFA). Synthetic orders and quotes excluded; suppliers and staff are not counted as customers. Opening a record or exporting a list is written to the audit log.
+
 ## 0.12.4 — 18 Dec 2026 — SAM import fix, testing-lab invites, owner-named suppliers (MATEST Labs)
 No migration.
 - SAM supplier import: the SAM.gov download is a zip inside a zip, so the first live run (18 Dec 08:35 UTC) downloaded 150 MB but read 0 rows. The workflow now unpacks both levels, and the script fails if it reads nothing instead of recording zeros.

@@ -1,5 +1,8 @@
 # Project status
 
+## 18 Dec 2026 — 0.12.5 Admin → Directory
+Owner asked where to see supplier details and wanted one admin view with all suppliers, customers, businesses and leads across the five divisions. Built a read-only Directory tab (counts per division, searchable lists, record details with outreach/quotes/orders, CSV export, audited). Merge needs the owner's OK.
+
 ## 18 Dec 2026 — 0.12.4 SAM fix + MATEST Labs
 The first SAM.gov run downloaded the extract (the owner's key works), but it read 0 rows because of a nested zip. That is fixed now. The owner asked to add MATEST Labs (product testing, Delaware) as a supplier: there is now an "Add supplier" workflow and a services invite for testing labs. After merge, run "Add supplier" for MATEST and rerun "SAM supplier import".
 
