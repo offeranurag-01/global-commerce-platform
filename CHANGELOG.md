@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.4 — 18 Dec 2026 — SAM import fix, testing-lab invites, owner-named suppliers (MATEST Labs)
+No migration.
+- SAM supplier import: the SAM.gov download is a zip inside a zip, so the first live run (18 Dec 08:35 UTC) downloaded 150 MB but read 0 rows. The workflow now unpacks both levels, and the script fails if it reads nothing instead of recording zeros.
+- A37 supplier invite for service providers (categories with testing, inspection, certification, laboratory): it invites them to register as a service supplier and quote for buyers' testing work, with no wholesale or dropship questions and no partner claim.
+- D19l Owner-named supplier: scripts/add-supplier.mjs + workflow "Add supplier" (Actions → Run workflow). Requires the email the company publishes on its own website (same domain), https, no EU/EEA, and skips addresses that opted out. The supplier goes to the front of the A37 invite queue (same caps, opt-out and follow-up rules) and is audited. Owner 18 Dec: MATEST Labs (matestlabs.com, product testing).
+
 ## 0.12.3 — 18 Dec 2026 — More free supplier sources: SAM.gov import + supplier price-list links (owner 18 Dec: "other ways to get suppliers")
 Migration 0060.
 - D19j SAM.gov import: scripts/sam-import.mjs + workflow "SAM supplier import" (monthly, 8th, 14:00 UTC; manual run). Reads the free PUBLIC monthly entity extract (US federal registrations, public data) and adds manufacturers/wholesalers (NAICS 31–33, 42) as suppliers and home/gift retailers as buyers to company_candidates (source 'sam'), with the company's own website, never a contact from SAM. The existing own-site crawler then reads published business emails only (robots.txt, no EU). Skips .gov/.mil/.edu and social/site-builder hosts, dedupes by host, max 30,000 a run. Waits for the owner's free SAM.gov public API key (OWNER_ACTIONS 9.1).

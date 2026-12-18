@@ -1,0 +1,66 @@
+#!/usr/bin/env node
+/**
+ * Owner-named supplier (owner 18 Dec 2026: "add MATEST Labs as supplier for testing of products").
+ * Adds one company to partner_prospects so A37 sends the standard supplier invite (same caps, opt-out and suppression list).
+ * Rules kept: the email must be published by the company itself (same domain as its website); no EU/EEA until a lawyer
+ * confirms; a prospect is never shown as a partner (status 'prospect' until they register and accept the supplier terms).
+ * Usage: node scripts/add-supplier.mjs --name "..." --website https://... --email x@domain --country US --kind other
+ *        --categories "product testing and certification services" [--source-url https://...] [--dry-run]
+ */
+import { createRequire } from 'node:module';
+
+export const EU = new Set(['AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'HU', 'IE', 'IT', 'LV', 'LT', 'LU', 'MT', 'NL', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE', 'IS', 'LI', 'NO']);
+export const KINDS = ['manufacturer', 'distributor', 'wholesaler', 'dropship', 'print_on_demand', 'digital', 'software', 'other'];
+
+/** Returns { error } or { row } ready to insert. */
+export function supplierRow(a) {
+  const name = String(a.name ?? '').trim();
+  if (name.length < 2 || name.length > 200) return { error: 'name is required' };
+  let u; try { u = new URL(String(a.website ?? '').trim()); } catch { return { error: 'website must be a full https:// address' }; }
+  if (u.protocol !== 'https:') return { error: 'website must start with https://' };
+  const host = u.hostname.replace(/^www\./, '').toLowerCase();
+  const email = String(a.email ?? '').trim().toLowerCase();
+  const m = /^[a-z0-9._%+-]+@([a-z0-9.-]+\.[a-z]{2,})$/.exec(email);
+  if (!m) return { error: 'email is not a valid address' };
+  const domain = m[1];
+  if (domain !== host && !domain.endsWith(`.${host}`) && !host.endsWith(`.${domain}`)) return { error: `email must be on the company's own domain (${host}), as published on its website` };
+  const country = String(a.country ?? '').trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(country)) return { error: 'country must be a 2-letter code' };
+  if (EU.has(country)) return { error: 'no outreach to EU/EEA companies until a lawyer confirms' };
+  const kind = String(a.kind ?? 'other');
+  if (!KINDS.includes(kind)) return { error: `kind must be one of ${KINDS.join(', ')}` };
+  const categories = String(a.categories ?? '').split(',').map((c) => c.trim()).filter(Boolean).slice(0, 5);
+  const sourceUrl = String(a['source-url'] ?? `https://${u.hostname}/`);
+  return { row: { name, website: `https://${u.hostname}/`, host, email, country, kind, categories, sourceUrl } };
+}
+
+function args(argv) {
+  const o = {};
+  for (let i = 0; i < argv.length; i++) if (argv[i].startsWith('--')) { const k = argv[i].slice(2); o[k] = argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[++i] : true; }
+  return o;
+}
+
+async function main() {
+  const a = args(process.argv.slice(2));
+  const { error, row } = supplierRow(a);
+  if (error) throw new Error(error);
+  if (a['dry-run'] || !process.env.DATABASE_URL) { console.log(JSON.stringify({ dryRun: true, row })); return; }
+  const pg = createRequire(process.env.DEPS_DIR ? `${process.env.DEPS_DIR.replace(/\/$/, '')}/` : import.meta.url)('pg');
+  const db = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 1 });
+  try {
+    if ((await db.query(`SELECT 1 FROM outreach_suppressions WHERE email=$1`, [row.email])).rowCount) throw new Error('this address opted out earlier; not adding it');
+    // Owner-named companies go to the front of the invite queue (created_at earlier than crawler finds); A37 still applies caps and opt-outs.
+    const r = await db.query(`INSERT INTO partner_prospects (kind, name, website, host, country_code, categories, source_url, discovered_by, contact_email, contact_source, contact_lookup_at, created_at)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,'owner',$8,$7,now(), now() - interval '30 days')
+      ON CONFLICT (host) DO UPDATE SET categories = (SELECT array_agg(DISTINCT c) FROM unnest(partner_prospects.categories || EXCLUDED.categories) c),
+        contact_email = coalesce(partner_prospects.contact_email, EXCLUDED.contact_email), contact_source = coalesce(partner_prospects.contact_source, EXCLUDED.contact_source),
+        created_at = CASE WHEN partner_prospects.status='prospect' THEN EXCLUDED.created_at ELSE partner_prospects.created_at END, updated_at = now()
+      RETURNING id, status, contact_email, (xmax = 0) created`,
+      [row.kind, row.name, row.website, row.host, row.country, row.categories, row.sourceUrl, row.email]);
+    const p = r.rows[0];
+    await db.query(`INSERT INTO audit_logs (actor, action, subject_type, subject_id, data) VALUES ('owner','supplier_prospect_added_by_owner','partner_prospect',$1,$2)`,
+      [p.id, JSON.stringify({ name: row.name, host: row.host, email: row.email, via: 'github workflow' })]);
+    console.log(JSON.stringify({ id: p.id, created: p.created, status: p.status, email: p.contact_email, invite: p.status === 'prospect' ? 'queued for the next A37 run' : `not re-sent (status ${p.status})` }));
+  } finally { await db.end(); }
+}
+if (import.meta.url === `file://${process.argv[1]}`) main().catch((e) => { console.error(e.message); process.exit(1); });

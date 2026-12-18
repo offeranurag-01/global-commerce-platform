@@ -1,5 +1,8 @@
 # Project status
 
+## 18 Dec 2026 — 0.12.4 SAM fix + MATEST Labs
+The first SAM.gov run downloaded the extract (the owner's key works), but it read 0 rows because of a nested zip. That is fixed now. The owner asked to add MATEST Labs (product testing, Delaware) as a supplier: there is now an "Add supplier" workflow and a services invite for testing labs. After merge, run "Add supplier" for MATEST and rerun "SAM supplier import".
+
 ## 18 Dec 2026 — 0.12.3 more free supplier sources
 Owner asked for other ways to get suppliers and supplier details for RFQs. Built: SAM.gov monthly import (US manufacturers/wholesalers with their own websites; the crawler reads published contacts) and supplier price-list links read daily. Waiting on the owner: free SAM.gov public API key as GitHub secret SAM_API_KEY (OWNER_ACTIONS 9.1). Checked and not built: GeM (no public bulk data), trade-fair exhibitor lists (terms restrict reuse), Companies House/GLEIF (no websites). Export promotion council directories list emails without websites: owner decision needed on the "own-site emails only" rule.
 

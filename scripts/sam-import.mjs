@@ -67,6 +67,8 @@ async function main() {
   const pick = rows.slice(0, max);
   const summary = { at: new Date().toISOString(), scanned, eligible: rows.length, picked: pick.length, inserted: 0,
     bySegment: Object.fromEntries([...pick.reduce((m, c) => m.set(c.segment, (m.get(c.segment) ?? 0) + 1), new Map())]) };
+  // A run that reads nothing means the file layout changed (e.g. a zip inside the zip): fail loudly instead of recording zeros.
+  if (!scanned) throw new Error('No extract rows read from stdin: check the file inside the SAM.gov download.');
   if (dry || !process.env.DATABASE_URL) { console.log(JSON.stringify({ ...summary, dryRun: true })); return; }
   // pg from the repo's node_modules, or from DEPS_DIR (the workflow installs only pg, not the whole workspace).
   const pg = createRequire(process.env.DEPS_DIR ? `${process.env.DEPS_DIR.replace(/\/$/, '')}/` : import.meta.url)('pg');
