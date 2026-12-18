@@ -105,3 +105,8 @@ Accounts exist (14 Dec) for CJdropshipping, Printful and Printify under info@buy
 | 8.3 🟢 | Firefox Add-ons (AMO) account; tell Claude so it adds the Firefox id to the manifest first | Firefox users | addons.mozilla.org/developers | Free |
 | 8.4 🟢 | Apply as a merchant for ChatGPT product discovery / Instant Checkout (business identity, product feed, payments) | Products shown inside ChatGPT shopping answers | chatgpt.com/merchants | Free to apply; OpenAI decides eligibility |
 | 8.5 🟢 | npm account (or org `buysense`) if you want the SDK published to npm; the SDK already downloads from /sdk/buysense.mjs | Developers install with `npm i` | npmjs.com | Free |
+
+## 9. Supplier sources (owner 18 Dec 2026: more free, allowed ways to find suppliers)
+| # | Action | Why | Where | Info needed |
+|---|---|---|---|---|
+| 9.1 🟢 | Create a free SAM.gov individual account (sign in with Login.gov), open Account Details and copy the **Public API Key**. Add it as GitHub secret `SAM_API_KEY`, then run Actions → "SAM supplier import" once | Adds up to 30,000 US manufacturers and wholesalers a month (name, own website, NAICS) to the free company finder; the crawler then reads contacts from their own sites | sam.gov → Sign in; github.com repo → Settings → Secrets → Actions | Key only (never paste it in chat). If SAM.gov later expires or rotates the key, update the secret |

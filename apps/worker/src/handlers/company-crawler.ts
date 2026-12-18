@@ -144,7 +144,8 @@ export const SOURCE_COUNTRIES = ['US', 'GB', 'CA', 'AU', 'AE', 'SG', 'IN', 'NZ',
 
 /** Keep the crawl queue topped up from Wikidata, one country page at a time. */
 export async function refillCandidates(ctx: AgentContext, minQueued = 300): Promise<{ added: number; country?: string }> {
-  const queued = Number((await ctx.db.query(`SELECT count(*) n FROM company_candidates WHERE status='queued'`)).rows[0].n);
+  // Only Wikidata's own queue counts here, so a big monthly SAM.gov import never stops the worldwide refill.
+  const queued = Number((await ctx.db.query(`SELECT count(*) n FROM company_candidates WHERE status='queued' AND source='wikidata'`)).rows[0].n);
   if (queued >= minQueued) return { added: 0 };
   const st = (await ctx.getState<{ wdCountry?: number; wdOffset?: number }>()) ?? {};
   const ci = (st.wdCountry ?? 0) % SOURCE_COUNTRIES.length; const country = SOURCE_COUNTRIES[ci]!; const offset = st.wdOffset ?? 0;
@@ -163,12 +164,22 @@ export async function refillCandidates(ctx: AgentContext, minQueued = 300): Prom
   return { added, country };
 }
 
+/** Where the company record came from, for the prospect's evidence link. */
+export function sourceUrl(c: { source: string; external_id: string }): string {
+  if (c.source === 'sam') return `https://sam.gov/entity/${encodeURIComponent(c.external_id)}/coreData`;
+  if (c.source === 'wikidata') return `https://www.wikidata.org/wiki/${c.external_id}`;
+  return c.source;
+}
+
 /** Crawl queued companies within a time box; found contacts become buyer or supplier prospects. */
 export async function crawlCandidates(ctx: AgentContext, maxCompanies = 30, timeBoxMs = 120_000): Promise<{ crawled: number; found: number; buyers: number; suppliers: number }> {
   const started = Date.now(); let crawled = 0, found = 0, buyers = 0, suppliers = 0;
-  const rows = (await ctx.db.query(`SELECT c.* FROM company_candidates c WHERE c.status='queued'
-      AND NOT EXISTS (SELECT 1 FROM buyer_prospects b WHERE b.host=c.host) AND NOT EXISTS (SELECT 1 FROM partner_prospects p WHERE p.host=c.host)
-    ORDER BY (c.role = 'supplier' OR c.country_code = ANY('{US,GB,CA,AU,AE,SG}')) DESC, c.created_at LIMIT $1`, [maxCompanies])).rows;
+  // Sources take turns (Wikidata worldwide, SAM.gov US, ...): within each, suppliers and priority countries first.
+  const rows = (await ctx.db.query(`SELECT * FROM (SELECT c.*, row_number() OVER (PARTITION BY c.source
+        ORDER BY (c.role = 'supplier' OR c.country_code = ANY('{US,GB,CA,AU,AE,SG}')) DESC, (coalesce(c.segment, 'general manufacturing') <> 'general manufacturing') DESC, c.created_at) turn
+      FROM company_candidates c WHERE c.status='queued'
+      AND NOT EXISTS (SELECT 1 FROM buyer_prospects b WHERE b.host=c.host) AND NOT EXISTS (SELECT 1 FROM partner_prospects p WHERE p.host=c.host)) q
+    ORDER BY turn, source LIMIT $1`, [maxCompanies])).rows;
   for (const c of rows) {
     if (Date.now() - started > timeBoxMs) break;
     crawled++;
@@ -184,7 +195,7 @@ export async function crawlCandidates(ctx: AgentContext, maxCompanies = 30, time
       const kind = /wholesal/i.test(c.industry ?? '') ? 'wholesaler' : /distribut/i.test(c.industry ?? '') ? 'distributor' : 'manufacturer';
       const ins = await ctx.db.query(`INSERT INTO partner_prospects (kind, name, website, host, country_code, categories, discovered_by, contact_email, contact_source, source_url, feed_url)
         VALUES ($1,$2,$3,$4,$5,$6,'A37-crawl',$7,$8,$9,$10) ON CONFLICT (host) DO NOTHING`, [kind, c.name, c.website, c.host, c.country_code,
-        [c.segment.replace(/ (buyers|brands|retailers|contractors and distributors)$/, ''), c.industry].filter(Boolean).slice(0, 2), r.email, r.page, `https://www.wikidata.org/wiki/${c.external_id}`, r.catalogue ?? null]);
+        [c.segment.replace(/ (buyers|brands|retailers|contractors and distributors)$/, ''), c.industry].filter(Boolean).slice(0, 2), r.email, r.page, sourceUrl(c), r.catalogue ?? null]);
       if (ins.rowCount) suppliers++;
     }
   }

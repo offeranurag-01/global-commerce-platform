@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.3 — 18 Dec 2026 — More free supplier sources: SAM.gov import + supplier price-list links (owner 18 Dec: "other ways to get suppliers")
+Migration 0060.
+- D19j SAM.gov import: scripts/sam-import.mjs + workflow "SAM supplier import" (monthly, 8th, 14:00 UTC; manual run). Reads the free PUBLIC monthly entity extract (US federal registrations, public data) and adds manufacturers/wholesalers (NAICS 31–33, 42) as suppliers and home/gift retailers as buyers to company_candidates (source 'sam'), with the company's own website, never a contact from SAM. The existing own-site crawler then reads published business emails only (robots.txt, no EU). Skips .gov/.mil/.edu and social/site-builder hosts, dedupes by host, max 30,000 a run. Waits for the owner's free SAM.gov public API key (OWNER_ACTIONS 9.1).
+- Crawler takes turns between sources (SAM, Wikidata) so neither crowds out the other; partner_prospects.source_url points to the public SAM entity page or Wikidata item as evidence.
+- D19k Supplier price-list link: suppliers can link a CSV price list on their own site (or a published Google Sheet) in the portal. Read now, then daily by A37 (even while outreach emails are paused): same columns and checks as the upload, https only, public hosts only (no IPs/local network, every redirect checked, max 3), 2 MB, 15 s, HTML pages refused with a hint. Admin → Procurement → Suppliers shows the link and last result; shop-listed suppliers' shop items follow the new prices.
+- Catalogue CSV parsing moved to @gacp/db (supplier-catalog.ts) so the upload and the daily link use the same rules. Admin → Procurement shows company sources (SAM.gov / Wikidata counts, last SAM import).
+
 ## 0.12.2
 - Extension 0.2.2: manifest description shortened to 106 chars (Chrome Web Store limit 132; upload was rejected at 143). Test checks name/short_name/description limits.
 

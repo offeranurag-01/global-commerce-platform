@@ -1,0 +1,37 @@
+# Monthly import of US manufacturers and wholesalers from the SAM.gov PUBLIC entity extract (owner 18 Dec 2026:
+# more free, allowed supplier sources). Public data under FOIA; only names, own websites, state and NAICS are kept.
+# Contacts are read later by the crawler from each company's own site. Needs repository secrets SAM_API_KEY (the owner's
+# personal SAM.gov "Public API Key") and DATABASE_URL. Skips until both are set. One API request a month.
+name: SAM supplier import
+on:
+  schedule: [{ cron: '0 14 8 * *' }]   # 8th of each month: the public extract is published on the first Sunday
+  workflow_dispatch:
+    inputs:
+      max: { description: 'Most companies to add', default: '30000' }
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SAM_API_KEY: ${{ secrets.SAM_API_KEY }}
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    steps:
+      - name: Check secrets
+        id: check
+        run: if [ -z "$SAM_API_KEY" ] || [ -z "$DATABASE_URL" ]; then echo "SAM_API_KEY or DATABASE_URL not set; skipping"; echo "skip=1" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@v4
+        if: steps.check.outputs.skip != '1'
+      - uses: actions/setup-node@v4
+        if: steps.check.outputs.skip != '1'
+        with: { node-version: 22 }
+      - name: Download the public monthly extract
+        if: steps.check.outputs.skip != '1'
+        run: |
+          curl -sSfL --retry 3 -o sam.zip "https://api.sam.gov/data-services/v1/extracts?api_key=${SAM_API_KEY}&fileType=ENTITY&sensitivity=PUBLIC&frequency=MONTHLY&charset=UTF8"
+          ls -l sam.zip
+          unzip -l sam.zip
+      - name: Import
+        if: steps.check.outputs.skip != '1'
+        run: |
+          mkdir -p /tmp/deps && (cd /tmp/deps && npm init -y >/dev/null && npm install --silent pg@8)
+          unzip -p sam.zip '*.dat' '*.txt' 2>/dev/null | DEPS_DIR=/tmp/deps node scripts/sam-import.mjs --max "${{ github.event.inputs.max || '30000' }}"

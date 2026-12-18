@@ -1,5 +1,8 @@
 # Project status
 
+## 18 Dec 2026 — 0.12.3 more free supplier sources
+Owner asked for other ways to get suppliers and supplier details for RFQs. Built: SAM.gov monthly import (US manufacturers/wholesalers with their own websites; the crawler reads published contacts) and supplier price-list links read daily. Waiting on the owner: free SAM.gov public API key as GitHub secret SAM_API_KEY (OWNER_ACTIONS 9.1). Checked and not built: GeM (no public bulk data), trade-fair exhibitor lists (terms restrict reuse), Companies House/GLEIF (no websites). Export promotion council directories list emails without websites: owner decision needed on the "own-site emails only" rule.
+
 ## 18 Dec 2026 — 0.12.1 extension everywhere
 Owner: extension must compare on any website, and when there is nothing to compare, say when the comparison will be ready while agents research it. Done (research request feeds A62). Chrome Web Store listing in progress from the owner's haathbazaar6 developer account.
 

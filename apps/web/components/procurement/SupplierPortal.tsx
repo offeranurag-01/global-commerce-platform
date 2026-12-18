@@ -7,7 +7,9 @@ import { ApiError, api, day, money } from './api';
 
 type Supplier = { id: string; company: string; website: string | null; country_code: string; contact_name: string; kind: string; categories: string[]; ships_to: string[];
   status: 'pending' | 'verified' | 'rejected' | 'suspended'; status_note: string | null; created_at: string; shop_listing?: 'on' | 'off'; rfq_alerts?: boolean;
-  shop_sync_result?: { listed: number; skippedCount?: number } | null };
+  shop_sync_result?: { listed: number; skippedCount?: number } | null;
+  catalog_feed_url?: string | null; catalog_feed_synced_at?: string | null; catalog_feed_result?: FeedResult | null };
+type FeedResult = { ok: boolean; saved: number; errors: string[] };
 type Terms = { current: string; accepted: boolean; acceptedVersion?: string | null; acceptedAt: string | null; upcoming?: { version: string; effectiveFrom: string } | null;
   rates: { rfq: number | null; business: number | null; indiaDesk?: number | null } };
 type Me = { email: string; supplier: Supplier | null; counts: { items: number; quotes: number } | null; terms: Terms | null };
@@ -68,7 +70,7 @@ export function SupplierPortal() {
       </div>
       {(s.status === 'pending' || s.status === 'verified') && me.terms && <TermsCard terms={me.terms} onDone={load} />}
       {s.status === 'verified' && <OpenRfqs canQuote={!!me.terms?.accepted} />}
-      {(s.status === 'pending' || s.status === 'verified') && <Catalogue shopOn={s.status === 'verified' && s.shop_listing === 'on'} />}
+      {(s.status === 'pending' || s.status === 'verified') && <Catalogue shopOn={s.status === 'verified' && s.shop_listing === 'on'} feed={{ url: s.catalog_feed_url ?? null, at: s.catalog_feed_synced_at ?? null, result: s.catalog_feed_result ?? null }} />}
       <MyQuotes />
     </div>
   );
@@ -106,7 +108,33 @@ function Register({ email, onDone }: { email: string; onDone: () => void }) {
   );
 }
 
-function Catalogue({ shopOn }: { shopOn: boolean }) {
+function CatalogueLink({ feed, onSynced }: { feed: { url: string | null; at: string | null; result: FeedResult | null }; onSynced: () => void }) {
+  const [url, setUrl] = useState(feed.url ?? ''); const [busy, setBusy] = useState(false);
+  const [state, setState] = useState<{ url: string | null; at: string | null; result: FeedResult | null }>(feed); const [err, setErr] = useState('');
+  async function save(next: string | null) {
+    setBusy(true); setErr('');
+    try {
+      const r = await api<{ ok: boolean; url: string | null; result: FeedResult | null }>('supplier/catalog/link', { method: 'PUT', body: { url: next } });
+      setState({ url: r.url, at: r.result ? new Date().toISOString() : null, result: r.result }); if (!next) setUrl(''); if (r.result?.ok) onSynced();
+    } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  }
+  return (
+    <form className="space-y-2 border-t border-ink-100 pt-3" onSubmit={(e) => { e.preventDefault(); void save(url.trim() || null); }}>
+      <h3 className="text-base font-semibold">Or link your price list</h3>
+      <p className="text-sm text-ink-600">Already publish a CSV price list on your website? Paste its https link. We read it now and then once a day, so buyers see your current prices, MOQ and stock. Same columns as the upload; up to 2 MB.</p>
+      <div className="flex flex-wrap gap-2">
+        <input type="url" inputMode="url" placeholder="https://yourcompany.com/pricelist.csv" value={url} onChange={(e) => setUrl(e.target.value)} className="input min-w-[16rem] flex-1" disabled={busy} />
+        <button className="btn-primary" disabled={busy || !url.trim()}>{busy ? 'Reading…' : 'Save and read now'}</button>
+        {state.url && <button type="button" className="btn-secondary" disabled={busy} onClick={() => void save(null)}>Remove link</button>}
+      </div>
+      {err && <p role="alert" className="text-sm text-danger">{err}</p>}
+      {state.url && state.result && (state.result.ok
+        ? <p className="text-sm text-success">Last read {state.at ? day(state.at) : 'just now'}: {state.result.saved} rows saved. We read it again every day.</p>
+        : <ul role="alert" className="list-disc pl-5 text-sm text-danger">{state.result.errors.map((x) => <li key={x}>{x}</li>)}</ul>)}
+    </form>
+  );
+}
+function Catalogue({ shopOn, feed }: { shopOn: boolean; feed: { url: string | null; at: string | null; result: FeedResult | null } }) {
   const [items, setItems] = useState<Item[] | null>(null); const [msg, setMsg] = useState(''); const [errs, setErrs] = useState<string[]>([]); const [busy, setBusy] = useState(false);
   const load = useCallback(async () => setItems(await api<Item[]>('supplier/catalog').catch(() => [])), []);
   useEffect(() => { void load(); }, [load]);
@@ -134,6 +162,7 @@ function Catalogue({ shopOn }: { shopOn: boolean }) {
         </table>{items.length > 50 && <p className="mt-1 text-xs text-ink-500">Showing 50 of {items.length}.</p>}</div>
       )}
       {items && items.length === 0 && <p className="text-sm text-ink-500">No items uploaded yet.</p>}
+      <CatalogueLink feed={feed} onSynced={() => void load()} />
     </div>
   );
 }

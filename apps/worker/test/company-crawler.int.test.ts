@@ -81,3 +81,38 @@ describe('free pipeline end to end', () => {
     expect(fetched.every((u) => !/john\.smith/.test(u))).toBe(true);
   });
 });
+
+describe('SAM.gov public extract (owner 18 Dec 2026: more free, allowed supplier sources)', () => {
+  it('keeps active US companies with their own website in our NAICS categories; skips government, social pages and services', async () => {
+    // @ts-expect-error plain ESM script without types
+    const { parseSamLine, classifyNaics } = await import('../../../scripts/sam-import.mjs');
+    const line = (o: Record<number, string>) => { const f = Array(40).fill(''); Object.assign(f, { 5: 'A', 21: 'USA', ...o }); return f.join('|'); };
+    expect(parseSamLine(line({ 0: 'U1', 11: 'BOX MAKERS LLC', 18: 'OH', 26: 'www.boxmakers.example', 32: '322211', 34: '322211~424130' })))
+      .toMatchObject({ uei: 'U1', host: 'boxmakers.example', role: 'supplier', segment: 'packaging buyers', priority: 0 });
+    expect(parseSamLine(line({ 0: 'U2', 11: 'X', 26: 'https://www.facebook.com/x', 32: '322211' }))).toBeNull();
+    expect(parseSamLine(line({ 0: 'U3', 11: 'X', 26: 'city.example.gov', 32: '332710' }))).toBeNull();
+    expect(parseSamLine(line({ 0: 'U4', 11: 'X', 26: 'consult.example', 32: '541611', 34: '541611' }))).toBeNull();
+    expect(parseSamLine(line({ 0: 'U5', 5: 'E', 11: 'X', 26: 'expired.example', 32: '322211' }))).toBeNull();
+    expect(parseSamLine(line({ 0: 'U6', 21: 'CAN', 11: 'X', 26: 'canada.example', 32: '322211' }))).toBeNull();
+    expect(parseSamLine('BOF PUBLIC 20261206 20261206 0000001 0000001')).toBeNull();
+    expect(classifyNaics('315990')).toMatchObject({ role: 'supplier', segment: 'textiles and apparel brands' });
+    expect(classifyNaics('423610')).toMatchObject({ role: 'supplier', segment: 'solar and electrical contractors and distributors' });
+    expect(classifyNaics('449110')).toMatchObject({ role: 'buyer', segment: 'home and gift retailers' });
+  });
+
+  it('a big SAM queue does not stop the worldwide Wikidata refill; sources take turns; evidence links to SAM.gov', async () => {
+    await db.query(`UPDATE company_candidates SET status='skipped' WHERE status='queued'`);
+    for (let i = 0; i < 400; i++) await db.query(`INSERT INTO company_candidates (source, external_id, name, website, host, country_code, industry, role, segment)
+      VALUES ('sam',$1,$2,$3,$4,'US','NAICS 322211, OH','supplier','packaging buyers')`, [`S${i}`, `Sam Co ${i}`, `https://sam${i}.example`, `sam${i}.example`]);
+    pages['https://sam0.example/'] = { body: 'Sales: sales@sam0.example' };
+    const c = ctx();
+    expect((await refillCandidates(c)).country).toBeDefined(); // Wikidata still refills although 400 SAM rows are queued
+    await db.query(`INSERT INTO company_candidates (source, external_id, name, website, host, country_code, industry, role, segment)
+      VALUES ('wikidata','Q99','Worldwide Mills','https://worldmills.example','worldmills.example','IN','textile','supplier','textiles and apparel brands')`);
+    const k = await crawlCandidates(c, 4);
+    expect(k.crawled).toBe(4);
+    const checked = (await db.query(`SELECT source FROM company_candidates WHERE checked_at IS NOT NULL AND status <> 'skipped' AND external_id <> ALL('{Q1,Q2,Q4}')`)).rows.map((r) => r.source);
+    expect(checked).toContain('sam'); expect(checked).toContain('wikidata');
+    expect((await db.query(`SELECT source_url FROM partner_prospects WHERE host='sam0.example'`)).rows[0].source_url).toBe('https://sam.gov/entity/S0/coreData');
+  });
+});

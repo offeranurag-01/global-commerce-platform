@@ -11,7 +11,7 @@
  * - Daily cap from system_settings.supplier_outreach (ramp); each hourly run sends a share of what is left.
  */
 import { holdRamp, linearCap, mailboxRoom, rampHealthProblem, sentYesterday, streamHealth, THROTTLE, type LinearRamp, type RampHealth, type RampHold } from './ramp.js';
-import { llmComplete, llmConfigured, outreachStopToken, parseJsonFromText, sendMail, smtpConfig } from '@gacp/db';
+import { llmComplete, llmConfigured, outreachStopToken, parseJsonFromText, sendMail, smtpConfig, syncDueCatalogFeeds } from '@gacp/db';
 import type { AgentContext } from '../context.js';
 
 export interface OutreachSettings { enabled: boolean; startDate: string; ramp: number[]; rampStepDays: number; followUpDays: number[]; postalAddress: string; signature: string; linear?: LinearRamp; health?: RampHealth; rampHeld?: RampHold | null }
@@ -103,6 +103,9 @@ async function lookUpContacts(ctx: AgentContext, limit: number): Promise<number>
 }
 
 export async function supplierOutreach(ctx: AgentContext): Promise<Record<string, unknown>> {
+  // Suppliers' own catalogue links are re-read once a day (runs even while outreach emails are paused).
+  const feeds = await syncDueCatalogFeeds(ctx.db as never).catch(async (e) => { await ctx.log('warn', 'supplier catalogue links failed', { error: (e as Error).message }); return null; });
+  if (feeds?.supplierIds.length) await ctx.log('info', 'supplier catalogue links', feeds);
   const s = await settings(ctx);
   if (!s?.enabled) return { skipped: 'outreach disabled in system_settings.supplier_outreach' };
   if (!s.postalAddress) return { skipped: 'no postal address set (required in every email)' };
