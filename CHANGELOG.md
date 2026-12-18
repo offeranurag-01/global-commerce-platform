@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.7 — 18 Dec 2026 — Matestlab testing services partner page
+No migration.
+- New /partners and /partners/matestlab: Matestlab Inc. (Claymont, DE) as BuySense's testing services partner (owner confirmed on 18 Dec that Matestlab agreed to be named a partner and to logo use). All services from Matestlab's capability deck and write-up: materials testing, product testing, failure analysis, custom research and synthesis, techniques, DT/NDT, industries, how it works, turnaround, NDAs. Figures labelled as Matestlab's own published figures.
+- "Request a testing quote" on the page posts a normal BuySense RFQ (RfqForm takes optional defaultProduct/defaultDetails).
+- Homepage band after Business, compact card on /rfq/new, footer links (Partners; Testing services), sitemap entries. Logo at /partners/matestlab-logo.png, social image /partners/matestlab-buysense-partner.png.
+
 ## 0.12.6 — 18 Dec 2026 — BuySense fee set per RFQ; supplier form: country dropdowns, Excel/PDF catalogues, thank-you
 Migrations 0061, 0062.
 - D19m Fee per RFQ (owner card 18 Dec "Yes, fee set per RFQ"): new supplier terms version 2026-12-18 (and 2027-01-01) state the RFQ commission on each request (0.5%–10% of order value excl. tax and shipping) before suppliers quote. Quoting accepts that fee; it is stored on the quote and never added or raised afterwards (the owner can only lower it once quotes exist). Admin → Procurement → "Open RFQs: BuySense fee"; owner action per RFQ without a fee; RFQ alerts only for RFQs with a fee for suppliers on the new terms. Suppliers who accepted 2026-12-17 keep 1% until they accept a newer version. Business commission unchanged (1.5%; 2% from 1 Jan for new agreements).

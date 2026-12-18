@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { RfqForm } from '@/components/divisions/RfqForm';
 import { PageHero } from '@/components/ui/PageHero';
 import { Icon } from '@/components/ui/Icon';
+import { MatestBand } from '@/components/partners/MatestBand';
 
 export const metadata = { title: 'Post a request for quotation (RFQ)', description: 'Tell BuySense what your business needs, how many and by when. Our agents look for it and suppliers can quote. Free for buyers.', alternates: { canonical: '/rfq/new' } };
 
@@ -22,6 +23,7 @@ export default function NewRfq() {
             <p className="mt-1 text-sm text-ink-600">Apply to sell to BuySense buyers. Suppliers are reviewed before they can quote.</p>
             <Link href="/supplier" className="btn-ghost mt-3">Become a supplier<Icon name="arrow" size={16} /></Link>
           </div>
+          <MatestBand compact />
           <ul className="space-y-2 px-1 text-sm text-ink-600">
             <li className="flex gap-2"><Icon name="shield" size={18} className="text-teal-700" />We never buy, pay or accept a quote for you.</li>
             <li className="flex gap-2"><Icon name="bell" size={18} className="text-teal-700" />At most one email a day, for 30 days. Stop any time.</li>

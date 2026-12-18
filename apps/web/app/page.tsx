@@ -1,3 +1,4 @@
+import { MatestBand } from '@/components/partners/MatestBand';
 import Link from 'next/link';
 import { OwnProductsStrip } from '@/components/OwnProductsStrip';
 import { api, market, type SearchResult, BRAND } from '@/lib/api';
@@ -101,6 +102,7 @@ export default async function Home() {
 
       {/* 6. Business purchasing */}
       <section className="container-page section pb-0"><BusinessBand /></section>
+      <section className="container-page section pb-0"><MatestBand /></section>
 
       {christmasActive() && (
         <section className="container-page section pb-0">

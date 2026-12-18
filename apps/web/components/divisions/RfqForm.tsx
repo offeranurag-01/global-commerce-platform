@@ -29,7 +29,7 @@ function Progress({ confirmed }: { confirmed: boolean }) {
  * BuySense RFQ: post a request for quotation in four required fields; everything else is optional and folded away.
  * Payload is unchanged (POST /api/rfq: email, company, product, details, quantity, maxUnitPrice, currency, neededBy, country, website).
  */
-export function RfqForm() {
+export function RfqForm({ defaultProduct, defaultDetails }: { defaultProduct?: string; defaultDetails?: string } = {}) {
   const [state, setState] = useState<'idle' | 'sending' | 'ok' | 'err'>('idle'); const [msg, setMsg] = useState(''); const [sent, setSent] = useState(false);
   const [country, setCountry] = useState('');
   useEffect(() => { const m = document.cookie.match(/(?:^|; )market=([A-Z]{2})/); setCountry(m?.[1] ?? ''); }, []);
@@ -53,7 +53,7 @@ export function RfqForm() {
     }}>
       <div>
         <label className="label" htmlFor="rfq-product">What do you need?</label>
-        <input id="rfq-product" name="product" required minLength={3} maxLength={300} className="input py-3 text-base" placeholder="e.g. Ergonomic office chair with lumbar support" />
+        <input id="rfq-product" name="product" defaultValue={defaultProduct} required minLength={3} maxLength={300} className="input py-3 text-base" placeholder="e.g. Ergonomic office chair with lumbar support" />
       </div>
       <div className="grid gap-4 sm:grid-cols-[1fr_1.4fr]">
         <div><label className="label" htmlFor="rfq-qty">Quantity</label><input id="rfq-qty" name="quantity" type="number" inputMode="numeric" min={1} step={1} required className="input" placeholder="100" /></div>
@@ -70,7 +70,7 @@ export function RfqForm() {
       <details className="group rounded-xl border border-line bg-mist/60 px-4 py-3">
         <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-semibold text-ink-800 [&::-webkit-details-marker]:hidden">More details (optional)<Icon name="plus" size={16} className="group-open:hidden" /><Icon name="minus" size={16} className="hidden group-open:block" /></summary>
         <div className="mt-4 space-y-4">
-          <div><label className="label" htmlFor="rfq-details">Specifications, brands, certifications, delivery city</label><textarea id="rfq-details" name="details" maxLength={3000} rows={3} className="input" /></div>
+          <div><label className="label" htmlFor="rfq-details">Specifications, brands, certifications, delivery city</label><textarea id="rfq-details" name="details" defaultValue={defaultDetails} maxLength={3000} rows={3} className="input" /></div>
           <div className="grid gap-4 sm:grid-cols-3">
             <div><label className="label" htmlFor="rfq-by">Needed by</label><input id="rfq-by" name="neededBy" type="date" className="input" /></div>
             <div><label className="label" htmlFor="rfq-country">Deliver to</label><select id="rfq-country" name="country" key={country} defaultValue={country} className="input"><option value="">Not decided</option>{COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}</select></div>
