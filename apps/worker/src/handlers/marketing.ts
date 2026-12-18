@@ -232,7 +232,7 @@ export const socialManager: AgentHandler = async (ctx) => {
     const done = Number((await ctx.db.query(`SELECT count(*) n FROM social_posts WHERE created_by='A30' AND content->>'collection' IS NOT NULL AND created_at > now() - interval '20 hours'`)).rows[0].n);
     if (pick?.image && !done) for (const platform of await draftPlatforms(ctx)) {
       const link = utm(`${site(ctx)}/christmas/${col.slug}`, platform, 'social', 'a30-christmas');
-      const text = `${col.title}: picks from US stores we compare every day, prices checked.\nEach store shows its delivery date before you pay, so you can be sure it arrives for Christmas.\n${DISCLOSURE}`;
+      const text = `${col.title}: picks from US stores we compare every day, prices checked.\nPartner stores show their delivery date before you pay; items sold by BuySense arrive after Christmas, in time for New Year.\n${DISCLOSURE}`;
       await ctx.db.query(`INSERT INTO social_posts (platform, product_id, content, disclosure_included, created_by, status, approved_at) VALUES ($1,NULL,$2,true,'A30',$3,$4)`,
         [platform, JSON.stringify({ text, link, title: col.title, imageUrl: pick.image, collection: col.slug }), auto ? 'approved' : 'draft', auto ? ctx.now : null]);
       drafted++; collectionPosts++; if (auto) autoApproved++;
@@ -551,7 +551,7 @@ const advertisingRun = async (ctx: AgentContext): Promise<Record<string, unknown
       const link = utm(`${site(ctx)}/christmas/${col.slug}`, 'meta', 'paid', 'a39-christmas-b');
       const cards = picks.map((g) => ({ link: utm(`${site(ctx)}/p/${g.slug}`, 'meta', 'paid', 'a39-christmas-b'), name: g.title, description: g.cur === 'USD' ? `$${g.price.toFixed(2)}` : money(g.price, g.cur), imageUrl: g.image! }));
       const payload = { sharesCampaign: true, abTest: true, hostId: host.id, title: `${col.title} (carousel B)`, link, countries: host.payload.countries, cards, dailyBudgetInr: 0, headline: col.title.slice(0, 40),
-        message: `Last US shipping days for Christmas are Dec 17-23, depending on the store. ${col.title}, real prices checked today. Each store shows its delivery date before you pay. ${DISCLOSURE}` };
+        message: `${col.title}, real prices checked today. Each store shows its delivery date before you pay. ${DISCLOSURE}` };
       await ctx.db.query(`INSERT INTO campaigns (name, channel, kind, status, payload, daily_budget, currency_code, created_by) VALUES ($1,'meta','meta_ads','draft',$2,0,'INR','A39')`,
         [`Meta ad B (carousel, same campaign): ${col.title}`, JSON.stringify(payload)]);
       ours.push({ status: 'draft', payload } as never);

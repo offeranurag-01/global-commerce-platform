@@ -365,6 +365,60 @@ export const GUIDES: Guide[] = [
       { q: 'What is a good last-minute gift for a teen?', a: 'A digital gift card or a subscription they would use, such as music or gaming, arrives instantly.' },
     ],
   },
+  {
+    slug: 'how-to-source-products-from-india',
+    title: 'How to source products from India: a guide for overseas buyers',
+    description: 'Find, check and buy from Indian suppliers: verifying GSTIN and IEC, Incoterms, payment terms, samples, inspection and comparing quotes on total landed cost.',
+    answer: 'Shortlist suppliers, check that each one is a registered business (GSTIN and Import Export Code), ask every supplier to quote on the same Incoterm, order samples, agree payment terms and an inspection before shipment, then compare the quotes on total landed cost rather than unit price.',
+    category: 'office-business',
+    tools: ['currency', 'tco'],
+    reviewed: '2026-12-17',
+    sections: [
+      { h: 'Why buyers look at India', p: [
+        'India exports textiles and garments, home textiles, handicrafts and home decor, leather goods, jewellery, engineering and auto parts, chemicals, spices and packaged food, among much else. Many suppliers are small and medium manufacturers who also make for overseas brands, so minimum order quantities can be lower than buyers expect.',
+        'Quality, lead times and paperwork vary a great deal between suppliers, so the checks below matter more than where you found the supplier.',
+      ] },
+      { h: 'US importers and tariffs in 2026–27', p: [
+        'Many US importers are moving some sourcing from China to India or adding India as a second source. US tariff rates on Indian and Chinese goods changed several times during 2025 and 2026, so any figure you read in an article may already be out of date.',
+        'Before you order, look up the current duty for your product’s HTS code in the official Harmonized Tariff Schedule (hts.usitc.gov) and check U.S. Customs and Border Protection (cbp.gov) for any extra duties that apply to the country of origin, or ask a licensed customs broker. Then put that duty into your landed-cost comparison rather than comparing unit prices.',
+      ] },
+      { h: 'Step 1: Shortlist and verify suppliers', p: [
+        'Collect three to five suppliers for the same product. Then confirm that each is a real, registered business before you share drawings or pay anything:',
+      ], list: [
+        'GSTIN: the 15-character tax number on every Indian invoice. You can look it up with the public "Search Taxpayer" tool on the official GST portal, which shows the legal name, status and address.',
+        'IEC (Importer Exporter Code): an Indian business needs one to export. It is issued by the Directorate General of Foreign Trade (DGFT), whose website lets you check it.',
+        'Company records: registered companies can be looked up on the Ministry of Corporate Affairs (MCA) portal.',
+        'Check that the names and addresses match across the GSTIN, IEC, website and bank details. A mismatch is a reason to ask questions before you pay.',
+      ] },
+      { h: 'Step 2: Ask for comparable quotes', p: [
+        'Send every supplier the same request: product specification, quantity, packing, the Incoterm you want, destination, target delivery date and payment terms. If one supplier quotes FOB Mumbai and another quotes CIF New York, their prices are not comparable until you add freight and insurance to the first.',
+        'The Incoterms 2020 rules from the International Chamber of Commerce define who pays for and carries the risk of each leg. The common ones are EXW (you collect from the factory), FOB (the supplier loads the goods on the ship at the Indian port), CIF (the supplier also pays sea freight and insurance to your port) and DDP (the supplier delivers to your door with import duties paid).',
+      ] },
+      { h: 'Step 3: Samples, payment and inspection', p: [
+        'Order samples before a bulk order and keep one approved sample as the reference for quality. Put the specification, packing, labelling and tolerances in the purchase order.',
+        'Common payment terms are a deposit (often 30%) with the balance before shipment or against shipping documents, or a letter of credit for larger orders. Pay only into a bank account in the supplier’s registered business name.',
+        'For a first order, an independent pre-shipment inspection is worth the cost: the inspector checks a sample of the finished goods against your specification before the balance is paid.',
+      ] },
+      { h: 'Step 4: Compare on total landed cost', p: [
+        'The cheapest unit price is often not the cheapest order. Total landed cost adds everything you pay until the goods reach your warehouse:',
+      ], list: [
+        'Product cost × quantity, plus tooling, samples and packing charges.',
+        'Freight and insurance, unless the Incoterm already includes them.',
+        'Import duty and taxes in your country. Duty depends on the product’s HS code and your country’s tariff, so check your customs authority’s tariff database or ask a customs broker.',
+        'Customs broker, port and delivery fees.',
+        'Payment costs: bank or transfer fees and the exchange rate on the day you pay.',
+      ] },
+      { h: 'Tools that help', p: [
+        'BuySense’s free quote comparison at buysense.online/rfq/analyse takes two to five supplier quotes and works out the landed cost of each side by side; the quotes are not stored. You can also post what you need at buysense.online/business, and suppliers can list their company free at buysense.online/supplier.',
+        'The currency calculator converts quotes in rupees or dollars at a rate you enter, and the total ownership cost calculator helps when a cheaper product has higher running or replacement costs.',
+      ] },
+    ],
+    faq: [
+      { q: 'Do Indian suppliers charge GST on exports?', a: 'Exports are treated as zero-rated supplies under Indian GST, so a correctly invoiced export does not carry Indian GST for the overseas buyer. Ask the supplier to confirm how they invoice exports.' },
+      { q: 'What is a good first order size?', a: 'Many buyers start at or near the supplier’s minimum order quantity so they can check quality, lead time and communication before committing to larger volumes.' },
+      { q: 'Which Incoterm should I ask for?', a: 'If you have your own freight forwarder, FOB is a common choice because you control the main freight leg. If you do not, CIF or DDP is simpler, but compare the freight the supplier adds against a forwarder’s quote.' },
+    ],
+  },
 ];
 
 export const guideBySlug = (slug: string) => GUIDES.find((g) => g.slug === slug);

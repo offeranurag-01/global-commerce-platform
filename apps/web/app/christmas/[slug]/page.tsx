@@ -31,6 +31,7 @@ export default async function GiftCollectionPage({ params }: { params: Promise<{
       <h1 className="mt-3 text-3xl">{g.title}</h1>
       <p className="mt-3 max-w-3xl text-ink-700">{g.intro}</p>
       <div className="mt-6 max-w-3xl"><ChristmasDelivery instant={g.instant} /></div>
+      <p className="mt-3 max-w-3xl text-sm text-ink-700">Items sold by BuySense ship in about 1–2 weeks and arrive after December 25. Partner stores show their own delivery date before you pay.</p>
       <div className="mt-8"><ProductGrid items={items} empty={<>Picks appear here as partner stores confirm US prices for this collection. Try the <Link href="/tools/gift-finder" className="underline">gift finder</Link> or another collection below.</>} /></div>
       {items.length > 0 && <p className="mt-3 text-xs text-ink-500">Cheapest first. Prices come from partner feeds and show when they were last checked; they can change.</p>}
       <div className="mt-12 grid gap-8 md:grid-cols-2">
