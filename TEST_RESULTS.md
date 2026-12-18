@@ -1,5 +1,15 @@
 # Test results
 
+## 18 Dec 2026 — 0.12.0 growth features
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/core` | **102 / 102 pass** | delivered total + sort, landed cost and quote comparison, widget registry |
+| `@gacp/web` | **30 / 30 pass**; `next build` pass | extension helpers (hosts, query, prices, JSON-LD), manifest permissions, zip version, widget loader origin check, only /embed frameable, OpenAPI paths, n8n templates |
+| `@gacp/api` integration | **98 / 98 pass** + MCP SDK client 4 / 4 | Price Watch brand/country/days/source + email text, 'api' source only via API, MCP create_price_watch |
+| `@gacp/worker` | **155 pass, 11 skipped**; orchestrator 11 / 11 with Redis | A40 brand filter, country/expiry in email |
+| `apps/server` | **9 / 9 pass** | /embed frame-ancestors *, everything else 'none' |
+| Local smoke | /widgets, /watch, /extension, /developers/integrations, /embed/* 200; X-Frame-Options DENY except /embed | |
+
 ## 18 Dec 2026 — 0.9.18 buyer email campaigns (with 0.9.17)
 | Suite | Result | Covers |
 |---|---|---|

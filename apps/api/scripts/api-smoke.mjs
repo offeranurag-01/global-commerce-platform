@@ -39,7 +39,7 @@ async function main() {
   await client.connect(transport);
   check('MCP initialize', true, `server ${client.getServerVersion()?.name}`);
   const tools = await client.listTools();
-  check('MCP tools/list has 4 tools', tools.tools.length === 4, tools.tools.map((t) => t.name).join(', '));
+  check('MCP tools/list has 5 tools', tools.tools.length === 5, tools.tools.map((t) => t.name).join(', '));
   const r = await client.callTool({ name: 'search_products', arguments: { query: q, limit: 2 } });
   check('MCP search_products', !r.isError, String(r.content?.[0]?.text ?? '').slice(0, 100));
   await client.close();

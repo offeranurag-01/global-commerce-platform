@@ -112,7 +112,7 @@ describe('MCP server', () => {
     expect((await rpc('initialize', { protocolVersion: '1999-01-01' })).body.result.protocolVersion).toBe('2025-06-18');
     await rpc('notifications/initialized', undefined, null).expect(202);
     const tools = (await rpc('tools/list')).body.result.tools.map((t: any) => t.name);
-    expect(tools).toEqual(['search_products', 'get_product', 'compare_quotes', 'create_rfq']);
+    expect(tools).toEqual(['search_products', 'get_product', 'compare_quotes', 'create_rfq', 'create_price_watch']);
 
     const s = (await rpc('tools/call', { name: 'search_products', arguments: { query: 'laptop', max_price: 500 } })).body.result;
     expect(s.isError).toBe(false);
@@ -130,8 +130,11 @@ describe('MCP server', () => {
     expect(sent).toHaveLength(1); expect(sent[0].to).toBe('buyer@co.test');
     const row = (await db.query(`SELECT kind, active, confirmed_at FROM shopping_requests WHERE email='buyer@co.test'`)).rows[0];
     expect(row).toMatchObject({ kind: 'business', active: false, confirmed_at: null });
+    const w = (await rpc('tools/call', { name: 'create_price_watch', arguments: { email: 'shopper@co.test', product: '4K monitor', max_price: 250, currency: 'usd', brand: 'Dell', country: 'us', days: 60 } })).body.result;
+    expect(w.isError).toBe(false); expect(w.structuredContent.status).toBe('confirmation_sent');
+    expect((await db.query(`SELECT kind, source, brand, country_code, active FROM shopping_requests WHERE email='shopper@co.test'`)).rows[0]).toEqual({ kind: 'personal', source: 'api', brand: 'Dell', country_code: 'US', active: false });
 
     const metered = (await db.query(`SELECT endpoint, calls, errors FROM api_usage_daily d JOIN api_keys k ON k.id=d.key_id WHERE k.name='mcp' AND endpoint='MCP tools/call'`)).rows[0];
-    expect(metered).toMatchObject({ calls: 5, errors: 2 });
+    expect(metered).toMatchObject({ calls: 6, errors: 2 });
   });
 });

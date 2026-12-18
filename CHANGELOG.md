@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.12.0 — 18 Dec 2026 — Price Watch, total delivered cost, widgets, browser extension, AI platform pack (owner 18 Dec)
+Migration 0059.
+- Product pages: "Total delivered" column (item + known delivery), offers sorted by total delivered cost; unknown delivery stays "on store site".
+- BuySense Price Watch at /watch: product, maximum price, preferred brand, delivery country, 30/60/90 days. Same double opt-in requests A40 checks hourly (one email a day max, new matches only, one-click stop); brand filter; source (site/watch/extension/widget/api) stored for channel stats.
+- Free embeddable widgets (/widgets builder, /widget.js loader, /embed/*): price comparison, product comparison, product picks (deterministic, no AI cost), budget calculator, supplier quotation (landed cost) calculator, Price Watch sign-up. Only /embed pages may be framed; no cookies on host sites; links open BuySense in a new tab with utm_source=widget.
+- Browser extension (MV3, extension/): panel on Amazon/Walmart/Best Buy/Target/eBay/Flipkart/Etsy product pages with similar BuySense offers, recorded low/high, alternatives, total-cost link and Price Watch. Talks only to buysense.online; never alters store links. Zip at /downloads/buysense-extension.zip, install page /extension (store listings await owner accounts).
+- AI platforms: MCP tool create_price_watch and POST /v1/watches; /openapi.json; JS SDK /sdk/buysense.mjs; n8n templates (daily price check, RFQ from webhook, compare quotes); /developers/integrations (Claude, ChatGPT connector or GPT Action, ERP).
+- Privacy policy draft: Price Watch, extension and widget paragraphs.
+
 ## 0.9.18 — 18 Dec 2026 — Buyer email campaigns (daily tactic from the GMV strategy thread)
 Migration 0058.
 - Short campaigns change only the subject and opening paragraph of first buyer emails for matching prospects; cap, countries (no EU), published addresses, opt-out and the single follow-up stay. Matching prospects are emailed first; discovery searches campaign segments every other hour.

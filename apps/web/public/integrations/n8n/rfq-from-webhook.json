@@ -1,0 +1,68 @@
+{
+  "name": "BuySense: create an RFQ from a purchase request (ERP / form webhook)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "buysense-rfq",
+        "options": {}
+      },
+      "name": "Purchase request",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "b1",
+      "webhookId": "buysense-rfq"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://buysense.online/api/v1/rfqs",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-API-Key",
+              "value": "={{ $env.BUYSENSE_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { email: $json.body.email, product: $json.body.product, quantity: $json.body.quantity, maxUnitPrice: $json.body.maxUnitPrice, currency: $json.body.currency, neededBy: $json.body.neededBy, company: $json.body.company } }}",
+        "options": {}
+      },
+      "name": "BuySense RFQ",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        0
+      ],
+      "id": "b2"
+    }
+  ],
+  "connections": {
+    "Purchase request": {
+      "main": [
+        [
+          {
+            "node": "BuySense RFQ",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "pinData": {}
+}

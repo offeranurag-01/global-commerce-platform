@@ -54,7 +54,9 @@ export function shield({ db, env = process.env, now = () => Date.now() } = {}) {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups'); // PayPal checkout opens a popup
-    res.setHeader('Content-Security-Policy', "frame-ancestors 'none'; base-uri 'self'; object-src 'none'");
+    // Free widgets under /embed may be framed by any website (owner 18 Dec 2026); every other page may not.
+    const embeddable = req.path === '/embed' || req.path.startsWith('/embed/');
+    res.setHeader('Content-Security-Policy', `frame-ancestors ${embeddable ? '*' : "'none'"}; base-uri 'self'; object-src 'none'`);
     if (env.NODE_ENV === 'production') res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
 
     if (internalRender(req) || req.path === '/health' || req.path === '/api/health') return next();

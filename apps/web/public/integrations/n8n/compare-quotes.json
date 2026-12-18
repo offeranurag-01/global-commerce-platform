@@ -1,0 +1,68 @@
+{
+  "name": "BuySense: compare supplier quotes by total cost",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "buysense-compare",
+        "options": {}
+      },
+      "name": "Quotes in",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "c1",
+      "webhookId": "buysense-compare"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://buysense.online/api/v1/quotes/compare",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-API-Key",
+              "value": "={{ $env.BUYSENSE_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { quotes: $json.body.quotes, quantity: $json.body.quantity } }}",
+        "options": {}
+      },
+      "name": "BuySense compare",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        0
+      ],
+      "id": "c2"
+    }
+  ],
+  "connections": {
+    "Quotes in": {
+      "main": [
+        [
+          {
+            "node": "BuySense compare",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "pinData": {}
+}

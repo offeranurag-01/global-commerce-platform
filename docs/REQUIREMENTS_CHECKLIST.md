@@ -645,6 +645,17 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 - [x] D18b Buyer email outreach 25/day, 8 non-EU countries (owner item 6) — 0.9.11, apps/worker/test/buyer-outreach.int.test.ts
 - [ ] D17b Usage-based API pricing and billing (awaiting owner price decision)
 
+## Growth features (owner 18 Dec 2026: comparison, Price Watch, reverse marketplace, business, extension, widgets, AI platforms)
+- [x] G1 Product page comparison with total delivered cost (item + known delivery; unknown never guessed), sorted by total — 0.12.0, packages/core/test/purchase-tools.test.ts
+- [x] G2 BuySense Price Watch: product, max price, preferred brand, delivery country, 30/60/90 days, source tracked; A40 hourly, brand filter — 0.12.0, migration 0059, apps/api/test/api.int.test.ts, apps/worker/test/shopping-agents.int.test.ts
+- [x] G3 Reverse purchasing marketplace (RFQ → supplier quotes → compare → proceed, commission on completed orders) — already live (0.9.2–0.9.18)
+- [x] G4 BuySense for businesses (10 owner categories) — already live (/business, buyer outreach segments, 0.9.13–0.9.14)
+- [x] G5 Browser extension (MV3) source + zip + /extension install page; store listings — 0.12.0, apps/web/test/growth-tools.test.ts
+- [ ] G5b Chrome Web Store / Edge / Firefox listings (awaiting owner store accounts, OWNER_ACTIONS 8.1–8.3)
+- [x] G6 Embeddable widgets (price, compare, recommend, budget, quote, watch) + loader + /widgets builder; only /embed frameable — 0.12.0, apps/web/test/growth-tools.test.ts, apps/server/test/server.int.test.mjs
+- [x] G7 AI platforms: MCP create_price_watch + /v1/watches, OpenAPI file, JS SDK, n8n templates, /developers/integrations (Claude, ChatGPT connector/GPT Action, ERP) — 0.12.0, apps/api/test/developer.int.test.ts, mcp-client.int.test.ts
+- [ ] G7b ChatGPT merchant/product-feed application, npm package, ERP marketplace connectors (awaiting owner accounts, OWNER_ACTIONS 8.4–8.5)
+
 ## Frontend redesign (owner 17 Dec 2026)
 - [x] R1 Design system (navy/teal, Manrope + Inter, shared components) — 0.10.0
 - [x] R2 Simpler header/nav, minimal checkout chrome — 0.10.0

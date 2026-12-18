@@ -62,6 +62,19 @@ describe('A40 find-it-for-me requests', () => {
     expect(mails).toHaveLength(1);
   });
 
+  it('Price Watch with a preferred brand only sends that brand (owner 18 Dec item 2)', async () => {
+    await db.query(`UPDATE shopping_requests SET active=false`);
+    await product('acme-blender', 'Acme blender 600W', 30);
+    await product('other-blender', 'Generic blender 500W', 20);
+    const id = (await request('blender', 'blender', 50)).rows[0].id;
+    await db.query(`UPDATE shopping_requests SET brand='Acme', country_code='US' WHERE id=$1`, [id]);
+    const before = mails.length;
+    expect((await run('A40')).shoppingRequestEmails).toBe(1);
+    const m = mails[before];
+    expect(m.text).toContain('/p/acme-blender'); expect(m.text).not.toContain('other-blender');
+    expect(m.text).toContain('(brand: Acme)'); expect(m.text).toContain('delivered to US'); expect(m.text).toMatch(/This watch runs until \d{4}-\d{2}-\d{2}/);
+  });
+
   it('expires requests after 30 days', async () => {
     await db.query(`UPDATE shopping_requests SET expires_at = now() - interval '1 minute'`);
     expect((await run('A40')).shoppingRequestsExpired).toBe(1);

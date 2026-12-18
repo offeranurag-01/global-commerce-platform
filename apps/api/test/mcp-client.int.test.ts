@@ -38,7 +38,7 @@ describe('MCP server with the official MCP SDK client', () => {
     await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${key}` } } }));
     expect(client.getServerVersion()?.name).toBe('buysense');
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name)).toEqual(['search_products', 'get_product', 'compare_quotes', 'create_rfq']);
+    expect(tools.map((t) => t.name)).toEqual(['search_products', 'get_product', 'compare_quotes', 'create_rfq', 'create_price_watch']);
     const s: any = await client.callTool({ name: 'search_products', arguments: { query: 'laptop', country: 'US' } });
     expect(s.isError).toBe(false);
     expect(s.structuredContent.results[0]).toMatchObject({ slug: 'travel-laptop-13', lowestPrice: 699 });

@@ -300,6 +300,23 @@ describe('public catalogue and affiliate redirect', () => {
     } finally { delete process.env.SMTP_USER; delete process.env.SMTP_PASSWORD; }
   });
 
+  it('Price Watch (owner 18 Dec item 2): brand, delivery country, 30/60/90 days, source recorded, double opt-in', async () => {
+    const sent: any[] = [];
+    setMailTransportForTests(() => ({ sendMail: async (m: any) => { sent.push(m); return { messageId: `w${sent.length}` }; }, verify: async () => true }));
+    process.env.SMTP_USER = 'info@example.test'; process.env.SMTP_PASSWORD = 'not-a-real-password';
+    try {
+      const body = { email: 'watcher@example.test', request: '27-inch 4K monitor', maxPrice: 250, currency: 'USD', country: 'US', brand: 'Dell', days: 90, source: 'watch' };
+      await request(http).post('/requests').send({ ...body, days: 45 }).expect(400);
+      await request(http).post('/requests').send({ ...body, source: 'api' }).expect(400); // only the API itself records 'api'
+      const r = await request(http).post('/requests').send(body).expect(201);
+      const q = (await db.query(`SELECT brand, source, country_code, active, round(extract(epoch FROM expires_at - created_at) / 86400)::int days FROM shopping_requests WHERE id=$1`, [r.body.id])).rows[0];
+      expect(q).toMatchObject({ brand: 'Dell', source: 'watch', country_code: 'US', active: false, days: 90 });
+      expect(sent.at(-1).text).toContain('(brand: Dell)'); expect(sent.at(-1).text).toContain('delivered to US'); expect(sent.at(-1).text).toContain('for 90 days');
+      const plain = await request(http).post('/requests').send({ email: 'watcher2@example.test', request: 'standing desk', maxPrice: 300, currency: 'USD' }).expect(201);
+      expect((await db.query(`SELECT brand, source, round(extract(epoch FROM expires_at - created_at) / 86400)::int days FROM shopping_requests WHERE id=$1`, [plain.body.id])).rows[0]).toEqual({ brand: null, source: 'site', days: 30 });
+    } finally { delete process.env.SMTP_USER; delete process.env.SMTP_PASSWORD; }
+  });
+
   it('seller applications reach the support inbox for A41; the AI listing writer refuses honestly without AI set up', async () => {
     await request(http).post('/sellers/apply').send({ email: 'shop@example.test', business: 'Green Pots', products: 'short' }).expect(400);
     await request(http).post('/sellers/apply').send({ email: 'shop@example.test', business: 'Green Pots', products: 'Handmade ceramic planters, $15-40', company: 'bot' }).expect(400);

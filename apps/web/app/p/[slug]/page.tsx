@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { cleanTitle, cleanDescription, listingSummary, buyTiming } from '@gacp/core';
+import { cleanTitle, cleanDescription, listingSummary, buyTiming, deliveredTotal, sortByDeliveredTotal } from '@gacp/core';
 import { api, money, ago, SITE_URL, type SearchResult } from '@/lib/api';
 import { ProductGrid } from '@/components/ProductGrid';
 import { PriceAlertForm } from '@/components/PriceAlertForm';
@@ -55,6 +55,10 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     ...text.facts.filter((f) => !specs.some((s) => s.key.toLowerCase() === f.key.toLowerCase()))];
   const best = offers[0];
   const hasAffiliate = offers.some(PARTNER);
+  // Total delivered cost (owner 18 Dec): item + known delivery. Unknown delivery stays unknown, never guessed.
+  const costOf = (o: Offer) => ({ price: o.price, shipping: o.shipping_price, digital: o.model === 'digital' });
+  const byTotal = sortByDeliveredTotal(offers.map((o) => ({ ...costOf(o), o }))).map((x) => x.o);
+  const totalKnown = offers.filter((o) => deliveredTotal(costOf(o)) != null).length;
   const lows = history.map((h) => h.price);
   // When to buy: today's lowest price against the daily lows we recorded (deterministic, no prediction, no commission input).
   const timing = buyTiming(history.map((h) => ({ price: h.price, currency: h.currency_code, observedAt: h.observed_at, offerId: h.offer_id, validUntil: h.valid_until })), best ? { price: best.price, currency: best.currency_code } : null);
@@ -146,13 +150,14 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
           {offers.length > 0 && (
             <section aria-labelledby="offers" className="card overflow-x-auto">
               <h2 id="offers" className="text-lg">Price comparison</h2>
-              <p className="mt-1 text-xs text-ink-500">Every current offer we have checked for this product, lowest first. Commission never changes this order.</p>
-              <table className="table-clean mt-3 min-w-[560px]">
-                <thead><tr><th>Seller</th><th>Price</th><th>Delivery</th><th>Stock</th><th><span className="sr-only">Buy</span></th></tr></thead>
-                <tbody>{offers.map((o, i) => (
+              <p className="mt-1 text-xs text-ink-500">Every current offer we have checked for this product, cheapest total delivered cost first{totalKnown < offers.length ? ' (offers whose delivery cost only the store shows come after, by item price)' : ''}. Commission never changes this order.</p>
+              <table className="table-clean mt-3 min-w-[640px]">
+                <thead><tr><th>Seller</th><th>Price</th><th>Total delivered</th><th>Delivery</th><th>Stock</th><th><span className="sr-only">Buy</span></th></tr></thead>
+                <tbody>{byTotal.map((o, i) => (
                   <tr key={o.id}>
-                    <td className="font-medium">{o.merchant ?? (PARTNER(o) ? 'Partner store' : 'BuySense')}{i === 0 && offers.length > 1 ? <span className="badge ml-2 bg-teal-50 text-teal-800">Lowest</span> : null}<span className="block text-xs font-normal text-ink-500">{PARTNER(o) ? 'Partner store' : 'Sold by BuySense'} · checked {ago(o.price_observed_at)}</span></td>
+                    <td className="font-medium">{o.merchant ?? (PARTNER(o) ? 'Partner store' : 'BuySense')}{i === 0 && offers.length > 1 ? <span className="badge ml-2 bg-teal-50 text-teal-800">{deliveredTotal(costOf(o)) != null ? 'Lowest total' : 'Lowest'}</span> : null}<span className="block text-xs font-normal text-ink-500">{PARTNER(o) ? 'Partner store' : 'Sold by BuySense'} · checked {ago(o.price_observed_at)}</span></td>
                     <td className="tabular font-semibold">{money(o.price, o.currency_code)}<span className="block text-xs font-normal text-ink-500">{shippingText(o)}</span></td>
+                    <td className="tabular font-semibold">{(() => { const t = deliveredTotal(costOf(o)); return t != null ? money(t, o.currency_code) : <span className="text-xs font-normal text-ink-500">Delivery on store site</span>; })()}</td>
                     <td className="text-ink-600">{deliveryText(o)}</td>
                     <td>{(AVAIL[o.availability] ?? AVAIL.unknown!)[0]}</td>
                     <td className="text-right">{o.action.type === 'redirect' ? <a href={o.action.url} rel="sponsored nofollow noopener" target="_blank" className="link whitespace-nowrap">Go to store</a> : o.action.type === 'add_to_cart' ? <a href={`/checkout?offer=${o.action.offerId}`} className="link whitespace-nowrap">Buy now</a> : <span className="text-xs text-ink-500">Not yet</span>}</td>

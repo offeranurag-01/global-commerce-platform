@@ -53,6 +53,7 @@ const siteJsonLd = { '@context': 'https://schema.org', '@type': 'WebSite', name:
 
 const MORE_LINKS = [
   { href: '/categories', label: 'All categories' }, { href: '/tools', label: 'Free shopping tools' }, { href: '/guides', label: 'Buying guides' },
+  { href: '/watch', label: 'Price Watch' }, { href: '/extension', label: 'Browser extension' }, { href: '/widgets', label: 'Free widgets for websites' },
   { href: '/sell', label: 'Sell on BuySense' }, { href: '/rfq/new', label: 'Request a quotation' }, { href: '/account', label: 'My account' },
 ];
 
@@ -148,7 +149,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <Icon name="sparkle" size={18} className="text-teal-400" />Ask AI
           </Link>} />
         <ReferralCapture />
-        <AnalyticsConsent />
+        <ChromeSwitch hideOn={[]} full={<AnalyticsConsent />} />
         <ChromeSwitch full={<Footer />} minimal={<CheckoutFooter />} />
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(orgJsonLd) }} />
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(siteJsonLd) }} />

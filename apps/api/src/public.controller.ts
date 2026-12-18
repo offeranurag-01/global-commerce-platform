@@ -351,10 +351,13 @@ export class PublicController {
    * matches under the budget at most once a day for 30 days. It never buys or pays: the shopper decides on each product page.
    */
   @Post('requests') @HttpCode(201) @Throttle(FORM_LIMIT)
-  async shoppingRequest(@Body() body: unknown) {
+  async shoppingRequest(@Body() body: unknown, viaApi?: boolean) {
     const p = z.object({
       email: z.string().email().max(254), request: z.string().trim().min(3).max(300),
       maxPrice: z.number().positive().max(10_000_000), currency: z.string().regex(/^[A-Z]{3}$/), country: Country.optional(),
+      // Price Watch (owner 18 Dec): optional preferred brand, how long to watch, and where the watch was set up.
+      brand: z.string().trim().min(1).max(60).optional(), days: z.union([z.literal(30), z.literal(60), z.literal(90)]).optional(),
+      source: z.enum(['site', 'watch', 'extension', 'widget']).optional(),
       website: z.string().max(0).optional(),
     }).safeParse(body);
     if (!p.success) throw new BadRequestException('Please describe what you need, give a budget and a valid email.');
@@ -365,12 +368,15 @@ export class PublicController {
     const terms = searchTerms(p.data.request);
     if (!terms) throw new BadRequestException('Please name the product you are looking for.');
     const confirm = randomBytes(24).toString('base64url'); const stop = randomBytes(24).toString('base64url');
-    const r = await this.db.query(`INSERT INTO shopping_requests (email, request_text, terms, max_price, currency_code, country_code, confirm_token, stop_token)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`, [p.data.email, p.data.request, terms, p.data.maxPrice, p.data.currency, p.data.country ?? null, confirm, stop]);
+    const days = p.data.days ?? 30;
+    const r = await this.db.query(`INSERT INTO shopping_requests (email, request_text, terms, max_price, currency_code, country_code, confirm_token, stop_token, brand, source, expires_at)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10, now() + make_interval(days => $11)) RETURNING id`,
+      [p.data.email, p.data.request, terms, p.data.maxPrice, p.data.currency, p.data.country ?? null, confirm, stop, p.data.brand ?? null, viaApi === true ? 'api' : p.data.source ?? 'site', days]);
     const site = process.env.SITE_URL ?? 'https://buysense.online'; const brand = process.env.BRAND_NAME ?? 'BuySense';
+    const what = `"${p.data.request}"${p.data.brand ? ` (brand: ${p.data.brand})` : ''} up to ${p.data.maxPrice} ${p.data.currency}${p.data.country ? `, delivered to ${p.data.country}` : ''}`;
     const sent = await sendMail(this.db, process.env, { kind: 'request_confirm', to: p.data.email, relatedId: r.rows[0].id,
       subject: `Confirm: ${brand} will look for "${p.data.request.slice(0, 60)}"`,
-      text: `Someone (hopefully you) asked ${brand} to look for "${p.data.request}" up to ${p.data.maxPrice} ${p.data.currency} and email matches.\n\nConfirm the request: ${site}/api/requests/confirm?token=${confirm}\n\nWe email at most once a day, only with new matches, for 30 days. We never buy anything for you: you choose and buy on the store's own page.\n\nIf this was not you, ignore this email and nothing will be sent.\n\n${brand}`,
+      text: `Someone (hopefully you) asked ${brand} to watch for ${what} and email matching offers.\n\nConfirm: ${site}/api/requests/confirm?token=${confirm}\n\nWe check every hour and email at most once a day, only with new matches, for ${days} days. We never buy anything for you: you choose and buy on the store's own page.\n\nIf this was not you, ignore this email and nothing will be sent.\n\n${brand}`,
     });
     return { id: r.rows[0].id, status: sent.status === 'sent' ? 'confirmation_sent' : 'confirmation_not_sent' };
   }

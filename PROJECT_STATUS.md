@@ -1,5 +1,8 @@
 # Project status
 
+## 18 Dec 2026 — 0.12.0 growth features (owner's 7-point list)
+Owner asked to work on 7 items. Already live: comparison (1), reverse marketplace/RFQ (3), business buying (4), MCP registry (7). Built now: total delivered cost (1), Price Watch (2), browser extension source (5), widgets (6), SDK/n8n/OpenAPI/MCP watch tool (7). Owner-only next steps: Chrome Web Store USD 5 account, Edge/Firefox accounts, ChatGPT merchant application, npm (OWNER_ACTIONS §8). Measure weekly: confirmed watches by source, widget/extension visits (utm_source).
+
 ## 18 Dec 2026 — 0.9.18 buyer email campaigns
 Daily tactics can now run as tagged buyer-email campaigns, judged per campaign on sends, replies, opt-outs and RFQs. First two (India 2027 sourcing, January packaging) run 18–24 Dec once deployed.
 
