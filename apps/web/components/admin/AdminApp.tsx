@@ -1,6 +1,7 @@
 'use client';
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { Procurement } from './Procurement';
+import { Directory } from './Directory';
 
 /* Admin control centre (S21). Every figure is read from the API, which reads the DB.
    Buttons call real endpoints; nothing here is decorative. */
@@ -564,7 +565,7 @@ function Marketing() {
   </div>);
 }
 
-const TABS = ['Overview', 'Orders', 'Procurement', 'Growth', 'Marketing', 'Agents', 'Programmes', 'Feeds', 'Support', 'Owner actions', 'Failed tasks', 'Reports', 'Settings'] as const;
+const TABS = ['Overview', 'Directory', 'Orders', 'Procurement', 'Growth', 'Marketing', 'Agents', 'Programmes', 'Feeds', 'Support', 'Owner actions', 'Failed tasks', 'Reports', 'Settings'] as const;
 
 export function AdminApp() {
   const [authed, setAuthed] = useState<boolean | null>(null); const [tab, setTab] = useState<(typeof TABS)[number]>('Overview'); const [ov, setOv] = useState<Json>(null);
@@ -586,6 +587,7 @@ export function AdminApp() {
       <nav className="mt-6 flex flex-wrap gap-2" aria-label="Sections">{TABS.map((t) => <button key={t} onClick={() => setTab(t)} className={`rounded-full px-3 py-1 text-sm ${tab === t ? 'bg-ink-900 text-white' : 'bg-ink-50'}`}>{t}{t === 'Owner actions' && ov ? ` (${ov.ownerActions.outstanding})` : ''}</button>)}</nav>
       <div className="mt-6">
         {tab === 'Overview' && ov && <Overview d={ov} />}
+        {tab === 'Directory' && <Directory />}
         {tab === 'Orders' && <Orders />}
         {tab === 'Procurement' && <Procurement />}
         {tab === 'Growth' && <Growth />}
