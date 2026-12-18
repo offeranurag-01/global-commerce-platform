@@ -27,7 +27,7 @@ export const GIFT_COLLECTIONS: GiftCollection[] = [
   {
     slug: 'stocking-stuffers-under-25',
     title: 'Stocking stuffers under $25',
-    description: 'Small Christmas gifts under $25 from approved US sellers, with prices checked and delivery tips for arriving before December 25.',
+    description: 'Small Christmas gifts under $25 from approved US sellers, with prices checked and honest delivery dates.',
     intro: 'Good stocking stuffers are small, useful and easy to swap. Think of things people use up or replace: chargers and cables, kitchen gadgets, desk accessories, pet toys.',
     sources: [{ maxPrice: 25 }],
     tips: [
@@ -37,7 +37,7 @@ export const GIFT_COLLECTIONS: GiftCollection[] = [
     ],
     faq: [
       { q: 'How much should a stocking stuffer cost?', a: 'Most people keep each item between $5 and $25 and fill a stocking with three to six of them.' },
-      { q: 'Will it arrive before Christmas?', a: 'For items from partner stores, the store shows its delivery date at checkout. Check it before you pay.' },
+      { q: 'Will it arrive before Christmas?', a: 'Items sold by BuySense ship in about 1–2 weeks, so they arrive after December 25: a good New Year or treat-yourself gift. For items from partner stores, the store shows its delivery date at checkout. Check it before you pay.' },
     ],
   },
   {
