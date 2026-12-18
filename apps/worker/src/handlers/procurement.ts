@@ -10,6 +10,7 @@ import type pg from 'pg';
 import type { AgentContext } from '../context.js';
 import { acceptableContactEmail } from './outreach.js';
 import { pricingReviewDue, PLANS } from '@gacp/core';
+import { buyerCampaignStats } from '@gacp/db';
 
 export type ProspectKind = 'manufacturer' | 'distributor' | 'wholesaler' | 'dropship' | 'print_on_demand' | 'affiliate_network' | 'affiliate_programme' | 'digital' | 'software' | 'other';
 export interface ProspectInput {
@@ -202,6 +203,9 @@ export async function procurementReport(db: pg.Pool, p: { from: Date; to: Date }
   const gmvYear = await gmvTotals(db, new Date(p.to.getTime() - 365 * 86_400_000), p.to);
   const monthStart = new Date(Date.UTC(p.from.getUTCFullYear(), p.from.getUTCMonth(), 1));
   const gmvMonth = await gmvTotals(db, monthStart, p.to);
+  // Buyer-email campaigns (daily tactics): shown with the experiments so they are judged the same way.
+  const campaigns = await buyerCampaignStats(db).catch(() => []);
+  const campaignText = campaigns.length ? ` Email campaigns: ${campaigns.map((c) => `${c.campaign} (${c.sent} sent to ${c.prospects} companies, ${c.replies} replies, ${c.stops} opt-outs, ${c.rfqs} RFQs)`).join('; ')}.` : '';
   const lines = [
     'PROCUREMENT (your 17 Dec mandate). Real rows only; 0 means none recorded.',
     `  1. New qualified prospects: ${data.suppliersDiscovered} suppliers, ${data.programmesDiscovered} affiliate programmes (prospects, not partners); supplier registrations ${data.supplierRegistrations}, verified by you ${data.suppliersVerified}.`,
@@ -213,7 +217,7 @@ export async function procurementReport(db: pg.Pool, p: { from: Date; to: Date }
     `  7. Costs yesterday: AI $${aiUsd.toFixed(2)} (ad spend is in the scorecard above).`,
     `  8. Blockers: ${blockers.length ? `${blockers.join(', ')} waiting on a dependency` : 'none on the procurement agents'}.`,
     `  9. Your approvals: ${data.quotesAwaitingOwner} quotes, ${data.suppliersAwaitingOwner} suppliers to verify, ${data.proceedsAwaitingOwner} buyer orders to confirm with suppliers; see YOUR OPEN ACTIONS below.`,
-    `  10. Experiments: ${experiments.length ? experiments.map((e) => `${e.name} (${e.metric.replace(/_/g, ' ')} ${e.result ?? 0}${e.target != null ? `/${e.target}` : ''}, ${e.decision})`).join('; ') : 'none running'}.`,
+    `  10. Experiments: ${experiments.length ? experiments.map((e) => `${e.name} (${e.metric.replace(/_/g, ' ')} ${e.result ?? 0}${e.target != null ? `/${e.target}` : ''}, ${e.decision})`).join('; ') : 'none running'}.${campaignText}`,
     gmvLine(gmvDay, gmvYear),
     gmvCheckpointLine(monthStart.toISOString().slice(0, 7), gmvMonth),
   ];

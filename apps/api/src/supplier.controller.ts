@@ -17,7 +17,7 @@ import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import type pg from 'pg';
 import { z } from 'zod';
-import { sendMail, smtpConfig, outreachStopValid, syncSupplierShop } from '@gacp/db';
+import { sendMail, smtpConfig, outreachStopValid, syncSupplierShop, buyerCampaignStats } from '@gacp/db';
 import { compareQuotes, type ParsedQuote, FEE_SCHEDULES, SUPPLIER_TERMS_VERSIONS, currentSupplierTermsVersion, upcomingSupplierTermsVersion, supplierStandardRates, termsAccepted, supplierFeeAgreement, transactionFee } from '@gacp/core';
 import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
@@ -435,11 +435,40 @@ export class SupplierAdminController {
         replies7d: await n(`SELECT count(*) n FROM outreach_log WHERE direction='in' AND buyer_prospect_id IS NOT NULL AND created_at > now() - interval '7 days'`),
         waiting: await n(`SELECT count(*) n FROM buyer_prospects WHERE status='prospect' AND contact_email IS NOT NULL`),
         byCountry: (await this.db.query(`SELECT country_code, count(*)::int prospects, count(*) FILTER (WHERE status<>'prospect')::int contacted FROM buyer_prospects GROUP BY 1 ORDER BY 2 DESC`)).rows,
+        // Daily-tactic campaigns and their results (sends, replies, opt-outs, RFQs from the same company domain).
+        campaigns: (await this.db.query(`SELECT value FROM system_settings WHERE key='buyer_campaigns'`)).rows[0]?.value ?? [],
+        campaignStats: await buyerCampaignStats(this.db),
       },
       // Free company finder (owner 17 Dec 17:49 UTC): open company data + each company's own contact page.
       crawl: (await this.db.query(`SELECT count(*) FILTER (WHERE status='queued')::int queued, count(*) FILTER (WHERE status='found')::int found,
           count(*) FILTER (WHERE status='found' AND role='supplier')::int suppliers, count(*) FILTER (WHERE status='no_email')::int no_email,
           count(*) FILTER (WHERE status='blocked')::int blocked, count(DISTINCT country_code)::int countries FROM company_candidates`)).rows[0] };
+  }
+
+  /**
+   * Set the buyer-email campaigns (daily tactics). Only the subject and opening paragraph of first emails change; caps, countries
+   * allowed in buyer_outreach (no EU), published-address and opt-out rules stay. Admin only, audited.
+   */
+  @Put('procurement/buyer-campaigns') @HttpCode(200)
+  async setBuyerCampaigns(@Body() body: unknown, @Req() req: { user: SessionUser; ip?: string }) {
+    const allowed = (((await this.db.query(`SELECT value FROM system_settings WHERE key='buyer_outreach'`)).rows[0]?.value?.countries ?? []) as string[]);
+    const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+    const p = z.array(z.object({
+      id: z.string().regex(/^[a-z0-9-]{3,40}$/), from: day, to: day,
+      countries: z.array(z.string().regex(/^[A-Z]{2}$/)).min(1).max(10), segments: z.array(z.string().trim().min(3).max(80)).min(1).max(6),
+      subject: z.string().trim().min(5).max(80), lead: z.string().trim().min(40).max(700),
+    }).refine((c) => c.from <= c.to, 'from must be on or before to')).max(6).safeParse(body);
+    if (!p.success) throw new BadRequestException(p.error.issues[0]?.message ?? 'Invalid campaigns.');
+    if (new Set(p.data.map((c) => c.id)).size !== p.data.length) throw new BadRequestException('Campaign ids must be unique.');
+    for (const c of p.data) {
+      const bad = c.countries.filter((x) => !allowed.includes(x));
+      if (bad.length) throw new BadRequestException(`${bad.join(', ')} not in the buyer outreach countries (${allowed.join(', ')}).`);
+      if (/https?:\/\//i.test(c.subject + c.lead)) throw new BadRequestException('No links in campaign text: the email already links to the RFQ page.');
+    }
+    await this.db.query(`INSERT INTO system_settings (key, value, updated_by) VALUES ('buyer_campaigns', $1::jsonb, $2)
+      ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now(), updated_by=EXCLUDED.updated_by`, [JSON.stringify(p.data), req.user.id]);
+    await audit(this.db, req.user.id, 'buyer_campaigns_set', 'system_settings', 'buyer_campaigns', { ids: p.data.map((c) => c.id) }, req.ip);
+    return { ok: true, campaigns: p.data };
   }
 
   @Post('procurement/outreach/:state') @HttpCode(200)

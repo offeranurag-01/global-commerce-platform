@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.18 — 18 Dec 2026 — Buyer email campaigns (daily tactic from the GMV strategy thread)
+Migration 0058.
+- Short campaigns change only the subject and opening paragraph of first buyer emails for matching prospects; cap, countries (no EU), published addresses, opt-out and the single follow-up stay. Matching prospects are emailed first; discovery searches campaign segments every other hour.
+- 18–24 Dec: "Planning 2027 sourcing? India quotes in 72 hours" (US/UK/CA apparel, textile and home goods buyers, India desk first) and "Renewing packaging in January? Compare 3 quotes first" (packaging buyers).
+- Each send is tagged; sends, replies, opt-outs and confirmed RFQs from the same company domain are counted per campaign (Admin → Procurement, daily report item 10). Admin can set new campaigns without a deploy (PUT /api/admin/procurement/buyer-campaigns, audited).
+
 ## 0.9.17 — 17 Dec 2026 — Supplier terms version 2027-01-01 (owner "Approve all", $1B GMV plan s1b)
 No migration.
 - New supplier terms version for suppliers who accept from 1 Jan 2027: RFQ 1.5%, Business 2% (1.5–2% by agreement), India sourcing desk 3% (new fee, 1.5–3% by agreement), savings share 15%. Negotiated rates never go below the founder's 1.5% floor. All other clauses are word for word the same.

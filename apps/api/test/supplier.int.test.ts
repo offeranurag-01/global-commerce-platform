@@ -313,3 +313,26 @@ describe('supplier terms version 2027-01-01 (owner "Approve all", 17 Dec 2026)',
     } finally { process.env.SUPPLIER_TERMS_TODAY = '2026-12-20'; }
   });
 });
+
+describe('buyer email campaigns (daily tactics, 18 Dec)', () => {
+  it('admin sets campaigns inside the outreach countries, no links, audited; the outreach summary shows them with results', async () => {
+    await db.query(`INSERT INTO users (email, password_hash, is_admin) VALUES ('owner-campaigns@x.test',$1,true)`, [await hashPassword('correct horse battery staple')]);
+    const l = await request(http).post('/auth/login').send({ email: 'owner-campaigns@x.test', password: 'correct horse battery staple' }).expect(200);
+    const auth = { Authorization: `Bearer ${l.body.token}` };
+    const e = await request(http).post('/auth/mfa/enrol').set(auth).expect(200);
+    await request(http).post('/auth/mfa/verify').set(auth).send({ code: totp(e.body.secret) }).expect(200);
+    const seeded = (await request(http).get('/admin/procurement/outreach').set(auth).expect(200)).body.buyers;
+    expect(seeded.campaigns.map((c: any) => c.id)).toEqual(['india-2027-sourcing', 'packaging-january']);
+    expect(seeded.campaignStats).toEqual([]);
+    const c = { id: 'mro-q1', from: '2026-12-21', to: '2026-12-27', countries: ['US'], segments: ['MRO and industrial supplies buyers'], subject: 'Q1 MRO budget? Compare 3 quotes first',
+      lead: 'If your Q1 maintenance and industrial supply budgets are being set now, send one request for quotation and compare verified quotes by landed cost.' };
+    await request(http).put('/admin/procurement/buyer-campaigns').send([c]).expect(401);
+    await request(http).put('/admin/procurement/buyer-campaigns').set(auth).send([{ ...c, countries: ['DE'] }]).expect(400); // not an outreach country (no EU)
+    await request(http).put('/admin/procurement/buyer-campaigns').set(auth).send([{ ...c, lead: `${c.lead} See https://example.com` }]).expect(400);
+    await request(http).put('/admin/procurement/buyer-campaigns').set(auth).send([c, c]).expect(400);
+    await request(http).put('/admin/procurement/buyer-campaigns').set(auth).send([{ ...c, from: '2026-12-30' }]).expect(400);
+    await request(http).put('/admin/procurement/buyer-campaigns').set(auth).send([c]).expect(200);
+    expect((await request(http).get('/admin/procurement/outreach').set(auth).expect(200)).body.buyers.campaigns).toEqual([c]);
+    expect((await db.query(`SELECT count(*)::int n FROM audit_logs WHERE action='buyer_campaigns_set'`)).rows[0].n).toBe(1);
+  });
+});

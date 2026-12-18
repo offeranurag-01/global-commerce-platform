@@ -638,6 +638,7 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 - [x] D19f RFQ first answer within 20 min (indicative, labelled unverified) + buyer email ramp 75 +5/day to 400 with deliverability hold — 0.9.15, apps/worker/test/rfq-first-answer.int.test.ts, apps/worker/test/buyer-outreach.int.test.ts
 - [x] D19g Free company finder (Wikidata + own-site crawler, robots.txt, role emails, MX, no-harvest notices, no EU), 250/250/250 mailbox split, supplier input sourcing — 0.9.16, apps/worker/test/company-crawler.int.test.ts, apps/worker/test/outreach.int.test.ts
 - [x] D19h Supplier terms version 2027-01-01 (RFQ 1.5%, Business 2%, India desk 3%, savings 15%, floor 1.5%; suppliers keep their accepted version) — 0.9.17, packages/core/test/supplier-terms.test.ts, apps/api/test/supplier.int.test.ts
+- [x] D19i Buyer email campaigns for daily tactics (tagged sends, per-campaign replies/opt-outs/RFQs, admin setter) — 0.9.18, apps/worker/test/buyer-outreach.int.test.ts, apps/api/test/supplier.int.test.ts
 - [ ] D19b Paid plans via PayPal subscriptions (awaiting founder OK per plan)
 - [x] D16d RFQ alerts to verified suppliers (daily digest, opt-out) — 0.9.10, apps/worker/test/rfq-alerts.int.test.ts
 - [x] D16e Supplier terms published + portal acceptance + agreed rates + expected commission on accepted quotes (owner item 8) — 0.9.11, packages/core/test/supplier-terms.test.ts, apps/api/test/supplier.int.test.ts

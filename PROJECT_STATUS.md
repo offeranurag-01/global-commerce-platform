@@ -1,5 +1,8 @@
 # Project status
 
+## 18 Dec 2026 — 0.9.18 buyer email campaigns
+Daily tactics can now run as tagged buyer-email campaigns, judged per campaign on sends, replies, opt-outs and RFQs. First two (India 2027 sourcing, January packaging) run 18–24 Dec once deployed.
+
 ## 17 Dec 2026 — 0.9.17 supplier terms version 2027-01-01
 Owner-approved fees for new agreements from 1 Jan 2027 (RFQ 1.5%, Business 2%, India desk 3%, savings 15%, floor 1.5%). Existing suppliers keep 2026-12-17 rates. Nothing is charged by this change: commission is still recorded as expected only, earned after paid + delivered + 30 days.
 
