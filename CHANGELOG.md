@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.9.18 — 18 Dec 2026 — Buyer email campaigns (daily tactic from the GMV strategy thread)
+Migration 0058.
+- Short campaigns change only the subject and opening paragraph of first buyer emails for matching prospects; cap, countries (no EU), published addresses, opt-out and the single follow-up stay. Matching prospects are emailed first; discovery searches campaign segments every other hour.
+- 18–24 Dec: "Planning 2027 sourcing? India quotes in 72 hours" (US/UK/CA apparel, textile and home goods buyers, India desk first) and "Renewing packaging in January? Compare 3 quotes first" (packaging buyers).
+- Each send is tagged; sends, replies, opt-outs and confirmed RFQs from the same company domain are counted per campaign (Admin → Procurement, daily report item 10). Admin can set new campaigns without a deploy (PUT /api/admin/procurement/buyer-campaigns, audited).
+
+## 0.9.17 — 17 Dec 2026 — Supplier terms version 2027-01-01 (owner "Approve all", $1B GMV plan s1b)
+No migration.
+- New supplier terms version for suppliers who accept from 1 Jan 2027: RFQ 1.5%, Business 2% (1.5–2% by agreement), India sourcing desk 3% (new fee, 1.5–3% by agreement), savings share 15%. Negotiated rates never go below the founder's 1.5% floor. All other clauses are word for word the same.
+- Suppliers keep the version they accepted (no forced re-acceptance); fees are checked against the fee schedule of that version. Version 2027-01-01 is readable in advance at /supplier/terms?version=2027-01-01; the portal shows it as upcoming and switches on 1 Jan.
+- One fee per order still holds, now across RFQ, Business and India desk. /pricing lists both schedules. Admin rate setting follows the supplier's version.
+
 ## 0.9.16 — 17 Dec 2026 — Free company finder, mailbox split, suppliers as buyers (owner 17:49–17:58 UTC)
 Migrations 0056, 0057.
 - Free company-contact pipeline (no AI cost; never scraped, leaked or bought lists): companies come from Wikidata open data (name, official website, country, industry) across ~40 non-EU countries; a polite crawler (BuySenseBot, robots.txt respected, 1 page/second, max 4 pages) reads the company's own home/contact/about pages, keeps role addresses on its own domain (procurement@, sales@, info@ …), checks MX records, and skips sites that ask not to collect addresses. Buyers → buyer outreach, manufacturers/wholesalers/distributors → supplier outreach, with any catalogue or price-list link stored. Paid AI discovery only tops up when the crawl finds nothing. Table `company_candidates`; counts in Admin → Procurement.

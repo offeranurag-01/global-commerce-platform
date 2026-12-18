@@ -1,7 +1,6 @@
 'use client';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import { SUPPLIER_TERMS_VERSION } from '@gacp/core';
 import { ApiError, api, day, money } from './api';
 
 /** Supplier portal: register → owner verification → catalogue upload, open RFQs and quotes. Everything shown is real data. */
@@ -9,7 +8,8 @@ import { ApiError, api, day, money } from './api';
 type Supplier = { id: string; company: string; website: string | null; country_code: string; contact_name: string; kind: string; categories: string[]; ships_to: string[];
   status: 'pending' | 'verified' | 'rejected' | 'suspended'; status_note: string | null; created_at: string; shop_listing?: 'on' | 'off'; rfq_alerts?: boolean;
   shop_sync_result?: { listed: number; skippedCount?: number } | null };
-type Terms = { current: string; accepted: boolean; acceptedAt: string | null; rates: { rfq: number; business: number } };
+type Terms = { current: string; accepted: boolean; acceptedVersion?: string | null; acceptedAt: string | null; upcoming?: { version: string; effectiveFrom: string } | null;
+  rates: { rfq: number | null; business: number | null; indiaDesk?: number | null } };
 type Me = { email: string; supplier: Supplier | null; counts: { items: number; quotes: number } | null; terms: Terms | null };
 type Rfq = { id: string; request_text: string; details: string | null; quantity: number | null; needed_by: string | null; country_code: string | null; created_at: string;
   quote_id: string | null; quote_status: string | null; quote_unit_price: number | null; quote_currency: string | null };
@@ -140,22 +140,24 @@ function Catalogue({ shopOn }: { shopOn: boolean }) {
 
 function TermsCard({ terms, onDone }: { terms: Terms; onDone: () => void }) {
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
-  const pct = (r: number) => `${(r * 100).toFixed(r * 100 % 1 ? 2 : 1)}%`;
+  const pct = (r: number | null | undefined) => r == null ? '—' : `${+(r * 100).toFixed(2)}%`;
+  const desk = terms.rates.indiaDesk != null ? `, India sourcing desk ${pct(terms.rates.indiaDesk)}` : '';
   if (terms.accepted) return (
     <div className="card text-sm text-ink-600">
-      <p>Supplier terms accepted on {day(terms.acceptedAt!)} (<Link href="/supplier/terms" className="underline">read them</Link>). Your commission: RFQ {pct(terms.rates.rfq)}, Business {pct(terms.rates.business)}, only on completed orders, invoiced monthly after the 30-day return window.</p>
+      <p>Supplier terms version {terms.acceptedVersion} accepted on {day(terms.acceptedAt!)} (<Link href={`/supplier/terms?version=${terms.acceptedVersion}`} className="underline">read them</Link>). Your commission: RFQ {pct(terms.rates.rfq)}, Business {pct(terms.rates.business)}{desk}, only on completed orders, invoiced monthly after the 30-day return window. You keep this version until you accept a newer one.</p>
     </div>
   );
   async function accept(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault(); setBusy(true); setErr('');
-    try { await api('supplier/terms/accept', { body: { version: SUPPLIER_TERMS_VERSION, accept: true } }); onDone(); }
+    try { await api('supplier/terms/accept', { body: { version: terms.current, accept: true } }); onDone(); }
     catch (e2) { setErr((e2 as Error).message); } finally { setBusy(false); }
   }
   return (
     <form onSubmit={accept} className="card space-y-3">
       <h2 className="text-lg">Supplier terms</h2>
       <p className="text-sm text-ink-600">Before you send quotes or sell in the BuySense shop, please read and accept our <Link href="/supplier/terms" target="_blank" className="underline">supplier terms</Link> (version {terms.current}).
-        In short: registering, listing and quoting are free; you pay a commission only on completed orders (RFQ {pct(terms.rates.rfq)}, Business {pct(terms.rates.business)}), never two fees on one order; dropship suppliers pay no commission.</p>
+        In short: registering, listing and quoting are free; you pay a commission only on completed orders (RFQ {pct(terms.rates.rfq)}, Business {pct(terms.rates.business)}{desk}), never two fees on one order; dropship suppliers pay no commission.</p>
+      {terms.upcoming && <p className="text-xs text-ink-500">A new version (<Link href={`/supplier/terms?version=${terms.upcoming.version}`} target="_blank" className="underline">{terms.upcoming.version}</Link>) applies to suppliers who accept from {day(terms.upcoming.effectiveFrom)}. If you accept now, you keep version {terms.current}.</p>}
       <label className="flex items-start gap-2 text-sm"><input type="checkbox" required className="mt-1" />
         <span>I have read the supplier terms and accept them for my company.</span></label>
       {err && <p role="alert" className="text-sm text-danger">{err}</p>}

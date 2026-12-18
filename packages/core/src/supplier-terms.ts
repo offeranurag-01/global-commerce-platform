@@ -1,18 +1,27 @@
-import { COMMISSION_RANGES, type FeeAgreement, type FeeKind } from './monetization.js';
+import { FEE_SCHEDULES, type FeeAgreement, type FeeKind } from './monetization.js';
 
 /**
- * BuySense supplier terms (owner item 8). Text approved by the founder on 17 Dec 2026 ("Approve with defaults").
+ * BuySense supplier terms (owner item 8). Version 2026-12-17 approved by the founder on 17 Dec 2026 ("Approve with defaults").
+ * Version 2027-01-01 approved by the founder on 17 Dec 2026 ("Approve all", $1B GMV plan s1b): new rates for suppliers who
+ * accept from 1 Jan 2027. Suppliers who accepted an earlier version keep it (and its rates) until they accept a newer one.
  * Changing any wording or rate here is a change to a binding agreement: it needs the founder's OK and a NEW version,
  * so that suppliers accept the new text again. Acceptance is stored per supplier with the version it applies to.
  */
-export const SUPPLIER_TERMS_VERSION = '2026-12-17';
+export type SupplierFeeKind = Extract<FeeKind, 'rfq' | 'business' | 'india_desk'>;
+export interface TermsSection { heading: string; paragraphs?: string[]; bullets?: string[]; table?: { head: string[]; rows: string[][] } }
+export interface SupplierTermsDoc { title: string; party: string; sections: TermsSection[] }
+export interface SupplierTermsVersion {
+  version: string; /** first day new acceptances use it */ effectiveFrom: string; /** fee schedule its rates belong to */ schedule: string;
+  /** standard rates for suppliers without a separately agreed rate */ rates: Partial<Record<SupplierFeeKind, number>>; savingsShare: number;
+  terms: SupplierTermsDoc;
+}
 
-/** Default commission rates for suppliers who accept the terms without a separately agreed rate. Inside COMMISSION_RANGES. */
+/** The first published version (kept as the name existing code and tests use). */
+export const SUPPLIER_TERMS_VERSION = '2026-12-17';
+/** Default commission rates of the first version. */
 export const SUPPLIER_DEFAULT_RATES: Record<'rfq' | 'business', number> = { rfq: 0.01, business: 0.015 };
 
-export interface TermsSection { heading: string; paragraphs?: string[]; bullets?: string[]; table?: { head: string[]; rows: string[][] } }
-
-export const SUPPLIER_TERMS: { title: string; party: string; sections: TermsSection[] } = {
+export const SUPPLIER_TERMS: SupplierTermsDoc = {
   title: 'BuySense supplier terms: commission and dropship',
   party: 'Shashwatek Innovations Pvt Ltd, C-6 Lohia Path, Lucknow, Uttar Pradesh 226010, India, trading as BuySense',
   sections: [
@@ -73,21 +82,77 @@ export const SUPPLIER_TERMS: { title: string; party: string; sections: TermsSect
   ],
 };
 
+/**
+ * Version 2027-01-01: same text as 2026-12-17 except the commission schedule, the India sourcing desk arrangement and the
+ * negotiated-rate floor. Built from the first version so that every other clause stays word for word the same.
+ */
+const sectionsV2: TermsSection[] = SUPPLIER_TERMS.sections.map((sec) => {
+  if (sec.heading === 'Who these terms apply to') return { ...sec,
+    paragraphs: ['These terms apply to suppliers verified on the BuySense supplier portal who send quotes to buyers, supply business buyers under an agreed deal, supply buyers through the BuySense India sourcing desk, or sell US-stocked items in the BuySense shop. Registering, uploading a catalogue and seeing requests are free. There is no sign-up fee, listing fee or minimum spend.'],
+    table: { head: sec.table!.head, rows: [
+      sec.table!.rows[0]!, sec.table!.rows[1]!,
+      ['India sourcing desk supplier', 'Finds, checks and manages Indian manufacturers for overseas buyers, and coordinates the order', 'Supplies the agreed order; pays the India sourcing desk commission on completed orders'],
+      sec.table!.rows[2]!,
+    ] } };
+  if (sec.heading === 'Commission schedule') return { ...sec,
+    paragraphs: ['The supplier pays one fee at most per completed transaction, and never more than one of the RFQ, Business and India sourcing desk commissions on the same order. A commission is due only on an order the buyer has paid for and has not cancelled or refunded.'],
+    table: { head: sec.table!.head, rows: [
+      ['RFQ commission', '1.5%', '1.5%', 'Order value excluding tax and shipping', '30 days after delivery, net of returns'],
+      ['Business commission', '2%', '1.5% to 2%', 'Order value excluding tax and shipping', '30 days after delivery, net of returns'],
+      ['India sourcing desk commission', '3%', '1.5% to 3%', 'Order value excluding tax and shipping', '30 days after delivery, net of returns'],
+      ['Savings-based fee (paid by the buyer instead of a commission)', '15%', '15%', "Savings verified against the buyer's documented previous price or a competing written quote", 'When the buyer confirms the savings figure'],
+    ] },
+    bullets: [
+      'A lower rate inside the allowed range can be agreed in writing for large volumes, decided by BuySense for each deal; no commission is ever agreed below 1.5% of order value.',
+      'A Business deal, an India sourcing desk order or a savings-based fee also needs a short signed order form naming the buyer, the rate and the start date.',
+      "Shop dropship suppliers pay no commission: BuySense earns its margin by buying at the supplier's cost and selling at its own retail price.",
+    ] };
+  return sec;
+});
+
+export const SUPPLIER_TERMS_VERSIONS: Record<string, SupplierTermsVersion> = {
+  '2026-12-17': { version: '2026-12-17', effectiveFrom: '2026-12-17', schedule: '2026-12-17', rates: { ...SUPPLIER_DEFAULT_RATES }, savingsShare: 0.05, terms: SUPPLIER_TERMS },
+  '2027-01-01': { version: '2027-01-01', effectiveFrom: '2027-01-01', schedule: '2027-01-01', rates: { rfq: 0.015, business: 0.02, india_desk: 0.03 }, savingsShare: 0.15,
+    terms: { ...SUPPLIER_TERMS, sections: sectionsV2 } },
+};
+
+/** The version a supplier accepts on this day: the latest one whose effectiveFrom has arrived. */
+export function currentSupplierTermsVersion(now: Date = new Date()): SupplierTermsVersion {
+  const day = now.toISOString().slice(0, 10);
+  const v = Object.values(SUPPLIER_TERMS_VERSIONS).filter((x) => x.effectiveFrom <= day).sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom)).pop();
+  return v ?? SUPPLIER_TERMS_VERSIONS[SUPPLIER_TERMS_VERSION]!;
+}
+/** An approved version that starts later (published in advance so suppliers can read it). */
+export function upcomingSupplierTermsVersion(now: Date = new Date()): SupplierTermsVersion | null {
+  const day = now.toISOString().slice(0, 10);
+  return Object.values(SUPPLIER_TERMS_VERSIONS).filter((x) => x.effectiveFrom > day).sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom))[0] ?? null;
+}
+
 export interface SupplierTermsState { terms_version?: string | null; terms_accepted_at?: string | Date | null; rfq_rate?: number | string | null; business_rate?: number | string | null; rate_agreement_ref?: string | null }
 
-export const termsAccepted = (s: SupplierTermsState) => s.terms_version === SUPPLIER_TERMS_VERSION && !!s.terms_accepted_at;
+/** True when the supplier accepted a published version. Suppliers keep the version they accepted; a newer one is not forced on them. */
+export const termsAccepted = (s: SupplierTermsState) => !!s.terms_version && !!SUPPLIER_TERMS_VERSIONS[s.terms_version] && !!s.terms_accepted_at;
+
+/** The standard rates that apply to this supplier, from the version it accepted (null when none accepted). */
+export function supplierStandardRates(s: SupplierTermsState): Partial<Record<SupplierFeeKind, number>> | null {
+  return termsAccepted(s) ? SUPPLIER_TERMS_VERSIONS[s.terms_version!]!.rates : null;
+}
 
 /**
  * The commission agreement for one supplier and one fee kind, ready for transactionFee().
- * Returns null when the supplier has not accepted the current terms: then no commission may be charged.
+ * Returns null when the supplier has not accepted a published version, or its version has no such fee: then none may be charged.
+ * An agreed custom rate must sit inside the ranges of the supplier's own version (for 2027-01-01: never below the 1.5% floor).
  */
-export function supplierFeeAgreement(s: SupplierTermsState, kind: Extract<FeeKind, 'rfq' | 'business'>): FeeAgreement | null {
+export function supplierFeeAgreement(s: SupplierTermsState, kind: SupplierFeeKind): FeeAgreement | null {
   if (!termsAccepted(s)) return null;
-  const custom = kind === 'rfq' ? s.rfq_rate : s.business_rate;
-  const rate = custom != null ? Number(custom) : SUPPLIER_DEFAULT_RATES[kind];
-  const r = COMMISSION_RANGES[kind];
+  const v = SUPPLIER_TERMS_VERSIONS[s.terms_version!]!;
+  const standard = v.rates[kind];
+  if (standard == null) return null;
+  const custom = kind === 'rfq' ? s.rfq_rate : kind === 'business' ? s.business_rate : null;
+  const rate = custom != null ? Number(custom) : standard;
+  const r = FEE_SCHEDULES[v.schedule]!.ranges[kind]!;
   if (!(rate >= r.min && rate <= r.max)) throw new Error(`${kind} rate ${rate} is outside ${r.min}-${r.max}`);
   const at = new Date(s.terms_accepted_at as string).toISOString().slice(0, 10);
-  const ref = custom != null && s.rate_agreement_ref ? `${s.rate_agreement_ref} (terms ${SUPPLIER_TERMS_VERSION})` : `supplier terms ${SUPPLIER_TERMS_VERSION} accepted ${at}`;
-  return { kind, rate, agreementRef: ref };
+  const ref = custom != null && s.rate_agreement_ref ? `${s.rate_agreement_ref} (terms ${v.version})` : `supplier terms ${v.version} accepted ${at}`;
+  return { kind, rate, agreementRef: ref, schedule: v.schedule };
 }

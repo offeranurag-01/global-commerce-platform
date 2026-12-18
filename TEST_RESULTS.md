@@ -1,5 +1,20 @@
 # Test results
 
+## 18 Dec 2026 — 0.9.18 buyer email campaigns (with 0.9.17)
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/worker` | **154 pass, 11 skipped / 165**, then orchestrator 11/11 after Redis restart; root build pass | campaign dates, matching by segment and country, partners excluded, campaign prospects first, subject/opening/opt-out, tags, follow-up keeps campaign, per-campaign replies/opt-outs/RFQs |
+| `@gacp/api` integration | **97 / 97 pass** | campaign setter: admin only, outreach countries only (no EU), no links, unique ids, dates; summary shows campaigns |
+| `@gacp/core` | **97 / 97 pass** | |
+| `@gacp/web` | **20 / 20 pass** | |
+
+## 17 Dec 2026 — 0.9.17 supplier terms version 2027-01-01
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/core` | **97 / 97 pass**; root build pass | version switch on 1 Jan, advance notice, approved rates and floor, other clauses unchanged, suppliers keep their version, India desk fee, one fee per order, schedule-checked ranges |
+| `@gacp/api` integration | **96 / 96 pass** | pinned date; new supplier accepts 2027-01-01 from 1 Jan, old version refused for new acceptances, 2026 supplier keeps its version, admin ranges per version (floor 1.5%) |
+| `@gacp/web` | **20 / 20 pass** | |
+
 ## 17 Dec 2026 — 0.9.16 free company finder + mailbox split
 | Suite | Result | Covers |
 |---|---|---|

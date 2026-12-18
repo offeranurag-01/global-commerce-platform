@@ -50,7 +50,8 @@ export default async function Pricing() {
         ))}
         <section className="card space-y-2 text-sm text-ink-700">
           <h2 className="text-lg">Commissions, only where agreed</h2>
-          <p>Business deals: 1 to 2% on successful transactions covered by an agreed commercial arrangement. RFQ orders: suppliers pay 0.5 to 1% on successful orders where agreed. Savings-based model: 5% of independently verified savings, where agreed, instead of a commission.</p>
+          <p>Agreements made until 31 December 2026: Business deals 1 to 2% on successful transactions covered by an agreed commercial arrangement. RFQ orders: suppliers pay 0.5 to 1% on successful orders where agreed. Savings-based model: 5% of independently verified savings, where agreed, instead of a commission.</p>
+          <p>For agreements made from 1 January 2027: RFQ orders 1.5%, Business deals 2% (1.5% to 2% by agreement), India sourcing desk orders 3% (1.5% to 3% by agreement), savings-based model 15% of verified savings. Agreements made before then keep their rates. See the <Link className="underline" href="/supplier/terms">supplier terms</Link>.</p>
           <p>One fee per transaction at most: we never charge a Business and an RFQ commission on the same order. No fee without a written agreement, no hidden charges, and no subscription renews without your clear consent.</p>
           <p>Shop prices and AI recommendations are never ranked by commission. Some links earn us a commission from partner stores; this is disclosed on every page and never changes your price. Prices are in US dollars; local currencies are planned where our payment provider supports them.</p>
         </section>

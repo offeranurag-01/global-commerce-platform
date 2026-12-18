@@ -2,7 +2,8 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import pg from 'pg';
 import { migrate, seed, setMailTransportForTests, outreachStopToken } from '@gacp/db';
-import { buyerOutreach, recordBuyerReply, composeBuyerOutreach, buyerFocus, buyerDailyCap, rampHealthProblem } from '../src/handlers/buyer-outreach.js';
+import { buyerOutreach, recordBuyerReply, composeBuyerOutreach, buyerFocus, buyerDailyCap, rampHealthProblem, liveCampaigns, campaignFor, campaignFocus } from '../src/handlers/buyer-outreach.js';
+import { buyerCampaignStats } from '@gacp/db';
 import { supplierOutreach } from '../src/handlers/outreach.js';
 import { setCrawlerFetchForTests } from '../src/handlers/company-crawler.js';
 
@@ -153,5 +154,75 @@ describe('buyer email ramp guard (owner: not marked as spam)', () => {
     const v = (await db.query(`SELECT value FROM system_settings WHERE key='buyer_outreach'`)).rows[0].value;
     expect(v.rampHeld.reason).toMatch(/bounce rate|spam complaints/);
     expect(actions[0].title).toMatch(/^Buyer email ramp held at \d+ a day/);
+  });
+});
+
+describe('buyer email campaigns (daily tactic 18 Dec: India 2027 sourcing, January packaging)', () => {
+  it('migration seeds the two campaigns for 18-24 Dec, inside the outreach countries (no EU)', async () => {
+    const all = (await db.query(`SELECT value FROM system_settings WHERE key='buyer_campaigns'`)).rows[0].value;
+    expect(all.map((c: any) => c.subject)).toEqual(['Planning 2027 sourcing? India quotes in 72 hours', 'Renewing packaging in January? Compare 3 quotes first']);
+    const countries = (await db.query(`SELECT value FROM system_settings WHERE key='buyer_outreach'`)).rows[0].value.countries;
+    for (const c of all) { expect(c.countries.every((x: string) => countries.includes(x))).toBe(true); expect(c.lead).not.toMatch(/https?:/); }
+    expect(liveCampaigns(all, new Date('2026-12-17T12:00:00Z'))).toHaveLength(0);
+    expect(liveCampaigns(all, new Date('2026-12-18T00:00:00Z'))).toHaveLength(2);
+    expect(liveCampaigns(all, new Date('2026-12-25T00:00:00Z'))).toHaveLength(0);
+    const live = liveCampaigns(all, new Date('2026-12-20T00:00:00Z'));
+    expect(campaignFor(live, { segment: 'textiles and apparel brands', country_code: 'GB' })!.id).toBe('india-2027-sourcing');
+    expect(campaignFor(live, { segment: 'textiles and apparel brands', country_code: 'AU' })).toBeNull(); // not in that campaign's countries
+    expect(campaignFor(live, { segment: 'packaging buyers', country_code: 'AU' })!.id).toBe('packaging-january');
+    expect(campaignFor(live, { segment: 'packaging buyers', country_code: 'US', audience: 'channel_partner' })).toBeNull();
+    // Discovery: every other hour on buyer days searches a campaign segment in an allowed country.
+    const f = buyerFocus(new Date('2026-12-20T09:00:00Z'), ['US', 'GB', 'CA']);
+    const cf = campaignFocus(f, live, ['US', 'GB', 'CA'], new Date('2026-12-20T09:00:00Z'));
+    if (f.audience === 'buyer') expect(live.some((c) => c.segments.includes(cf.segment) && c.countries.includes(cf.country))).toBe(true);
+    expect(campaignFocus(f, live, ['US'], new Date('2026-12-20T10:00:00Z'))).toEqual(f);
+  });
+
+  it('first emails to matching prospects use the campaign subject and opening, go first, are tagged, and results are counted', async () => {
+    await db.query(`UPDATE system_settings SET value = (value - 'linear' - 'health' - 'rampHeld') || '{"enabled":true,"ramp":[3],"countries":["US","GB","AU"]}'::jsonb WHERE key='buyer_outreach'`);
+    await db.query(`UPDATE buyer_prospects SET status='not_suitable' WHERE status='prospect'`);
+    const addSeg = (host: string, country: string, segment: string) => db.query(`INSERT INTO buyer_prospects (name, website, host, country_code, segment, contact_email, contact_source, discovered_by)
+      VALUES ($1,$2,$1,$3,$4,$5,$2,'test')`, [host, `https://${host}`, country, segment, `info@${host}`]);
+    await addSeg('plainco.com', 'US', 'IT hardware buyers');
+    await addSeg('boxco.com', 'US', 'packaging buyers');
+    await addSeg('threads.co.uk', 'GB', 'textiles and apparel brands');
+    await addSeg('aussietex.com.au', 'AU', 'textiles and apparel brands');
+    // Earlier tests sent today (the daily count uses the database clock): move those out of today.
+    await db.query(`UPDATE outreach_log SET sent_at = sent_at - interval '2 days' WHERE sent_at >= date_trunc('day', now())`);
+    sent.length = 0;
+    const r = await buyerOutreach(ctx(new Date('2026-12-19T22:30:00Z'))) as any;
+    expect(r.followUps).toBe(0);
+    expect(r.sent).toBe(3);
+    const by = Object.fromEntries(sent.map((m) => [m.to, m]));
+    expect(by['info@boxco.com'].subject).toBe('Renewing packaging in January? Compare 3 quotes first');
+    expect(by['info@threads.co.uk'].subject).toBe('Planning 2027 sourcing? India quotes in 72 hours');
+    expect(by['info@threads.co.uk'].text).toContain('India sourcing desk');
+    expect(by['info@threads.co.uk'].text).toContain('costs you nothing');
+    expect(by['info@threads.co.uk'].text).toMatch(/reply "stop"/);
+    expect(Object.keys(by)).not.toContain('info@aussietex.com.au'); // not a campaign match, so after the campaign prospects
+    const tags = (await db.query(`SELECT to_email, campaign FROM outreach_log WHERE direction='out' AND sent_at > now() - interval '1 minute' ORDER BY to_email`)).rows;
+    expect(tags).toEqual(expect.arrayContaining([{ to_email: 'info@boxco.com', campaign: 'packaging-january' }, { to_email: 'info@threads.co.uk', campaign: 'india-2027-sourcing' }]));
+    expect(tags.filter((t) => t.campaign === null).length).toBe(1);
+
+    // A reply, an opt-out and a confirmed RFQ from the campaign company's domain are counted per campaign.
+    expect(await recordBuyerReply(db, 'info@threads.co.uk', 'Re: Planning 2027 sourcing? sounds good')).toBe(true);
+    expect(await recordBuyerReply(db, 'info@boxco.com', 'please stop')).toBe(true);
+    await db.query(`INSERT INTO shopping_requests (email, request_text, terms, max_price, currency_code, country_code, confirm_token, stop_token, kind, quantity, company, active, confirmed_at)
+      VALUES ('buyer@threads.co.uk','10,000 cotton tees','{}',10,'USD','GB','c1','s1','business',10000,'Threads',true,now())`);
+    const stats = await buyerCampaignStats(db);
+    expect(stats.find((x) => x.campaign === 'india-2027-sourcing')).toMatchObject({ prospects: 1, sent: 1, replies: 1, stops: 0, rfqs: 1 });
+    expect(stats.find((x) => x.campaign === 'packaging-january')).toMatchObject({ prospects: 1, sent: 1, replies: 1, stops: 1, rfqs: 0 });
+
+    // The follow-up stays in the campaign (even after it ends) and is tagged too.
+    await db.query(`UPDATE outreach_log SET sent_at = sent_at - interval '8 days' WHERE to_email IN ('info@boxco.com','info@threads.co.uk','info@plainco.com')`);
+    await db.query(`DELETE FROM outreach_log WHERE direction='in' AND to_email='info@threads.co.uk'`);
+    await db.query(`UPDATE buyer_prospects SET status='contacted' WHERE host='threads.co.uk'`);
+    await db.query(`UPDATE outreach_log SET sent_at = sent_at - interval '2 days' WHERE sent_at >= date_trunc('day', now())`);
+    sent.length = 0;
+    await buyerOutreach(ctx(new Date('2026-12-28T22:30:00Z')));
+    const fu = sent.find((m) => m.to === 'info@threads.co.uk');
+    expect(fu.subject).toBe('Re: Planning 2027 sourcing? India quotes in 72 hours');
+    expect(sent.some((m) => m.to === 'info@boxco.com')).toBe(false); // replied stop
+    expect((await buyerCampaignStats(db)).find((x) => x.campaign === 'india-2027-sourcing')!.sent).toBe(2);
   });
 });
