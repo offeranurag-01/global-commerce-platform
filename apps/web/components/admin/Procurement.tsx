@@ -14,7 +14,7 @@ async function call(path: string, init?: RequestInit): Promise<{ ok: boolean; st
 
 export function Procurement() {
   const [quotes, setQuotes] = useState<Json[]>([]); const [prospects, setProspects] = useState<Json[]>([]); const [exps, setExps] = useState<Json[]>([]);
-  const [demand, setDemand] = useState<Json>(null); const [suppliers, setSuppliers] = useState<Json[]>([]); const [apiUse, setApiUse] = useState<Json>(null); const [outreach, setOutreach] = useState<Json>(null); const [orders, setOrders] = useState<Json[]>([]); const [revenue, setRevenue] = useState<Json[]>([]); const [pStatus, setPStatus] = useState(''); const [msg, setMsg] = useState('');
+  const [demand, setDemand] = useState<Json>(null); const [suppliers, setSuppliers] = useState<Json[]>([]); const [apiUse, setApiUse] = useState<Json>(null); const [outreach, setOutreach] = useState<Json>(null); const [orders, setOrders] = useState<Json[]>([]); const [rfqs, setRfqs] = useState<Json[]>([]); const [revenue, setRevenue] = useState<Json[]>([]); const [files, setFiles] = useState<Json[]>([]); const [pStatus, setPStatus] = useState(''); const [msg, setMsg] = useState('');
   const load = useCallback(() => {
     void call('/admin/procurement/quotes').then((r) => r.ok && setQuotes(r.data));
     void call(`/admin/procurement/prospects${pStatus ? `?status=${pStatus}` : ''}`).then((r) => r.ok && setProspects(r.data));
@@ -22,6 +22,8 @@ export function Procurement() {
     void call('/admin/procurement/suppliers').then((r) => r.ok && setSuppliers(r.data));
     void call('/admin/procurement/outreach').then((r) => r.ok && setOutreach(r.data));
     void call('/admin/procurement/rfq-orders').then((r) => r.ok && setOrders(r.data));
+    void call('/admin/procurement/rfqs').then((r) => r.ok && setRfqs(r.data));
+    void call('/admin/procurement/catalog-files').then((r) => r.ok && setFiles(r.data));
     void call('/admin/divisions/revenue').then((r) => r.ok && setRevenue(r.data));
     void call('/admin/developer/usage').then((r) => r.ok && setApiUse(r.data));
     void call('/admin/divisions/summary').then((r) => r.ok && setDemand(r.data));
@@ -48,6 +50,36 @@ export function Procurement() {
       {outreach && <p className="mt-2">Status: <b>{outreach.settings?.enabled ? 'on' : 'paused'}</b> · sent today {outreach.sentToday} · 7 days {outreach.sent7d} sent, {outreach.replies7d} replies · {outreach.withEmail} prospects ready · {outreach.suppressed} suppressed</p>}
       {outreach?.recent?.length > 0 && <ul className="mt-2 space-y-1 text-xs text-ink-600">{outreach.recent.map((l: Json, i: number) => (
         <li key={i}>{String(l.at).slice(0, 16).replace('T', ' ')} · {l.audience === 'buyer' ? 'buyer ' : ''}{l.direction === 'in' ? 'reply from' : l.step ? `follow-up ${l.step} to` : 'to'} {l.name} ({l.to_email}) · {l.status}</li>))}</ul>}
+    </section>
+    <section className="card">
+      <h3 className="text-base">Open RFQs: BuySense fee</h3>
+      <p className="mt-1 text-xs text-ink-500">Your decision 18 Dec: our fee is set per request (0.5% to 10% of order value, excluding tax and shipping). Suppliers on the current terms see it before they quote and can quote only once it is set. After a supplier quotes, the fee can only be lowered. Suppliers who accepted the 17 Dec terms keep their 1%.</p>
+      {!rfqs.length ? <p className="mt-3 text-ink-600">No open RFQs.</p> : <ul className="mt-3 space-y-2">{rfqs.map((r: Json) => (
+        <li key={r.id} className="rounded border border-ink-100 p-2">
+          <p className="font-medium">{r.quantity ? `${r.quantity} × ` : ''}{String(r.request_text).slice(0, 140)}</p>
+          <p className="text-xs text-ink-600">{r.country_code ? `to ${r.country_code} · ` : ''}posted {String(r.created_at).slice(0, 10)} · {r.quotes} quote{r.quotes === 1 ? '' : 's'} · fee {r.fee_rate != null ? `${+(r.fee_rate * 100).toFixed(2)}%` : <b>not set</b>}</p>
+          <form className="mt-1 flex flex-wrap items-center gap-1 text-xs" onSubmit={async (e) => { e.preventDefault(); const f = new FormData(e.currentTarget); const v = String(f.get('pct') ?? '').trim();
+            const res = await call(`/admin/procurement/rfqs/${r.id}/fee`, { method: 'PUT', body: JSON.stringify({ percent: v === '' ? null : Number(v) }) });
+            setMsg(res.ok ? 'Fee saved.' : `Not saved: ${res.data?.message ?? `HTTP ${res.status}`}`); if (res.ok) load(); }}>
+            <input name="pct" type="number" step="0.01" min="0.5" max="10" defaultValue={r.fee_rate != null ? +(r.fee_rate * 100).toFixed(2) : ''} placeholder="e.g. 2.5" className="input w-24" aria-label="Fee percent" /> %
+            <button className="btn-ghost">Save fee</button>
+          </form>
+        </li>))}</ul>}
+    </section>
+    <section className="card">
+      <h3 className="text-base">Catalogue files from suppliers</h3>
+      <p className="mt-1 text-xs text-ink-500">PDF and old Excel (.xls) catalogues are not read automatically. Download each file, add its items (Suppliers → upload a CSV for them, or ask them for a CSV/.xlsx), then mark it added or not added. The supplier sees the status and your note.</p>
+      {!files.length ? <p className="mt-3 text-ink-600">No files yet.</p> : <ul className="mt-3 space-y-2">{files.map((f: Json) => (
+        <li key={f.id} className="rounded border border-ink-100 p-2">
+          <p><b>{f.company}</b> · <a className="underline" href={`/api/admin/procurement/catalog-files/${f.id}/download`}>{f.file_name}</a> ({Math.ceil(f.size_bytes / 1024)} KB) · {String(f.created_at).slice(0, 10)} · <b>{f.status}</b>{f.status_note ? ` (${f.status_note})` : ''}</p>
+          {f.status === 'received' && <form className="mt-1 flex flex-wrap items-center gap-1 text-xs" onSubmit={async (e) => { e.preventDefault(); const fd = new FormData(e.currentTarget);
+            const submitter = (e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
+            const res = await call(`/admin/procurement/catalog-files/${f.id}`, { method: 'PUT', body: JSON.stringify({ status: submitter?.value === 'rejected' ? 'rejected' : 'added', note: String(fd.get('note') ?? '') || undefined }) });
+            setMsg(res.ok ? 'Saved.' : `Not saved: ${res.data?.message ?? `HTTP ${res.status}`}`); if (res.ok) load(); }}>
+            <input name="note" maxLength={500} placeholder="Note for the supplier (optional)" className="input w-64" />
+            <button value="added" className="btn-ghost">Items added</button><button value="rejected" className="btn-ghost">Not added</button>
+          </form>}
+        </li>))}</ul>}
     </section>
     <section className="card">
       <h3 className="text-base">Agreed RFQ orders and commission</h3>

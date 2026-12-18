@@ -18,14 +18,14 @@ import type { Request, Response } from 'express';
 import type pg from 'pg';
 import { z } from 'zod';
 import { sendMail, smtpConfig, outreachStopValid, syncSupplierShop, buyerCampaignStats, parseCatalog, saveCatalog, syncCatalogFeed, checkFeedUrl } from '@gacp/db';
-import { compareQuotes, type ParsedQuote, FEE_SCHEDULES, SUPPLIER_TERMS_VERSIONS, currentSupplierTermsVersion, upcomingSupplierTermsVersion, supplierStandardRates, termsAccepted, supplierFeeAgreement, transactionFee } from '@gacp/core';
+import { compareQuotes, type ParsedQuote, FEE_SCHEDULES, SUPPLIER_TERMS_VERSIONS, currentSupplierTermsVersion, upcomingSupplierTermsVersion, supplierStandardRates, termsAccepted, supplierFeeAgreement, transactionFee, rfqFeePerRequest, RFQ_FEE_LIMITS, isCountryCode } from '@gacp/core';
 import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
 import { loadBuyer, type BuyerUser } from './account.controller.js';
 
 const FORM_LIMIT = { default: { limit: 10, ttl: 60_000 } };
 const KINDS = ['manufacturer', 'distributor', 'wholesaler', 'dropship', 'print_on_demand', 'digital', 'software', 'other'] as const;
-const Country = z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/, 'Use a 2-letter country code, e.g. US.');
+const Country = z.string().trim().toUpperCase().refine(isCountryCode, 'Choose a country from the list.');
 const Uuid = z.string().uuid();
 const brand = () => process.env.BRAND_NAME ?? 'BuySense';
 const site = () => (process.env.SITE_URL ?? 'https://buysense.online').replace(/\/$/, '');
@@ -37,7 +37,7 @@ const Register = z.object({
   country: Country, phone: z.string().trim().regex(/^\+?[0-9 ()-]{6,20}$/, 'Enter a valid phone number.').optional().or(z.literal('')),
   kind: z.enum(KINDS).default('other'),
   categories: z.array(z.string().trim().min(1).max(60)).max(20).default([]),
-  shipsTo: z.array(Country).max(50).default([]),
+  shipsTo: z.array(Country).max(250).default([]),
   description: z.string().trim().max(2000).optional(),
   acceptTerms: z.literal(true, 'Please confirm the supplier terms.'),
 });
@@ -97,7 +97,8 @@ export class SupplierController {
     const std = (s && supplierStandardRates(s)) ?? cur.rates;
     const terms = s ? { current: cur.version, accepted: termsAccepted(s), acceptedVersion: termsAccepted(s) ? s.terms_version : null, acceptedAt: s.terms_accepted_at,
       upcoming: next ? { version: next.version, effectiveFrom: next.effectiveFrom } : null,
-      rates: { rfq: s.rfq_rate ?? std.rfq ?? null, business: s.business_rate ?? std.business ?? null, indiaDesk: std.india_desk ?? null } } : null;
+      rates: { rfq: s.rfq_rate ?? std.rfq ?? null, business: s.business_rate ?? std.business ?? null, indiaDesk: std.india_desk ?? null },
+      rfqFeePerRequest: rfqFeePerRequest(s, termsToday()) } : null;
     return { email: u.email, supplier: s, counts, terms };
   }
 
@@ -156,6 +157,33 @@ export class SupplierController {
   }
 
   /**
+   * Owner 18 Dec 2026: a catalogue sent as PDF or old Excel (.xls). We do not parse these automatically: the file is kept for
+   * the BuySense team, who add the items by hand and tell the supplier. The browser sends raw bytes (max 5 MB) with ?name=.
+   * (.xlsx and CSV are read in the browser and sent to PUT supplier/catalog as rows.)
+   */
+  @Put('supplier/catalog/file') @HttpCode(201) @Throttle(FORM_LIMIT)
+  async uploadCatalogFile(@Query('name') name: string | undefined, @Req() req: Request) {
+    const { s } = await this.supplier(req);
+    if (s.status === 'rejected' || s.status === 'suspended') throw new ForbiddenException('This supplier account cannot upload.');
+    const f = checkCatalogFile(req.body, String(req.headers['content-type'] ?? ''), name);
+    const waiting = (await this.db.query(`SELECT count(*)::int n FROM supplier_catalog_files WHERE supplier_id=$1 AND status='received'`, [s.id])).rows[0].n;
+    if (waiting >= 10) throw new BadRequestException('We already have 10 of your files waiting to be added. Please wait until we have added them.');
+    const r = await this.db.query(`INSERT INTO supplier_catalog_files (supplier_id, file_name, content_type, size_bytes, bytes) VALUES ($1,$2,$3,$4,$5) RETURNING id, created_at`,
+      [s.id, f.name, f.type, f.bytes.length, f.bytes]);
+    await ownerAction(this.db, { kind: 'other', service: 'suppliers', dedupeKey: `supplier-catalog-file-${r.rows[0].id}`,
+      title: `Add catalogue from ${f.type === 'application/pdf' ? 'PDF' : 'Excel'}: ${s.company}`,
+      reason: `${s.company} sent "${f.name}" (${Math.ceil(f.bytes.length / 1024)} KB). It is not read automatically.`,
+      recommended: 'Admin → Procurement → Catalogue files: download it, add the items (CSV upload), then mark it added or rejected with a note.' });
+    return { id: r.rows[0].id, name: f.name, receivedAt: r.rows[0].created_at };
+  }
+
+  @Get('supplier/catalog/files')
+  async catalogFiles(@Req() req: Request) {
+    const { s } = await this.supplier(req);
+    return (await this.db.query(`SELECT id, file_name, content_type, size_bytes, status, status_note, created_at, decided_at FROM supplier_catalog_files WHERE supplier_id=$1 ORDER BY created_at DESC LIMIT 20`, [s.id])).rows;
+  }
+
+  /**
    * D19k: a supplier links the price list on their own website (CSV, same columns as the upload).
    * We read it now and then once a day, so prices, MOQ and stock stay current for RFQ answers.
    * Only public https links; private addresses and HTML pages are refused. null removes the link.
@@ -200,7 +228,7 @@ export class SupplierController {
   async openRfqs(@Req() req: Request) {
     const { s } = await this.supplier(req, true);
     return (await this.db.query(`SELECT r.id, r.request_text, r.details, r.quantity, r.needed_by, r.country_code, r.created_at, r.expires_at,
-        q.id quote_id, q.status quote_status, q.unit_price::float quote_unit_price, q.currency_code quote_currency
+        r.rfq_fee_rate::float fee_rate, q.fee_rate_shown::float quote_fee_rate, q.id quote_id, q.status quote_status, q.unit_price::float quote_unit_price, q.currency_code quote_currency
       FROM shopping_requests r LEFT JOIN rfq_quotes q ON q.request_id=r.id AND q.supplier_id=$1
       WHERE r.kind='business' AND r.active AND r.confirmed_at IS NOT NULL AND r.expires_at > now()
         AND (cardinality($2::text[]) = 0 OR r.country_code IS NULL OR r.country_code = ANY($2::text[]))
@@ -217,23 +245,27 @@ export class SupplierController {
     const d = p.data;
     const today = new Date().toISOString().slice(0, 10);
     if (d.validUntil < today) throw new BadRequestException('"Valid until" must be today or later.');
-    const r = (await this.db.query(`SELECT id, email, request_text, quantity, stop_token FROM shopping_requests
+    const r = (await this.db.query(`SELECT id, email, request_text, quantity, stop_token, rfq_fee_rate FROM shopping_requests
       WHERE id=$1 AND kind='business' AND active AND confirmed_at IS NOT NULL AND expires_at > now()`, [id])).rows[0];
     if (!r) throw new NotFoundException('This RFQ is closed.');
+    // Terms 2026-12-18+: the supplier quotes against the fee BuySense stated on this request; it is kept on the quote.
+    const perRequest = rfqFeePerRequest(s, termsToday());
+    if (perRequest && r.rfq_fee_rate == null) throw new BadRequestException('BuySense has not stated its fee for this request yet. You can quote as soon as it is shown here.');
+    const feeShown = perRequest ? r.rfq_fee_rate : null;
     const existing = (await this.db.query(`SELECT status FROM rfq_quotes WHERE request_id=$1 AND supplier_id=$2`, [id, s.id])).rows[0];
     if (existing && existing.status !== 'submitted' && existing.status !== 'withdrawn') throw new BadRequestException(`Your quote is already ${existing.status}.`);
-    const q = (await this.db.query(`INSERT INTO rfq_quotes (request_id, supplier_id, unit_price, quantity, currency_code, shipping, tax, fees, lead_days, valid_until, notes)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+    const q = (await this.db.query(`INSERT INTO rfq_quotes (request_id, supplier_id, unit_price, quantity, currency_code, shipping, tax, fees, lead_days, valid_until, notes, fee_rate_shown)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
       ON CONFLICT (request_id, supplier_id) DO UPDATE SET unit_price=EXCLUDED.unit_price, quantity=EXCLUDED.quantity, currency_code=EXCLUDED.currency_code,
         shipping=EXCLUDED.shipping, tax=EXCLUDED.tax, fees=EXCLUDED.fees, lead_days=EXCLUDED.lead_days, valid_until=EXCLUDED.valid_until, notes=EXCLUDED.notes,
-        status='submitted', updated_at=now()
-      RETURNING id, (xmax = 0) created`, [id, s.id, d.unitPrice, d.quantity, d.currency, d.shipping, d.tax, d.fees, d.leadDays, d.validUntil, d.notes || null])).rows[0];
+        fee_rate_shown=coalesce(LEAST(rfq_quotes.fee_rate_shown, EXCLUDED.fee_rate_shown), EXCLUDED.fee_rate_shown), status='submitted', updated_at=now()
+      RETURNING id, (xmax = 0) created, fee_rate_shown::float`, [id, s.id, d.unitPrice, d.quantity, d.currency, d.shipping, d.tax, d.fees, d.leadDays, d.validUntil, d.notes || null, feeShown])).rows[0];
     if (q.created && smtpConfig(process.env)) {
       await sendMail(this.db, process.env, { kind: 'rfq_quote', to: r.email, relatedId: q.id,
         subject: `New quote on your ${brand()} RFQ: ${String(r.request_text).slice(0, 60)}`,
         text: `A verified supplier has quoted on your request "${r.request_text}".\n\nCompare all quotes by total cost: ${site()}/account/rfqs\n(Sign in with the email this RFQ was sent from.)\n\nNothing is ordered or charged unless you choose to proceed and then pay a PayPal request from us.\n\nStop emails about this request: ${site()}/api/requests/stop?token=${r.stop_token}\n\n${brand()}` });
     }
-    return { id: q.id, status: 'submitted' };
+    return { id: q.id, status: 'submitted', feeRate: q.fee_rate_shown };
   }
 
   @Post('supplier/quotes/:id/withdraw') @HttpCode(200)
@@ -293,7 +325,7 @@ export class SupplierController {
     const total = Number(q.unit_price) * q.quantity + Number(q.shipping) + Number(q.tax) + Number(q.fees);
     // The one commission this order would carry under the supplier's accepted terms (basis excludes tax and shipping).
     // Recorded as expected only: not revenue until paid, delivered and past the 30-day return window.
-    const agreement = supplierFeeAgreement(q, 'rfq');
+    const agreement = supplierFeeAgreement(q, 'rfq', { rate: q.fee_rate_shown, requestId: rid });
     const fee = transactionFee({ amount: Number(q.unit_price) * q.quantity + Number(q.fees), currency: q.currency_code, origin: 'rfq', agreements: agreement ? [agreement] : [] });
     await this.db.query(`UPDATE rfq_quotes SET status='accepted', decided_at=now(), updated_at=now(),
       commission_kind=$2, commission_rate=$3, commission_amount=$4, commission_ref=$5 WHERE id=$1`,
@@ -332,6 +364,68 @@ export class SupplierAdminController {
    * Agreed RFQ orders (buyer chose a quote): the owner records what really happened, so commission is counted only when
    * earned (paid, delivered, 30-day return window closed, net of refunds). Admin only, audited. Nothing here moves money.
    */
+  /** Open business RFQs with BuySense's stated fee (terms 2026-12-18+: suppliers on that version quote only once a fee is stated). */
+  @Get('procurement/rfqs')
+  async rfqs() {
+    return (await this.db.query(`SELECT r.id, r.request_text, r.quantity, r.country_code, r.needed_by, r.created_at, r.expires_at, r.rfq_fee_rate::float fee_rate, r.rfq_fee_set_at,
+        (SELECT count(*)::int FROM rfq_quotes q WHERE q.request_id=r.id AND q.status IN ('submitted','accepted')) quotes
+      FROM shopping_requests r WHERE r.kind='business' AND r.active AND r.confirmed_at IS NOT NULL AND r.expires_at > now()
+      ORDER BY (r.rfq_fee_rate IS NULL) DESC, r.created_at DESC LIMIT 100`)).rows;
+  }
+
+  /**
+   * Owner 18 Dec 2026: state BuySense's fee on one RFQ (percent of order value excl. tax and shipping, 0.5-10%). Quotes already
+   * sent keep the fee they were made under (it is never added or raised after quoting); a lower fee also applies to them.
+   */
+  @Put('procurement/rfqs/:id/fee') @HttpCode(200)
+  async setRfqFee(@Param('id') id: string, @Body() body: unknown, @Req() req: { user: SessionUser; ip?: string }) {
+    if (!Uuid.safeParse(id).success) throw new BadRequestException();
+    const p = z.object({ percent: z.number().nullable() }).safeParse(body ?? {});
+    if (!p.success) throw new BadRequestException('Give the fee as a percentage, e.g. 2.5, or null to clear it.');
+    const rate = p.data.percent == null ? null : Math.round(p.data.percent * 1000) / 100000;
+    if (rate != null && !(rate >= RFQ_FEE_LIMITS.min && rate <= RFQ_FEE_LIMITS.max))
+      throw new BadRequestException(`The fee must be between ${RFQ_FEE_LIMITS.min * 100}% and ${RFQ_FEE_LIMITS.max * 100}%.`);
+    const r = (await this.db.query(`SELECT id, rfq_fee_rate::float fee FROM shopping_requests WHERE id=$1 AND kind='business'`, [id])).rows[0];
+    if (!r) throw new NotFoundException();
+    const quoted = (await this.db.query(`SELECT count(*)::int n FROM rfq_quotes WHERE request_id=$1 AND fee_rate_shown IS NOT NULL AND status IN ('submitted','accepted')`, [id])).rows[0].n;
+    if (quoted && (rate == null || (r.fee != null && rate > r.fee))) throw new BadRequestException('Suppliers have already quoted against the current fee: it can only be lowered now.');
+    await this.db.query(`UPDATE shopping_requests SET rfq_fee_rate=$2, rfq_fee_set_at=now(), rfq_fee_set_by=$3 WHERE id=$1`, [id, rate, req.user.id]);
+    if (rate != null && quoted) await this.db.query(`UPDATE rfq_quotes SET fee_rate_shown=$2 WHERE request_id=$1 AND fee_rate_shown > $2 AND status='submitted'`, [id, rate]);
+    await audit(this.db, req.user.id, 'rfq_fee_set', 'shopping_request', id, { from: r.fee, to: rate }, req.ip);
+    return { ok: true, feeRate: rate };
+  }
+
+  /** Catalogue files (PDF / .xls) suppliers sent for the team to add by hand. */
+  @Get('procurement/catalog-files')
+  async catalogFiles() {
+    return (await this.db.query(`SELECT f.id, f.file_name, f.content_type, f.size_bytes, f.status, f.status_note, f.created_at, f.decided_at, s.company, s.id supplier_id
+      FROM supplier_catalog_files f JOIN supplier_accounts s ON s.id=f.supplier_id ORDER BY (f.status='received') DESC, f.created_at DESC LIMIT 100`)).rows;
+  }
+
+  @Get('procurement/catalog-files/:id/download')
+  async downloadCatalogFile(@Param('id') id: string, @Res() res: Response) {
+    if (!Uuid.safeParse(id).success) throw new BadRequestException();
+    const f = (await this.db.query(`SELECT file_name, content_type, bytes FROM supplier_catalog_files WHERE id=$1`, [id])).rows[0];
+    if (!f) throw new NotFoundException();
+    // Always a download (never shown inline), with a plain ASCII file name.
+    res.setHeader('Content-Type', f.content_type);
+    res.setHeader('Content-Disposition', `attachment; filename="${String(f.file_name).replace(/[^A-Za-z0-9._ -]/g, '_')}"`);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.send(f.bytes);
+  }
+
+  @Put('procurement/catalog-files/:id') @HttpCode(200)
+  async decideCatalogFile(@Param('id') id: string, @Body() body: unknown, @Req() req: { user: SessionUser; ip?: string }) {
+    if (!Uuid.safeParse(id).success) throw new BadRequestException();
+    const p = z.object({ status: z.enum(['added', 'rejected']), note: z.string().trim().max(500).optional() }).safeParse(body ?? {});
+    if (!p.success) throw new BadRequestException('Choose added or rejected.');
+    const r = await this.db.query(`UPDATE supplier_catalog_files SET status=$2, status_note=$3, decided_at=now() WHERE id=$1 RETURNING id`, [id, p.data.status, p.data.note || null]);
+    if (!r.rowCount) throw new NotFoundException();
+    await this.db.query(`UPDATE owner_actions SET status='done', resolved_at=now() WHERE dedupe_key=$1 AND status IN ('open','in_progress')`, [`supplier-catalog-file-${id}`]);
+    await audit(this.db, req.user.id, `catalog_file_${p.data.status}`, 'supplier_catalog_file', id, { note: p.data.note ?? null }, req.ip);
+    return { ok: true };
+  }
+
   @Get('procurement/rfq-orders')
   async rfqOrders() {
     return (await this.db.query(`SELECT q.id, q.quantity, q.unit_price::float unit_price, q.currency_code, q.commission_kind, q.commission_rate::float commission_rate,
@@ -503,6 +597,7 @@ export class SupplierAdminController {
     const tv = termsAccepted(sv) ? SUPPLIER_TERMS_VERSIONS[sv.terms_version]! : currentSupplierTermsVersion(termsToday());
     const ranges = FEE_SCHEDULES[tv.schedule]!.ranges;
     const fmt = (n: number) => `${+(n * 100).toFixed(2)}%`;
+    if (rfq != null && tv.rfqFee === 'per_request') throw new BadRequestException(`Under supplier terms ${tv.version} the RFQ fee is set on each request (Open RFQs), not per supplier.`);
     for (const [k, v, label] of [['rfq', rfq, 'RFQ'], ['business', business, 'Business']] as const) {
       const r = ranges[k]; if (v == null || !r) continue;
       if (r.min === r.max && v !== r.min) throw new BadRequestException(`${label} commission is fixed at ${fmt(r.min)} under supplier terms ${tv.version}.`);
@@ -564,4 +659,18 @@ export class OutreachController {
     if (!(await this.stop(e, t))) throw new BadRequestException('Invalid link');
     return { ok: true };
   }
+}
+
+const CATALOG_FILE_TYPES = { 'application/pdf': { ext: /\.pdf$/i, magic: (b: Buffer) => b.subarray(0, 5).toString('latin1') === '%PDF-', label: 'PDF' },
+  'application/vnd.ms-excel': { ext: /\.xls$/i, magic: (b: Buffer) => b.subarray(0, 8).equals(Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])), label: 'Excel 97-2003 (.xls)' } } as const;
+/** Checks a supplier catalogue file sent as raw bytes: PDF or old Excel only, real file signature, max 5 MB. */
+export function checkCatalogFile(body: unknown, contentType: string, name: string | undefined): { name: string; type: keyof typeof CATALOG_FILE_TYPES; bytes: Buffer } {
+  const type = contentType.split(';')[0]!.trim().toLowerCase() as keyof typeof CATALOG_FILE_TYPES;
+  const t = CATALOG_FILE_TYPES[type];
+  if (!t) throw new BadRequestException('Send a PDF or Excel file.');
+  if (!Buffer.isBuffer(body) || body.length === 0) throw new BadRequestException('The file is empty or over 5 MB.');
+  const clean = String(name ?? '').replace(/[\u0000-\u001f\\/]/g, '').trim().slice(-200);
+  if (!clean || !t.ext.test(clean)) throw new BadRequestException(`The file name must end in ${type === 'application/pdf' ? '.pdf' : '.xls'}.`);
+  if (!t.magic(body)) throw new BadRequestException(`That file is not a real ${t.label} file.`);
+  return { name: clean, type, bytes: body };
 }

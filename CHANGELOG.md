@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.6 — 18 Dec 2026 — BuySense fee set per RFQ; supplier form: country dropdowns, Excel/PDF catalogues, thank-you
+Migrations 0061, 0062.
+- D19m Fee per RFQ (owner card 18 Dec "Yes, fee set per RFQ"): new supplier terms version 2026-12-18 (and 2027-01-01) state the RFQ commission on each request (0.5%–10% of order value excl. tax and shipping) before suppliers quote. Quoting accepts that fee; it is stored on the quote and never added or raised afterwards (the owner can only lower it once quotes exist). Admin → Procurement → "Open RFQs: BuySense fee"; owner action per RFQ without a fee; RFQ alerts only for RFQs with a fee for suppliers on the new terms. Suppliers who accepted 2026-12-17 keep 1% until they accept a newer version. Business commission unchanged (1.5%; 2% from 1 Jan for new agreements).
+- D19n Supplier form (owner 18 Dec): Country is a searchable dropdown of every country by name; "Countries you ship to" is a searchable multi-select with regions (Europe, EU, North America, Gulf, South-East Asia, South Asia, Australia/NZ); empty = worldwide. API accepts only real ISO codes, up to 250.
+- D19n Catalogue upload accepts Excel .xlsx (read in the browser, same columns as CSV) as well as CSV. PDF and old .xls files are stored for the team (not parsed automatically, and the page says so): owner action, Admin → Procurement → "Catalogue files from suppliers" to download and mark added/not added; the supplier sees the status.
+- D19n After registering, suppliers see "Thank you for registering… We will verify your company and get back to you at <email>".
 ## 0.12.5 — 18 Dec 2026 — Admin → Directory: every supplier, customer, business and lead in one place (owner 18 Dec)
 No migration.
 - D20 New Admin tab "Directory": counts for each division (Shop, Business, AI, RFQ, API), each figure opens the records behind it. Lists: customers (accounts + guest buyers, paid orders and spend), newsletter, affiliate programmes found, business RFQs, business buyer leads, AI shopping requests / Price Watches, registered suppliers, supplier leads, companies in the crawler (SAM.gov/Wikidata), API developers, early-access sign-ups.

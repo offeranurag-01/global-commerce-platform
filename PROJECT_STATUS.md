@@ -1,5 +1,7 @@
 # Project status
 
+## 18 Dec 2026 — 0.12.6 fee per RFQ + supplier form fixes
+Owner chose "fee set per RFQ" for every supplier (new terms version 2026-12-18; existing suppliers keep 1% until they re-accept). A real supplier (MATEST) was blocked by the 2-letter country field: Country and Ship-to are now searchable dropdowns with regions; catalogues can be CSV, Excel or PDF (PDF/.xls added by hand by the team); thank-you message after registration. Next: owner merges; owner sets the fee on each open RFQ in Admin → Procurement.
 ## 18 Dec 2026 — 0.12.5 Admin → Directory
 Owner asked where to see supplier details and wanted one admin view with all suppliers, customers, businesses and leads across the five divisions. Built a read-only Directory tab (counts per division, searchable lists, record details with outreach/quotes/orders, CSV export, audited). Merge needs the owner's OK.
 

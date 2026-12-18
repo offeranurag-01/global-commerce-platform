@@ -8,8 +8,8 @@ process.env.NODE_ENV = 'test';
 process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
 process.env.APP_ENCRYPTION_KEY = randomBytes(32).toString('base64');
 process.env.RATE_LIMIT_PER_MINUTE = '10000';
-// Supplier terms version depends on the date (new version from 1 Jan 2027): pin it so these tests mean the same every day.
-process.env.SUPPLIER_TERMS_TODAY = '2026-12-20';
+// Supplier terms version depends on the date (per-RFQ fee from 18 Dec 2026, new rates from 1 Jan 2027): pin the first version for the older flows.
+process.env.SUPPLIER_TERMS_TODAY = '2026-12-17';
 
 const { migrate, seed, setMailTransportForTests, outreachStopToken } = await import('@gacp/db');
 const { createApp } = await import('../dist/main.js');
@@ -105,7 +105,7 @@ describe('supplier portal', () => {
     const noTerms = await request(http).post(`/supplier/rfqs/${rid}/quote`).set(sup).send({ ...base, unitPrice: 90 }).expect(403);
     expect(noTerms.body.message).toMatch(/supplier terms/);
     const me0 = (await request(http).get('/supplier/me').set(sup).expect(200)).body;
-    expect(me0.terms).toMatchObject({ current: '2026-12-17', accepted: false, rates: { rfq: 0.01, business: 0.015 }, upcoming: { version: '2027-01-01', effectiveFrom: '2027-01-01' } });
+    expect(me0.terms).toMatchObject({ current: '2026-12-17', accepted: false, rates: { rfq: 0.01, business: 0.015 }, upcoming: { version: '2026-12-18', effectiveFrom: '2026-12-18' }, rfqFeePerRequest: false });
     await request(http).post('/supplier/terms/accept').set(sup).send({ version: '2026-12-17' }).expect(400); // box not ticked
     await request(http).post('/supplier/terms/accept').set(sup).send({ version: '2025-01-01', accept: true }).expect(400); // old version
     await request(http).post('/supplier/terms/accept').set(sup).send({ version: '2026-12-17', accept: true }).expect(200);
@@ -288,7 +288,7 @@ describe('supplier terms version 2027-01-01 (owner "Approve all", 17 Dec 2026)',
       const fresh = await account('new@gears.test');
       await request(http).post('/supplier/register').set(fresh).send({ company: 'Gears Pvt Ltd', contactName: 'Ravi', country: 'IN', acceptTerms: true }).expect(201);
       const me = (await request(http).get('/supplier/me').set(fresh).expect(200)).body.terms;
-      expect(me).toMatchObject({ current: '2027-01-01', accepted: false, upcoming: null, rates: { rfq: 0.015, business: 0.02, indiaDesk: 0.03 } });
+      expect(me).toMatchObject({ current: '2027-01-01', accepted: false, upcoming: null, rates: { rfq: null, business: 0.02, indiaDesk: 0.03 }, rfqFeePerRequest: true });
       await request(http).post('/supplier/terms/accept').set(fresh).send({ version: '2026-12-17', accept: true }).expect(400); // superseded for new acceptances
       expect((await request(http).post('/supplier/terms/accept').set(fresh).send({ version: '2027-01-01', accept: true }).expect(200)).body.version).toBe('2027-01-01');
 
@@ -304,13 +304,13 @@ describe('supplier terms version 2027-01-01 (owner "Approve all", 17 Dec 2026)',
       const gears = (await db.query(`SELECT id FROM supplier_accounts WHERE company='Gears Pvt Ltd'`)).rows[0].id;
       // 2027 version: Business can go down to the founder floor of 1.5%, never below; RFQ is fixed at 1.5%.
       await request(http).post(`/admin/procurement/suppliers/${gears}/rates`).set(auth).send({ businessPercent: 1.2, agreement: 'email 5 Jan 2027: volume deal' }).expect(400);
-      await request(http).post(`/admin/procurement/suppliers/${gears}/rates`).set(auth).send({ rfqPercent: 1, agreement: 'email 5 Jan 2027: volume deal' }).expect(400);
+      expect((await request(http).post(`/admin/procurement/suppliers/${gears}/rates`).set(auth).send({ rfqPercent: 1.5, agreement: 'email 5 Jan 2027: volume deal' }).expect(400)).body.message).toMatch(/set on each request/);
       expect((await request(http).post(`/admin/procurement/suppliers/${gears}/rates`).set(auth).send({ businessPercent: 1.75, agreement: 'email 5 Jan 2027: 1.75% Business, 12 months' }).expect(200)).body)
-        .toMatchObject({ termsVersion: '2027-01-01', rfqRate: 0.015, businessRate: 0.0175 });
+        .toMatchObject({ termsVersion: '2027-01-01', rfqRate: null, businessRate: 0.0175 });
       // The 2026 supplier still gets 2026 ranges: 0.75% RFQ is fine there.
       expect((await request(http).post(`/admin/procurement/suppliers/${chairs.id}/rates`).set(auth).send({ rfqPercent: 0.75, agreement: 'email 5 Jan 2027: renewal 0.75% RFQ' }).expect(200)).body)
         .toMatchObject({ termsVersion: '2026-12-17', rfqRate: 0.0075 });
-    } finally { process.env.SUPPLIER_TERMS_TODAY = '2026-12-20'; }
+    } finally { process.env.SUPPLIER_TERMS_TODAY = '2026-12-17'; }
   });
 });
 
@@ -382,5 +382,101 @@ describe('supplier catalogue link (D19k)', () => {
     await request(http).put('/supplier/catalog/link').set(sup).send({ url: null }).expect(200);
     expect((await db.query(`SELECT catalog_feed_url FROM supplier_accounts WHERE id=$1`, [id])).rows[0].catalog_feed_url).toBeNull();
     expect((await db.query(`SELECT count(*)::int n FROM audit_logs WHERE action LIKE 'supplier_catalog_link_%'`)).rows[0].n).toBe(4);
+  });
+});
+
+describe('RFQ fee set per request (owner 18 Dec 2026, card "Yes, fee set per RFQ"; terms 2026-12-18)', () => {
+  it('owner states the fee on each RFQ; suppliers see it before quoting; it is kept on the quote and used for the commission; never raised after a quote', async () => {
+    process.env.SUPPLIER_TERMS_TODAY = '2026-12-19';
+    try {
+      const lab = await account('rfq@testlab.test');
+      await request(http).post('/supplier/register').set(lab).send({ company: 'Test Lab Inc', contactName: 'Lee', country: 'US', kind: 'other', categories: ['product testing'], acceptTerms: true }).expect(201);
+      const me = (await request(http).get('/supplier/me').set(lab).expect(200)).body.terms;
+      expect(me).toMatchObject({ current: '2026-12-18', rfqFeePerRequest: true, rates: { rfq: null, business: 0.015 } });
+      await request(http).post('/supplier/terms/accept').set(lab).send({ version: '2026-12-18', accept: true }).expect(200);
+      const labId = (await db.query(`SELECT id FROM supplier_accounts WHERE company='Test Lab Inc'`)).rows[0].id;
+      await db.query(`UPDATE supplier_accounts SET status='verified', decided_at=now() WHERE id=$1`, [labId]);
+      const rid = (await db.query(`INSERT INTO shopping_requests (email, request_text, terms, max_price, currency_code, country_code, confirm_token, stop_token, kind, quantity, needed_by, company, active, confirmed_at)
+        VALUES ('qa@maker.test','Drop test to ASTM D4169 for 10 cartons','testing',5000,'USD','US','c9','s9','business',1, current_date + 30,'Maker Inc',true,now()) RETURNING id`)).rows[0].id;
+
+      const base = { quantity: 1, currency: 'USD', leadDays: 7, validUntil: new Date(Date.now() + 7 * 86400_000).toISOString().slice(0, 10) };
+      const open0 = (await request(http).get('/supplier/rfqs').set(lab).expect(200)).body.find((r: any) => r.id === rid);
+      expect(open0.fee_rate).toBeNull();
+      expect((await request(http).post(`/supplier/rfqs/${rid}/quote`).set(lab).send({ ...base, unitPrice: 1200 }).expect(400)).body.message).toMatch(/not stated its fee/);
+
+      await db.query(`INSERT INTO users (email, password_hash, is_admin) VALUES ('owner-fee@x.test',$1,true)`, [await hashPassword('correct horse battery staple')]);
+      const l = await request(http).post('/auth/login').send({ email: 'owner-fee@x.test', password: 'correct horse battery staple' }).expect(200);
+      const auth = { Authorization: `Bearer ${l.body.token}` };
+      const e = await request(http).post('/auth/mfa/enrol').set(auth).expect(200);
+      await request(http).post('/auth/mfa/verify').set(auth).send({ code: totp(e.body.secret) }).expect(200);
+      expect((await request(http).get('/admin/procurement/rfqs').set(auth).expect(200)).body.find((r: any) => r.id === rid)).toMatchObject({ fee_rate: null, quotes: 0 });
+      await request(http).put(`/admin/procurement/rfqs/${rid}/fee`).send({ percent: 4 }).expect(401);
+      await request(http).put(`/admin/procurement/rfqs/${rid}/fee`).set(auth).send({ percent: 12 }).expect(400);
+      await request(http).put(`/admin/procurement/rfqs/${rid}/fee`).set(auth).send({ percent: 0.2 }).expect(400);
+      expect((await request(http).put(`/admin/procurement/rfqs/${rid}/fee`).set(auth).send({ percent: 4 }).expect(200)).body.feeRate).toBe(0.04);
+
+      expect((await request(http).get('/supplier/rfqs').set(lab).expect(200)).body.find((r: any) => r.id === rid).fee_rate).toBe(0.04);
+      const q = (await request(http).post(`/supplier/rfqs/${rid}/quote`).set(lab).send({ ...base, unitPrice: 1200, shipping: 60 }).expect(201)).body;
+      expect(q.feeRate).toBe(0.04);
+      // After a quote the fee can only go down, and a lower fee also applies to the quote already sent.
+      expect((await request(http).put(`/admin/procurement/rfqs/${rid}/fee`).set(auth).send({ percent: 5 }).expect(400)).body.message).toMatch(/only be lowered/);
+      await request(http).put(`/admin/procurement/rfqs/${rid}/fee`).set(auth).send({ percent: null }).expect(400);
+      await request(http).put(`/admin/procurement/rfqs/${rid}/fee`).set(auth).send({ percent: 3 }).expect(200);
+      expect((await db.query(`SELECT fee_rate_shown::float f FROM rfq_quotes WHERE id=$1`, [q.id])).rows[0].f).toBe(0.03);
+      // Admin cannot set a per-supplier RFQ rate under this version.
+      expect((await request(http).post(`/admin/procurement/suppliers/${labId}/rates`).set(auth).send({ rfqPercent: 1, agreement: 'email 19 Dec 2026' }).expect(400)).body.message).toMatch(/set on each request/);
+
+      const buyer = await account('qa@maker.test');
+      await request(http).post(`/account/rfqs/${rid}/quotes/${q.id}/proceed`).set(buyer).expect(200);
+      const row = (await db.query(`SELECT commission_kind, commission_rate::float r, commission_amount::float a, commission_ref FROM rfq_quotes WHERE id=$1`, [q.id])).rows[0];
+      expect(row).toMatchObject({ commission_kind: 'rfq', r: 0.03, a: 36 }); // 3% of 1200 (tax and shipping excluded)
+      expect(row.commission_ref).toBe(`fee stated on RFQ ${rid}, accepted by quoting (terms 2026-12-18)`);
+      expect((await db.query(`SELECT count(*)::int n FROM audit_logs WHERE action='rfq_fee_set'`)).rows[0].n).toBe(2);
+    } finally { process.env.SUPPLIER_TERMS_TODAY = '2026-12-17'; }
+  });
+});
+
+describe('supplier form fixes (owner 18 Dec 2026: country dropdowns, PDF/Excel catalogue)', () => {
+  it('country must be a real ISO country; ship-to accepts a whole region (over 50 countries)', async () => {
+    const s = await account('sales@worldwide.test');
+    expect((await request(http).post('/supplier/register').set(s).send({ company: 'Globe Ltd', contactName: 'Jo', country: 'EU', acceptTerms: true }).expect(400)).body.message).toMatch(/Choose a country/);
+    const europe = (await import('@gacp/core')).COUNTRY_REGIONS.find((r: any) => r.id === 'europe')!.codes;
+    await request(http).post('/supplier/register').set(s).send({ company: 'Globe Ltd', contactName: 'Jo', country: 'us', shipsTo: [...europe, 'US', 'CA', 'MX'], acceptTerms: true }).expect(201);
+    const row = (await db.query(`SELECT country_code, ships_to FROM supplier_accounts WHERE company='Globe Ltd'`)).rows[0];
+    expect(row.country_code).toBe('US');
+    expect(row.ships_to.length).toBe(europe.length + 3);
+  });
+
+  it('PDF and .xls catalogues are stored for the team (owner action), checked by signature, and the owner marks them added', async () => {
+    const s = await account('sales@pdfcat.test');
+    await request(http).put('/supplier/catalog/file?name=list.pdf').set(s).set('content-type', 'application/pdf').send(Buffer.from('%PDF-1.4 x')).expect(403); // not registered
+    await request(http).post('/supplier/register').set(s).send({ company: 'PDF Cat Co', contactName: 'Al', country: 'IN', acceptTerms: true }).expect(201);
+    expect((await request(http).put('/supplier/catalog/file?name=list.pdf').set(s).set('content-type', 'application/pdf').send(Buffer.from('not a pdf')).expect(400)).body.message).toMatch(/not a real PDF/);
+    expect((await request(http).put('/supplier/catalog/file?name=list.exe').set(s).set('content-type', 'application/pdf').send(Buffer.from('%PDF-1.4 x')).expect(400)).body.message).toMatch(/\.pdf/);
+    const pdf = (await request(http).put('/supplier/catalog/file?name=Price%20list%202027.pdf').set(s).set('content-type', 'application/pdf').send(Buffer.from('%PDF-1.4\nprices')).expect(201)).body;
+    expect(pdf.name).toBe('Price list 2027.pdf');
+    const xls = Buffer.concat([Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]), Buffer.from('rest')]);
+    await request(http).put('/supplier/catalog/file?name=old.xls').set(s).set('content-type', 'application/vnd.ms-excel').send(xls).expect(201);
+    const mine = (await request(http).get('/supplier/catalog/files').set(s).expect(200)).body;
+    expect(mine.map((f: any) => f.status)).toEqual(['received', 'received']);
+    expect(mine[0]).not.toHaveProperty('bytes');
+    expect((await db.query(`SELECT count(*)::int n FROM owner_actions WHERE dedupe_key LIKE 'supplier-catalog-file-%' AND status='open'`)).rows[0].n).toBe(2);
+
+    await db.query(`INSERT INTO users (email, password_hash, is_admin) VALUES ('owner-files@x.test',$1,true)`, [await hashPassword('correct horse battery staple')]);
+    const l = await request(http).post('/auth/login').send({ email: 'owner-files@x.test', password: 'correct horse battery staple' }).expect(200);
+    const auth = { Authorization: `Bearer ${l.body.token}` };
+    const e = await request(http).post('/auth/mfa/enrol').set(auth).expect(200);
+    await request(http).post('/auth/mfa/verify').set(auth).send({ code: totp(e.body.secret) }).expect(200);
+    await request(http).get('/admin/procurement/catalog-files').expect(401);
+    const list = (await request(http).get('/admin/procurement/catalog-files').set(auth).expect(200)).body;
+    const f = list.find((x: any) => x.id === pdf.id);
+    expect(f).toMatchObject({ company: 'PDF Cat Co', status: 'received', content_type: 'application/pdf' });
+    const dl = await request(http).get(`/admin/procurement/catalog-files/${pdf.id}/download`).set(auth).expect(200);
+    expect(dl.headers['content-disposition']).toBe('attachment; filename="Price list 2027.pdf"');
+    expect(Buffer.from(dl.body).toString('latin1')).toContain('%PDF-1.4');
+    await request(http).put(`/admin/procurement/catalog-files/${pdf.id}`).set(auth).send({ status: 'added', note: '12 items added' }).expect(200);
+    expect((await request(http).get('/supplier/catalog/files').set(s).expect(200)).body.find((x: any) => x.id === pdf.id)).toMatchObject({ status: 'added', status_note: '12 items added' });
+    expect((await db.query(`SELECT status FROM owner_actions WHERE dedupe_key=$1`, [`supplier-catalog-file-${pdf.id}`])).rows[0].status).toBe('done');
+    expect((await db.query(`SELECT count(*)::int n FROM audit_logs WHERE action='catalog_file_added'`)).rows[0].n).toBe(1);
   });
 });

@@ -1,5 +1,14 @@
 # Test results
 
+## 18 Dec 2026 — 0.12.6 fee per RFQ + supplier form fixes
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/core` | **107 / 107 pass** (clean build) | terms 2026-12-18 per-request RFQ fee wording and limits; world country list, regions, name parsing |
+| `@gacp/api` | **108 / 108 pass** (after merging main) | fee set/lowered per RFQ, quote refused without fee, fee kept on quote and used for commission; country must be ISO, region ship-to (53 countries); PDF/.xls stored with signature check, owner action, admin download (attachment), mark added |
+| `@gacp/worker` | **171 / 171 pass** | owner action per RFQ without fee; alerts only for RFQs with a fee |
+| `@gacp/web` 33/33, `@gacp/server` 9/9 | pass | |
+| Browser check (Playwright, local) | "ind" → India (IN) submitted as IN; "Europe" region + Canada → 51 codes; screenshot reviewed | |
+| .xlsx → CSV (read-excel-file, openpyxl file) | 2 rows parsed by parseCatalog with quotes and commas intact | |
 ## 18 Dec 2026 — 0.12.5 Admin → Directory
 | Suite | Result | Covers |
 |---|---|---|
