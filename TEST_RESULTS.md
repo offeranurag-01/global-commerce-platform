@@ -1,5 +1,12 @@
 # Test results
 
+## 18 Dec 2026 — 0.12.4 SAM fix, testing-lab invite, Add supplier
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/worker` | **170 / 170 pass** (clean build) | services invite (no wholesale wording, no partner claim, opt-out); add-supplier validation (own domain, https, no EU, kind); script insert + audit; owner-named lab invited before a newer crawler find |
+| SAM workflow steps, local | nested zip unpacked → 3 lines scanned, 1 picked; empty input exits 1 | |
+| SAM live run 18 Dec 08:35 UTC (before fix) | download OK (150,655,846 bytes, key works); 0 rows read (nested zip) | |
+
 ## 18 Dec 2026 — 0.12.3 SAM.gov import + supplier price-list links
 Clean build (`rm -rf */dist && pnpm -s build`) pass.
 | Suite | Result | Covers |

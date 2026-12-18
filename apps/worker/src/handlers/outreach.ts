@@ -56,11 +56,19 @@ export function inputsLine(p: { kind: string; categories: string[] }): string {
   return `\n\nBuySense can also help you buy: if you source ${m?.inputs ?? 'raw materials, components or packaging'}, you can post a free request for quotation at ${'${SITE}'}/rfq/new and compare suppliers by landed cost.`;
 }
 
+/** Service providers buyers need before an order ships (owner 18 Dec: testing labs such as MATEST Labs). They get a services invite, not a wholesale enquiry. */
+export const SERVICE_RE = /\b(testing|inspection|certification|laborator|lab services|quality audit)/i;
 export function composeOutreach(p: { name: string; host: string; kind: string; categories: string[]; country_code?: string | null }, step: number, s: OutreachSettings, env: Record<string, string | undefined>, to: string) {
   const what = p.categories.length ? p.categories.slice(0, 3).join(', ') : (KIND_WORD[p.kind] ?? 'products');
   const stop = `${site(env)}/api/outreach/stop?e=${encodeURIComponent(to)}&t=${outreachStopToken(env, to)}`;
   const footer = `\n\nIf you'd rather not hear from us, reply "stop" or use this link and we won't contact you again: ${stop}\n\n${s.signature}\nBuySense · info@buysense.online · ${site(env).replace(/^https?:\/\//, '')}\n${s.postalAddress}`;
   const host = site(env).replace(/^https?:\/\//, '');
+  if (p.categories.some((c) => SERVICE_RE.test(c))) {
+    if (step === 0) return { stop, subject: 'Product testing partners for BuySense business buyers',
+      text: `Hello ${p.name} team,\n\nI'm writing from BuySense (${host}), a procurement platform where business buyers request quotations from suppliers and compare them by landed cost. Buyers often need ${what} before an order ships: material and product tests, compliance with ASTM, ISO or IEC methods, and certificates for their customers.\n\nWe found you on your website (${p.host}). We'd like to invite you to register as a service supplier at ${site(env)}/supplier so you can see buyers' requests for quotation and quote for testing work. Registration and quoting are free.\n\nIt would also help to know:\n1. Which tests and standards you cover, and typical turnaround times.\n2. Whether you accept samples from manufacturers outside the US (for example India).\n3. Whether you have a price list we can show buyers as a guide.\n\nWe're an early-stage business. We aren't making any commitment or order with this email, and we won't describe you as a partner unless you register and accept our supplier terms.\n\nIf you'd like to talk, just reply to this email.${footer}` };
+    return { stop, subject: 'Re: Product testing partners for BuySense business buyers',
+      text: `Hello ${p.name} team,\n\nA short follow-up to my earlier email about quoting for ${what} requested by BuySense business buyers. If it interests you, you can register free at ${site(env)}/supplier or simply reply.${step === 2 ? ' This is my last follow-up.' : ''}${footer}` };
+  }
   // Owner 17 Dec 10:57 UTC: suppliers and buyers worldwide. US suppliers get the US-delivery wording (US shop, item 10); everyone else the worldwide one.
   if (p.country_code === 'US') {
     if (step === 0) return { stop, subject: 'Wholesale enquiry from BuySense (US buyers)',

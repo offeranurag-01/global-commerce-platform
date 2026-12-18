@@ -1,0 +1,37 @@
+# Owner-named supplier (owner 18 Dec 2026): add one company so A37 sends the standard supplier invite.
+# Only the email the company publishes on its own website; no EU/EEA; never shown as a partner until it registers.
+# Needs repository secret DATABASE_URL. Run from Actions → "Add supplier" → Run workflow.
+name: Add supplier
+on:
+  workflow_dispatch:
+    inputs:
+      name: { description: 'Company name', required: true }
+      website: { description: 'Website (https://...)', required: true }
+      email: { description: 'Business email published on that website', required: true }
+      country: { description: '2-letter country code', required: true }
+      kind: { description: 'manufacturer, distributor, wholesaler, dropship, print_on_demand, digital, software or other', default: 'other' }
+      categories: { description: 'What they supply, comma separated (e.g. product testing and certification services)', required: true }
+      source_url: { description: 'Page where the email is published (optional)', required: false }
+jobs:
+  add:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      IN_NAME: ${{ github.event.inputs.name }}
+      IN_WEBSITE: ${{ github.event.inputs.website }}
+      IN_EMAIL: ${{ github.event.inputs.email }}
+      IN_COUNTRY: ${{ github.event.inputs.country }}
+      IN_KIND: ${{ github.event.inputs.kind }}
+      IN_CATEGORIES: ${{ github.event.inputs.categories }}
+      IN_SOURCE: ${{ github.event.inputs.source_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Add
+        run: |
+          mkdir -p /tmp/deps && (cd /tmp/deps && npm init -y >/dev/null && npm install --silent pg@8)
+          set -- --name "$IN_NAME" --website "$IN_WEBSITE" --email "$IN_EMAIL" --country "$IN_COUNTRY" --kind "${IN_KIND:-other}" --categories "$IN_CATEGORIES"
+          if [ -n "$IN_SOURCE" ]; then set -- "$@" --source-url "$IN_SOURCE"; fi
+          DEPS_DIR=/tmp/deps node scripts/add-supplier.mjs "$@"

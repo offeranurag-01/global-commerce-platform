@@ -148,3 +148,46 @@ describe('A37 supplier outreach run', () => {
     expect((await supplierOutreach(ctx(new Date('2027-02-02T15:20:00Z')))).skipped).toMatch(/disabled/);
   });
 });
+
+describe('owner-named supplier: testing lab (owner 18 Dec 2026, MATEST Labs)', () => {
+  it('testing and inspection labs get a services invite, not a wholesale enquiry', () => {
+    const s = { enabled: true, startDate: '2026-12-17', ramp: [25], rampStepDays: 2, followUpDays: [5, 12], postalAddress: 'A', signature: 'S' };
+    const m = composeOutreach({ name: 'MATEST Labs', host: 'matestlabs.com', kind: 'other', categories: ['product testing and certification services'], country_code: 'US' }, 0, s as never, env, 'connect@matestlabs.com');
+    expect(m.subject).toBe('Product testing partners for BuySense business buyers');
+    expect(m.text).toMatch(/register as a service supplier at https:\/\/buysense\.online\/supplier/);
+    expect(m.text).toMatch(/won't describe you as a partner unless you register/);
+    expect(m.text).not.toMatch(/wholesale|dropship/i);
+    expect(m.text).toMatch(/api\/outreach\/stop\?e=connect%40matestlabs\.com/);
+    expect(composeOutreach({ name: 'MATEST Labs', host: 'matestlabs.com', kind: 'other', categories: ['product testing'], country_code: 'US' }, 2, s as never, env, 'connect@matestlabs.com').text).toMatch(/last follow-up/);
+  });
+
+  it('add-supplier script: own-domain email only, no EU, https; owner-named lab is invited first by A37', async () => {
+    // @ts-expect-error plain .mjs script without types
+    const { supplierRow } = await import('../../../scripts/add-supplier.mjs');
+    const base = { name: 'MATEST Labs', website: 'https://matestlabs.com/', email: 'connect@matestlabs.com', country: 'us', kind: 'other', categories: 'product testing and certification services' };
+    expect(supplierRow(base).row).toMatchObject({ host: 'matestlabs.com', country: 'US', categories: ['product testing and certification services'] });
+    expect(supplierRow({ ...base, email: 'matest@gmail.com' }).error).toMatch(/own domain/);
+    expect(supplierRow({ ...base, website: 'http://matestlabs.com' }).error).toMatch(/https/);
+    expect(supplierRow({ ...base, country: 'DE' }).error).toMatch(/EU/);
+    expect(supplierRow({ ...base, kind: 'affiliate_programme' }).error).toMatch(/kind/);
+
+    const { execFileSync } = await import('node:child_process');
+    const script = new URL('../../../scripts/add-supplier.mjs', import.meta.url).pathname;
+    const out = JSON.parse(execFileSync('node', [script, '--name', 'MATEST Labs', '--website', 'https://matestlabs.com/', '--email', 'connect@matestlabs.com', '--country', 'US',
+      '--kind', 'other', '--categories', 'product testing and certification services'], { env: { ...process.env, DATABASE_URL: DB } }).toString());
+    expect(out).toMatchObject({ created: true, status: 'prospect', email: 'connect@matestlabs.com' });
+    expect((await db.query(`SELECT count(*)::int n FROM audit_logs WHERE action='supplier_prospect_added_by_owner'`)).rows[0].n).toBe(1);
+
+    // A newer crawler find in the same country waits behind the owner-named lab.
+    await saveProspects(db, 'A20', [{ kind: 'manufacturer', name: 'Zeta Mfg', website: 'https://zeta-mfg.com', country: 'US', contactEmail: 'sales@zeta-mfg.com', contactSource: 'https://zeta-mfg.com/contact' }]);
+    await db.query(`UPDATE system_settings SET value = value || '{"enabled":true,"ramp":[1]}'::jsonb WHERE key='supplier_outreach'`);
+    await db.query(`UPDATE outreach_log SET sent_at = now() - interval '30 days'`); // earlier tests' sends are not today's
+    await db.query(`UPDATE partner_prospects SET status='not_suitable' WHERE status IN ('contacted','replied')`); // no follow-ups from the earlier test
+    sent.length = 0;
+    const r = await supplierOutreach(ctx(new Date('2026-12-18T21:20:00Z')));
+    expect(r).toMatchObject({ sent: 1 });
+    expect(sent.map((m) => m.to)).toEqual(['connect@matestlabs.com']);
+    expect(sent[0].subject).toBe('Product testing partners for BuySense business buyers');
+    expect((await db.query(`SELECT status FROM partner_prospects WHERE host='matestlabs.com'`)).rows[0].status).toBe('contacted');
+  });
+});
