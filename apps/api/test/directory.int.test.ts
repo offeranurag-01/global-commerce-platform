@@ -1,0 +1,110 @@
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import request from 'supertest';
+import pg from 'pg';
+import { randomBytes } from 'node:crypto';
+
+// Admin → Directory (owner 18 Dec 2026): every supplier, customer, business and lead across the five divisions, with details.
+// Records below are synthetic test rows in a throw-away schema.
+process.env.NODE_ENV = 'test';
+process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
+process.env.APP_ENCRYPTION_KEY = randomBytes(32).toString('base64');
+process.env.RATE_LIMIT_PER_MINUTE = '10000';
+
+const { migrate, seed } = await import('@gacp/db');
+const { createApp } = await import('../dist/main.js');
+const { totp, hashPassword, encrypt } = await import('../dist/security.js');
+let db: pg.Pool; let app: any; let http: any; let auth: Record<string, string>;
+
+beforeAll(async () => {
+  db = new pg.Pool({ connectionString: process.env.TEST_DATABASE_URL });
+  await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
+  await migrate(db); await seed(db);
+  app = await createApp(); await app.init(); http = app.getHttpServer();
+  await db.query(`INSERT INTO users (email, password_hash, is_admin) VALUES ('owner@x.test',$1,true)`, [await hashPassword('correct horse battery staple')]);
+  const l = await request(http).post('/auth/login').send({ email: 'owner@x.test', password: 'correct horse battery staple' }).expect(200);
+  auth = { Authorization: `Bearer ${l.body.token}` };
+  const e = await request(http).post('/auth/mfa/enrol').set(auth).expect(200);
+  await request(http).post('/auth/mfa/verify').set(auth).send({ code: totp(e.body.secret) }).expect(200);
+
+  // Shop: one account holder with an address, one guest with a paid order, one synthetic order (must not show).
+  const buyer = (await db.query(`INSERT INTO users (email, display_name, phone, country_code, email_verified_at) VALUES ('ann@buyer.test','Ann','+1 555','US',now()) RETURNING id`)).rows[0].id;
+  await db.query(`INSERT INTO buyer_addresses (user_id, label, address_enc, is_default) VALUES ($1,'Home',$2,true)`, [buyer, encrypt(JSON.stringify({ line1: '1 Main St', city: 'Austin' }))]);
+  await db.query(`INSERT INTO orders (email, country_code, currency_code, subtotal, total, status, idempotency_key, paid_at) VALUES ('Guest@Shop.test','US','USD',40,40,'paid','k1',now())`);
+  await db.query(`INSERT INTO orders (email, country_code, currency_code, subtotal, total, status, idempotency_key, paid_at, is_synthetic) VALUES ('fake@shop.test','US','USD',99,99,'paid','k2',now(),true)`);
+  // Supplier account (not a customer), supplier lead with an outreach email, crawler company, buyer lead, RFQ, AI request, API key, waitlist.
+  const su = (await db.query(`INSERT INTO users (email) VALUES ('sales@maker.test') RETURNING id`)).rows[0].id;
+  const pid = (await db.query(`INSERT INTO partner_prospects (kind, name, website, host, country_code, discovered_by, contact_email, status) VALUES ('manufacturer','Maker Co','https://maker.test','maker.test','IN','A20','sales@maker.test','contacted') RETURNING id`)).rows[0].id;
+  await db.query(`INSERT INTO outreach_log (prospect_id, direction, subject, body, status, created_by, to_email, sent_at) VALUES ($1,'out','Hello','Body text','sent','A37','sales@maker.test',now())`, [pid]);
+  await db.query(`INSERT INTO supplier_accounts (user_id, company, country_code, contact_name, kind, status, prospect_id) VALUES ($1,'Maker Co','IN','Ravi','manufacturer','pending',$2)`, [su, pid]);
+  await db.query(`INSERT INTO partner_prospects (kind, name, website, host, discovered_by) VALUES ('affiliate_programme','Some Programme','https://aff.test','aff.test','A16')`);
+  await db.query(`INSERT INTO company_candidates (source, external_id, name, website, host, country_code, role, status, contact_email) VALUES ('sam','U1','Acme Pack','https://acmepack.test','acmepack.test','US','supplier','found','info@acmepack.test'),
+    ('sam','U2','=Evil Corp','https://evil.test','evil.test','US','buyer','queued',NULL)`);
+  await db.query(`INSERT INTO buyer_prospects (name, website, host, country_code, segment, discovered_by, contact_email, status) VALUES ('Big Retail','https://big.test','big.test','US','home and gift retailers','A20','buy@big.test','replied')`);
+  await db.query(`INSERT INTO shopping_requests (email, request_text, terms, max_price, currency_code, kind, company, quantity, confirm_token, stop_token, confirmed_at, active) VALUES ('buy@big.test','500 gift boxes','gift boxes',3,'USD','business','Big Retail',500,'c1','s1',now(),true),
+    ('ann@buyer.test','quiet headphones','headphones',80,'USD','personal',NULL,NULL,'c2','s2',now(),true)`);
+  await db.query(`UPDATE shopping_requests SET source='watch' WHERE confirm_token='c2'`);
+  await db.query(`INSERT INTO api_keys (user_id, name, prefix, key_hash) VALUES ($1,'n8n','bs_abc','h1')`, [buyer]);
+  await db.query(`INSERT INTO division_waitlist (division, feature, email, company) VALUES ('ai','pro','ann@buyer.test',NULL),('business','group','buy@big.test','Big Retail')`);
+});
+afterAll(async () => { await app?.close(); await db?.end(); });
+
+describe('admin directory (owner 18 Dec 2026)', () => {
+  it('needs an admin session', async () => {
+    await request(http).get('/admin/directory/summary').expect(401);
+    await request(http).get('/admin/directory/suppliers').expect(401);
+  });
+
+  it('summary counts real rows per division and points each figure at its list', async () => {
+    const s = (await request(http).get('/admin/directory/summary').set(auth).expect(200)).body;
+    const tile = (div: string, label: string) => s.divisions.find((d: any) => d.code === div).tiles.find((t: any) => t.label === label);
+    expect(s.divisions.map((d: any) => d.name)).toEqual(['Shop', 'Business', 'AI', 'RFQ', 'API']);
+    expect(tile('shop', 'Paid orders').value).toBe(1); // synthetic order excluded
+    expect(tile('shop', 'Customer accounts').value).toBe(1); // supplier user is not a customer
+    expect(tile('business', 'Buyer leads replied')).toMatchObject({ value: 1, list: 'buyer_leads', filter: { status: 'replied' } });
+    expect(tile('rfq', 'Registered suppliers').value).toBe(1);
+    expect(tile('rfq', 'Supplier leads').value).toBe(1); // affiliate programme counted under Shop instead
+    expect(tile('rfq', 'Companies with published email').value).toBe(1);
+    expect(tile('ai', 'Price Watches').value).toBe(1);
+    expect(tile('api', 'Active API keys').value).toBe(1);
+    expect(s.lists.map((l: any) => l.key)).toContain('companies');
+  });
+
+  it('lists with search, filters and paging; bad filters are rejected', async () => {
+    const c = (await request(http).get('/admin/directory/customers').set(auth).expect(200)).body;
+    expect(c.rows.map((r: any) => r.email).sort()).toEqual(['ann@buyer.test', 'guest@shop.test']);
+    expect(c.rows.find((r: any) => r.email === 'guest@shop.test')).toMatchObject({ status: 'guest', paid_orders: 1, spent: 'USD 40.00' });
+    const found = (await request(http).get('/admin/directory/companies?status=found').set(auth).expect(200)).body;
+    expect(found.total).toBe(1); expect(found.rows[0].contact_email).toBe('info@acmepack.test');
+    expect((await request(http).get('/admin/directory/companies?q=acme').set(auth).expect(200)).body.total).toBe(1);
+    expect((await request(http).get('/admin/directory/companies?q=%25').set(auth).expect(200)).body.total).toBe(0); // % is literal
+    expect((await request(http).get('/admin/directory/supplier_leads').set(auth).expect(200)).body.rows[0]).toMatchObject({ name: 'Maker Co', emails_sent: 1, registered: 'pending' });
+    expect((await request(http).get('/admin/directory/waitlist?division=ai').set(auth).expect(200)).body.total).toBe(1);
+    await request(http).get('/admin/directory/companies?status=DROP').set(auth).expect(400);
+    await request(http).get('/admin/directory/companies?status=nope').set(auth).expect(400);
+    await request(http).get('/admin/directory/users').set(auth).expect(404);
+    await request(http).get('/admin/directory/constructor').set(auth).expect(404);
+    expect((await request(http).get('/admin/directory/companies?page=5').set(auth).expect(200)).body).toMatchObject({ rows: [], total: 2 });
+  });
+
+  it('record detail brings linked data and is audited', async () => {
+    const d = (await request(http).get('/admin/directory/customers/ann@buyer.test').set(auth).expect(200)).body;
+    expect(d.related.addresses).toEqual([{ label: 'Home', isDefault: true, line1: '1 Main St', city: 'Austin' }]);
+    expect(d.related.requests).toHaveLength(1);
+    const lead = (await request(http).get('/admin/directory/supplier_leads').set(auth)).body.rows[0];
+    const ld = (await request(http).get(`/admin/directory/supplier_leads/${lead.id}`).set(auth).expect(200)).body;
+    expect(ld.related.outreach[0]).toMatchObject({ subject: 'Hello', to_email: 'sales@maker.test', status: 'sent' });
+    const rfq = (await request(http).get('/admin/directory/rfqs').set(auth)).body.rows[0];
+    expect((await request(http).get(`/admin/directory/rfqs/${rfq.id}`).set(auth).expect(200)).body.record.company).toBe('Big Retail');
+    await request(http).get('/admin/directory/suppliers/not-a-uuid').set(auth).expect(400);
+    await request(http).get('/admin/directory/suppliers/00000000-0000-0000-0000-000000000000').set(auth).expect(404);
+    expect((await db.query(`SELECT count(*)::int n FROM audit_logs WHERE action='directory_view'`)).rows[0].n).toBe(3);
+  });
+
+  it('CSV export escapes formulas and is audited', async () => {
+    const r = await request(http).get('/admin/directory/companies/export.csv').set(auth).expect(200);
+    expect(r.headers['content-type']).toMatch(/text\/csv/);
+    expect(r.text.split('\r\n')[0]).toMatch(/^id,name,website/);
+    expect(r.text).toContain("'=Evil Corp");
+    expect((await db.query(`SELECT data FROM audit_logs WHERE action='directory_export'`)).rows[0].data.rows).toBe(2);
+  });
+});

@@ -1,5 +1,12 @@
 # Test results
 
+## 18 Dec 2026 — 0.12.5 Admin → Directory
+| Suite | Result | Covers |
+|---|---|---|
+| `apps/api/test/directory.int.test.ts` | **5 / 5 pass** (Postgres 16 + pgvector) | admin-only; per-division counts exclude synthetic orders and suppliers-as-customers; search (literal %), filters, unknown filter/list → 400/404, paging; details (decrypted address, outreach emails, RFQ); audit rows; CSV formula escaping + export audit |
+| `apps/web` typecheck | pass | Directory tab |
+| Local render (Next dev + API, Playwright) | summary, list and record view rendered with test rows | |
+
 ## 18 Dec 2026 — 0.12.4 SAM fix, testing-lab invite, Add supplier
 | Suite | Result | Covers |
 |---|---|---|
