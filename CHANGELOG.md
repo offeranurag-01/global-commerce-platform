@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.12.1 — 18 Dec 2026 — Extension works on any website; research request when there is no comparison (owner 18 Dec)
+No migration.
+- Extension 0.2.1: runs on any shopping site (panel on pages with schema.org/Open Graph product data, tuned readers for the big stores), popup "Compare this page" for any page (activeTab), delivery country from the domain ending. Comparisons only for close matches (60%+ of the product's key words).
+- No close match: the product goes to the product agents (POST /api/catalog/research → product_gaps, A62 hourly, shopper-asked items first) and the panel shows the expected time (48 h, RESEARCH_EXPECTED_HOURS), a "check later" link and "email me when it is compared" (Price Watch).
+
 ## 0.12.0 — 18 Dec 2026 — Price Watch, total delivered cost, widgets, browser extension, AI platform pack (owner 18 Dec)
 Migration 0059.
 - Product pages: "Total delivered" column (item + known delivery), offers sorted by total delivered cost; unknown delivery stays "on store site".

@@ -29,7 +29,7 @@ export const LEGAL: Record<string, LegalDoc> = {
     'What we do not do: we never store card details (payments are processed by PayPal), and we do not sell your personal data.',
     'Partner links: when you click to a partner store, that store receives a referral identifier from us. Their own privacy policy then applies.',
     'Price Watch: we keep the email, product, maximum price, brand and country you give us until the watch ends or you stop it, and use them only to email matching offers.',
-    `Browser extension: on supported store product pages the ${B} extension sends the product name it reads from the page and the store’s country to ${B} to look up other offers. It collects no browsing history, no personal data and sets no cookies; turn it off in its popup at any time.`,
+    `Browser extension: on product pages of shopping websites (or when you click “Compare this page”) the ${B} extension sends the product name it reads from the page and the store’s country to ${B} to look up other offers. It collects no browsing history, no personal data and sets no cookies; turn it off in its popup at any time.`,
     `Website widgets: ${B} widgets shown on other websites load from our site in an iframe and set no cookies on those websites.`,
     'Retention: we keep data only as long as needed for the purpose or as the law requires. You can delete your account at any time.',
     'Your rights: access, correction, deletion, objection and withdrawal of consent, including under India’s Digital Personal Data Protection Act 2023 and, for EU/UK visitors, the GDPR. Contact ' + CONTACT + '.'] },

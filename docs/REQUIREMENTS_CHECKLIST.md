@@ -651,6 +651,7 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 - [x] G3 Reverse purchasing marketplace (RFQ → supplier quotes → compare → proceed, commission on completed orders) — already live (0.9.2–0.9.18)
 - [x] G4 BuySense for businesses (10 owner categories) — already live (/business, buyer outreach segments, 0.9.13–0.9.14)
 - [x] G5 Browser extension (MV3) source + zip + /extension install page; store listings — 0.12.0, apps/web/test/growth-tools.test.ts
+- [x] G5c Extension on any website + research request with expected time when no comparison (owner 18 Dec) — 0.12.1, apps/web/test/growth-tools.test.ts, apps/api/test/api.int.test.ts, real Chromium load test
 - [ ] G5b Chrome Web Store / Edge / Firefox listings (awaiting owner store accounts, OWNER_ACTIONS 8.1–8.3)
 - [x] G6 Embeddable widgets (price, compare, recommend, budget, quote, watch) + loader + /widgets builder; only /embed frameable — 0.12.0, apps/web/test/growth-tools.test.ts, apps/server/test/server.int.test.mjs
 - [x] G7 AI platforms: MCP create_price_watch + /v1/watches, OpenAPI file, JS SDK, n8n templates, /developers/integrations (Claude, ChatGPT connector/GPT Action, ERP) — 0.12.0, apps/api/test/developer.int.test.ts, mcp-client.int.test.ts

@@ -347,6 +347,27 @@ export class PublicController {
   }
 
   /**
+   * Research request (owner 18 Dec 2026): when the browser extension or a widget finds no comparison for a product, the
+   * product goes on the product agents' list (product_gaps, worked hourly by A62, shopper-asked items first). Returns an
+   * honest expected time, not a promise: if no supplier or partner store has it, the shopper is told so on BuySense.
+   */
+  @Post('catalog/research') @HttpCode(202) @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  async research(@Body() body: unknown) {
+    const p = z.object({ query: z.string().trim().min(3).max(200), country: Country.optional() }).safeParse(body);
+    if (!p.success) throw new BadRequestException('invalid input');
+    const keyword = searchTerms(p.data.query);
+    if (keyword.length < 3) throw new BadRequestException('Please name the product.');
+    const g = (await this.db.query(`INSERT INTO product_gaps (keyword, requests) VALUES ($1, 1)
+        ON CONFLICT (keyword) DO UPDATE SET requests = product_gaps.requests + 1, updated_at = now(),
+          status = CASE WHEN product_gaps.status = 'not_found' AND product_gaps.updated_at < now() - interval '7 days' THEN 'open' ELSE product_gaps.status END,
+          attempts = CASE WHEN product_gaps.status = 'not_found' AND product_gaps.updated_at < now() - interval '7 days' THEN 0 ELSE product_gaps.attempts END
+        RETURNING status, created_at`, [keyword])).rows[0];
+    const hours = Number(process.env.RESEARCH_EXPECTED_HOURS ?? 48);
+    const expectedBy = new Date(Math.max(Date.now(), new Date(g.created_at).getTime()) + hours * 3600_000).toISOString();
+    return { keyword, status: g.status, expectedBy, hours, checkUrl: `${process.env.SITE_URL ?? 'https://buysense.online'}/search?q=${encodeURIComponent(keyword)}` };
+  }
+
+  /**
    * "Find it for me" shopping requests (owner 17 Dec 2026, AI purchasing agent). Double opt-in; A40 then emails real catalogue
    * matches under the budget at most once a day for 30 days. It never buys or pays: the shopper decides on each product page.
    */

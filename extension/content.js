@@ -1,4 +1,5 @@
-/* BuySense extension content script: reads the product on the page you are viewing (title, brand, price) and shows a small
+/* BuySense extension content script: on product pages of any shop (known stores, or pages with schema.org/Open Graph
+ * product data) it reads the product you are viewing (title, brand, price) and shows a small
  * BuySense panel with other offers. It never changes the store's page, links or prices, never adds affiliate tags to the
  * store, and sends only the product title (shortened) and country to buysense.online. Turn it off in the popup. */
 (function () {
@@ -10,6 +11,10 @@
 
   function readProduct() {
     const ld = L.productFromJsonLd([...document.querySelectorAll('script[type="application/ld+json"]')].map((s) => s.textContent || ''));
+    // Any website (owner 18 Dec): on stores we don't know, act only on pages that say they are product pages.
+    const meta = { ogType: (document.querySelector('meta[property="og:type"]') || {}).content, priceAmount: (document.querySelector('meta[property="product:price:amount"], meta[property="og:price:amount"]') || {}).content,
+      itemtypeProduct: !!document.querySelector('[itemtype$="schema.org/Product"]') };
+    if (!L.knownStore(host) && !L.looksLikeProduct(ld, meta)) return null;
     const pick = (sel) => { for (const s of sel) { const el = document.querySelector(s); const t = el && (el.getAttribute('content') || el.textContent || '').trim(); if (t) return t; } return ''; };
     const title = (ld && ld.title) || pick(['#productTitle', 'h1[itemprop="name"]', 'h1.product-title', 'h1[data-testid="product-title"]', 'meta[property="og:title"]', 'h1']);
     const priceText = pick(['#corePrice_feature_div .a-offscreen', '.a-price .a-offscreen', '[itemprop="price"]', '[data-testid="customer-price"]', '[data-test="product-price"]', '.x-price-primary', 'meta[property="product:price:amount"]']);
@@ -34,7 +39,7 @@
     const results = data.results || [];
     const same = results.filter((r) => r.currency_code === p.currency);
     const cheaper = p.price ? same.filter((r) => r.price < p.price) : [];
-    const label = !results.length ? 'BuySense: watch this price' : cheaper.length ? `BuySense: from ${fmt(Math.min(...cheaper.map((r) => r.price)), p.currency)}` : `BuySense: ${results.length} offer${results.length > 1 ? 's' : ''} to compare`;
+    const label = !results.length ? (data.research ? 'BuySense: comparison coming' : 'BuySense: watch this price') : cheaper.length ? `BuySense: from ${fmt(Math.min(...cheaper.map((r) => r.price)), p.currency)}` : `BuySense: ${results.length} offer${results.length > 1 ? 's' : ''} to compare`;
     const card = el('div', { class: 'card', hidden: '' });
     const close = el('button', { class: 'x', 'aria-label': 'Close', text: '×' }); close.onclick = () => { card.hidden = true; };
     card.appendChild(close); card.appendChild(el('strong', { text: 'BuySense' }));
@@ -44,19 +49,35 @@
       const lows = (data.history || []).map((h) => h.price).filter((n) => n > 0);
       if (lows.length) card.appendChild(el('div', { class: 'm', text: `Price history of the top match: low ${fmt(Math.min(...lows), results[0].currency_code)}, high ${fmt(Math.max(...lows), results[0].currency_code)}. ` }, [link('/p/' + results[0].slug + '#history', 'Buy now or wait?')]));
       card.appendChild(el('div', { class: 'row' }, [link('/search?q=' + encodeURIComponent(L.searchQuery(p.title, p.brand)), 'Cheaper alternatives'), link('/p/' + results[0].slug + '#offers', 'Delivery & total cost')]));
-    } else card.appendChild(el('div', { class: 'm', text: 'No matching offers on BuySense yet.' }));
+    } else {
+      // No close match yet (owner 18 Dec): the product went to BuySense's product agents; show when to expect a comparison.
+      const r = data.research;
+      const when = r && r.expectedBy ? new Date(r.expectedBy).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : null;
+      card.appendChild(el('div', { class: 'm', text: when
+        ? `We don't compare this product yet. Our product agents are now researching it at partner stores and suppliers. Expected by ${when}. If none of our stores or suppliers has it, we will not invent a comparison.`
+        : 'No matching offers on BuySense yet.' }));
+      if (r && r.checkUrl) card.appendChild(el('div', { class: 'row' }, [link('/search?q=' + encodeURIComponent(r.keyword), 'Check the comparison later')]));
+    }
     const watch = '/watch?q=' + encodeURIComponent(L.searchQuery(p.title, p.brand)) + (p.price ? '&max=' + Math.floor(p.price) : '');
-    card.appendChild(el('div', { class: 'row' }, [link(watch, 'Price-drop alert (Price Watch)')]));
+    card.appendChild(el('div', { class: 'row' }, [link(watch, results.length ? 'Price-drop alert (Price Watch)' : 'Email me when it is compared')]));
     card.appendChild(el('div', { class: 'm', text: 'BuySense may earn a commission from some stores; it never changes the order.' }));
     const pill = el('button', { class: 'pill', text: label }); pill.onclick = () => { card.hidden = !card.hidden; };
     shadow.appendChild(style); shadow.appendChild(el('div', { class: 'box' }, [card, pill]));
     document.documentElement.appendChild(root);
   }
 
-  chrome.storage.local.get({ enabled: true }, (s) => {
-    if (!s.enabled) return;
-    const p = readProduct(); if (!p) return;
+  function lookup(p) {
     const q = L.searchQuery(p.title, p.brand); if (q.length < 3) return;
     chrome.runtime.sendMessage({ type: 'buysense:lookup', q, country }, (res) => { if (res && res.ok) render(p, res); });
+  }
+  chrome.storage.local.get({ enabled: true }, (s) => {
+    if (!s.enabled) return;
+    const p = readProduct(); if (p) lookup(p);
+  });
+  // "Compare this page" in the popup: works on any page, even one that is not marked up as a product.
+  chrome.runtime.onMessage.addListener((msg) => {
+    if (!msg || msg.type !== 'buysense:compare-page' || document.getElementById('buysense-ext-root')) return;
+    const p = readProduct() || { title: (document.title || '').slice(0, 300), brand: null, price: null, currency: L.currencyFor('', country) };
+    if (p.title.length >= 3) lookup(p);
   });
 })();

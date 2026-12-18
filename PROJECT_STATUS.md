@@ -1,5 +1,8 @@
 # Project status
 
+## 18 Dec 2026 — 0.12.1 extension everywhere
+Owner: extension must compare on any website, and when there is nothing to compare, say when the comparison will be ready while agents research it. Done (research request feeds A62). Chrome Web Store listing in progress from the owner's haathbazaar6 developer account.
+
 ## 18 Dec 2026 — 0.12.0 growth features (owner's 7-point list)
 Owner asked to work on 7 items. Already live: comparison (1), reverse marketplace/RFQ (3), business buying (4), MCP registry (7). Built now: total delivered cost (1), Price Watch (2), browser extension source (5), widgets (6), SDK/n8n/OpenAPI/MCP watch tool (7). Owner-only next steps: Chrome Web Store USD 5 account, Edge/Firefox accounts, ChatGPT merchant application, npm (OWNER_ACTIONS §8). Measure weekly: confirmed watches by source, widget/extension visits (utm_source).
 

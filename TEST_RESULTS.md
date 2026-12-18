@@ -1,5 +1,12 @@
 # Test results
 
+## 18 Dec 2026 — 0.12.1 extension on any website
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/web` | **32 / 32 pass** | TLD country, product-page detection on unknown sites, close-match score, manifest (storage + activeTab, all sites, buysense.online excluded) |
+| `@gacp/api` integration | **99 / 99 pass** | research request: validation, keyword, product_gaps requests counter, expected time |
+| Chromium (Playwright, extension loaded) | pass | service worker starts; on an unknown shop's product page the panel shows "comparison coming" with the expected time |
+
 ## 18 Dec 2026 — 0.12.0 growth features
 | Suite | Result | Covers |
 |---|---|---|
