@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.12.2
+- Extension 0.2.2: manifest description shortened to 106 chars (Chrome Web Store limit 132; upload was rejected at 143). Test checks name/short_name/description limits.
+
 ## 0.12.1 — 18 Dec 2026 — Extension works on any website; research request when there is no comparison (owner 18 Dec)
 No migration.
 - Extension 0.2.1: runs on any shopping site (panel on pages with schema.org/Open Graph product data, tuned readers for the big stores), popup "Compare this page" for any page (activeTab), delivery country from the domain ending. Comparisons only for close matches (60%+ of the product's key words).

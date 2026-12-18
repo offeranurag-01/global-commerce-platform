@@ -41,6 +41,10 @@ describe('browser extension helpers (owner 18 Dec item 5)', () => {
     expect(m.manifest_version).toBe(3); expect(m.host_permissions).toEqual(['https://buysense.online/*']); expect(m.permissions).toEqual(['storage', 'activeTab']);
     expect(m.content_scripts[0].matches).toEqual(['https://*/*', 'http://*/*']); expect(m.content_scripts[0].exclude_matches).toContain('https://buysense.online/*');
   });
+  it('fits Chrome Web Store manifest limits (name 75, short_name 12, description 132 chars)', () => {
+    const m = JSON.parse(readFileSync(path.join(root, 'extension/manifest.json'), 'utf8'));
+    expect(m.name.length).toBeLessThanOrEqual(75); expect(m.short_name.length).toBeLessThanOrEqual(12); expect(m.description.length).toBeLessThanOrEqual(132);
+  });
   it('the downloadable zip holds the current manifest version', () => {
     const zip = path.join(root, 'apps/web/public/downloads/buysense-extension.zip');
     expect(existsSync(zip)).toBe(true);
