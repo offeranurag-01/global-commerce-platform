@@ -1,5 +1,15 @@
 # Test results
 
+## 18 Dec 2026 — 0.12.3 SAM.gov import + supplier price-list links
+Clean build (`rm -rf */dist && pnpm -s build`) pass.
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/core` | **102 / 102 pass** | |
+| `@gacp/worker` | **168 / 168 pass** (Redis up) | SAM extract parse/NAICS classify/host filter; sources take turns; SAM evidence link |
+| `@gacp/api` integration | **100 / 100 pass** | price-list link: http, private host, credentials refused before any fetch; HTML refused; redirect to private host refused; Google-Sheets-style redirect followed; rows saved; daily due sync picks up a new price after 23 h; remove link; audit |
+| `@gacp/web` | **33 / 33 pass** | |
+| SAM import script, local | 1 row inserted from a sample extract line, dry run prints counts | live run waits for SAM_API_KEY |
+
 ## 18 Dec 2026 — 0.12.1 extension on any website
 | Suite | Result | Covers |
 |---|---|---|

@@ -336,3 +336,51 @@ describe('buyer email campaigns (daily tactics, 18 Dec)', () => {
     expect((await db.query(`SELECT count(*)::int n FROM audit_logs WHERE action='buyer_campaigns_set'`)).rows[0].n).toBe(1);
   });
 });
+
+describe('supplier catalogue link (D19k)', () => {
+  it('reads a supplier price-list link now and daily; refuses private hosts, non-https and HTML; follows checked redirects', async () => {
+    const { setFeedFetchForTests, syncDueCatalogFeeds } = await import('@gacp/db');
+    const pages: Record<string, { status: number; body?: string; location?: string }> = {
+      'https://feeds.example.test/prices.csv': { status: 200, body: 'sku,title,unit_price,currency,moq\nL1,Kraft mailer box 30cm,0.42,USD,500\nL2,Kraft mailer box 40cm,0.61,USD,500\n' },
+      'https://feeds.example.test/page': { status: 200, body: '<!doctype html><html><body>Login</body></html>' },
+      'https://docs.example.test/pub?output=csv': { status: 307, location: 'https://feeds.example.test/prices.csv' },
+      'https://docs.example.test/to-private': { status: 302, location: 'https://intranet.example.test/p.csv' },
+    };
+    const hits: string[] = [];
+    setFeedFetchForTests(async (u) => { hits.push(u); const p = pages[u] ?? { status: 404 };
+      return { ok: p.status < 300, status: p.status, headers: { get: (n: string) => (n === 'location' ? p.location ?? null : null) }, text: async () => p.body ?? '' }; },
+    async (host) => host.endsWith('.example.test') && !host.startsWith('intranet.'));
+
+    const sup = await account('sales@boxes.test');
+    await request(http).post('/supplier/register').set(sup).send({ company: 'Boxes Co', contactName: 'Ana', country: 'IN', kind: 'manufacturer', categories: ['packaging'], acceptTerms: true }).expect(201);
+    const id = (await db.query(`SELECT id FROM supplier_accounts WHERE company='Boxes Co'`)).rows[0].id;
+
+    expect((await request(http).put('/supplier/catalog/link').set(sup).send({ url: 'http://feeds.example.test/prices.csv' }).expect(400)).body.message).toMatch(/https/);
+    expect((await request(http).put('/supplier/catalog/link').set(sup).send({ url: 'https://intranet.example.test/p.csv' }).expect(400)).body.message).toMatch(/public website/);
+    expect((await request(http).put('/supplier/catalog/link').set(sup).send({ url: 'https://u:p@feeds.example.test/prices.csv' }).expect(400)).body.message).toMatch(/password/);
+    expect(hits).toEqual([]); // nothing fetched for refused links
+
+    const html = (await request(http).put('/supplier/catalog/link').set(sup).send({ url: 'https://feeds.example.test/page' }).expect(200)).body;
+    expect(html).toMatchObject({ ok: false, result: { saved: 0 } }); expect(html.result.errors[0]).toMatch(/web page, not a CSV/);
+    const bad = (await request(http).put('/supplier/catalog/link').set(sup).send({ url: 'https://docs.example.test/to-private' }).expect(200)).body;
+    expect(bad.result.errors[0]).toMatch(/redirects to an address we cannot read/);
+    expect(hits).not.toContain('https://intranet.example.test/p.csv');
+
+    const ok = (await request(http).put('/supplier/catalog/link').set(sup).send({ url: 'https://docs.example.test/pub?output=csv' }).expect(200)).body;
+    expect(ok).toMatchObject({ ok: true, url: 'https://docs.example.test/pub?output=csv', result: { ok: true, saved: 2 } });
+    expect((await request(http).get('/supplier/catalog').set(sup).expect(200)).body.map((i: any) => i.sku).sort()).toEqual(['L1', 'L2']);
+    const me = (await request(http).get('/supplier/me').set(sup).expect(200)).body.supplier;
+    expect(me.catalog_feed_url).toBe('https://docs.example.test/pub?output=csv'); expect(me.catalog_feed_result).toMatchObject({ ok: true, saved: 2 });
+
+    // Daily: not due yet; once over 23 hours old the worker reads it again and picks up the new price.
+    expect(await syncDueCatalogFeeds(db)).toMatchObject({ synced: 0, failed: 0 });
+    pages['https://feeds.example.test/prices.csv'].body = 'sku,title,unit_price,currency,moq\nL1,Kraft mailer box 30cm,0.39,USD,500\n';
+    await db.query(`UPDATE supplier_accounts SET catalog_feed_synced_at = now() - interval '24 hours' WHERE id=$1`, [id]);
+    expect(await syncDueCatalogFeeds(db)).toMatchObject({ synced: 1, failed: 0, supplierIds: [id] });
+    expect((await db.query(`SELECT unit_price::float p FROM supplier_catalog_items WHERE supplier_id=$1 AND sku='L1'`, [id])).rows[0].p).toBe(0.39);
+
+    await request(http).put('/supplier/catalog/link').set(sup).send({ url: null }).expect(200);
+    expect((await db.query(`SELECT catalog_feed_url FROM supplier_accounts WHERE id=$1`, [id])).rows[0].catalog_feed_url).toBeNull();
+    expect((await db.query(`SELECT count(*)::int n FROM audit_logs WHERE action LIKE 'supplier_catalog_link_%'`)).rows[0].n).toBe(4);
+  });
+});
