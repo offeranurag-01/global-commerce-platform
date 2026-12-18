@@ -65,3 +65,21 @@ describe('RFQ alerts for verified suppliers', () => {
     expect(sent[1].subject).toBe('1 new request for quotation on BuySense');
   });
 });
+
+describe('RFQ fee per request (owner 18 Dec 2026)', () => {
+  it('asks the owner to set the fee; suppliers on the per-request terms hear of an RFQ only once the fee is set, and see it', async () => {
+    await db.query(`UPDATE supplier_accounts SET rfq_alerts=false`);
+    const lab = await supplier('rfq@lab.test', 'verified', [], ['drop testing']);
+    await db.query(`UPDATE supplier_accounts SET terms_version='2026-12-18', terms_accepted_at=now() WHERE id=$1`, [lab]);
+    const rid = await rfq('Drop testing for cartons', 'US');
+    const acts: any[] = [];
+    const c = () => ({ ...(ctx() as object), ownerAction: async (a: any) => { acts.push(a); return true; } }) as never;
+    sent.length = 0;
+    expect((await rfqSupplierAlerts(c())).emailed).toBe(0);
+    expect(acts.find((a) => a.dedupeKey === `rfq-fee:${rid}`)).toMatchObject({ title: expect.stringMatching(/^Set the BuySense fee for RFQ: Drop testing/) });
+    await db.query(`UPDATE shopping_requests SET rfq_fee_rate=0.025 WHERE id=$1`, [rid]);
+    expect((await rfqSupplierAlerts(c())).emailed).toBe(1);
+    expect(sent[0].to).toBe('rfq@lab.test');
+    expect(sent[0].text).toContain('Drop testing for cartons: 50 units, deliver to US, BuySense fee 2.5% on a completed order');
+  });
+});

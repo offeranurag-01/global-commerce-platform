@@ -1,5 +1,8 @@
 # Project status
 
+## 18 Dec 2026 — 0.12.5 fee per RFQ + supplier form fixes
+Owner chose "fee set per RFQ" for every supplier (new terms version 2026-12-18; existing suppliers keep 1% until they re-accept). A real supplier (MATEST) was blocked by the 2-letter country field: Country and Ship-to are now searchable dropdowns with regions; catalogues can be CSV, Excel or PDF (PDF/.xls added by hand by the team); thank-you message after registration. Next: owner merges; owner sets the fee on each open RFQ in Admin → Procurement.
+
 ## 18 Dec 2026 — 0.12.4 SAM fix + MATEST Labs
 The first SAM.gov run downloaded the extract (the owner's key works), but it read 0 rows because of a nested zip. That is fixed now. The owner asked to add MATEST Labs (product testing, Delaware) as a supplier: there is now an "Add supplier" workflow and a services invite for testing labs. After merge, run "Add supplier" for MATEST and rerun "SAM supplier import".
 

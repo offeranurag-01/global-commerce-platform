@@ -1,4 +1,4 @@
-import { FEE_SCHEDULES, type FeeAgreement, type FeeKind } from './monetization.js';
+import { FEE_SCHEDULES, RFQ_FEE_LIMITS, type FeeAgreement, type FeeKind } from './monetization.js';
 
 /**
  * BuySense supplier terms (owner item 8). Version 2026-12-17 approved by the founder on 17 Dec 2026 ("Approve with defaults").
@@ -13,6 +13,7 @@ export interface SupplierTermsDoc { title: string; party: string; sections: Term
 export interface SupplierTermsVersion {
   version: string; /** first day new acceptances use it */ effectiveFrom: string; /** fee schedule its rates belong to */ schedule: string;
   /** standard rates for suppliers without a separately agreed rate */ rates: Partial<Record<SupplierFeeKind, number>>; savingsShare: number;
+  /** 'per_request': the RFQ commission is the fee BuySense states on each RFQ (no standard RFQ rate). Default 'fixed'. */ rfqFee?: 'fixed' | 'per_request';
   terms: SupplierTermsDoc;
 }
 
@@ -110,10 +111,22 @@ const sectionsV2: TermsSection[] = SUPPLIER_TERMS.sections.map((sec) => {
   return sec;
 });
 
+/**
+ * Owner 18 Dec 2026: the RFQ commission is set per request. Wording shared by the 2026-12-18 and 2027-01-01 versions.
+ * Nobody could accept 2027-01-01 before 1 Jan 2027, so changing its RFQ row changes no accepted agreement.
+ */
+const RFQ_PER_REQUEST_ROW = ['RFQ commission', 'Set per request', '0.5% to 10%, stated on each request', 'Order value excluding tax and shipping', '30 days after delivery, net of returns'];
+const RFQ_PER_REQUEST_BULLET = 'RFQ commission: BuySense states its fee on each request for quotation, as a percentage of order value, before suppliers can quote. A supplier who quotes on that request accepts that fee for it. A fee is never added or raised after the supplier has quoted, and no RFQ commission is due on a request where BuySense stated no fee.';
+const withPerRequestRfq = (sections: TermsSection[], firstBullet: (b: string) => boolean): TermsSection[] => sections.map((sec) => sec.heading !== 'Commission schedule' ? sec : { ...sec,
+  table: { head: sec.table!.head, rows: sec.table!.rows.map((r) => r[0] === 'RFQ commission' ? RFQ_PER_REQUEST_ROW : r) },
+  bullets: [RFQ_PER_REQUEST_BULLET, ...sec.bullets!.map((b) => firstBullet(b) ? b.replace(/^A (different|lower) rate/, (_m, w) => `For Business${sec.table!.rows.some((r) => r[0].startsWith('India')) ? ' and India sourcing desk' : ''} commissions, a ${w} rate`) : b)] });
+
 export const SUPPLIER_TERMS_VERSIONS: Record<string, SupplierTermsVersion> = {
   '2026-12-17': { version: '2026-12-17', effectiveFrom: '2026-12-17', schedule: '2026-12-17', rates: { ...SUPPLIER_DEFAULT_RATES }, savingsShare: 0.05, terms: SUPPLIER_TERMS },
-  '2027-01-01': { version: '2027-01-01', effectiveFrom: '2027-01-01', schedule: '2027-01-01', rates: { rfq: 0.015, business: 0.02, india_desk: 0.03 }, savingsShare: 0.15,
-    terms: { ...SUPPLIER_TERMS, sections: sectionsV2 } },
+  '2026-12-18': { version: '2026-12-18', effectiveFrom: '2026-12-18', schedule: '2026-12-18', rates: { business: SUPPLIER_DEFAULT_RATES.business }, savingsShare: 0.05, rfqFee: 'per_request',
+    terms: { ...SUPPLIER_TERMS, sections: withPerRequestRfq(SUPPLIER_TERMS.sections, (b) => b.startsWith('A different rate')) } },
+  '2027-01-01': { version: '2027-01-01', effectiveFrom: '2027-01-01', schedule: '2027-01-01', rates: { business: 0.02, india_desk: 0.03 }, savingsShare: 0.15, rfqFee: 'per_request',
+    terms: { ...SUPPLIER_TERMS, sections: withPerRequestRfq(sectionsV2, (b) => b.startsWith('A lower rate')) } },
 };
 
 /** The version a supplier accepts on this day: the latest one whose effectiveFrom has arrived. */
@@ -143,9 +156,16 @@ export function supplierStandardRates(s: SupplierTermsState): Partial<Record<Sup
  * Returns null when the supplier has not accepted a published version, or its version has no such fee: then none may be charged.
  * An agreed custom rate must sit inside the ranges of the supplier's own version (for 2027-01-01: never below the 1.5% floor).
  */
-export function supplierFeeAgreement(s: SupplierTermsState, kind: SupplierFeeKind): FeeAgreement | null {
+export function supplierFeeAgreement(s: SupplierTermsState, kind: SupplierFeeKind, requestFee?: { rate: number | string | null | undefined; requestId: string } | null): FeeAgreement | null {
   if (!termsAccepted(s)) return null;
   const v = SUPPLIER_TERMS_VERSIONS[s.terms_version!]!;
+  if (kind === 'rfq' && v.rfqFee === 'per_request') {
+    // The fee stated on the request when the supplier quoted (rfq_quotes.fee_rate_shown). None stated → no RFQ commission.
+    if (requestFee?.rate == null) return null;
+    const rate = Number(requestFee.rate);
+    if (!(rate >= RFQ_FEE_LIMITS.min && rate <= RFQ_FEE_LIMITS.max)) throw new Error(`RFQ fee ${rate} is outside ${RFQ_FEE_LIMITS.min}-${RFQ_FEE_LIMITS.max}`);
+    return { kind, rate, agreementRef: `fee stated on RFQ ${requestFee.requestId}, accepted by quoting (terms ${v.version})`, schedule: v.schedule };
+  }
   const standard = v.rates[kind];
   if (standard == null) return null;
   const custom = kind === 'rfq' ? s.rfq_rate : kind === 'business' ? s.business_rate : null;
@@ -155,4 +175,10 @@ export function supplierFeeAgreement(s: SupplierTermsState, kind: SupplierFeeKin
   const at = new Date(s.terms_accepted_at as string).toISOString().slice(0, 10);
   const ref = custom != null && s.rate_agreement_ref ? `${s.rate_agreement_ref} (terms ${v.version})` : `supplier terms ${v.version} accepted ${at}`;
   return { kind, rate, agreementRef: ref, schedule: v.schedule };
+}
+
+/** True when this supplier's accepted version (or, before acceptance, today's version) prices RFQs per request. */
+export function rfqFeePerRequest(s: SupplierTermsState, now: Date = new Date()): boolean {
+  const v = termsAccepted(s) ? SUPPLIER_TERMS_VERSIONS[s.terms_version!]! : currentSupplierTermsVersion(now);
+  return v.rfqFee === 'per_request';
 }

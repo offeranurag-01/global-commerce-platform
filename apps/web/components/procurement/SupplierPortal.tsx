@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api, day, money } from './api';
+import { CountrySelect, CountryMultiSelect } from '../ui/CountryPicker';
 
 /** Supplier portal: register → owner verification → catalogue upload, open RFQs and quotes. Everything shown is real data. */
 
@@ -11,10 +12,11 @@ type Supplier = { id: string; company: string; website: string | null; country_c
   catalog_feed_url?: string | null; catalog_feed_synced_at?: string | null; catalog_feed_result?: FeedResult | null };
 type FeedResult = { ok: boolean; saved: number; errors: string[] };
 type Terms = { current: string; accepted: boolean; acceptedVersion?: string | null; acceptedAt: string | null; upcoming?: { version: string; effectiveFrom: string } | null;
-  rates: { rfq: number | null; business: number | null; indiaDesk?: number | null } };
+  rates: { rfq: number | null; business: number | null; indiaDesk?: number | null }; rfqFeePerRequest?: boolean };
 type Me = { email: string; supplier: Supplier | null; counts: { items: number; quotes: number } | null; terms: Terms | null };
 type Rfq = { id: string; request_text: string; details: string | null; quantity: number | null; needed_by: string | null; country_code: string | null; created_at: string;
-  quote_id: string | null; quote_status: string | null; quote_unit_price: number | null; quote_currency: string | null };
+  quote_id: string | null; quote_status: string | null; quote_unit_price: number | null; quote_currency: string | null; fee_rate?: number | null; quote_fee_rate?: number | null };
+const feePct = (r: number) => `${+(r * 100).toFixed(2)}%`;
 type MyQuote = { id: string; status: string; unit_price: number; quantity: number; currency_code: string; shipping: number; tax: number; fees: number; lead_days: number;
   valid_until: string; created_at: string; request_text: string };
 type Item = { sku: string; title: string; unit_price: number; currency_code: string; moq: number; stock: number | null };
@@ -33,6 +35,7 @@ export function SupplierPortal() {
   const [me, setMe] = useState<Me | null>(null);
   const [signedOut, setSignedOut] = useState(false);
   const [err, setErr] = useState('');
+  const [justRegistered, setJustRegistered] = useState(false);
   const load = useCallback(async () => {
     try { setMe(await api<Me>('supplier/me')); } catch (e) { if ((e as ApiError).status === 401) setSignedOut(true); else setErr((e as Error).message); }
   }, []);
@@ -50,10 +53,20 @@ export function SupplierPortal() {
   );
   if (err) return <p role="alert" className="text-danger">{err}</p>;
   if (!me) return <p className="text-ink-500">Loading…</p>;
-  if (!me.supplier) return <Register email={me.email} onDone={load} />;
+  if (!me.supplier) return <Register email={me.email} onDone={() => { setJustRegistered(true); window.scrollTo({ top: 0 }); void load(); }} />;
   const s = me.supplier;
   return (
     <div className="space-y-6">
+      {justRegistered && (
+        <div role="status" className="card border-teal-200 bg-teal-50 text-teal-900">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="text-lg">Thank you for registering, {s.company}</h2>
+              <p className="mt-1 text-sm">We will verify your company and get back to you at {me.email}. Meanwhile you can accept the supplier terms and upload your catalogue below.</p>
+            </div>
+            <button type="button" className="text-sm underline" onClick={() => setJustRegistered(false)}>Close</button>
+          </div>
+        </div>)}
       <div className="card">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg">{s.company}</h2>
@@ -69,7 +82,7 @@ export function SupplierPortal() {
           </label>)}
       </div>
       {(s.status === 'pending' || s.status === 'verified') && me.terms && <TermsCard terms={me.terms} onDone={load} />}
-      {s.status === 'verified' && <OpenRfqs canQuote={!!me.terms?.accepted} />}
+      {s.status === 'verified' && <OpenRfqs canQuote={!!me.terms?.accepted} perRequest={!!me.terms?.rfqFeePerRequest} />}
       {(s.status === 'pending' || s.status === 'verified') && <Catalogue shopOn={s.status === 'verified' && s.shop_listing === 'on'} feed={{ url: s.catalog_feed_url ?? null, at: s.catalog_feed_synced_at ?? null, result: s.catalog_feed_result ?? null }} />}
       <MyQuotes />
     </div>
@@ -79,11 +92,13 @@ export function SupplierPortal() {
 function Register({ email, onDone }: { email: string; onDone: () => void }) {
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   async function submit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault(); setBusy(true); setErr('');
+    e.preventDefault(); setErr('');
     const f = new FormData(e.currentTarget); const s = (k: string) => String(f.get(k) ?? '').trim();
+    if (!s('country')) { setErr('Choose your country from the list.'); return; }
+    setBusy(true);
     try {
       await api('supplier/register', { body: { company: s('company'), contactName: s('contactName'), website: s('website'), country: s('country'), phone: s('phone'), kind: s('kind'),
-        categories: list(s('categories')), shipsTo: list(s('shipsTo')).map((c) => c.toUpperCase()), description: s('description'), acceptTerms: f.get('acceptTerms') === 'on' } });
+        categories: list(s('categories')), shipsTo: list(s('shipsTo')), description: s('description'), acceptTerms: f.get('acceptTerms') === 'on' } });
       onDone();
     } catch (e2) { setErr((e2 as Error).message); } finally { setBusy(false); }
   }
@@ -95,10 +110,10 @@ function Register({ email, onDone }: { email: string; onDone: () => void }) {
       <label className="text-sm">Contact name<input name="contactName" required maxLength={120} className="input mt-1" /></label>
       <label className="text-sm">Website<input name="website" type="url" placeholder="https://" className="input mt-1" /></label>
       <label className="text-sm">Phone (optional)<input name="phone" className="input mt-1" /></label>
-      <label className="text-sm">Country (2 letters)<input name="country" required pattern="[A-Za-z]{2}" maxLength={2} defaultValue="US" className="input mt-1 uppercase" /></label>
+      <CountrySelect name="country" label="Country" defaultValue="US" required />
       <label className="text-sm">Business type<select name="kind" className="input mt-1">{KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
       <label className="text-sm">Categories (comma separated)<input name="categories" placeholder="office furniture, lighting" className="input mt-1" /></label>
-      <label className="text-sm">Ship to countries (comma separated)<input name="shipsTo" placeholder="US, CA" className="input mt-1" /></label>
+      <CountryMultiSelect name="shipsTo" label="Countries you ship to" />
       <label className="text-sm sm:col-span-2">About your business (optional)<textarea name="description" maxLength={2000} rows={3} className="input mt-1" /></label>
       <label className="flex items-start gap-2 text-sm sm:col-span-2"><input type="checkbox" name="acceptTerms" required className="mt-1" />
         <span>I confirm the details are true, that I may quote for this business, and that quotes I send are real offers valid until the date I give. BuySense earns a commission only on completed orders it arranges, under the supplier terms you accept before quoting.</span></label>
@@ -134,24 +149,61 @@ function CatalogueLink({ feed, onSynced }: { feed: { url: string | null; at: str
     </form>
   );
 }
+type CatalogFile = { id: string; file_name: string; status: 'received' | 'added' | 'rejected'; status_note: string | null; created_at: string };
+const csvCell = (v: unknown) => {
+  const t = v == null ? '' : v instanceof Date ? v.toISOString().slice(0, 10) : String(v);
+  return /[",\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+};
+/** First sheet of an .xlsx file as CSV text, read in the browser (same columns as the CSV upload). */
+async function xlsxToCsv(file: File): Promise<string> {
+  const { readSheet } = await import('read-excel-file/browser');
+  const rows = await readSheet(file);
+  return rows.filter((r) => r.some((c) => c != null && String(c).trim() !== '')).map((r) => r.map(csvCell).join(',')).join('\n');
+}
+async function sendCatalogFile(file: File, type: string): Promise<void> {
+  const res = await fetch(`/api/supplier/catalog/file?name=${encodeURIComponent(file.name)}`, { method: 'PUT', credentials: 'same-origin', headers: { 'content-type': type }, body: file });
+  if (!res.ok) {
+    const d = await res.json().catch(() => null);
+    throw new Error(typeof d?.message === 'string' ? d.message : res.status === 413 ? 'This file is over 5 MB.' : 'Upload failed. Please try again.');
+  }
+}
+
 function Catalogue({ shopOn, feed }: { shopOn: boolean; feed: { url: string | null; at: string | null; result: FeedResult | null } }) {
   const [items, setItems] = useState<Item[] | null>(null); const [msg, setMsg] = useState(''); const [errs, setErrs] = useState<string[]>([]); const [busy, setBusy] = useState(false);
-  const load = useCallback(async () => setItems(await api<Item[]>('supplier/catalog').catch(() => [])), []);
+  const [files, setFiles] = useState<CatalogFile[]>([]);
+  const load = useCallback(async () => {
+    setItems(await api<Item[]>('supplier/catalog').catch(() => []));
+    setFiles(await api<CatalogFile[]>('supplier/catalog/files').catch(() => []));
+  }, []);
   useEffect(() => { void load(); }, [load]);
   async function upload(file: File) {
     setBusy(true); setMsg(''); setErrs([]);
     try {
-      if (file.size > 90_000) throw new Error('This file is over 90 KB. Please split it into smaller files.');
-      const r = await api<{ saved: number; errors: string[]; shop?: { listed: number; withdrawn: number } | null }>('supplier/catalog', { method: 'PUT', body: { csv: await file.text() } });
+      const ext = (file.name.match(/\.([a-z0-9]+)$/i)?.[1] ?? '').toLowerCase();
+      if (ext === 'pdf' || ext === 'xls') {
+        // Not read automatically: our team adds these by hand. Say so plainly.
+        if (file.size > 5 * 1024 * 1024) throw new Error('This file is over 5 MB. Please split it or send a CSV or .xlsx file.');
+        await sendCatalogFile(file, ext === 'pdf' ? 'application/pdf' : 'application/vnd.ms-excel');
+        setMsg(`Thank you. We received ${file.name}. Our team will read it and add your items, then email you. For instant listing, upload a CSV or .xlsx file with the columns below.`);
+        void load(); return;
+      }
+      let csv: string;
+      if (ext === 'xlsx') {
+        if (file.size > 5 * 1024 * 1024) throw new Error('This file is over 5 MB. Please split it into smaller files.');
+        csv = await xlsxToCsv(file).catch(() => { throw new Error('We could not read this Excel file. Save it again as .xlsx or CSV and retry.'); });
+      } else if (ext === 'csv' || ext === 'txt' || file.type === 'text/csv') csv = await file.text();
+      else throw new Error('Please upload a CSV, Excel (.xlsx or .xls) or PDF file.');
+      if (csv.length > 90_000) throw new Error('This catalogue is too big for one upload (about 90 KB of text). Please split it into smaller files.');
+      const r = await api<{ saved: number; errors: string[]; shop?: { listed: number; withdrawn: number } | null }>('supplier/catalog', { method: 'PUT', body: { csv } });
       if (r.errors.length) setErrs(r.errors); else { setMsg(`${r.saved} rows saved.${r.shop ? ` ${r.shop.listed} US item${r.shop.listed === 1 ? '' : 's'} in the BuySense shop pipeline${r.shop.withdrawn ? `, ${r.shop.withdrawn} withdrawn` : ''}.` : ''}`); void load(); }
     } catch (e) { setErrs([(e as Error).message]); } finally { setBusy(false); }
   }
   return (
     <div className="card space-y-3">
       <h2 className="text-lg">Catalogue</h2>
-      <p className="text-sm text-ink-600">Upload a CSV with the columns <code>sku, title, unit_price, currency</code> and optionally <code>category, moq, lead_days, stock, ships_from, url, us_shipping</code> (your shipping cost per unit to a US address). Re-uploading a SKU updates it. Up to 1,000 rows per file. Your catalogue is not published on the shop automatically: US-stocked items can be sold in the BuySense shop only after we agree dropship terms with you in writing.</p>
+      <p className="text-sm text-ink-600">Upload a CSV or Excel (.xlsx) file with the columns <code>sku, title, unit_price, currency</code> and optionally <code>category, moq, lead_days, stock, ships_from, url, us_shipping</code> (your shipping cost per unit to a US address). in the first row (first sheet for Excel). Re-uploading a SKU updates it. Up to 1,000 rows per file. Only have a PDF price list or an old .xls file? Upload it too: our team reads it and adds your items by hand, then emails you. Your catalogue is not published on the shop automatically: US-stocked items can be sold in the BuySense shop only after we agree dropship terms with you in writing.</p>
       {shopOn && <p className="rounded-lg bg-teal-50 p-3 text-sm text-teal-800">Dropship agreed: your US-stocked items (ships_from US, USD, us_shipping given, minimum order 1) are sold in the BuySense shop. Our team sends you each order by email to ship. Re-upload your CSV to update cost and stock; items you remove or mark out of stock leave the shop.</p>}
-      <input type="file" accept=".csv,text/csv" disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); e.target.value = ''; }} className="text-sm" />
+      <input type="file" accept=".csv,text/csv,.xlsx,.xls,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); e.target.value = ''; }} className="text-sm" />
       {msg && <p className="text-sm text-success">{msg}</p>}
       {errs.length > 0 && <ul role="alert" className="list-disc pl-5 text-sm text-danger">{errs.map((x) => <li key={x}>{x}</li>)}</ul>}
       {items && items.length > 0 && (
@@ -162,6 +214,12 @@ function Catalogue({ shopOn, feed }: { shopOn: boolean; feed: { url: string | nu
         </table>{items.length > 50 && <p className="mt-1 text-xs text-ink-500">Showing 50 of {items.length}.</p>}</div>
       )}
       {items && items.length === 0 && <p className="text-sm text-ink-500">No items uploaded yet.</p>}
+      {files.length > 0 && (
+        <div className="text-sm">
+          <h3 className="font-semibold">Files sent to our team</h3>
+          <ul className="mt-1 space-y-1 text-ink-600">{files.map((f) => (
+            <li key={f.id}>{f.file_name} · {day(f.created_at)} · {f.status === 'received' ? 'received, our team will add the items' : f.status === 'added' ? 'items added' : 'not added'}{f.status_note ? ` (${f.status_note})` : ''}</li>))}</ul>
+        </div>)}
       <CatalogueLink feed={feed} onSynced={() => void load()} />
     </div>
   );
@@ -171,9 +229,10 @@ function TermsCard({ terms, onDone }: { terms: Terms; onDone: () => void }) {
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   const pct = (r: number | null | undefined) => r == null ? '—' : `${+(r * 100).toFixed(2)}%`;
   const desk = terms.rates.indiaDesk != null ? `, India sourcing desk ${pct(terms.rates.indiaDesk)}` : '';
+  const rfqText = terms.rfqFeePerRequest ? 'RFQ: the fee shown on each request before you quote' : `RFQ ${pct(terms.rates.rfq)}`;
   if (terms.accepted) return (
     <div className="card text-sm text-ink-600">
-      <p>Supplier terms version {terms.acceptedVersion} accepted on {day(terms.acceptedAt!)} (<Link href={`/supplier/terms?version=${terms.acceptedVersion}`} className="underline">read them</Link>). Your commission: RFQ {pct(terms.rates.rfq)}, Business {pct(terms.rates.business)}{desk}, only on completed orders, invoiced monthly after the 30-day return window. You keep this version until you accept a newer one.</p>
+      <p>Supplier terms version {terms.acceptedVersion} accepted on {day(terms.acceptedAt!)} (<Link href={`/supplier/terms?version=${terms.acceptedVersion}`} className="underline">read them</Link>). Your commission: {rfqText}, Business {pct(terms.rates.business)}{desk}, only on completed orders, invoiced monthly after the 30-day return window. You keep this version until you accept a newer one.</p>
     </div>
   );
   async function accept(e: React.FormEvent<HTMLFormElement>) {
@@ -185,7 +244,7 @@ function TermsCard({ terms, onDone }: { terms: Terms; onDone: () => void }) {
     <form onSubmit={accept} className="card space-y-3">
       <h2 className="text-lg">Supplier terms</h2>
       <p className="text-sm text-ink-600">Before you send quotes or sell in the BuySense shop, please read and accept our <Link href="/supplier/terms" target="_blank" className="underline">supplier terms</Link> (version {terms.current}).
-        In short: registering, listing and quoting are free; you pay a commission only on completed orders (RFQ {pct(terms.rates.rfq)}, Business {pct(terms.rates.business)}{desk}), never two fees on one order; dropship suppliers pay no commission.</p>
+        In short: registering, listing and quoting are free; you pay a commission only on completed orders ({rfqText}, Business {pct(terms.rates.business)}{desk}), never two fees on one order; dropship suppliers pay no commission.</p>
       {terms.upcoming && <p className="text-xs text-ink-500">A new version (<Link href={`/supplier/terms?version=${terms.upcoming.version}`} target="_blank" className="underline">{terms.upcoming.version}</Link>) applies to suppliers who accept from {day(terms.upcoming.effectiveFrom)}. If you accept now, you keep version {terms.current}.</p>}
       <label className="flex items-start gap-2 text-sm"><input type="checkbox" required className="mt-1" />
         <span>I have read the supplier terms and accept them for my company.</span></label>
@@ -195,7 +254,7 @@ function TermsCard({ terms, onDone }: { terms: Terms; onDone: () => void }) {
   );
 }
 
-function OpenRfqs({ canQuote }: { canQuote: boolean }) {
+function OpenRfqs({ canQuote, perRequest }: { canQuote: boolean; perRequest: boolean }) {
   const [rfqs, setRfqs] = useState<Rfq[] | null>(null); const [open, setOpen] = useState<string | null>(null);
   const load = useCallback(async () => setRfqs(await api<Rfq[]>('supplier/rfqs').catch(() => [])), []);
   useEffect(() => { void load(); }, [load]);
@@ -213,9 +272,14 @@ function OpenRfqs({ canQuote }: { canQuote: boolean }) {
             <p className="text-xs text-ink-500">{r.country_code ? `Deliver to ${r.country_code}` : ''}{r.needed_by ? ` · needed by ${day(r.needed_by)}` : ''} · posted {day(r.created_at)}</p>
           </div>
           {r.details && <p className="mt-1 whitespace-pre-line text-sm text-ink-600">{r.details}</p>}
+          {perRequest && (r.quote_fee_rate != null
+            ? <p className="mt-1 text-sm text-ink-700">BuySense fee on this request: <b>{feePct(r.quote_fee_rate)}</b> of order value (excluding tax and shipping), due only on a completed order. Fixed when you quoted.</p>
+            : r.fee_rate != null
+              ? <p className="mt-1 text-sm text-ink-700">BuySense fee on this request: <b>{feePct(r.fee_rate)}</b> of order value (excluding tax and shipping), due only on a completed order. By quoting you accept this fee for this request.</p>
+              : <p className="mt-1 text-sm text-ink-500">BuySense has not stated its fee for this request yet. You can quote once it appears here.</p>)}
           {r.quote_id && <p className="mt-1 text-sm">Your quote: {r.quote_unit_price != null && r.quote_currency ? `${money(r.quote_unit_price, r.quote_currency)} per unit` : ''} ({r.quote_status})</p>}
           {open === r.id ? <QuoteForm rfq={r} onDone={() => { setOpen(null); void load(); }} />
-            : r.quote_status !== 'accepted' && <button onClick={() => setOpen(r.id)} disabled={!canQuote} title={canQuote ? undefined : 'Accept the supplier terms above first'} className="btn-ghost mt-2">{r.quote_id ? 'Update quote' : 'Send a quote'}</button>}
+            : r.quote_status !== 'accepted' && <button onClick={() => setOpen(r.id)} disabled={!canQuote || (perRequest && r.fee_rate == null && r.quote_fee_rate == null)} title={canQuote ? undefined : 'Accept the supplier terms above first'} className="btn-ghost mt-2">{r.quote_id ? 'Update quote' : 'Send a quote'}</button>}
         </div>
       ))}
     </div>

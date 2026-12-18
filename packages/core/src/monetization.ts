@@ -55,12 +55,18 @@ export const API_BETA = { dailyCalls: 1000, perMinute: 60 } as const;
  * - '2026-12-17': owner plan 17 Dec 2026 (Business 1-2%, RFQ 0.5-1%, savings 5%).
  * - '2027-01-01': owner "Approve all" 17 Dec 2026 ($1B GMV plan s1b), for NEW agreements from 1 Jan 2027: RFQ 1.5%, Business 2%,
  *   India sourcing desk 3%, savings 15%. Big clients can negotiate down to the founder's floor of 1.5% gross, never below.
+ * - '2026-12-18': owner 18 Dec 2026 ("for every supplier we have option to set on rfq side"): the RFQ commission is no longer a fixed
+ *   rate. BuySense states a fee on each RFQ (RFQ_FEE_LIMITS) before suppliers quote; the supplier accepts it by quoting. Other fees as
+ *   the first schedule. The 2027-01-01 schedule takes the same per-RFQ fee (nobody could accept it before 1 Jan, so no agreement changes).
  */
+/** Limits for the fee BuySense states on one RFQ (share of order value excluding tax and shipping). Deterministic guard rails. */
+export const RFQ_FEE_LIMITS = { min: 0.005, max: 0.1 } as const;
 export type FeeKind = 'business' | 'rfq' | 'savings' | 'india_desk';
 export interface Range { min: number; max: number }
 export const FEE_SCHEDULES: Record<string, { effectiveFrom: string; ranges: Partial<Record<FeeKind, Range>> }> = {
   '2026-12-17': { effectiveFrom: '2026-12-17', ranges: { business: { min: 0.01, max: 0.02 }, rfq: { min: 0.005, max: 0.01 }, savings: { min: 0.05, max: 0.05 } } },
-  '2027-01-01': { effectiveFrom: '2027-01-01', ranges: { business: { min: 0.015, max: 0.02 }, rfq: { min: 0.015, max: 0.015 }, india_desk: { min: 0.015, max: 0.03 }, savings: { min: 0.15, max: 0.15 } } },
+  '2026-12-18': { effectiveFrom: '2026-12-18', ranges: { business: { min: 0.01, max: 0.02 }, rfq: { min: 0.005, max: 0.1 }, savings: { min: 0.05, max: 0.05 } } },
+  '2027-01-01': { effectiveFrom: '2027-01-01', ranges: { business: { min: 0.015, max: 0.02 }, rfq: { min: 0.005, max: 0.1 }, india_desk: { min: 0.015, max: 0.03 }, savings: { min: 0.15, max: 0.15 } } },
 };
 export const FIRST_FEE_SCHEDULE = '2026-12-17';
 /** Founder floor for negotiated commission on big clients under the 2027 schedule (gross, share of order value). */
