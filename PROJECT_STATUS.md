@@ -1,6 +1,6 @@
 # Project status
 
-## 19 Dec 2026 — 0.12.7 Buyer campaign workflow
+## 19 Dec 2026 — 0.12.8 Buyer campaign workflow
 Daily tactics can set buyer email campaigns from GitHub Actions when the admin browser (Chrome) is unavailable. Next: run it for q1-office-it-refresh (21 Dec – 4 Jan) once merged.
 
 ## 18 Dec 2026 — 0.12.7 Matestlab partner page

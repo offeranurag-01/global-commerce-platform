@@ -1,6 +1,6 @@
 # Test results
 
-## 19 Dec 2026 — 0.12.7 Buyer campaign workflow
+## 19 Dec 2026 — 0.12.8 Buyer campaign workflow
 | Suite | Result | Covers |
 |---|---|---|
 | `@gacp/worker` | **172 / 172 pass** (clean build) | campaign validation (countries, no EU, no links, dates, id, max 6); script run against Postgres replaces by id, keeps other campaigns, audits |

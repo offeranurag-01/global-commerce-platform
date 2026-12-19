@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.12.7 — 19 Dec 2026 — "Buyer campaign" workflow (daily tactics without the admin browser)
+## 0.12.8 — 19 Dec 2026 — "Buyer campaign" workflow (daily tactics without the admin browser)
 No migration.
 - D19o scripts/set-buyer-campaign.mjs + Actions workflow "Buyer campaign": add, replace (same id) or remove one buyer email campaign in system_settings.buyer_campaigns. Same rules as the admin endpoint: only buyer-outreach countries (no EU), no links, subject 5–80 and lead 40–700 characters, at most 6 campaigns. It changes only the subject and opening of first emails, inside the existing cap, ramp, opt-out and suppression rules. Audited as buyer_campaigns_set by 'workflow'. First use: q1-office-it-refresh, 21 Dec – 4 Jan (daily tactic 19 Dec).
 
