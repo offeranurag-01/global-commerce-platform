@@ -1,5 +1,12 @@
 # Test results
 
+## 19 Dec 2026 — 0.12.9 supplier verification + emails
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/api` | **108 / 108 pass** (clean build) | registration thank-you email sent to the supplier |
+| `@gacp/worker` | **172 / 172 pass** | add-supplier: off-domain email needs an https source page on the company's host |
+| `@gacp/web` | 33 / 33 pass | |
+
 ## 19 Dec 2026 — 0.12.8 Buyer campaign workflow
 | Suite | Result | Covers |
 |---|---|---|

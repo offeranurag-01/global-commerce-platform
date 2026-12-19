@@ -23,7 +23,16 @@ export function supplierRow(a) {
   const m = /^[a-z0-9._%+-]+@([a-z0-9.-]+\.[a-z]{2,})$/.exec(email);
   if (!m) return { error: 'email is not a valid address' };
   const domain = m[1];
-  if (domain !== host && !domain.endsWith(`.${host}`) && !host.endsWith(`.${domain}`)) return { error: `email must be on the company's own domain (${host}), as published on its website` };
+  // Normally the address is on the company's own domain. Owner 19 Dec 2026 (Paper Arizona publishes only a Gmail address):
+  // another address is allowed only with --source-url, a page on the company's own site, and main() checks it is shown there.
+  const ownDomain = domain === host || domain.endsWith(`.${host}`) || host.endsWith(`.${domain}`);
+  let pageCheck = false;
+  if (!ownDomain) {
+    let src; try { src = new URL(String(a['source-url'] ?? '')); } catch { return { error: `email is not on the company's own domain (${host}): give --source-url, the page on ${host} where it is published` }; }
+    const sh = src.hostname.replace(/^www\./, '').toLowerCase();
+    if (src.protocol !== 'https:' || !(sh === host || sh.endsWith(`.${host}`))) return { error: `source-url must be an https page on ${host}` };
+    pageCheck = true;
+  }
   const country = String(a.country ?? '').trim().toUpperCase();
   if (!/^[A-Z]{2}$/.test(country)) return { error: 'country must be a 2-letter code' };
   if (EU.has(country)) return { error: 'no outreach to EU/EEA companies until a lawyer confirms' };
@@ -31,7 +40,7 @@ export function supplierRow(a) {
   if (!KINDS.includes(kind)) return { error: `kind must be one of ${KINDS.join(', ')}` };
   const categories = String(a.categories ?? '').split(',').map((c) => c.trim()).filter(Boolean).slice(0, 5);
   const sourceUrl = String(a['source-url'] ?? `https://${u.hostname}/`);
-  return { row: { name, website: `https://${u.hostname}/`, host, email, country, kind, categories, sourceUrl } };
+  return { row: { name, website: `https://${u.hostname}/`, host, email, country, kind, categories, sourceUrl, pageCheck } };
 }
 
 function args(argv) {
@@ -44,6 +53,13 @@ async function main() {
   const a = args(process.argv.slice(2));
   const { error, row } = supplierRow(a);
   if (error) throw new Error(error);
+  if (row.pageCheck) {
+    // The address must really be published on that page of the company's own site (no guessing, no third-party listings).
+    const res = await fetch(row.sourceUrl, { redirect: 'follow', signal: AbortSignal.timeout(20_000), headers: { 'user-agent': 'BuySense supplier check' } });
+    const finalHost = new URL(res.url).hostname.replace(/^www\./, '').toLowerCase();
+    const html = res.ok ? (await res.text()).toLowerCase().replace(/&#64;|&#x40;/g, '@') : '';
+    if (!(finalHost === row.host || finalHost.endsWith(`.${row.host}`)) || !html.includes(row.email)) throw new Error(`${row.email} is not shown on ${row.sourceUrl}; not adding it`);
+  }
   if (a['dry-run'] || !process.env.DATABASE_URL) { console.log(JSON.stringify({ dryRun: true, row })); return; }
   const pg = createRequire(process.env.DEPS_DIR ? `${process.env.DEPS_DIR.replace(/\/$/, '')}/` : import.meta.url)('pg');
   const db = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 1 });

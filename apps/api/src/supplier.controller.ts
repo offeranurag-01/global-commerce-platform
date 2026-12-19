@@ -138,6 +138,10 @@ export class SupplierController {
         title: `Verify new supplier: ${d.company} (${d.country})`,
         reason: `${d.company} registered as a ${d.kind.replace(/_/g, ' ')} supplier (${d.website || 'no website'}; ${u.email}). Unverified suppliers cannot see RFQs or quote.`,
         recommended: 'Check the website, business address and contact, then press Verify (with a note of what you checked) or Reject in Admin → Procurement → Suppliers.' });
+      // Owner 19 Dec 2026: confirm the registration by email (from the site's own address, info@).
+      if (smtpConfig(process.env)) await sendMail(this.db, process.env, { kind: 'supplier_notice', to: u.email, relatedId: row.id,
+        subject: `${brand()}: thank you for registering ${d.company}`,
+        text: `Thank you for registering ${d.company} as a supplier on ${brand()}.\n\nWe will verify your company (website, business address and contact) and get back to you by email. Meanwhile you can sign in at ${site()}/supplier to accept the supplier terms and upload your catalogue (CSV, Excel or PDF).\n\nOnce verified, you will see business requests for quotation (RFQs) that match what you sell and can send quotes. Registering, listing and quoting are free.\n\n${brand()}\n${site()}` }).catch(() => null);
     }
     return { id: row.id, status: row.status };
   }
@@ -629,7 +633,7 @@ export class SupplierAdminController {
       await sendMail(this.db, process.env, { kind: 'supplier_notice', to: email, relatedId: id,
         subject: status === 'verified' ? `${brand()}: your supplier account is verified` : `${brand()}: about your supplier application`,
         text: status === 'verified'
-          ? `Your supplier account for ${s.company} is verified. You can now see open business RFQs and send quotes: ${site()}/supplier\n\n${brand()}`
+          ? `Good news: your supplier account for ${s.company} is verified.\n\nNext steps at ${site()}/supplier:\n1. Accept the supplier terms (if you have not yet).\n2. Upload or update your catalogue (CSV, Excel or PDF).\n3. See open business requests for quotation and send quotes. BuySense states its fee on each request before you quote, and it is due only on completed orders.\n\nYou can also switch on a daily email of new requests that match what you sell.\n\n${brand()}\n${site()}`
           : `Thank you for applying as a supplier with ${s.company}. We can't verify the account at the moment.${note ? `\n\nReason: ${note}` : ''}\n\nYou can reply to this email with more details.\n\n${brand()}` });
     }
     return { ok: true, status };

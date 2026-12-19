@@ -445,6 +445,10 @@ describe('supplier form fixes (owner 18 Dec 2026: country dropdowns, PDF/Excel c
     const row = (await db.query(`SELECT country_code, ships_to FROM supplier_accounts WHERE company='Globe Ltd'`)).rows[0];
     expect(row.country_code).toBe('US');
     expect(row.ships_to.length).toBe(europe.length + 3);
+    // Owner 19 Dec: registration is confirmed by email (site mailer, info@).
+    const thanks = sent.find((m) => m.to === 'sales@worldwide.test');
+    expect(thanks?.subject).toMatch(/thank you for registering Globe Ltd/);
+    expect(thanks?.text).toMatch(/We will verify your company/);
   });
 
   it('PDF and .xls catalogues are stored for the team (owner action), checked by signature, and the owner marks them added', async () => {

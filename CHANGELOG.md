@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.9 — 19 Dec 2026 — Supplier verification easy to find; supplier emails from info@; owner-named suppliers with off-domain emails
+No migration.
+- D19p Admin → Procurement: "Registered suppliers" is now the first section, with a "waiting for verification" count and clear buttons (Verify and email them / Reject / Suspend). Owner 19 Dec: "no option on website to confirm the supplier".
+- D19p Supplier emails from the site's own address (info@buysense.online): a thank-you email on registration ("We will verify your company and get back to you"), and a fuller "verified" email with next steps.
+- D19p Add supplier workflow: an email that is not on the company's domain (e.g. Paper Arizona publishes only a Gmail address) is accepted only with source_url, an https page on the company's own site, and the run checks the address is really shown there. The invite then goes from info@buysense.online through A37 with the usual caps and opt-out.
+
 ## 0.12.8 — 19 Dec 2026 — "Buyer campaign" workflow (daily tactics without the admin browser)
 No migration.
 - D19o scripts/set-buyer-campaign.mjs + Actions workflow "Buyer campaign": add, replace (same id) or remove one buyer email campaign in system_settings.buyer_campaigns. Same rules as the admin endpoint: only buyer-outreach countries (no EU), no links, subject 5–80 and lead 40–700 characters, at most 6 campaigns. It changes only the subject and opening of first emails, inside the existing cap, ramp, opt-out and suppression rules. Audited as buyer_campaigns_set by 'workflow'. First use: q1-office-it-refresh, 21 Dec – 4 Jan (daily tactic 19 Dec).

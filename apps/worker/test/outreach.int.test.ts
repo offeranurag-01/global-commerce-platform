@@ -167,6 +167,10 @@ describe('owner-named supplier: testing lab (owner 18 Dec 2026, MATEST Labs)', (
     const base = { name: 'MATEST Labs', website: 'https://matestlabs.com/', email: 'connect@matestlabs.com', country: 'us', kind: 'other', categories: 'product testing and certification services' };
     expect(supplierRow(base).row).toMatchObject({ host: 'matestlabs.com', country: 'US', categories: ['product testing and certification services'] });
     expect(supplierRow({ ...base, email: 'matest@gmail.com' }).error).toMatch(/own domain/);
+    // Owner 19 Dec: an address published on the company's own site but on another domain needs that page (checked when run).
+    expect(supplierRow({ ...base, email: 'matest@gmail.com', 'source-url': 'https://other.test/contact' }).error).toMatch(/https page on matestlabs.com/);
+    expect(supplierRow({ ...base, email: 'matest@gmail.com', 'source-url': 'https://www.matestlabs.com/contact-us' }).row).toMatchObject({ email: 'matest@gmail.com', pageCheck: true });
+    expect(supplierRow(base).row.pageCheck).toBe(false);
     expect(supplierRow({ ...base, website: 'http://matestlabs.com' }).error).toMatch(/https/);
     expect(supplierRow({ ...base, country: 'DE' }).error).toMatch(/EU/);
     expect(supplierRow({ ...base, kind: 'affiliate_programme' }).error).toMatch(/kind/);
