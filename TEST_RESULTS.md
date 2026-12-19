@@ -1,5 +1,10 @@
 # Test results
 
+## 19 Dec 2026 — 0.12.12 Shorter outreach copy
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/worker` | **176 / 176 pass** (clean build) | buyer and supplier first emails contain "What we do for you" / "What we need from you"; honesty, opt-out, address unchanged. Manual: nodemailer stream transport output is multipart/alternative (text/plain + text/html), no Content-Disposition: attachment |
+
 ## 19 Dec 2026 — 0.12.11 Formatted HTML emails
 | Suite | Result | Covers |
 |---|---|---|

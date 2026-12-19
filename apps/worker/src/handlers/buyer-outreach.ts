@@ -57,23 +57,26 @@ export function composeBuyerOutreach(p: { name: string; audience?: string }, ste
   // Owner 19 Dec: formatted HTML (bold highlights, gaps, a button) with plain-text fallback; markup in email-html.ts.
   const footer = `\n\n--\n${s.signature}\nBuySense · info@buysense.online · ${host}\n${s.postalAddress}\n\nIf this isn't useful, reply "stop" or use this link and we won't write again: ${stop}`;
   const rfqButton = `[[Send your request (free)|${site(env)}/rfq/new]]`;
-  const intro = `We found your company on your website. We're an early-stage company and this is a one-off introduction.`;
+  const intro = `We found your company on your website. This is a one-off introduction from an early-stage company.`;
+  // Owner 19 Dec 21:10 UTC: a clean message, in a few lines: what we do for them, what we want from them.
+  const weDo = `**What we do for you**\n- **Supplier quotes within 72 hours** (we aim for 3 or more), compared by landed cost (price, shipping, duties and fees).\n- **It costs you nothing.** You only pay the supplier, and only if you decide to buy.`;
+  const weNeed = `**What we need from you**\n- One product you buy: what it is, how many, and where to deliver.`;
   if (p.audience === 'channel_partner') {
-    if (step === 0) return { stop, subject: 'Partnership: verified supplier quotes for your clients',
-      text: `Hello ${p.name} team,\n\n**BuySense** (${host}) is a new procurement platform. We think we could work well with sourcing agents, procurement consultancies and trading houses like yours.\n\nWhat you get:\n- **Post your clients' RFQs free of charge.**\n- **First supplier options in about 20 minutes**, then quotes from suppliers we have verified.\n- **Compare by landed cost** (price, shipping, duties and fees) in one table.\n- List your own supply as a verified supplier too.\n\n**Open to a 20-minute call?** Just reply with a time that suits you.\n\n[[See how it works|${site(env)}/rfq/new]]\n\n${intro}${footer}` };
-    return { stop, subject: 'Re: Partnership: verified supplier quotes for your clients',
-      text: `Hello ${p.name} team,\n\nA short, last follow-up.\n\nIf a **20-minute call** about posting client RFQs on BuySense, or listing as a verified supplier, would be useful, **just reply with a time**.\n\nWe won't email again unless you reply.${footer}` };
+    if (step === 0) return { stop, subject: 'Partnership: supplier quotes for your clients within 72 hours',
+      text: `Hello ${p.name} team,\n\n**BuySense** (${host}) helps sourcing agents and trading houses get supplier quotes for their clients.\n\n**What we do for you**\n- **Post your clients' RFQs free of charge.**\n- **Supplier quotes within 72 hours**, compared by landed cost.\n- List your own supply as a supplier too.\n\n**What we need from you**\n- **A 20-minute call** to see whether there's a fit. Just reply with a time that suits you.\n\n${intro}${footer}` };
+    return { stop, subject: 'Re: Partnership: supplier quotes for your clients within 72 hours',
+      text: `Hello ${p.name} team,\n\nA short, last follow-up.\n\nIf a **20-minute call** about posting client RFQs on BuySense, or listing as a supplier, would be useful, **just reply with a time**.\n\nWe won't email again unless you reply.${footer}` };
   }
   if (campaign) {
     if (step === 0) return { stop, subject: campaign.subject,
-      text: `Hello ${p.name} team,\n\n**BuySense** (${host}) is a new procurement service.\n\n${campaign.lead}\n\n**The pilot costs you nothing.** You only pay the supplier, and only if you decide to buy.\n\n${rfqButton}\n\nOr simply **reply to this email** with what you need.\n\n${intro}${footer}` };
+      text: `Hello ${p.name} team,\n\n${campaign.lead}\n\n${weDo}\n\n${weNeed}\n\n${rfqButton}\n\nOr simply **reply to this email** with it.\n\n${intro}${footer}` };
     return { stop, subject: `Re: ${campaign.subject}`,
-      text: `Hello ${p.name} team,\n\nA short, last follow-up.\n\n- **First options in about 20 minutes.**\n- **Verified quotes to follow** (we aim for 3 or more within 72 hours).\n- **Free for buyers.**\n\n${rfqButton}\n\nOr reply with what you need. We won't email again unless you reply.${footer}` };
+      text: `Hello ${p.name} team,\n\nA short, last follow-up.\n\n- **Supplier quotes within 72 hours** (we aim for 3 or more).\n- **Free for buyers.**\n\n${rfqButton}\n\nOr reply with what you need. We won't email again unless you reply.${footer}` };
   }
-  if (step === 0) return { stop, subject: 'Free sourcing pilot: first supplier options in 20 minutes',
-    text: `Hello ${p.name} team,\n\n**BuySense** (${host}) is a new procurement service. We'd like to offer your purchasing team a **free sourcing pilot**.\n\nHow it works:\n- **Send us one request for quotation** (any product you buy in volume).\n- **Within about 20 minutes** you get first options: 2-3 candidate suppliers with public prices and estimated landed cost, clearly marked as not yet verified.\n- **Verified quotes follow:** we aim for 3 or more within 72 hours, compared by landed cost (price, shipping, duties and fees).\n- **It costs you nothing.** You only pay the supplier, and only if you decide to buy.\n\nMoving sourcing away from China? Our **India sourcing desk** can find and compare Indian manufacturers for you.\n\n${rfqButton}\n\nOr simply **reply to this email** with what you need.\n\n${intro}${footer}` };
-  return { stop, subject: 'Re: Free sourcing pilot: first supplier options in 20 minutes',
-    text: `Hello ${p.name} team,\n\nA short, last follow-up: **the free sourcing pilot is still open.**\n\n- **First options in about 20 minutes.**\n- **Verified quotes to follow** (we aim for 3 or more within 72 hours).\n\n${rfqButton}\n\nOr reply with what you need. We won't email again unless you reply.${footer}` };
+  if (step === 0) return { stop, subject: 'Free sourcing pilot: supplier quotes within 72 hours',
+    text: `Hello ${p.name} team,\n\n**BuySense** (${host}) finds and compares suppliers for your purchasing team: a **free sourcing pilot**.\n\n${weDo}\n- Moving sourcing away from China? Our **India sourcing desk** compares Indian manufacturers for you.\n\n${weNeed}\n\n${rfqButton}\n\nOr simply **reply to this email** with it.\n\n${intro}${footer}` };
+  return { stop, subject: 'Re: Free sourcing pilot: supplier quotes within 72 hours',
+    text: `Hello ${p.name} team,\n\nA short, last follow-up: **the free sourcing pilot is still open.**\n\n- **Supplier quotes within 72 hours** (we aim for 3 or more).\n\n${rfqButton}\n\nOr reply with what you need. We won't email again unless you reply.${footer}` };
 }
 
 async function settings(ctx: AgentContext): Promise<BuyerOutreachSettings | null> {
