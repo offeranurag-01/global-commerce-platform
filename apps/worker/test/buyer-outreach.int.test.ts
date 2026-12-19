@@ -226,3 +226,34 @@ describe('buyer email campaigns (daily tactic 18 Dec: India 2027 sourcing, Janua
     expect((await buyerCampaignStats(db)).find((x) => x.campaign === 'india-2027-sourcing')!.sent).toBe(2);
   });
 });
+
+describe('Buyer campaign workflow script (daily tactic 19 Dec: q1-office-it-refresh)', () => {
+  it('validates like the admin endpoint, replaces by id, keeps other campaigns, audits', async () => {
+    // @ts-expect-error plain .mjs script without types
+    const { campaignFrom, mergeCampaigns } = await import('../../../scripts/set-buyer-campaign.mjs');
+    const allowed = ['US', 'CA', 'GB', 'AU', 'NZ', 'IN', 'AE', 'SG'];
+    const base = { id: 'q1-office-it-refresh', from: '2026-12-21', to: '2027-01-04', countries: 'US,GB,CA,AU,AE,SG',
+      segments: 'mid-size companies (50-1,000 staff) refreshing laptops and office equipment',
+      subject: 'Q1 laptop and office refresh? Compare 3 supplier quotes first',
+      lead: 'Planning a laptop or office refresh for Q1? Try our free sourcing pilot: tell us what you need and get verified supplier quotes compared by total landed cost. You pay nothing unless you buy.' };
+    expect(campaignFrom(base, allowed).campaign).toMatchObject({ id: 'q1-office-it-refresh', countries: ['US', 'GB', 'CA', 'AU', 'AE', 'SG'] });
+    expect(campaignFrom({ ...base, countries: 'US,DE' }, allowed).error).toMatch(/DE not in the buyer outreach countries/);
+    expect(campaignFrom({ ...base, lead: base.lead + ' https://x.test' }, allowed).error).toMatch(/no links/);
+    expect(campaignFrom({ ...base, to: '2026-12-01' }, allowed).error).toMatch(/on or before/);
+    expect(campaignFrom({ ...base, id: 'Bad Id' }, allowed).error).toMatch(/id/);
+    const six = Array.from({ length: 6 }, (_, i) => ({ id: `c${i}xx` }));
+    expect(mergeCampaigns(six, { id: 'new-one' }).error).toMatch(/6 campaigns/);
+    expect(mergeCampaigns(six, { id: 'c1xx', x: 1 }).list).toHaveLength(6);
+
+    await db.query(`INSERT INTO system_settings (key, value) VALUES ('buyer_campaigns', '[{"id":"india-2027-sourcing"}]'::jsonb) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value`);
+    const { execFileSync } = await import('node:child_process');
+    const script = new URL('../../../scripts/set-buyer-campaign.mjs', import.meta.url).pathname;
+    const run = () => execFileSync('node', [script, '--id', base.id, '--from', base.from, '--to', base.to, '--countries', 'US,GB', '--segments', base.segments, '--subject', base.subject, '--lead', base.lead],
+      { env: { ...process.env, DATABASE_URL: DB } }).toString();
+    expect(JSON.parse(run()).ok).toBe(true);
+    run(); // same id again replaces, not duplicates
+    const list = (await db.query(`SELECT value FROM system_settings WHERE key='buyer_campaigns'`)).rows[0].value;
+    expect(list.map((c: { id: string }) => c.id)).toEqual(['india-2027-sourcing', 'q1-office-it-refresh']);
+    expect((await db.query(`SELECT count(*)::int n FROM audit_logs WHERE action='buyer_campaigns_set' AND actor='workflow'`)).rows[0].n).toBe(2);
+  });
+});

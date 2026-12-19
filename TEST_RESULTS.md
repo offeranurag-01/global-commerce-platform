@@ -1,5 +1,10 @@
 # Test results
 
+## 19 Dec 2026 — 0.12.7 Buyer campaign workflow
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/worker` | **172 / 172 pass** (clean build) | campaign validation (countries, no EU, no links, dates, id, max 6); script run against Postgres replaces by id, keeps other campaigns, audits |
+
 ## 18 Dec 2026 — 0.12.6 fee per RFQ + supplier form fixes
 | Suite | Result | Covers |
 |---|---|---|

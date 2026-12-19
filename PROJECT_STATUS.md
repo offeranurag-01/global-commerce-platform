@@ -1,5 +1,8 @@
 # Project status
 
+## 19 Dec 2026 — 0.12.7 Buyer campaign workflow
+Daily tactics can set buyer email campaigns from GitHub Actions when the admin browser (Chrome) is unavailable. Next: run it for q1-office-it-refresh (21 Dec – 4 Jan) once merged.
+
 ## 18 Dec 2026 — 0.12.7 Matestlab partner page
 Owner asked to announce Matestlab (MATEST Labs) as BuySense's testing services partner on all social pages and the website; owner confirmed Matestlab agreed to the partner naming and logo use. Built /partners/matestlab (all services from their deck and write-up, testing quote form via RFQ), homepage band, /rfq/new card, footer links. Social posts (FB, IG, Pinterest, LinkedIn) go out after merge and deploy. Next: owner merges.
 ## 18 Dec 2026 — 0.12.6 fee per RFQ + supplier form fixes

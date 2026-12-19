@@ -1,0 +1,43 @@
+# Buyer email campaign (daily tactics, 19 Dec 2026): add, replace or remove one campaign without the admin browser.
+# Same rules as Admin → Procurement → buyer campaigns: buyer-outreach countries only (no EU), no links, max 6, inside the
+# existing daily cap and ramp. Needs repository secret DATABASE_URL. Actions → "Buyer campaign" → Run workflow.
+name: Buyer campaign
+on:
+  workflow_dispatch:
+    inputs:
+      id: { description: 'Campaign id (lowercase-with-dashes)', required: true }
+      from: { description: 'First day (YYYY-MM-DD)', required: false }
+      to: { description: 'Last day (YYYY-MM-DD)', required: false }
+      countries: { description: 'Countries, comma separated (e.g. US,GB,CA)', required: false }
+      segments: { description: 'Who to look for, separated by | (each 3-80 characters)', required: false }
+      subject: { description: 'Email subject (5-80 characters)', required: false }
+      lead: { description: 'Opening paragraph (40-700 characters, no links)', required: false }
+      remove: { description: 'Remove this campaign instead', type: boolean, default: false }
+      dry_run: { description: 'Only show the result', type: boolean, default: false }
+jobs:
+  set:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      IN_ID: ${{ github.event.inputs.id }}
+      IN_FROM: ${{ github.event.inputs.from }}
+      IN_TO: ${{ github.event.inputs.to }}
+      IN_COUNTRIES: ${{ github.event.inputs.countries }}
+      IN_SEGMENTS: ${{ github.event.inputs.segments }}
+      IN_SUBJECT: ${{ github.event.inputs.subject }}
+      IN_LEAD: ${{ github.event.inputs.lead }}
+      IN_REMOVE: ${{ github.event.inputs.remove }}
+      IN_DRY: ${{ github.event.inputs.dry_run }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Set
+        run: |
+          mkdir -p /tmp/deps && (cd /tmp/deps && npm init -y >/dev/null && npm install --silent pg@8)
+          set -- --id "$IN_ID"
+          if [ "$IN_REMOVE" = "true" ]; then set -- "$@" --remove; else
+            set -- "$@" --from "$IN_FROM" --to "$IN_TO" --countries "$IN_COUNTRIES" --segments "$IN_SEGMENTS" --subject "$IN_SUBJECT" --lead "$IN_LEAD"; fi
+          if [ "$IN_DRY" = "true" ]; then set -- "$@" --dry-run; fi
+          DEPS_DIR=/tmp/deps node scripts/set-buyer-campaign.mjs "$@"
