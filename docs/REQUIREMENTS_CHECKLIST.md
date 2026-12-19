@@ -645,6 +645,7 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 - [x] D19m BuySense fee set per RFQ (terms 2026-12-18), shown before quoting, never raised after a quote — 0.12.6, apps/api/test/supplier.int.test.ts, apps/worker/test/rfq-alerts.int.test.ts, packages/core/test/supplier-terms.test.ts
 - [x] D19n Supplier form: searchable country + ship-to dropdowns with regions; CSV/.xlsx catalogue, PDF/.xls kept for the team; thank-you after registration — 0.12.6, apps/api/test/supplier.int.test.ts, packages/core/test/world-countries.test.ts
 - [x] D19o "Buyer campaign" workflow: set buyer email campaigns without the admin browser, same rules as the admin endpoint — 0.12.8, apps/worker/test/buyer-outreach.int.test.ts
+- [x] D19p Supplier verification first in Admin → Procurement with clear buttons; registration + verification emails from info@; Add supplier accepts an off-domain email only when shown on the company's own page — 0.12.9, apps/api/test/supplier.int.test.ts, apps/worker/test/outreach.int.test.ts
 - [x] D20 Admin → Directory: per-division counts, lists of suppliers/customers/businesses/leads with search, filters, details, audited CSV export — 0.12.5, apps/api/test/directory.int.test.ts
 - [ ] D19b Paid plans via PayPal subscriptions (awaiting founder OK per plan)
 - [x] D16d RFQ alerts to verified suppliers (daily digest, opt-out) — 0.9.10, apps/worker/test/rfq-alerts.int.test.ts

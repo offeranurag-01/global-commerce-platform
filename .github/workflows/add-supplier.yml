@@ -11,7 +11,7 @@ on:
       country: { description: '2-letter country code', required: true }
       kind: { description: 'manufacturer, distributor, wholesaler, dropship, print_on_demand, digital, software or other', default: 'other' }
       categories: { description: 'What they supply, comma separated (e.g. product testing and certification services)', required: true }
-      source_url: { description: 'Page where the email is published (optional)', required: false }
+      source_url: { description: 'Page on their website where the email is published (required if the email is not on their own domain, e.g. Gmail)', required: false }
 jobs:
   add:
     runs-on: ubuntu-latest

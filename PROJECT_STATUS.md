@@ -1,5 +1,8 @@
 # Project status
 
+## 19 Dec 2026 — 0.12.9 supplier verification + emails from info@
+Owner couldn't find where to confirm suppliers: Verify is now at the top of Admin → Procurement and emails the supplier. Registration sends a thank-you email. Owner wants all emails from info@buysense.online, not Gmail. Paper Arizona (paperarizona.com, Delhi) to be invited via Add supplier after merge.
+
 ## 19 Dec 2026 — 0.12.8 Buyer campaign workflow
 Daily tactics can set buyer email campaigns from GitHub Actions when the admin browser (Chrome) is unavailable. Next: run it for q1-office-it-refresh (21 Dec – 4 Jan) once merged.
 

@@ -33,6 +33,48 @@ export function Procurement() {
   return (<div className="space-y-6 text-sm">
     {msg && <p role="status" className="text-ink-700">{msg}</p>}
     <section className="card">
+      <h3 className="text-base">Registered suppliers{suppliers.filter((x) => x.status === 'pending').length ? <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-900">{suppliers.filter((x) => x.status === 'pending').length} waiting for verification</span> : null}</h3>
+      <p className="mt-1 text-xs text-ink-500">Companies that registered at /supplier. Only verified suppliers see RFQs and can quote. Verify only after checking the website, business address and contact; write what you checked. The supplier gets an email from info@buysense.online when you verify or reject.</p>
+      {!suppliers.length ? <p className="mt-3 text-ink-600">No supplier registrations yet.</p> : <ul className="mt-3 space-y-3">{suppliers.map((s) => (
+        <li key={s.id} className="border-t border-ink-100 pt-3">
+          <div className="flex flex-wrap justify-between gap-2"><b>{s.company} ({s.country_code})</b><span>{s.status}</span></div>
+          <p className="text-xs text-ink-600">{s.kind} · {s.contact_name} · {s.email}{s.phone ? ` · ${s.phone}` : ''}{s.website ? <> · <a className="underline" href={s.website} target="_blank" rel="noreferrer nofollow">{s.website}</a></> : null}</p>
+          <p className="text-xs text-ink-600">Categories: {s.categories?.join(', ') || '-'} · ships to: {s.ships_to?.join(', ') || 'any'} · {s.items} catalogue items · {s.quotes} quotes{s.status_note ? ` · note: ${s.status_note}` : ''}</p>
+          {s.catalog_feed_url && <p className="text-xs text-ink-600">Price-list link (read daily): {s.catalog_feed_url} · {s.catalog_feed_synced_at ? `last read ${String(s.catalog_feed_synced_at).slice(0, 16).replace('T', ' ')} UTC, ${s.catalog_feed_result?.ok ? `${s.catalog_feed_result.saved} rows` : `failed: ${s.catalog_feed_result?.errors?.[0] ?? 'unknown'}`}` : 'not read yet'}</p>}
+          {s.description && <p className="text-xs text-ink-600">{s.description}</p>}
+          <p className="text-xs text-ink-600"><b>Supplier terms:</b> {s.terms_accepted_at ? `accepted ${String(s.terms_accepted_at).slice(0, 10)} (version ${s.terms_version})` : 'not accepted yet (cannot quote or sell in the shop)'}
+            {' '}· commission RFQ {((s.rfq_rate ?? 0.01) * 100).toFixed(2)}% · Business {((s.business_rate ?? 0.015) * 100).toFixed(2)}%{s.rate_agreement_ref ? ` (agreed: ${s.rate_agreement_ref})` : ' (standard)'}</p>
+          <form className="mt-1 flex flex-wrap items-end gap-2 text-xs" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); const num = (k: string) => { const v = String(f.get(k) || '').trim(); return v ? Number(v) : null; };
+            void post(`/admin/procurement/suppliers/${s.id}/rates`, { rfqPercent: num('rfq'), businessPercent: num('business'), agreement: String(f.get('agreement') || '') }); }}>
+            <label>RFQ %<input name="rfq" type="number" step="0.05" min="0.5" max="1" className="input ml-1 w-20 py-1" placeholder="1.00" /></label>
+            <label>Business %<input name="business" type="number" step="0.05" min="1" max="2" className="input ml-1 w-20 py-1" placeholder="1.50" /></label>
+            <input name="agreement" className="input max-w-xs py-1" maxLength={500} placeholder="Where is the written rate agreement?" />
+            <button className="btn-ghost">Save agreed rate</button>
+          </form>
+          <form className="mt-2 flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget);
+            const d = ((e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value ?? 'verify';
+            void post(`/admin/procurement/suppliers/${s.id}/${d}`, { note: String(f.get('note') || '') }); }}>
+            <input name="note" className="input max-w-md" placeholder={s.status === 'verified' ? 'Reason (for suspend)' : 'What you checked (website, address, call) or reason'} />
+            {s.status !== 'verified' && <button value="verify" className="btn-primary">Verify and email them</button>}
+            {s.status !== 'rejected' && s.status !== 'verified' && <button value="reject" className="btn-ghost">Reject</button>}
+            {s.status === 'verified' && <button value="suspend" className="btn-ghost">Suspend</button>}
+          </form>
+          {s.status === 'verified' && (
+            <div className="mt-2 rounded-lg bg-mist p-2 text-xs">
+              <p><b>Sell US items in the shop:</b> {s.shop_listing === 'on' ? 'on' : 'off'} · {s.us_items} qualifying items (ships from US, USD, us_shipping, MOQ 1) · {s.shop_live} live now
+                {s.shop_sync_result ? ` · last sync: ${s.shop_sync_result.listed} listed, ${s.shop_sync_result.withdrawn} withdrawn, ${s.shop_sync_result.skippedCount ?? 0} skipped` : ''}
+                {s.shop_agreement_note ? ` · agreement: ${s.shop_agreement_note}` : ''}</p>
+              {s.shop_listing === 'on'
+                ? <button className="btn-ghost mt-1" onClick={() => void post(`/admin/procurement/suppliers/${s.id}/shop/off`, {})}>Stop selling their items</button>
+                : <form className="mt-1 flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); void post(`/admin/procurement/suppliers/${s.id}/shop/on`, { agreement: String(f.get('agreement') || '') }); }}>
+                    <input name="agreement" className="input max-w-lg py-1" minLength={10} maxLength={1000} required placeholder="Where is their written dropship agreement? (date, blind shipping, price hold, returns)" />
+                    <button className="btn-ghost">Agreement recorded: sell in shop</button>
+                  </form>}
+              <p className="mt-1 text-ink-500">Items then go through category, pricing from cost (A15) and publishing (A09). You place each order with the supplier; A42 tells you whom to email.</p>
+            </div>)}
+        </li>))}</ul>}
+    </section>
+    <section className="card">
       <h3 className="text-base">BuySense quotes on RFQs</h3>
       <p className="mt-1 text-xs text-ink-500">Prepared by A40 from our own products at the live site price, only with a known positive margin. Approve emails the quote to the buyer; they reply to accept and you send a PayPal payment request. Check supplier stock first.</p>
       {!quotes.length ? <p className="mt-3 text-ink-600">No quotes yet. They appear when a confirmed RFQ matches one of our own products.</p> : <ul className="mt-3 space-y-3">{quotes.map((q) => (
@@ -122,45 +164,6 @@ export function Procurement() {
       {!apiUse?.keys?.length ? <p className="mt-3 text-ink-600">No API keys yet.</p> : <ul className="mt-3 space-y-1">{apiUse.keys.map((k: Json) => (
         <li key={k.prefix}>{k.prefix}… “{k.name}” · {k.email} · {k.status} · today {k.today} · 30 days {k.last30}</li>))}</ul>}
       {apiUse?.endpoints?.length > 0 && <p className="mt-2 text-xs text-ink-600">Last 30 days: {apiUse.endpoints.map((e: Json) => `${e.endpoint} ${e.calls}${e.errors ? ` (${e.errors} errors)` : ''}`).join(' · ')}</p>}
-    </section>
-    <section className="card">
-      <h3 className="text-base">Registered suppliers</h3>
-      <p className="mt-1 text-xs text-ink-500">Companies that registered at /supplier. Only verified suppliers see RFQs and can quote. Verify only after checking the website, business address and contact; write what you checked.</p>
-      {!suppliers.length ? <p className="mt-3 text-ink-600">No supplier registrations yet.</p> : <ul className="mt-3 space-y-3">{suppliers.map((s) => (
-        <li key={s.id} className="border-t border-ink-100 pt-3">
-          <div className="flex flex-wrap justify-between gap-2"><b>{s.company} ({s.country_code})</b><span>{s.status}</span></div>
-          <p className="text-xs text-ink-600">{s.kind} · {s.contact_name} · {s.email}{s.phone ? ` · ${s.phone}` : ''}{s.website ? <> · <a className="underline" href={s.website} target="_blank" rel="noreferrer nofollow">{s.website}</a></> : null}</p>
-          <p className="text-xs text-ink-600">Categories: {s.categories?.join(', ') || '-'} · ships to: {s.ships_to?.join(', ') || 'any'} · {s.items} catalogue items · {s.quotes} quotes{s.status_note ? ` · note: ${s.status_note}` : ''}</p>
-          {s.catalog_feed_url && <p className="text-xs text-ink-600">Price-list link (read daily): {s.catalog_feed_url} · {s.catalog_feed_synced_at ? `last read ${String(s.catalog_feed_synced_at).slice(0, 16).replace('T', ' ')} UTC, ${s.catalog_feed_result?.ok ? `${s.catalog_feed_result.saved} rows` : `failed: ${s.catalog_feed_result?.errors?.[0] ?? 'unknown'}`}` : 'not read yet'}</p>}
-          {s.description && <p className="text-xs text-ink-600">{s.description}</p>}
-          <p className="text-xs text-ink-600"><b>Supplier terms:</b> {s.terms_accepted_at ? `accepted ${String(s.terms_accepted_at).slice(0, 10)} (version ${s.terms_version})` : 'not accepted yet (cannot quote or sell in the shop)'}
-            {' '}· commission RFQ {((s.rfq_rate ?? 0.01) * 100).toFixed(2)}% · Business {((s.business_rate ?? 0.015) * 100).toFixed(2)}%{s.rate_agreement_ref ? ` (agreed: ${s.rate_agreement_ref})` : ' (standard)'}</p>
-          <form className="mt-1 flex flex-wrap items-end gap-2 text-xs" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); const num = (k: string) => { const v = String(f.get(k) || '').trim(); return v ? Number(v) : null; };
-            void post(`/admin/procurement/suppliers/${s.id}/rates`, { rfqPercent: num('rfq'), businessPercent: num('business'), agreement: String(f.get('agreement') || '') }); }}>
-            <label>RFQ %<input name="rfq" type="number" step="0.05" min="0.5" max="1" className="input ml-1 w-20 py-1" placeholder="1.00" /></label>
-            <label>Business %<input name="business" type="number" step="0.05" min="1" max="2" className="input ml-1 w-20 py-1" placeholder="1.50" /></label>
-            <input name="agreement" className="input max-w-xs py-1" maxLength={500} placeholder="Where is the written rate agreement?" />
-            <button className="btn-ghost">Save agreed rate</button>
-          </form>
-          <form className="mt-1 flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); void post(`/admin/procurement/suppliers/${s.id}/${f.get('decision')}`, { note: String(f.get('note') || '') }); }}>
-            <select name="decision" className="input w-auto" defaultValue={s.status === 'verified' ? 'suspend' : 'verify'}><option value="verify">Verify</option><option value="reject">Reject</option><option value="suspend">Suspend</option></select>
-            <input name="note" className="input max-w-md" placeholder="What you checked / reason" />
-            <button className="btn-ghost">Save</button>
-          </form>
-          {s.status === 'verified' && (
-            <div className="mt-2 rounded-lg bg-mist p-2 text-xs">
-              <p><b>Sell US items in the shop:</b> {s.shop_listing === 'on' ? 'on' : 'off'} · {s.us_items} qualifying items (ships from US, USD, us_shipping, MOQ 1) · {s.shop_live} live now
-                {s.shop_sync_result ? ` · last sync: ${s.shop_sync_result.listed} listed, ${s.shop_sync_result.withdrawn} withdrawn, ${s.shop_sync_result.skippedCount ?? 0} skipped` : ''}
-                {s.shop_agreement_note ? ` · agreement: ${s.shop_agreement_note}` : ''}</p>
-              {s.shop_listing === 'on'
-                ? <button className="btn-ghost mt-1" onClick={() => void post(`/admin/procurement/suppliers/${s.id}/shop/off`, {})}>Stop selling their items</button>
-                : <form className="mt-1 flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); void post(`/admin/procurement/suppliers/${s.id}/shop/on`, { agreement: String(f.get('agreement') || '') }); }}>
-                    <input name="agreement" className="input max-w-lg py-1" minLength={10} maxLength={1000} required placeholder="Where is their written dropship agreement? (date, blind shipping, price hold, returns)" />
-                    <button className="btn-ghost">Agreement recorded: sell in shop</button>
-                  </form>}
-              <p className="mt-1 text-ink-500">Items then go through category, pricing from cost (A15) and publishing (A09). You place each order with the supplier; A42 tells you whom to email.</p>
-            </div>)}
-        </li>))}</ul>}
     </section>
     <section className="card">
       <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-base">Partner prospects</h3>
