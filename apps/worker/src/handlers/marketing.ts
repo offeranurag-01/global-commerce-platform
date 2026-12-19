@@ -9,7 +9,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import {
-  socialConfig, adsConfigured, publishFacebook, publishInstagram, publishPinterest, publishFacebookVideo, startInstagramReel, finishInstagramReel, adAccountInfo, adInsightsToday, setAdStatus, createTrafficAd, sendMail,
+  socialConfig, adsConfigured, publishFacebook, publishInstagram, publishPinterest, publishFacebookVideo, startInstagramReel, finishInstagramReel, adAccountInfo, adInsightsToday, setAdStatus, createTrafficAd, sendMail, sendOwnerOutbox,
 } from '@gacp/db';
 import { allowedAdSpend, screenProduct, selectPaymentProvider } from '@gacp/core';
 import type { AgentContext, AgentHandler } from '../context.js';
@@ -369,6 +369,9 @@ export const pinterestPublisher: AgentHandler = async (ctx) => publishApproved(c
 
 /** A36 Email Marketing: weekly deals email drafted for approval; approved campaigns go to confirmed subscribers in batches. */
 export const emailMarketing: AgentHandler = async (ctx) => {
+  // Owner 19 Dec 2026: one-to-one emails the owner asked for go out from info@ within the hour (queued by a workflow).
+  const ownerMail = await sendOwnerOutbox(ctx.db as never, ctx.env).catch(async (e) => { await ctx.log('warn', 'owner outbox failed', { error: (e as Error).message }); return null; });
+  if (ownerMail && (ownerMail.sent || ownerMail.failed)) await ctx.log(ownerMail.failed ? 'warn' : 'info', 'owner emails', ownerMail);
   const subscribers = Number((await ctx.db.query(`SELECT count(*) n FROM marketing_consent WHERE channel='email' AND status='opted_in'`)).rows[0].n);
   let drafted = false;
   const recent = Number((await ctx.db.query(`SELECT count(*) n FROM campaigns WHERE kind='email' AND created_at > now() - interval '6 days' AND status <> 'rejected'`)).rows[0].n);

@@ -195,3 +195,32 @@ describe('owner-named supplier: testing lab (owner 18 Dec 2026, MATEST Labs)', (
     expect((await db.query(`SELECT status FROM partner_prospects WHERE host='matestlabs.com'`)).rows[0].status).toBe('contacted');
   });
 });
+
+describe('Send email from info@ (owner 19 Dec 2026: all emails from info@buysense)', () => {
+  it('queues one owner-requested email with cc, sends it from the site mailer, skips opted-out recipients', async () => {
+    // @ts-expect-error plain .mjs script without types
+    const { ownerEmail } = await import('../../../scripts/send-owner-email.mjs');
+    const base = { to: 'Ankit_ait@msn.com', cc: 'paperarizonadm@gmail.com, ankit_ait@msn.com', subject: 'Listing Paper Arizona on BuySense', body: 'Dear Ankitt ji,\nWe would like to list Paper Arizona on BuySense.' };
+    expect(ownerEmail(base).mail).toEqual({ to: 'ankit_ait@msn.com', cc: ['paperarizonadm@gmail.com'], subject: base.subject, body: base.body });
+    expect(ownerEmail({ ...base, to: 'a@x.com,b@y.com' }).error).toMatch(/one email/);
+    expect(ownerEmail({ ...base, subject: 'a\nb' }).error).toMatch(/one line/);
+    expect(ownerEmail({ ...base, cc: 'a@x.com,b@x.com,c@x.com,d@x.com,e@x.com,f@x.com' }).error).toMatch(/up to 5/);
+
+    const { execFileSync } = await import('node:child_process');
+    const { writeFileSync } = await import('node:fs');
+    writeFileSync('/tmp/owner-body.txt', base.body);
+    const script = new URL('../../../scripts/send-owner-email.mjs', import.meta.url).pathname;
+    const out = JSON.parse(execFileSync('node', [script, '--to', base.to, '--cc', base.cc, '--subject', base.subject, '--body-file', '/tmp/owner-body.txt'], { env: { ...process.env, DATABASE_URL: DB } }).toString());
+    expect(out.cc).toEqual(['paperarizonadm@gmail.com']);
+    await db.query(`INSERT INTO owner_outbox (to_email, subject, body, requested_by) VALUES ('gone@optout.test','Hello there','This person opted out earlier on.','test')`);
+    await db.query(`INSERT INTO outreach_suppressions (email, reason) VALUES ('gone@optout.test','opt_out') ON CONFLICT DO NOTHING`);
+    sent.length = 0;
+    const { sendOwnerOutbox } = await import('@gacp/db');
+    expect(await sendOwnerOutbox(db as never, env)).toEqual({ sent: 1, failed: 1 });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ to: 'ankit_ait@msn.com', cc: ['paperarizonadm@gmail.com'], subject: base.subject });
+    expect((await db.query(`SELECT status FROM owner_outbox WHERE to_email='ankit_ait@msn.com'`)).rows[0].status).toBe('sent');
+    expect((await db.query(`SELECT kind FROM email_log WHERE to_email='ankit_ait@msn.com'`)).rows[0].kind).toBe('owner_message');
+    expect(await sendOwnerOutbox(db as never, env)).toEqual({ sent: 0, failed: 0 });
+  });
+});
