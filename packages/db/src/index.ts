@@ -31,6 +31,7 @@ export * from './metrics.js';
 export * from './importer.js';
 export * from './commissions.js';
 export * from './mail.js';
+export * from './email-html.js';
 export * from './cuelinks.js';
 export * from './awin.js';
 export * from './admitad.js';

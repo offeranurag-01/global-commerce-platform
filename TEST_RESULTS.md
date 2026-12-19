@@ -1,5 +1,11 @@
 # Test results
 
+## 19 Dec 2026 — 0.12.11 Formatted HTML emails
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/worker` | **176 / 176 pass** (clean build) | outreach HTML has bold, button link, numbered list, escaped names, opt-out in footer; plain-text fallback has no markup and spells out buttons; plainOnly; javascript: links never become buttons; sendMail sends text + html |
+| `@gacp/api` 108/108 | pass | |
+
 ## 19 Dec 2026 — 0.12.10 Send email from info@
 | Suite | Result | Covers |
 |---|---|---|

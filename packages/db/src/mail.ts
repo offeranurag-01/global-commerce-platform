@@ -1,6 +1,7 @@
 import nodemailer from 'nodemailer';
 import { promises as dns } from 'node:dns';
 import type pg from 'pg';
+import { emailHtml, emailPlainText } from './email-html.js';
 
 /**
  * Outgoing email through the owner's SMTP mailbox (Hostinger by default).
@@ -18,7 +19,7 @@ export function smtpConfig(env: Record<string, string | undefined>): SmtpConfig 
 }
 
 export type MailKind = 'selftest' | 'alert_confirm' | 'price_alert' | 'support_reply' | 'owner_report' | 'order_confirmation' | 'order_shipped' | 'order_update' | 'newsletter_confirm' | 'marketing' | 'referral' | 'account_code' | 'account_notice' | 'request_confirm' | 'request_match' | 'business_quote' | 'supplier_outreach' | 'supplier_notice' | 'rfq_quote' | 'buyer_outreach' | 'rfq_first_answer' | 'owner_message';
-export interface MailInput { kind: MailKind; to: string; subject: string; text: string; replyTo?: string; relatedId?: string; listUnsubscribe?: string; cc?: string[] }
+export interface MailInput { kind: MailKind; to: string; subject: string; text: string; replyTo?: string; relatedId?: string; listUnsubscribe?: string; cc?: string[]; plainOnly?: boolean }
 export type MailResult = { status: 'sent'; messageId: string } | { status: 'failed' | 'skipped'; error: string };
 
 type Transport = { sendMail(m: Record<string, unknown>): Promise<{ messageId: string }>; verify(): Promise<unknown> };
@@ -26,6 +27,12 @@ let transportFactory: (c: SmtpConfig) => Transport = (c) =>
   nodemailer.createTransport({ host: c.host, port: c.port, secure: c.secure, auth: { user: c.user, pass: c.pass }, connectionTimeout: 15_000, greetingTimeout: 15_000, socketTimeout: 30_000 }) as unknown as Transport;
 /** Tests replace the transport; production always uses nodemailer. */
 export function setMailTransportForTests(f: (c: SmtpConfig) => Transport) { transportFactory = f; }
+
+/** Owner 19 Dec 2026: every email goes as formatted HTML with a plain-text fallback (see email-html.ts). */
+export function mailBodies(m: Pick<MailInput, 'text' | 'subject' | 'plainOnly'>): { text: string; html?: string } {
+  if (m.plainOnly) return { text: m.text };
+  return { text: emailPlainText(m.text), html: emailHtml(m.text, { title: oneLine(m.subject) }) };
+}
 
 const oneLine = (s: string) => s.replace(/[\r\n]+/g, ' ').slice(0, 200);
 
@@ -40,7 +47,7 @@ export async function sendMail(db: pg.Pool, env: Record<string, string | undefin
   try {
     const headers: Record<string, string> = {};
     if (m.listUnsubscribe) { headers['List-Unsubscribe'] = `<${m.listUnsubscribe}>`; headers['List-Unsubscribe-Post'] = 'List-Unsubscribe=One-Click'; }
-    const r = await transportFactory(c).sendMail({ from: c.from, to: m.to, ...(m.cc?.length ? { cc: m.cc } : {}), replyTo: m.replyTo, subject: oneLine(m.subject), text: m.text, headers });
+    const r = await transportFactory(c).sendMail({ from: c.from, to: m.to, ...(m.cc?.length ? { cc: m.cc } : {}), replyTo: m.replyTo, subject: oneLine(m.subject), ...mailBodies(m), headers });
     await log('sent', r.messageId ?? null, null);
     return { status: 'sent', messageId: r.messageId };
   } catch (e) {

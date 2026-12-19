@@ -647,6 +647,7 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 - [x] D19o "Buyer campaign" workflow: set buyer email campaigns without the admin browser, same rules as the admin endpoint — 0.12.8, apps/worker/test/buyer-outreach.int.test.ts
 - [x] D19p Supplier verification first in Admin → Procurement with clear buttons; registration + verification emails from info@; Add supplier accepts an off-domain email only when shown on the company's own page — 0.12.9, apps/api/test/supplier.int.test.ts, apps/worker/test/outreach.int.test.ts
 - [x] D19q "Send email from info@" workflow + owner_outbox, sent by the site mailer with cc — 0.12.10, apps/worker/test/outreach.int.test.ts
+- [x] D19r All site emails as formatted HTML (bold, gaps, button, footer) with plain-text fallback; outreach templates rewritten — 0.12.11, apps/worker/test/outreach.int.test.ts
 - [x] D20 Admin → Directory: per-division counts, lists of suppliers/customers/businesses/leads with search, filters, details, audited CSV export — 0.12.5, apps/api/test/directory.int.test.ts
 - [ ] D19b Paid plans via PayPal subscriptions (awaiting founder OK per plan)
 - [x] D16d RFQ alerts to verified suppliers (daily digest, opt-out) — 0.9.10, apps/worker/test/rfq-alerts.int.test.ts
