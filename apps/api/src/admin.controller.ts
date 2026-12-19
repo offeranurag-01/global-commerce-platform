@@ -465,6 +465,19 @@ export class AdminController {
     return { ok: true };
   }
 
+  /** Daily tactic (owner 17 Dec 2026: new strategy daily). Written each morning by the $1B GMV plan; A60 prints it in the 8:30 AM IST email. */
+  @Patch('settings/daily_tactic')
+  async dailyTactic(@Body() body: unknown, @Req() req: AReq) {
+    const p = z.object({ today: z.string().trim().min(5).max(300), yesterdayResult: z.string().trim().max(300).optional() }).safeParse(body);
+    if (!p.success) throw new BadRequestException();
+    const strip = (t?: string) => (t ?? '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim();
+    const value = { today: strip(p.data.today), yesterdayResult: strip(p.data.yesterdayResult), at: new Date().toISOString() };
+    await this.db.query(`INSERT INTO system_settings (key, value, updated_at, updated_by) VALUES ('daily_tactic',$1,now(),$2)
+      ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now(), updated_by=$2`, [JSON.stringify(value), req.user.id]);
+    await audit(this.db, req.user.id, 'daily_tactic', 'setting', 'daily_tactic', value, req.ip);
+    return { ok: true, ...value };
+  }
+
   @Post('marketing/posts/:id/:action') @HttpCode(200)
   async postAction(@Param('id') id: string, @Param('action') action: string, @Body() body: unknown, @Req() req: AReq) {
     if (!/^[0-9a-f-]{36}$/.test(id) || !['approve', 'reject', 'posted'].includes(action)) throw new BadRequestException();

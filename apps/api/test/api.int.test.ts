@@ -85,6 +85,13 @@ describe('admin auth with mandatory MFA', () => {
     expect((await db.query(`SELECT value FROM system_settings WHERE key='emergency_pause'`)).rows[0].value).toBe(true);
     await request(http).post('/admin/emergency-pause').set(auth).send({ paused: false }).expect(200);
   });
+  it('daily tactic is stored for the A60 report, tags stripped, length capped', async () => {
+    const auth = { Authorization: `Bearer ${token}` };
+    await request(http).patch('/admin/settings/daily_tactic').set(auth).send({ today: 'x' }).expect(400);
+    await request(http).patch('/admin/settings/daily_tactic').set(auth).send({ today: '<b>Pin 4 gifts</b> under $25', yesterdayResult: '2 visits, keep' }).expect(200);
+    const v = (await db.query(`SELECT value FROM system_settings WHERE key='daily_tactic'`)).rows[0].value;
+    expect(v).toMatchObject({ today: 'bPin 4 gifts/b under $25', yesterdayResult: '2 visits, keep' });
+  });
   it('owner action completion resumes the waiting agent (S22)', async () => {
     const auth = { Authorization: `Bearer ${token}` };
     const a = await db.query(`INSERT INTO owner_actions (kind, title, reason, service, continuation, created_by, dedupe_key) VALUES ('credentials','t','r','s','{"agent":"A19"}','test','k1') RETURNING id`);
