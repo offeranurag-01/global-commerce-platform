@@ -3,7 +3,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import pg from 'pg';
 import { migrate, seed, setMailTransportForTests, outreachStopToken } from '@gacp/db';
 import { buyerOutreach, recordBuyerReply, composeBuyerOutreach, buyerFocus, buyerDailyCap, rampHealthProblem, liveCampaigns, campaignFor, campaignFocus } from '../src/handlers/buyer-outreach.js';
-import { buyerCampaignStats } from '@gacp/db';
+import { buyerCampaignStats, emailPlainText } from '@gacp/db';
 import { supplierOutreach } from '../src/handlers/outreach.js';
 import { setCrawlerFetchForTests } from '../src/handlers/company-crawler.js';
 
@@ -43,7 +43,7 @@ describe('buyer outreach (T-item6)', () => {
   it('email is honest, free for buyers, with opt-out and postal address, and no partner claims', () => {
     const m = composeBuyerOutreach({ name: 'Acme Dental' }, 0, s, env, 'office@acmedental.com');
     expect(m.text).toContain('It costs you nothing');
-    expect(m.text).toContain('Within about 20 minutes you get first options');
+    expect(emailPlainText(m.text)).toContain('Within about 20 minutes you get first options');
     expect(m.text).toContain('not yet verified');
     expect(m.text).toContain('India sourcing desk');
     expect(m.text).toContain('https://buysense.online/rfq/new');

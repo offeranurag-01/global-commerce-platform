@@ -1,7 +1,7 @@
 /** A37 supplier outreach (owner OK 17 Dec 2026: 50-75/day from info@buysense.online, ramp 25→50→75). Requires TEST_DATABASE_URL. */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import pg from 'pg';
-import { migrate, seed, setMailTransportForTests, outreachStopToken } from '@gacp/db';
+import { migrate, seed, setMailTransportForTests, outreachStopToken, emailPlainText, emailHtml, mailBodies } from '@gacp/db';
 import { linearCap } from '../src/handlers/ramp.js';
 import { supplierOutreach, recordOutreachReply, acceptableContactEmail, dailyCap, composeOutreach, inputsLine } from '../src/handlers/outreach.js';
 import { saveProspects } from '../src/handlers/procurement.js';
@@ -47,7 +47,7 @@ describe('supplier outreach rules', () => {
   it('a supplier is also offered sourcing for its own inputs in the same email (owner 17 Dec 17:58 UTC)', () => {
     const s = { enabled: true, startDate: '2026-12-17', ramp: [25], rampStepDays: 2, followUpDays: [5, 12], postalAddress: 'A', signature: 'S' };
     const m = composeOutreach({ name: 'Delta Mills', host: 'deltamills.example', kind: 'manufacturer', categories: ['textile manufacturing'], country_code: 'IN' }, 0, s, { SITE_URL: 'https://buysense.online', APP_ENCRYPTION_KEY: 'k' }, 'export@deltamills.example');
-    expect(m.text).toContain('BuySense can also help you buy: if you source yarn, fabric, dyes, trims and packaging, you can post a free request for quotation at https://buysense.online/rfq/new');
+    expect(emailPlainText(m.text)).toContain('BuySense can also help you buy: if you source yarn, fabric, dyes, trims and packaging, you can post a free request for quotation at https://buysense.online/rfq/new');
     expect(inputsLine({ kind: 'software', categories: [] })).toBe('');
   });
 
@@ -72,7 +72,7 @@ describe('supplier outreach rules', () => {
     const s = { enabled: true, startDate: '2026-12-17', ramp: [25], rampStepDays: 2, followUpDays: [5, 12], postalAddress: 'Shashwatek Innovations Pvt Ltd, Lucknow', signature: 'BuySense sourcing team' };
     const de = composeOutreach({ name: 'Kraft', host: 'kraft.de', kind: 'manufacturer', categories: ['tools'], country_code: 'DE' }, 0, s, env, 'sales@kraft.de');
     expect(de.subject).toBe('Wholesale enquiry from BuySense');
-    expect(de.text).toMatch(/Which countries do you ship to/);
+    expect(de.text).toMatch(/Which \*\*countries do you ship to/);
     expect(de.text).not.toMatch(/US shoppers/);
     expect(de.text).toContain("We aren't making any commitment");
     const us = composeOutreach({ name: 'Acme', host: 'acme.com', kind: 'wholesaler', categories: [], country_code: 'US' }, 0, s, env, 'sales@acme.com');
@@ -149,12 +149,43 @@ describe('A37 supplier outreach run', () => {
   });
 });
 
+describe('formatted emails (owner 19 Dec 2026: plain text gets no replies)', () => {
+  const s = { enabled: true, startDate: '2026-12-17', ramp: [25], rampStepDays: 2, followUpDays: [5, 12], postalAddress: 'Shashwatek Innovations Pvt Ltd, Lucknow', signature: 'Anurag, BuySense' };
+  it('outreach goes as HTML with bold highlights, a button, lists and a small footer, plus a clean plain-text fallback', () => {
+    const m = composeOutreach({ name: 'Acme <b>', host: 'acme.com', kind: 'wholesaler', categories: ['paper'], country_code: 'GB' }, 0, s as never, env, 'sales@acme.com');
+    const b = mailBodies({ text: m.text, subject: m.subject });
+    expect(b.html).toContain('<strong>BuySense</strong>');
+    expect(b.html).toContain('href="https://buysense.online/supplier"');
+    expect(b.html).toContain('>Register as a supplier (free)</a>');
+    expect(b.html).toMatch(/<ol [^>]*><li/);
+    expect(b.html).toContain('Acme &lt;b&gt; team'); // names are escaped
+    expect(b.html).toMatch(/border-top:1px solid #e5e7eb.*reply &quot;stop&quot;/s); // opt-out sits in the grey footer
+    expect(b.text).not.toContain('**');
+    expect(b.text).not.toContain('[[');
+    expect(b.text).toContain('Register as a supplier (free): https://buysense.online/supplier');
+    expect(b.text).toContain('\n-- \n');
+    expect(b.text).toMatch(/\n\n/); // paragraphs keep a blank line between them
+  });
+  it('plainOnly skips HTML; unsafe button links are not turned into buttons', () => {
+    expect(mailBodies({ text: 'Hi', subject: 's', plainOnly: true })).toEqual({ text: 'Hi' });
+    expect(emailHtml('[[Click|javascript:alert(1)]]')).not.toContain('href="javascript');
+  });
+  it('sendMail sends both versions', async () => {
+    sent.length = 0;
+    const { sendMail } = await import('@gacp/db');
+    await sendMail(db, { SMTP_USER: 'info@buysense.online', SMTP_PASSWORD: 'x' }, { kind: 'owner_message', to: 'a@b.com', subject: 'Hello', text: 'Hi **there**\n\n[[Open|https://buysense.online]]' });
+    expect(sent[0].text).toBe('Hi there\n\nOpen: https://buysense.online');
+    expect(sent[0].html).toContain('<strong>there</strong>');
+  });
+});
+
 describe('owner-named supplier: testing lab (owner 18 Dec 2026, MATEST Labs)', () => {
   it('testing and inspection labs get a services invite, not a wholesale enquiry', () => {
     const s = { enabled: true, startDate: '2026-12-17', ramp: [25], rampStepDays: 2, followUpDays: [5, 12], postalAddress: 'A', signature: 'S' };
     const m = composeOutreach({ name: 'MATEST Labs', host: 'matestlabs.com', kind: 'other', categories: ['product testing and certification services'], country_code: 'US' }, 0, s as never, env, 'connect@matestlabs.com');
     expect(m.subject).toBe('Product testing partners for BuySense business buyers');
-    expect(m.text).toMatch(/register as a service supplier at https:\/\/buysense\.online\/supplier/);
+    expect(m.text).toMatch(/register as a service supplier/);
+    expect(emailPlainText(m.text)).toContain('Register as a supplier (free): https://buysense.online/supplier');
     expect(m.text).toMatch(/won't describe you as a partner unless you register/);
     expect(m.text).not.toMatch(/wholesale|dropship/i);
     expect(m.text).toMatch(/api\/outreach\/stop\?e=connect%40matestlabs\.com/);

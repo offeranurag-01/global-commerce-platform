@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.12.11 — 19 Dec 2026 — Formatted HTML emails (owner: plain text gets no replies)
+No migration.
+- D19r Every email the site sends now goes as formatted HTML (BuySense header, short paragraphs with gaps, bold key points, bullet/numbered lists, one clear button, small grey footer with signature, address and opt-out) with a clean plain-text fallback (packages/db/src/email-html.ts, used by sendMail). Templates write plain text with light markup: **bold**, [[Button|https://url]], `--` before the footer.
+- D19r Buyer and supplier outreach templates rewritten for scanning: highlights on the offer, "Send your request (free)" / "Register as a supplier (free)" buttons. Wording, honesty lines, opt-out and postal address unchanged.
+
 ## 0.12.10 — 19 Dec 2026 — "Send email from info@" (owner: all emails from info@buysense)
 Migration 0063.
 - D19q Owner-requested one-to-one emails (named contact, up to 5 cc) are queued by the Actions workflow "Send email from info@" (scripts/send-owner-email.mjs) into owner_outbox and sent by the site mailer from info@buysense.online within the hour (A36, every day). Opted-out recipients are skipped; the mailer's daily limit applies; queued sends are audited. Mailer now supports cc. First use: Paper Arizona invite to the founder, cc their published address.

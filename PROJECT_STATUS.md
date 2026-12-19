@@ -1,5 +1,8 @@
 # Project status
 
+## 19 Dec 2026 — 0.12.11 formatted emails
+Owner: emails must be well formatted so buyers and suppliers read them. All site emails now HTML with plain-text fallback; outreach templates have bold highlights and a button. Previews: /mnt/project-files/marketing/email-preview/.
+
 ## 19 Dec 2026 — 0.12.10 emails from info@
 Owner: all emails from info@buysense.online, not Gmail. New workflow "Send email from info@" queues owner-requested emails; A36 sends them hourly. Next: Paper Arizona invite (to ankit_ait@msn.com, cc paperarizonadm@gmail.com) after merge.
 
