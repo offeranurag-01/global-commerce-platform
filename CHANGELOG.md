@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.10 — 19 Dec 2026 — "Send email from info@" (owner: all emails from info@buysense)
+Migration 0063.
+- D19q Owner-requested one-to-one emails (named contact, up to 5 cc) are queued by the Actions workflow "Send email from info@" (scripts/send-owner-email.mjs) into owner_outbox and sent by the site mailer from info@buysense.online within the hour (A36, every day). Opted-out recipients are skipped; the mailer's daily limit applies; queued sends are audited. Mailer now supports cc. First use: Paper Arizona invite to the founder, cc their published address.
+
 ## 0.12.9 — 19 Dec 2026 — Supplier verification easy to find; supplier emails from info@; owner-named suppliers with off-domain emails
 No migration.
 - D19p Admin → Procurement: "Registered suppliers" is now the first section, with a "waiting for verification" count and clear buttons (Verify and email them / Reject / Suspend). Owner 19 Dec: "no option on website to confirm the supplier".

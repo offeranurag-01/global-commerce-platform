@@ -1,0 +1,29 @@
+# Owner 19 Dec 2026: "All emails should go with info@buysense". Queue ONE email the owner asked for (a named contact, optional cc);
+# the site mailer sends it from info@buysense.online within the hour. Needs repository secret DATABASE_URL.
+name: Send email from info@
+on:
+  workflow_dispatch:
+    inputs:
+      to: { description: 'To (one address)', required: true }
+      cc: { description: 'Cc, comma separated (optional, up to 5)', required: false }
+      subject: { description: 'Subject', required: true }
+      body: { description: 'Body (plain text; write \n for a new line)', required: true }
+jobs:
+  queue:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      IN_TO: ${{ github.event.inputs.to }}
+      IN_CC: ${{ github.event.inputs.cc }}
+      IN_SUBJECT: ${{ github.event.inputs.subject }}
+      IN_BODY: ${{ github.event.inputs.body }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Queue
+        run: |
+          mkdir -p /tmp/deps && (cd /tmp/deps && npm init -y >/dev/null && npm install --silent pg@8)
+          node -e 'require("fs").writeFileSync("/tmp/body.txt", process.env.IN_BODY.replace(/\\n/g, "\n"))'
+          DEPS_DIR=/tmp/deps node scripts/send-owner-email.mjs --to "$IN_TO" --cc "$IN_CC" --subject "$IN_SUBJECT" --body-file /tmp/body.txt

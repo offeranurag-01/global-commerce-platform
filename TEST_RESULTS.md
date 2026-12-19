@@ -1,5 +1,11 @@
 # Test results
 
+## 19 Dec 2026 — 0.12.10 Send email from info@
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/worker` | **173 / 173 pass** (clean build) | email validation (one to, ≤5 cc, one-line subject); script queues + audits; outbox sends with cc, logs kind owner_message, skips opted-out, no resend |
+| `@gacp/api` 108/108, `@gacp/core` 107/107 | pass | |
+
 ## 19 Dec 2026 — 0.12.9 supplier verification + emails
 | Suite | Result | Covers |
 |---|---|---|
