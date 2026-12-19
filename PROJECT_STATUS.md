@@ -1,5 +1,8 @@
 # Project status
 
+## 19 Dec 2026 — 0.12.12 shorter outreach copy
+Owner: clean message, no download, what we do for them / what we want. Outreach rewritten as "What we do for you" / "What we need from you". Inline HTML, no attachments.
+
 ## 19 Dec 2026 — 0.12.11 formatted emails
 Owner: emails must be well formatted so buyers and suppliers read them. All site emails now HTML with plain-text fallback; outreach templates have bold highlights and a button. Previews: /mnt/project-files/marketing/email-preview/.
 

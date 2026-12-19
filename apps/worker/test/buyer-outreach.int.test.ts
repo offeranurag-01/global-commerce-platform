@@ -43,7 +43,9 @@ describe('buyer outreach (T-item6)', () => {
   it('email is honest, free for buyers, with opt-out and postal address, and no partner claims', () => {
     const m = composeBuyerOutreach({ name: 'Acme Dental' }, 0, s, env, 'office@acmedental.com');
     expect(m.text).toContain('It costs you nothing');
-    expect(emailPlainText(m.text)).toContain('Within about 20 minutes you get first options');
+    expect(emailPlainText(m.text)).toContain('What we do for you');
+    expect(emailPlainText(m.text)).toContain('First supplier options in about 20 minutes');
+    expect(emailPlainText(m.text)).toContain('What we need from you');
     expect(m.text).toContain('not yet verified');
     expect(m.text).toContain('India sourcing desk');
     expect(m.text).toContain('https://buysense.online/rfq/new');

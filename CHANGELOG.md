@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.12 — 19 Dec 2026 — Shorter outreach: what we do for you, what we need from you
+No migration.
+- D19s Owner 19 Dec 21:10 UTC: a clean message, no download, saying in a few lines what we do for them and what we want from them. Buyer and supplier first emails now lead with one bold line, then "What we do for you" and "What we need from you" lists, one button and "or just reply". Emails are inline HTML + plain text (multipart/alternative); nothing is attached (checked with nodemailer's stream transport).
+
 ## 0.12.11 — 19 Dec 2026 — Formatted HTML emails (owner: plain text gets no replies)
 No migration.
 - D19r Every email the site sends now goes as formatted HTML (BuySense header, short paragraphs with gaps, bold key points, bullet/numbered lists, one clear button, small grey footer with signature, address and opt-out) with a clean plain-text fallback (packages/db/src/email-html.ts, used by sendMail). Templates write plain text with light markup: **bold**, [[Button|https://url]], `--` before the footer.

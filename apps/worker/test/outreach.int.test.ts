@@ -154,7 +154,8 @@ describe('formatted emails (owner 19 Dec 2026: plain text gets no replies)', () 
   it('outreach goes as HTML with bold highlights, a button, lists and a small footer, plus a clean plain-text fallback', () => {
     const m = composeOutreach({ name: 'Acme <b>', host: 'acme.com', kind: 'wholesaler', categories: ['paper'], country_code: 'GB' }, 0, s as never, env, 'sales@acme.com');
     const b = mailBodies({ text: m.text, subject: m.subject });
-    expect(b.html).toContain('<strong>BuySense</strong>');
+    expect(b.html).toContain('<strong>What we do for you</strong>');
+    expect(b.html).toContain('<strong>What we need from you</strong>');
     expect(b.html).toContain('href="https://buysense.online/supplier"');
     expect(b.html).toContain('>Register as a supplier (free)</a>');
     expect(b.html).toMatch(/<ol [^>]*><li/);
