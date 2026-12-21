@@ -327,3 +327,30 @@ describe('A37 keeps doing its free work when its AI share is used (21 Dec 2026: 
     expect((await db.query(`SELECT count(*)::int n FROM buyer_prospects WHERE host='cupcafe.example' AND contact_email='info@cupcafe.example'`)).rows[0].n).toBe(1);
   });
 });
+
+describe('no fixed products or services (owner 21 Dec 2026: "for going to 1 billion we cant stop on some products only")', () => {
+  it('demand topics come from failed searches, requests and gaps CJ could not fill; the AI search rotates campaign / demand / explore', async () => {
+    const { demandTopics, EXPLORE } = await import('../src/handlers/demand-topics.js');
+    const { openFocus } = await import('../src/handlers/buyer-outreach.js');
+    await db.query(`INSERT INTO search_history (query, results) VALUES ('Moringa Powder Bulk',0),('moringa powder bulk',1),('laptop',40)`);
+    await db.query(`INSERT INTO product_gaps (keyword, searches, requests, status) VALUES ('ISO 9001 testing lab', 2, 1, 'not_found'), ('desk lamp', 3, 0, 'open')`);
+    const t = await demandTopics(db);
+    expect(t).toContain('iso 9001 testing lab');
+    expect(t).toContain('moringa powder bulk');
+    expect(t).not.toContain('laptop'); expect(t).not.toContain('desk lamp');
+    const at = (h: number) => ({ db, now: new Date(Date.UTC(2026, 11, 22, h)) });
+    expect((await openFocus(at(1), { countries: ['US'] }, []))?.segment).toMatch(/moringa|iso 9001/);
+    expect((await openFocus(at(2), { countries: ['US'] }, []))?.segment).toBe(EXPLORE);
+  });
+
+  it('Wikidata companies in any industry become buyers under their own industry; SAM takes any private sector', async () => {
+    const { classifyIndustry } = await import('../src/handlers/company-crawler.js');
+    expect(classifyIndustry('hospitality')).toEqual({ segment: 'hospitality', role: 'buyer' });
+    expect(classifyIndustry('packaging')).toMatchObject({ segment: 'packaging buyers' });
+    // @ts-expect-error plain ESM script without types
+    const { classifyNaics } = await import('../../../scripts/sam-import.mjs');
+    expect(classifyNaics('484121')).toEqual({ role: 'buyer', segment: 'transport and logistics' });
+    expect(classifyNaics('921110')).toBeNull();
+    expect(classifyNaics('611110')).toBeNull();
+  });
+});

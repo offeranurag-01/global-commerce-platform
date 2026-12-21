@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.17 — 21 Dec 2026 — No fixed products or services (owner: "for going to 1 billion we cant stop on some products only")
+No migration.
+- D21e Owner 21 Dec 09:36 UTC: agents explore any product or service and find buyers and suppliers for it. Demand topics (apps/worker/src/handlers/demand-topics.ts) come from real asks: site searches with 0-2 results, RFQs and "find it for me" requests (30 days), and product gaps A62 could not find at CJ (services and B2B items).
+- D21e A37's hourly AI buyer search rotates: a campaign short of prospects, a real demand topic, and open exploration (the search picks any product or service businesses are buying now; the prospect is filed under that product). Within A37's AI share as before.
+- D21e A20 supplier discovery: every other day searches suppliers (or service providers) of a demand topic in the day's region or India; the other days' category lists are now examples, not limits.
+- D21e Free crawler: Wikidata companies in any industry (buyers filed under their own industry); SAM.gov import takes any private sector as buyers (not government, schools or management consultancies). No-EU, published-address, opt-out and cap rules unchanged.
+
 ## 0.12.16 — 21 Dec 2026 — Crawler companies turn into emails (owner: "30000 companies but buyer emails only 20-22")
 No migration.
 - D21d Live data 21 Dec: 30,000 companies in the crawler, all SAM.gov suppliers (0 buyers); 29,957 never crawled (43 checked, 13 emails); Wikidata added 0 ("unreachable" on every run); A37 ran about once a day because A57 budget-paused it for the whole day after its first run's AI spend, which also stopped the free crawler and the emails.

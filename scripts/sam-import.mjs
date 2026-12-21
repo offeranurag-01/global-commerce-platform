@@ -37,6 +37,13 @@ export function classifyNaics(code) {
   if (/^722/.test(n)) return { role: 'buyer', segment: 'packaging buyers' }; // restaurants and cafes: cups, boxes, paper packaging
   if (/^5415/.test(n)) return { role: 'buyer', segment: 'IT hardware buyers' };
   if (/^(236|237)/.test(n)) return { role: 'buyer', segment: 'MRO and industrial supplies buyers' };
+  // 21 Dec (owner: no fixed products or services): every other private business is a possible buyer, by sector.
+  // Government (92) and schools (61) are left out; so are management consultancies we can't sell to (5416).
+  const SECTORS = { 11: 'agriculture', 21: 'mining and quarrying', 22: 'utilities', 23: 'construction', 48: 'transport and logistics', 49: 'transport and logistics',
+    51: 'media and telecom', 52: 'finance and insurance', 53: 'real estate', 54: 'professional services', 56: 'facility and support services',
+    62: 'healthcare', 71: 'arts and recreation', 72: 'hotels and food service', 81: 'repair and personal services' };
+  const sector = SECTORS[Number(n.slice(0, 2))];
+  if (sector && !/^5416/.test(n)) return { role: 'buyer', segment: sector };
   return null;
 }
 
