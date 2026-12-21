@@ -270,7 +270,7 @@ Owner: five divisions (Shop, Business, AI, RFQ, API) "which customers can identi
 
 ## 0.8.1 — 17 Dec 2026 — Google AdSense site ownership
 Owner: "yes add that in google ad sense" (buysense.online in the owner's existing AdSense account, publisher pub-7626800676408061).
-- /ads.txt: `google.com, pub-7626800676408061, DIRECT, f08c47fec0942fa0`.
+- /ads.txt: `google.com, pub-7626800676408061, DIRECT, f08c7922ca5dc8fd`.
 - `<meta name="google-adsense-account" content="ca-pub-7626800676408061">` on every page (env ADSENSE_ACCOUNT overrides).
 - Verification only: no AdSense ad script is loaded, so no ads show on any page (product pages stay clean). Showing ads later is a separate, opt-in change after Google approves the site.
 
