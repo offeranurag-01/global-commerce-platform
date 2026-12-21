@@ -38,7 +38,9 @@ const DISCLOSURE = 'Affiliate link: BuySense may earn a commission at no extra c
 
 /** Products worth promoting: featured first (A61), in stock, with an image; nothing promoted in the last 30 days. */
 async function promotable(ctx: AgentContext, limit: number, country?: string) {
-  return (await ctx.db.query(`SELECT p.id, p.slug, p.title, p.deal_pct::float deal,
+  // Owner 21 Dec: promotion covers every trade and category, never the same 2-3 items. Candidates are spread one per
+  // category, categories posted least in the last 7 days first; the usual ranking decides within a category.
+  const rows = (await ctx.db.query(`SELECT p.id, p.slug, p.title, p.deal_pct::float deal, p.category_id,
         (SELECT url FROM product_images i WHERE i.product_id=p.id ORDER BY sort_order LIMIT 1) image,
         o.price::float price, o.currency_code cur, o.model, o.country_code, o.delivery_info, coalesce(m.name, o.source_merchant) merchant,
         (coalesce(p.compliance->>'legal','true') = 'true' AND coalesce(p.compliance->>'safety','true') = 'true') legal_ok
@@ -56,8 +58,24 @@ async function promotable(ctx: AgentContext, limit: number, country?: string) {
         AND NOT EXISTS (SELECT 1 FROM campaigns c WHERE c.payload->>'productId' = p.id::text AND c.created_at > now() - interval '30 days')
       -- Own products (we sell and ship them) first once shoppers can pay for real (traffic thread 16 Dec, $5k push); then hot categories.
       ORDER BY ($4 AND o.model IN ('dropship','print_on_demand')) DESC,
-        ($4 AND o.model IN ('dropship','print_on_demand') AND o.currency_code='USD' AND o.price <= 25) DESC, (p.category_id = ANY($3::uuid[])) DESC, p.featured_rank NULLS LAST, p.deal_pct DESC NULLS LAST, p.published_at DESC NULLS LAST LIMIT $1`, [limit, country ?? null, (await readSignals(ctx.db)).hotCategoryIds,
+        ($4 AND o.model IN ('dropship','print_on_demand') AND o.currency_code='USD' AND o.price <= 25) DESC, (p.category_id = ANY($3::uuid[])) DESC, p.featured_rank NULLS LAST, p.deal_pct DESC NULLS LAST, p.published_at DESC NULLS LAST LIMIT $1`, [Math.max(limit * 10, 40), country ?? null, (await readSignals(ctx.db)).hotCategoryIds,
         selectPaymentProvider((country ?? ctx.env.DEFAULT_MARKET ?? 'US').toUpperCase(), ctx.flags, ctx.env).mode === 'live'])).rows;
+  const recent = new Map<string, number>((await ctx.db.query(`SELECT p.category_id::text c, count(*)::int n FROM social_posts s JOIN products p ON p.id=s.product_id
+      WHERE s.created_at > now() - interval '7 days' AND p.category_id IS NOT NULL GROUP BY 1`)).rows.map((r) => [r.c, r.n]));
+  return spreadByCategory(rows, recent, limit);
+}
+/** One item per category in turn (least-posted categories first), keeping each category's own order. Exported for tests. */
+export function spreadByCategory<T extends { category_id?: string | null }>(rows: T[], recentPosts: Map<string, number>, limit: number): T[] {
+  const groups = new Map<string, T[]>();
+  rows.forEach((r) => { const k = String(r.category_id ?? 'none'); (groups.get(k) ?? groups.set(k, []).get(k)!).push(r); });
+  const order = [...groups.keys()].map((k, i) => ({ k, i, n: recentPosts.get(k) ?? 0 })).sort((a, b) => a.n - b.n || a.i - b.i).map((x) => x.k);
+  const out: T[] = [];
+  for (let round = 0; out.length < limit; round++) {
+    let added = false;
+    for (const k of order) { const r = groups.get(k)![round]; if (r) { out.push(r); added = true; if (out.length >= limit) break; } }
+    if (!added) break;
+  }
+  return out;
 }
 /**
  * Christmas push (15 Dec 2026, goal: first US sale). Until CHRISTMAS_PROMO_UNTIL (default 23 Dec, 'off' disables),
@@ -104,8 +122,9 @@ const B2B_PAGES = [
     text: 'Buying for your business? Paste 2-5 supplier quotes and see the total-cost maths (unit price, shipping, duties, fees) and the best offer.\nFree, and your quotes are not stored.' },
   { path: '/supplier', everyHours: 94, campaign: 'a30-b2b-supplier', image: '/ads/supplier-1080.png', title: 'Sell to business buyers worldwide',
     text: 'Manufacturers, wholesalers and distributors anywhere in the world: register free, get verified, then quote on buyer requests (RFQs).\nNo listing fee. Commission only on orders we arrange, agreed in writing.' },
-  { path: '/business', everyHours: 94, campaign: 'a30-b2b-business', image: '/ads/buyer-1080.png', title: 'Post what you need. Compare quotes.',
-    text: 'Buying for a company? Post the product, quantity, deadline and max price, then compare supplier quotes side by side on total cost, delivery, warranty and payment terms.\nFree to use.' },
+  // Owner 21 Dec: lead with "post any requirement, get quotes" for every trade, so this page comes round every 2 days.
+  { path: '/business', everyHours: 46, campaign: 'a30-b2b-business', image: '/ads/buyer-1080.png', title: 'Post what you need. Compare quotes.',
+    text: 'Need anything for your business? Machinery, raw materials, industrial parts, software, AI tools, services or consumer goods: post the requirement, quantity, deadline and max price, then compare supplier quotes side by side on total cost, delivery, warranty and payment terms.\nFree to use.' },
   { path: '/developers', everyHours: 94, campaign: 'a30-b2b-developers', image: '/og-image-1200x630.png', title: 'Product and quote data for apps and AI agents',
     text: 'Building an app or AI agent that shops or buys? BuySense is building purchasing infrastructure for it: product search, price comparison and quotation analysis by API and MCP.\nIn development; join the waitlist.' },
   { path: '/ai', everyHours: 94, campaign: 'a30-b2b-ai', image: '/og-image-1200x630.png', title: 'Your personal purchasing assistant',

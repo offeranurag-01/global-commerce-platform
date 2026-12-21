@@ -77,7 +77,12 @@ export const productFinder: AgentHandler = async (ctx) => {
   const trendKw = Number(ctx.env.PRODUCT_FINDER_TREND_PER_RUN ?? 6), perKw = Number(ctx.env.PRODUCT_FINDER_PER_TREND ?? 5);
   const signals = (await ctx.db.query(`SELECT value FROM system_settings WHERE key='team_signals'`)).rows[0]?.value as { hotKeywords?: { keyword: string }[] } | undefined;
   const seen = ((await ctx.db.query(`SELECT value FROM system_settings WHERE key='a62_trend_sourcing'`)).rows[0]?.value ?? {}) as Record<string, string>;
-  const pool = [...new Set([...(signals?.hotKeywords ?? []).map((k) => gapKeyword(k.keyword)), ...EVERYDAY_DEMAND].filter((k) => k.length >= 3))];
+  // Owner 21 Dec: source across every trade, not a short list. Every physical category on the site (industrial, office,
+  // automotive, home, electronics ...) joins the rotation after the live hot keywords; each is searched at most every 3 days.
+  const catNames = (await ctx.db.query(`SELECT lower(regexp_replace(name, '[^A-Za-z0-9 ]+', ' ', 'g')) n FROM categories c
+      WHERE status='active' AND scoring_profile='physical' AND NOT EXISTS (SELECT 1 FROM categories k WHERE k.parent_id=c.id) ORDER BY name`)).rows
+    .map((r) => String(r.n).replace(/\s+/g, ' ').trim());
+  const pool = [...new Set([...(signals?.hotKeywords ?? []).map((k) => gapKeyword(k.keyword)), ...catNames, ...EVERYDAY_DEMAND].filter((k) => k.length >= 3))];
   const due = pool.filter((k) => !seen[k] || Date.parse(seen[k]!) < ctx.now.getTime() - 3 * 86400_000).slice(0, trendKw);
   let trendAdded = 0; const trendDone: string[] = [];
   for (const k of due) {
