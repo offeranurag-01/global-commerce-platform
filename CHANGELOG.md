@@ -1,5 +1,47 @@
 # Changelog
 
+## 0.12.19 — 21 Dec 2026 — Sales and import consultant programme
+Migration 0066_consultants.
+- D21g Owner 21 Dec 11:33 UTC: consultants worldwide send their clients' RFQs and import needs. Free sign-up at /partners/consultants (terms version 2026-12-21, owner card "Agreed per deal, no %": no fixed percentage; each share agreed in writing per deal out of BuySense's fee, client never pays more, no targets or exclusivity, payouts approved by the founder). Sign-up gives a code and a link /rfq/new?ref=CODE; RFQs with the code are linked (shopping_requests.consultant_id; rejected/suspended codes ignored).
+- D21g Owner 21 Dec 11:44 UTC: consultants without a formal RFQ send the requirement as plain text (POST /consultants/requirement, form on the same page): goes to the support inbox for A41, linked to the consultant (customer_enquiries.consultant_id), acknowledgement only to the consultant's registered email, 20 a day.
+- D21g Admin → Procurement → Consultants: list with linked RFQs and requirements, Verify (note required) / Reject; owner action per new consultant; welcome and verified emails (kind consultant_notice, 72-hour wording).
+- D21g A37 partner outreach now targets import consultants, customs brokers, freight forwarders, independent sales agents and export-import advisers too, and invites them to the programme instead of asking for a call.
+- RFQ confirmation email no longer promises "about 20 minutes"; 72 hours is the only time promise.
+
+## 0.12.18 — 21 Dec 2026 — Contact discovery first
+No migration.
+- D21f GMV strategy thread 21 Dec: outreach is starved of addresses (49 published emails from 55,293 companies, 26 buyers contacted). The crawler now follows the company's own contact, about, procurement, supplier/vendor and "work with us" links from its home page (e.g. /pages/contact-us), then the usual paths; up to 6 pages per site, same rules (own site, robots.txt, no-harvest notices, role addresses with mail servers).
+- D21f Daily report item 11 "Contact pipeline": companies crawled yesterday, share with a published email (yesterday and all time), queue left, buyers contacted yesterday and addresses waiting, with STARVED when fewer than one day of the ramp is waiting.
+
+## 0.12.17 — 21 Dec 2026 — No fixed products or services (owner: "for going to 1 billion we cant stop on some products only")
+No migration.
+- D21e Owner 21 Dec 09:36 UTC: agents explore any product or service and find buyers and suppliers for it. Demand topics (apps/worker/src/handlers/demand-topics.ts) come from real asks: site searches with 0-2 results, RFQs and "find it for me" requests (30 days), and product gaps A62 could not find at CJ (services and B2B items).
+- D21e A37's hourly AI buyer search rotates: a campaign short of prospects, a real demand topic, and open exploration (the search picks any product or service businesses are buying now; the prospect is filed under that product). Within A37's AI share as before.
+- D21e A20 supplier discovery: every other day searches suppliers (or service providers) of a demand topic in the day's region or India; the other days' category lists are now examples, not limits.
+- D21e Free crawler: Wikidata companies in any industry (buyers filed under their own industry); SAM.gov import takes any private sector as buyers (not government, schools or management consultancies). No-EU, published-address, opt-out and cap rules unchanged.
+
+## 0.12.16 — 21 Dec 2026 — Crawler companies turn into emails (owner: "30000 companies but buyer emails only 20-22")
+No migration.
+- D21d Live data 21 Dec: 30,000 companies in the crawler, all SAM.gov suppliers (0 buyers); 29,957 never crawled (43 checked, 13 emails); Wikidata added 0 ("unreachable" on every run); A37 ran about once a day because A57 budget-paused it for the whole day after its first run's AI spend, which also stopped the free crawler and the emails.
+- D21d Fixes: A57 no longer budget-pauses A37; A37 checks its own AI share before every AI call (contact lookups, discovery, ideas, research) so only the AI steps stop at the limit. The free crawler runs on every hourly run (not only when AI discovery is due), 8 sites in parallel (up to 120 a run, 1 page a second per site, robots.txt as before), buyers and suppliers taking turns. Wikidata queries get 55 s (they were cut off at 8 s) and smaller pages.
+- D21d SAM.gov import: buyers added (shops, grocery and health stores, restaurants/cafes for packaging, IT services for hardware, builders for MRO) and the workflow takes role=buyer to import buyers only.
+
+## 0.12.15 — 21 Dec 2026 — Supplier terms with no percentage: fees agreed project by project
+Migration 0065.
+- D21c Owner 21 Dec: "no % in contract ... project to project or business to business basis". New supplier terms version 2026-12-21: the fee section names no percentage; BuySense's fee is agreed in writing for each request (stated on the RFQ before quoting) or each business deal (signed order form or email). All other clauses unchanged word for word. The 2027-01-01 version (fixed 1.5%/2%/3%) is withdrawn; nobody could accept it before 1 Jan.
+- D21c Admin → Procurement: verifying a supplier needs no fee; the old RFQ % (max 1%) / Business % (max 2%) form is replaced by an optional "fee agreed for a business deal" (0.5% to 10%, written reference required). Database limits widened to the same 0.5% to 10% guard rails (migration 0065).
+- D21c Supplier portal: suppliers on an older version are offered the new terms to accept; until they do, they keep their version.
+
+## 0.12.14 — 21 Dec 2026 — Buyer discovery around the clock
+Migration 0064.
+- D21b Owner standing rule (16 Dec): all agents work 24/7. A37 now runs every hour, every day. Buyer discovery (free crawler + campaign AI search) runs around the clock; emails still go out only on weekdays 06:00-22:59 UTC (business hours in the target countries), as before.
+- D21b A37's AI discovery has its own daily share of the shared AI budget (A37_DISCOVERY_DAILY_USD, default USD 0.60 of the 1.50 daily cap) so round-the-clock searching never starves the other agents. When the share is used, the run result says so.
+
+## 0.12.13 — 21 Dec 2026 — Buyer discovery feeds the campaigns (paper, testing, packaging)
+No migration.
+- D21a Live data 21 Dec: 22 buyer prospects in total, all US, 20 sends in 7 days, 0 under any campaign. Causes: (1) the free crawler (SAM, US only) found buyers most runs, so the AI search that targets campaigns was skipped; (2) crawler prospects carry our seven category names, never a campaign's free-text segment, so none matched a campaign; (3) the AI search asked only for USD 50M-2B companies and dropped every find whose site wasn't among the few search-result URLs.
+- D21a Fixes: a live campaign with fewer than 10 waiting prospects gets its own AI search every hourly run (rotating country/segment), even when the crawler found buyers; campaign searches look for importers, distributors, wholesalers, manufacturers and retailers that buy the product (any size); a prospect joins a campaign on a shared product word (e.g. "paper"); an AI-reported email is accepted when we fetch the company's own page and see the address there (stronger than the old search-result check, which remains as a fallback). Discovery errors (e.g. the daily AI budget) now show in the A37 run result.
+
 ## 0.12.12 — 19 Dec 2026 — Shorter outreach: what we do for you, what we need from you
 No migration.
 - D19s Owner 19 Dec 21:20 UTC: no verification clause; 72 hours is the one time promise (no "20 minutes"). Owner 21:10 UTC: a clean message, no download, saying in a few lines what we do for them and what we want from them. Buyer and supplier first emails now lead with one bold line, then "What we do for you" and "What we need from you" lists, one button and "or just reply". Emails are inline HTML + plain text (multipart/alternative); nothing is attached (checked with nodemailer's stream transport).

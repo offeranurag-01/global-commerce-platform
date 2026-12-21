@@ -3,6 +3,7 @@
  * database; none of them fabricates data. Where an input source is missing the
  * result says so explicitly instead of inventing a value.
  */
+import { SELF_LIMITED_AGENTS } from './ai-share.js';
 import { sendMail, smtpConfig } from '@gacp/db';
 import { spawn } from 'node:child_process';
 import { mkdir, stat, readdir, unlink } from 'node:fs/promises';
@@ -81,6 +82,8 @@ export const costControl: AgentHandler = async (ctx) => {
   const globalOver = dailyBudget > 0 && total >= dailyBudget;
   // Non-essential LLM agents are budget-paused; customer & financial agents keep running (S24.6).
   const essential = new Set(['A40', 'A41', 'A42', 'A44', 'A48', 'A52', 'A59']);
+  // Self-limited agents (A37) check their own AI share before every AI call and keep doing their free work (crawler, emails).
+  for (const c of SELF_LIMITED_AGENTS) essential.add(c);
   const toPause = globalOver
     ? (await ctx.db.query(`SELECT code FROM agent_definitions WHERE uses_llm`)).rows.map((r) => r.code).filter((c) => !essential.has(c))
     : over.filter((c) => !essential.has(c));

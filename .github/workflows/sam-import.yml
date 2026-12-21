@@ -8,6 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       max: { description: 'Most companies to add', default: '30000' }
+      role: { description: 'all, buyer or supplier (buyer = shops, restaurants, IT firms, builders only)', default: 'all' }
 jobs:
   import:
     runs-on: ubuntu-latest
@@ -32,10 +33,12 @@ jobs:
           unzip -l sam.zip
       - name: Import
         if: steps.check.outputs.skip != '1'
+        env:
+          IMPORT_ROLE: ${{ github.event.inputs.role || 'all' }}
         run: |
           mkdir -p /tmp/deps && (cd /tmp/deps && npm init -y >/dev/null && npm install --silent pg@8)
           # The download is a zip holding the monthly zip (e.g. SAM_PUBLIC_UTF-8_MONTHLY_V2_20261206.ZIP) that holds the .dat file.
           mkdir -p sam && unzip -o -q sam.zip -d sam
           for z in $(find sam -iname '*.zip'); do unzip -o -q "$z" -d sam; done
           find sam -type f \( -iname '*.dat' -o -iname '*.txt' \) -print -exec ls -l {} \;
-          find sam -type f \( -iname '*.dat' -o -iname '*.txt' \) -exec cat {} + | DEPS_DIR=/tmp/deps node scripts/sam-import.mjs --max "${{ github.event.inputs.max || '30000' }}"
+          find sam -type f \( -iname '*.dat' -o -iname '*.txt' \) -exec cat {} + | DEPS_DIR=/tmp/deps node scripts/sam-import.mjs --max "${{ github.event.inputs.max || '30000' }}" --role "$IMPORT_ROLE"

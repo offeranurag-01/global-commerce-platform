@@ -13,7 +13,11 @@
 import { createInterface } from 'node:readline';
 import { createRequire } from 'node:module';
 
-/** NAICS → our supplier/buyer role and segment. Manufacturing (31-33) and wholesale (42) are suppliers; retail (44-45) buyers. */
+/**
+ * NAICS → our supplier/buyer role and segment. Manufacturing (31-33) and wholesale (42) are suppliers; retail (44-45),
+ * restaurants (packaging), IT services (hardware) and builders (MRO) are buyers. 21 Dec 2026: the first import took 30,000
+ * suppliers and no buyers, so the owner saw 30,000 companies but only ~22 buyer emails; `--role buyer` imports buyers only.
+ */
 export function classifyNaics(code) {
   const n = String(code ?? '').trim();
   if (!/^\d{6}$/.test(n)) return null;
@@ -27,6 +31,19 @@ export function classifyNaics(code) {
   if (/^(31|32|33)/.test(n)) return { role: 'supplier', segment: 'general manufacturing' };
   if (/^42/.test(n)) return { role: 'supplier', segment: 'general manufacturing' };
   if (/^(442|443|444|449|455|459)/.test(n)) return { role: 'buyer', segment: 'home and gift retailers' };
+  if (/^445/.test(n)) return { role: 'buyer', segment: 'grocery and natural food retailers' };
+  if (/^456/.test(n)) return { role: 'buyer', segment: 'health and natural products retailers' };
+  if (/^458/.test(n)) return { role: 'buyer', segment: 'textiles and apparel brands' };
+  if (/^722/.test(n)) return { role: 'buyer', segment: 'packaging buyers' }; // restaurants and cafes: cups, boxes, paper packaging
+  if (/^5415/.test(n)) return { role: 'buyer', segment: 'IT hardware buyers' };
+  if (/^(236|237)/.test(n)) return { role: 'buyer', segment: 'MRO and industrial supplies buyers' };
+  // 21 Dec (owner: no fixed products or services): every other private business is a possible buyer, by sector.
+  // Government (92) and schools (61) are left out; so are management consultancies we can't sell to (5416).
+  const SECTORS = { 11: 'agriculture', 21: 'mining and quarrying', 22: 'utilities', 23: 'construction', 48: 'transport and logistics', 49: 'transport and logistics',
+    51: 'media and telecom', 52: 'finance and insurance', 53: 'real estate', 54: 'professional services', 56: 'facility and support services',
+    62: 'healthcare', 71: 'arts and recreation', 72: 'hotels and food service', 81: 'repair and personal services' };
+  const sector = SECTORS[Number(n.slice(0, 2))];
+  if (sector && !/^5416/.test(n)) return { role: 'buyer', segment: sector };
   return null;
 }
 
@@ -56,16 +73,18 @@ async function main() {
   const args = process.argv.slice(2);
   const max = Number(args[args.indexOf('--max') + 1]) || 30000;
   const dry = args.includes('--dry-run');
+  const role = args.includes('--role') ? args[args.indexOf('--role') + 1] : 'all';
+  if (!['all', 'buyer', 'supplier'].includes(role)) throw new Error('--role must be all, buyer or supplier');
   const seen = new Set(); const rows = []; let scanned = 0;
   for await (const line of createInterface({ input: process.stdin, crlfDelay: Infinity })) {
     scanned++;
     const c = parseSamLine(line);
-    if (!c || seen.has(c.host)) continue;
+    if (!c || seen.has(c.host) || (role !== 'all' && c.role !== role)) continue;
     seen.add(c.host); rows.push(c);
   }
   rows.sort((a, b) => a.priority - b.priority);
   const pick = rows.slice(0, max);
-  const summary = { at: new Date().toISOString(), scanned, eligible: rows.length, picked: pick.length, inserted: 0,
+  const summary = { at: new Date().toISOString(), role, scanned, eligible: rows.length, picked: pick.length, inserted: 0,
     bySegment: Object.fromEntries([...pick.reduce((m, c) => m.set(c.segment, (m.get(c.segment) ?? 0) + 1), new Map())]) };
   // A run that reads nothing means the file layout changed (e.g. a zip inside the zip): fail loudly instead of recording zeros.
   if (!scanned) throw new Error('No extract rows read from stdin: check the file inside the SAM.gov download.');

@@ -1,5 +1,50 @@
 # Test results
 
+## 21 Dec 2026 — 0.12.19 Consultant programme
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/api` | **112 / 112 pass** | plain requirement without RFQ linked to consultant, A41 task, ack only to consultant; consultant sign-up needs current terms, honeypot; code + owner action + welcome email (72 h, no "20 minutes"); repeat email never reveals the code; RFQ with ?ref links consultant, unknown/rejected codes ignored; admin verify needs a note, closes owner action, emails |
+| `@gacp/core` | **109 / 109 pass** | consultant terms have no fixed % (share agreed in writing per deal) |
+| `@gacp/worker` | **186 / 186 pass** | channel-partner email invites to /partners/consultants, no %, 72 hours |
+| `@gacp/web` 33, `@gacp/server` 9 | pass | clean build |
+
+## 21 Dec 2026 — 0.12.18 Contact discovery first
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/worker` | **186 / 186 pass** | contact links found on the home page (same site only, no files); email found on a linked "get in touch" page; report item 11 with STARVED flag |
+| `@gacp/core` 107, `@gacp/api` 108, `@gacp/web` 33, `@gacp/server` 9 | pass | clean build |
+
+## 21 Dec 2026 — 0.12.17 No fixed products or services
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/worker` | **185 / 185 pass** | demand topics from failed searches + CJ not_found gaps (not found-in-stock searches, not open gaps); A37 rotation demand/explore; any Wikidata industry is a buyer; SAM sector buyers, no government/schools |
+| `@gacp/core` 107, `@gacp/api` 108, `@gacp/web` 33, `@gacp/server` 9 | pass | clean build |
+
+## 21 Dec 2026 — 0.12.16 Crawler companies turn into emails
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/worker` | **183 / 183 pass** | A57 never pauses A37, A25 still paused; A37 share used → crawler still runs and its buyer becomes a prospect with no AI call; buyers and suppliers take turns in the crawl (parallel); new buyer NAICS (722, 445, 456, 5415, 236) |
+| `@gacp/core` 107, `@gacp/api` 108, `@gacp/web` 33, `@gacp/server` 9 | pass | clean build |
+
+## 21 Dec 2026 — 0.12.15 Supplier terms per project
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/core` | **107 / 107 pass** | 2026-12-21 is current from 21 Dec, 2027-01-01 withdrawn, no "%" anywhere in the contract text, other clauses identical; RFQ fee = fee on the request; Business only with written fee 0.5-10%; supplier-only schedule never public |
+| `@gacp/api` | **108 / 108 pass** | new supplier sees per-project terms; verify without any fee; deal fee 5% accepted, 12% refused; RFQ % refused (set per request); 2026 supplier keeps its ranges |
+| `@gacp/worker` 181, `@gacp/web` 33, `@gacp/server` 9 | pass | clean build |
+
+## 21 Dec 2026 — 0.12.14 A37 around the clock
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/worker` | **181 / 181 pass** (clean build) | send window (weekdays 06-22 UTC); outside it buyer outreach sends nothing; migration 0064 sets A37 hourly |
+| `@gacp/core` 107, `@gacp/api` 108, `@gacp/server` 9 | pass | |
+
+## 21 Dec 2026 — 0.12.13 Buyer discovery for campaigns
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/worker` | **179 / 179 pass** (clean build) | campaign match on shared product word (not generic words, not other countries); campaign short of prospects gets a search, a full one doesn't; AI-reported email accepted only when the fetched https page shows it |
+| `@gacp/api` 108/108 | pass | |
+
 ## 19 Dec 2026 — 0.12.12 Shorter outreach copy
 | Suite | Result | Covers |
 |---|---|---|

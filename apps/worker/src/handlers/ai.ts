@@ -16,6 +16,8 @@ import { saveProspects, draftBusinessQuotes, type ProspectKind } from './procure
 import { rfqSupplierAlerts } from './rfq-alerts.js';
 import { supplierOutreach, acceptableContactEmail } from './outreach.js';
 import { buyerOutreach } from './buyer-outreach.js';
+import { a37AiShare } from './ai-share.js';
+import { demandTopics } from './demand-topics.js';
 
 const day = (d: Date) => d.toISOString().slice(0, 10);
 const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80);
@@ -102,10 +104,10 @@ export const REGIONS = ['the United States', 'the United Kingdom and Ireland', '
 const FOCUS: { kind: ProspectKind; ask: (region: string) => string }[] = [
   { kind: 'dropship', ask: () => 'US-based dropshipping suppliers or wholesale platforms with a reseller API or product feed that ship to US customers from US warehouses within about 7 days' },
   // $1B GMV strategy (owner-approved 17 Dec 2026): suppliers in the seven focus categories; India gets extra turns (India sourcing desk for buyers leaving China).
-  { kind: 'distributor', ask: (r) => `distributors in ${r} in these categories: packaging, MRO and industrial supplies, electronics components, textiles and apparel, home and gift, IT hardware, solar and electrical; that sell to business buyers in volume and offer export, trade or API programmes` },
-  { kind: 'manufacturer', ask: (r) => `manufacturers in ${r} in these categories: packaging, MRO and industrial supplies, electronics components, textiles and apparel, home and gift, IT hardware, solar and electrical; that publicly offer export or wholesale supply to business buyers, with published minimum orders` },
-  { kind: 'manufacturer', ask: () => `export-oriented manufacturers in India in these categories: packaging, MRO and industrial supplies, electronics components, textiles and apparel, home and gift, IT hardware, solar and electrical; that supply international business buyers (ISO or export certifications preferred)` },
-  { kind: 'wholesaler', ask: (r) => `wholesalers or B2B exporters in ${r} in these categories: packaging, MRO and industrial supplies, electronics components, textiles and apparel, home and gift, IT hardware, solar and electrical; with trade accounts and published minimum orders` },
+  { kind: 'distributor', ask: (r) => `distributors in ${r} in any category business buyers purchase (goods or services; for example packaging, MRO and industrial supplies, electronics components, textiles and apparel, home and gift, IT hardware, solar and electrical, food ingredients, testing services); that sell to business buyers in volume and offer export, trade or API programmes` },
+  { kind: 'manufacturer', ask: (r) => `manufacturers in ${r} in any category business buyers purchase (goods or services; for example packaging, MRO and industrial supplies, electronics components, textiles and apparel, home and gift, IT hardware, solar and electrical, food ingredients, testing services); that publicly offer export or wholesale supply to business buyers, with published minimum orders` },
+  { kind: 'manufacturer', ask: () => `export-oriented manufacturers in India in any category business buyers purchase (goods or services; for example packaging, MRO and industrial supplies, electronics components, textiles and apparel, home and gift, IT hardware, solar and electrical, food ingredients, testing services); that supply international business buyers (ISO or export certifications preferred)` },
+  { kind: 'wholesaler', ask: (r) => `wholesalers or B2B exporters in ${r} in any category business buyers purchase (goods or services; for example packaging, MRO and industrial supplies, electronics components, textiles and apparel, home and gift, IT hardware, solar and electrical, food ingredients, testing services); with trade accounts and published minimum orders` },
   { kind: 'software', ask: (r) => `software or SaaS vendors used by small businesses (headquartered in ${r} or selling there) that run public reseller or affiliate programmes with an API or partner portal` },
   { kind: 'print_on_demand', ask: (r) => `print-on-demand or custom merchandise suppliers with an API that fulfil from ${r} (exclude Printful and Printify)` },
   { kind: 'digital', ask: (r) => `digital product providers in ${r} (templates, courses, gift cards, software licences) with an official reseller or affiliate programme and an API or feed` },
@@ -118,7 +120,14 @@ export function discoveryFocus(now: Date) {
 
 export const supplierDiscovery: AgentHandler = async (ctx) => {
   const cats = await thinCategories(ctx, ['dropship', 'print_on_demand']);
-  const focus = discoveryFocus(ctx.now);
+  // 21 Dec (owner: "don't stop on any fixed products and services"): every other day A20 looks for suppliers of what people
+  // actually asked for (searches with no result, RFQs, requests, gaps CJ couldn't fill), goods or services, worldwide.
+  const topics = await demandTopics(ctx.db);
+  const d = Math.floor(ctx.now.getTime() / 86_400_000);
+  const topic = topics.length && d % 2 === 1 ? topics[Math.floor(d / 2) % topics.length]! : null;
+  const base = discoveryFocus(ctx.now);
+  const focus = topic ? { kind: 'manufacturer' as ProspectKind, region: REGIONS[d % REGIONS.length]!, topic,
+    ask: `suppliers of "${topic}" (manufacturers, distributors, wholesalers, exporters, or service providers if it is a service) based in ${REGIONS[d % REGIONS.length]!} or India that sell to business buyers` } : base;
   const known = (await ctx.db.query(`SELECT host FROM partner_prospects ORDER BY created_at DESC LIMIT 60`)).rows.map((r) => r.host).join(', ');
   const res = await llmComplete(ctx.db, ctx.env, 'A20', { runId: ctx.runId, effort: 'medium', maxTokens: 6000, system: SUPPLIER_SYSTEM, webSearch: { maxUses: 5 },
     prompt: `Find up to 8 ${focus.ask}. Prefer these categories where our store is thin: ${cats.join(', ')}. Exclude CJdropshipping, Printful, Printify${known ? ` and these sites we already know: ${known}` : ''}.` });
@@ -129,11 +138,11 @@ export const supplierDiscovery: AgentHandler = async (ctx) => {
   const items = (parsed?.items ?? []).filter((i) => { try { const h = new URL(String(i.url)).hostname.replace(/^www\./, ''); return /^https:/.test(String(i.url)) && [...seen].some((x) => x && (h === x || h.endsWith(`.${x}`) || x.endsWith(`.${h}`))); } catch { return false; } }).slice(0, 10);
   const added = await saveProspects(ctx.db, 'A20', items.map((i) => ({ kind: (i.kind as ProspectKind) ?? focus.kind, name: String(i.name ?? ''), website: String(i.url ?? ''), country: i.country,
     categories: Array.isArray(i.categories) ? i.categories : [], apiUrl: i.api, feedUrl: i.feed, commission: i.commission, requirements: i.requirements, fulfilment: i.fulfilment, howToJoin: i.howToJoin, sourceUrl: i.url, contactEmail: i.email, contactSource: i.emailPage })));
-  await ctx.setState({ focus: focus.kind, region: focus.region, items, at: ctx.now.toISOString(), costUsd: res.costUsd });
+  await ctx.setState({ focus: focus.kind, region: focus.region, topic: topic ?? undefined, items, at: ctx.now.toISOString(), costUsd: res.costUsd });
   if (added) await ctx.ownerAction({ kind: 'other', service: 'suppliers', title: `${added} new ${focus.kind} prospects in ${focus.region} found (not partners yet)`,
     reason: items.map((i) => `${clean(i.name, 80)} (${clean(i.kind, 20)}): ${clean(i.what, 140)} API: ${clean(i.api, 100) || 'not stated'}. Join: ${clean(i.howToJoin, 120) || 'not stated'} ${i.url}`).join('\n').slice(0, 1900),
     recommendedResponse: 'Admin → Procurement → Prospects lists them with evidence. Nothing is applied for or sent without your decision.', dedupeKey: `a20-${day(ctx.now)}` });
-  return { focus: focus.kind, region: focus.region, found: items.length, added, dropped: (parsed?.items?.length ?? 0) - items.length, webSearches: res.webSearches, costUsd: Math.round(res.costUsd * 10000) / 10000 };
+  return { focus: focus.kind, region: focus.region, ...(topic ? { demandTopic: topic } : {}), found: items.length, added, dropped: (parsed?.items?.length ?? 0) - items.length, webSearches: res.webSearches, costUsd: Math.round(res.costUsd * 10000) / 10000 };
 };
 
 // Owner 17 Dec 2026 14:37 UTC: "keep running, finding new ways for promotion and new ways for earning with all our business models".
@@ -171,19 +180,27 @@ export async function growthIdeas(ctx: AgentContext) {
   return { ideas: items.length, dropped: (parsed?.items?.length ?? 0) - items.length, webSearches: res.webSearches, costUsd: Math.round(res.costUsd * 10000) / 10000 };
 }
 
+/** Outreach emails only go out on weekdays 06:00-22:59 UTC (the old A37 schedule). */
+export function sendWindow(now: Date): boolean { const d = now.getUTCDay(), h = now.getUTCHours(); return d >= 1 && d <= 5 && h >= 6 && h <= 22; }
+
 export const partnershipMarketing: AgentHandler = async (ctx) => {
   // Supplier outreach every run (hourly, US business hours); the weekly creator/blog research once a week (Tuesday from 21:00 UTC).
-  const outreach = await supplierOutreach(ctx);
+  // 21 Dec: A37 runs every hour, every day (owner: all agents 24/7). Emails go out only in the business-hours window; outside it
+  // buyer discovery keeps filling the campaigns so the next window starts with prospects ready.
+  const window = sendWindow(ctx.now);
+  const outreach = window ? await supplierOutreach(ctx) : { skipped: 'outside the sending window (weekdays 06-22 UTC)' };
   // Buyer outreach (owner item 6, approved 17 Dec 2026: 25 a day worldwide, no EU). A failure here never stops supplier outreach.
-  const buyers = await buyerOutreach(ctx).catch(async (e) => { await ctx.log('warn', 'buyer outreach failed', { error: (e as Error).message }); return { error: (e as Error).message }; });
+  const buyers = await buyerOutreach(ctx, { send: window }).catch(async (e) => { await ctx.log('warn', 'buyer outreach failed', { error: (e as Error).message }); return { error: (e as Error).message }; });
   const st = await ctx.getState<{ lastResearchAt?: string; ideasTried?: string; ideasTries?: number; ideasDone?: string }>();
   // Daily growth ideas (owner 17 Dec 2026), one attempt per UTC day; a failure never stops outreach.
   // A failed attempt (e.g. AI credit ran out) is retried next hour; at most 3 tries a day.
   const tries = st.ideasTried === day(ctx.now) ? (st.ideasTries ?? 1) : 0;
-  const ideas = st.ideasDone === day(ctx.now) || tries >= 3 || !llmConfigured(ctx.env) ? undefined
+  // A37 is never budget-paused (its free crawler and emails keep going), so every AI step checks A37's own share first.
+  const aiRoom = async () => llmConfigured(ctx.env) && (await a37AiShare(ctx)).room;
+  const ideas = st.ideasDone === day(ctx.now) || tries >= 3 || !(await aiRoom()) ? undefined
     : await ctx.setState({ ideasTried: day(ctx.now), ideasTries: tries + 1 }).then(() => growthIdeas(ctx)).then(async (r) => { await ctx.setState({ ideasDone: day(ctx.now) }); return r; }).catch(async (e) => { await ctx.log('warn', 'growth ideas failed', { error: (e as Error).message }); return { error: (e as Error).message }; });
   const due = ctx.now.getUTCDay() === 2 && ctx.now.getUTCHours() >= 21 && (!st.lastResearchAt || ctx.now.getTime() - new Date(st.lastResearchAt).getTime() > 6 * 86_400_000);
-  if (!due) return { outreach, buyers, ideas };
+  if (!due || !(await aiRoom())) return { outreach, buyers, ideas };
   const cats = (await ctx.db.query(`SELECT c.name FROM categories c JOIN products p ON p.category_id=c.id AND p.status='active' WHERE c.parent_id IS NULL GROUP BY c.name ORDER BY count(*) DESC LIMIT 3`)).rows.map((r) => r.name as string);
   const research_ = await research(ctx, 'A37', `Find up to 8 US-focused blogs, newsletters or independent creators (not YouTube or LinkedIn) about ${cats.join(', ') || 'shopping deals'} that publicly invite product submissions, guest posts or partnerships, so a new deals and comparison site could work with them.`,
     'Partner ideas from web research', 'Look at each one. If you want to work with one, tell me and I will draft a short, honest first message for you to send yourself. Nothing is sent automatically.');

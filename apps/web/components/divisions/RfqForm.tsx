@@ -31,8 +31,10 @@ function Progress({ confirmed }: { confirmed: boolean }) {
  */
 export function RfqForm({ defaultProduct, defaultDetails }: { defaultProduct?: string; defaultDetails?: string } = {}) {
   const [state, setState] = useState<'idle' | 'sending' | 'ok' | 'err'>('idle'); const [msg, setMsg] = useState(''); const [sent, setSent] = useState(false);
-  const [country, setCountry] = useState('');
-  useEffect(() => { const m = document.cookie.match(/(?:^|; )market=([A-Z]{2})/); setCountry(m?.[1] ?? ''); }, []);
+  const [country, setCountry] = useState(''); const [ref, setRef] = useState<string | undefined>();
+  useEffect(() => { const m = document.cookie.match(/(?:^|; )market=([A-Z]{2})/); setCountry(m?.[1] ?? '');
+    // Consultant code (owner 21 Dec): /rfq/new?ref=CODE links the request to the consultant who sent the client.
+    const r = new URLSearchParams(window.location.search).get('ref')?.toUpperCase(); if (r && /^[A-Z0-9]{6,12}$/.test(r)) setRef(r); }, []);
   if (state === 'ok') return (
     <div className="card" role="status">
       <h2 className="flex items-center gap-2 text-xl"><Icon name="checkCircle" className="text-teal-700" />Request posted</h2>
@@ -47,7 +49,7 @@ export function RfqForm({ defaultProduct, defaultDetails }: { defaultProduct?: s
       const q = new URLSearchParams(window.location.search); // ad attribution only (utm tags from the link the buyer clicked)
       const res = await fetch('/api/rfq', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
         email: s('email'), company: s('company'), product: s('product'), details: s('details'), quantity: Number(f.get('quantity')),
-        maxUnitPrice: Number(f.get('maxUnitPrice')), currency: s('currency'), neededBy: s('neededBy'), country: s('country')?.toUpperCase(), website: s('website'),
+        maxUnitPrice: Number(f.get('maxUnitPrice')), currency: s('currency'), neededBy: s('neededBy'), country: s('country')?.toUpperCase(), website: s('website'), ref,
         utmSource: q.get('utm_source') ?? undefined, utmCampaign: q.get('utm_campaign') ?? undefined }) });
       const d = await res.json().catch(() => null);
       if (res.ok) { setSent(d?.status === 'confirmation_sent'); setState('ok'); }

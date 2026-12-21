@@ -2,10 +2,10 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import pg from 'pg';
 import { migrate, seed, setMailTransportForTests, outreachStopToken } from '@gacp/db';
-import { buyerOutreach, recordBuyerReply, composeBuyerOutreach, buyerFocus, buyerDailyCap, rampHealthProblem, liveCampaigns, campaignFor, campaignFocus } from '../src/handlers/buyer-outreach.js';
+import { buyerOutreach, recordBuyerReply, composeBuyerOutreach, buyerFocus, buyerDailyCap, rampHealthProblem, liveCampaigns, campaignFor, campaignFocus, topicWords, campaignShortOfProspects } from '../src/handlers/buyer-outreach.js';
 import { buyerCampaignStats, emailPlainText } from '@gacp/db';
 import { supplierOutreach } from '../src/handlers/outreach.js';
-import { setCrawlerFetchForTests } from '../src/handlers/company-crawler.js';
+import { setCrawlerFetchForTests, pageShowsEmail } from '../src/handlers/company-crawler.js';
 
 const DB = process.env.TEST_DATABASE_URL!;
 const env = { DATABASE_URL: DB, SMTP_HOST: 'smtp.example.test', SMTP_USER: 'info@buysense.test', SMTP_PASSWORD: 'x', APP_ENCRYPTION_KEY: 'k', SITE_URL: 'https://buysense.online' };
@@ -55,12 +55,16 @@ describe('buyer outreach (T-item6)', () => {
     expect(composeBuyerOutreach({ name: 'Acme' }, 1, s, env, 'a@acme.com').text).toMatch(/last follow-up/);
   });
 
-  it('channel partners get a partnership note, not the pilot offer (GMV strategy)', () => {
+  it('channel partners get the consultant programme invite, not the pilot offer (GMV strategy, D21g)', () => {
     const m = composeBuyerOutreach({ name: 'Delta Sourcing', audience: 'channel_partner' }, 0, s, env, 'info@delta.com');
-    expect(m.subject).toMatch(/^Partnership/);
-    expect(m.text).toContain('20-minute call');
+    expect(m.subject).toMatch(/^Earn on your clients' sourcing/);
+    expect(m.text).not.toMatch(/\d+\s*%/);
+    expect(m.text).toContain('agreed with you deal by deal');
+    expect(m.text).toContain('[[Join free as a consultant|https://buysense.online/partners/consultants]]');
+    expect(m.text).toContain('72 hours');
     expect(m.text).not.toContain('pilot');
-    expect(composeBuyerOutreach({ name: 'Delta', audience: 'channel_partner' }, 1, s, env, 'a@delta.com').subject).toMatch(/^Re: Partnership/);
+    expect(m.text).not.toContain('20 minute');
+    expect(composeBuyerOutreach({ name: 'Delta', audience: 'channel_partner' }, 1, s, env, 'a@delta.com').subject).toMatch(/^Re: Earn on your clients/);
   });
 
   it('focus: US every other hour, then GB/CA/AU/AE/SG only, never EU; 7 categories plus channel partners every 4th day', () => {
@@ -257,5 +261,100 @@ describe('Buyer campaign workflow script (daily tactic 19 Dec: q1-office-it-refr
     const list = (await db.query(`SELECT value FROM system_settings WHERE key='buyer_campaigns'`)).rows[0].value;
     expect(list.map((c: { id: string }) => c.id)).toEqual(['india-2027-sourcing', 'q1-office-it-refresh']);
     expect((await db.query(`SELECT count(*)::int n FROM audit_logs WHERE action='buyer_campaigns_set' AND actor='workflow'`)).rows[0].n).toBe(2);
+  });
+});
+
+describe('buyer discovery for campaigns (21 Dec: 22 prospects in total, 0 campaign sends)', () => {
+  const camps = [{ id: 'paper-packaging-india', from: '2026-12-19', to: '2027-01-18', countries: ['US', 'GB'], segments: ['paper and board importers'], subject: 'S', lead: 'L' }];
+  it('crawler prospects join a campaign on a shared product word, never on generic words or another country', async () => {
+    expect(topicWords('paper and board importers')).toEqual(['paper', 'board']);
+    expect(campaignFor(camps, { segment: 'packaging buyers', country_code: 'US', needs: ['kraft paper'] })?.id).toBe('paper-packaging-india');
+    expect(campaignFor(camps, { segment: 'IT hardware buyers', country_code: 'US', needs: ['laptops'] })).toBeNull();
+    expect(campaignFor(camps, { segment: 'packaging buyers', country_code: 'AU', needs: ['paper'] })).toBeNull();
+    expect(campaignFor(camps, { segment: 'importers and buyers', country_code: 'US' })).toBeNull();
+  });
+  it('a live campaign with fewer than 10 waiting prospects gets its own search; a full one does not', async () => {
+    const now = new Date('2026-12-21T09:20:00Z');
+    expect(await campaignShortOfProspects({ db, now } as never, camps, ['US', 'GB'])).toMatchObject({ segment: 'paper and board importers', audience: 'buyer' });
+    expect(await campaignShortOfProspects({ db, now } as never, camps, ['AU'])).toBeNull(); // campaign countries not allowed
+    for (let i = 0; i < 10; i++) await db.query(`INSERT INTO buyer_prospects (name, website, host, country_code, segment, contact_email, contact_source, discovered_by)
+      VALUES ($1,$2,$1,'US','paper and board importers',$3,$2,'test')`, [`paper${i}.com`, `https://paper${i}.com`, `info@paper${i}.com`]);
+    expect(await campaignShortOfProspects({ db, now } as never, camps, ['US', 'GB'])).toBeNull();
+    await db.query(`DELETE FROM buyer_prospects WHERE segment='paper and board importers'`);
+  });
+  it('an AI-reported address counts only if the company page really shows it', async () => {
+    setCrawlerFetchForTests(async (u: string) => ({ ok: true, status: 200, url: u, headers: { get: () => 'text/html' }, text: async () => (u.includes('real') ? '<a href="mailto:sales@real.com">sales&#64;real.com</a>' : '<p>contact form</p>') }));
+    expect(await pageShowsEmail('https://real.com/contact', 'sales@real.com')).toBe(true);
+    expect(await pageShowsEmail('https://fake.com/contact', 'sales@fake.com')).toBe(false);
+    expect(await pageShowsEmail('http://real.com/contact', 'sales@real.com')).toBe(false);
+    setCrawlerFetchForTests(async () => ({ ok: false, status: 503, text: async () => '' }), async () => false);
+  });
+});
+
+describe('A37 around the clock (owner 16 Dec: all agents 24/7)', () => {
+  it('emails only go out on weekdays 06-22 UTC; outside that, buyer outreach sends nothing', async () => {
+    const { sendWindow } = await import('../src/handlers/ai.js');
+    expect(sendWindow(new Date('2026-12-21T06:20:00Z'))).toBe(true); // Monday
+    expect(sendWindow(new Date('2026-12-21T23:20:00Z'))).toBe(false);
+    expect(sendWindow(new Date('2026-12-26T12:20:00Z'))).toBe(false); // Saturday
+    await db.query(`INSERT INTO buyer_prospects (name, website, host, country_code, segment, contact_email, contact_source, discovered_by)
+      VALUES ('night.com','https://night.com','night.com','US','packaging buyers','info@night.com','https://night.com','test')`);
+    sent.length = 0;
+    const r = await buyerOutreach(ctx(new Date('2026-12-21T23:20:00Z')), { send: false }) as any;
+    expect(r.sent).toBe(0);
+    expect(sent.length).toBe(0);
+  });
+  it('the migration runs A37 every hour', async () => {
+    expect((await db.query(`SELECT schedule FROM agent_definitions WHERE code='A37'`)).rows[0].schedule).toBe('20 * * * *');
+  });
+});
+
+describe('A37 keeps doing its free work when its AI share is used (21 Dec 2026: 30,000 companies, ~22 buyer emails)', () => {
+  it('A57 never budget-pauses A37; the crawler runs every run and only the AI steps stop at the share', async () => {
+    const { costControl } = await import('../src/handlers/operations.js');
+    const { a37AiShare } = await import('../src/handlers/ai-share.js');
+    await db.query(`INSERT INTO agent_costs (agent_code, provider, model, input_tokens, output_tokens, cost_usd) VALUES ('A37','anthropic','m',1,1,5), ('A25','anthropic','m',1,1,5)`);
+    const r = await costControl(ctx(new Date())) as { budgetPaused: string[] };
+    expect(r.budgetPaused).not.toContain('A37');
+    expect(r.budgetPaused).toContain('A25');
+    expect((await a37AiShare({ db, env } as never)).room).toBe(false);
+    // The free crawler still runs and its buyers are emailed, with no AI call at all.
+    await db.query(`UPDATE company_candidates SET status='skipped' WHERE status='queued'`);
+    await db.query(`UPDATE system_settings SET value = value || '{"enabled":true,"postalAddress":"Lucknow","countries":["US"]}'::jsonb WHERE key='buyer_outreach'`);
+    await db.query(`INSERT INTO company_candidates (source, external_id, name, website, host, country_code, industry, role, segment)
+      VALUES ('sam','SB9','Cup Cafe','https://cupcafe.example','cupcafe.example','US','NAICS 722515','buyer','packaging buyers')`);
+    setCrawlerFetchForTests(async (u: string) => u === 'https://cupcafe.example/' ? { ok: true, status: 200, text: async () => 'Write to info@cupcafe.example' } : { ok: false, status: 404, text: async () => '' }, async () => true);
+    const res = await buyerOutreach(ctx(new Date('2026-12-22T10:00:00Z')), { send: false }) as { crawl: { crawled: number; buyers: number }; discoveryError?: string };
+    setCrawlerFetchForTests(async () => ({ ok: false, status: 503, text: async () => '' }), async () => false);
+    expect(res.crawl.buyers).toBe(1);
+    expect(res.discoveryError ?? '').toMatch(/AI share for today used|^$/);
+    expect((await db.query(`SELECT count(*)::int n FROM buyer_prospects WHERE host='cupcafe.example' AND contact_email='info@cupcafe.example'`)).rows[0].n).toBe(1);
+  });
+});
+
+describe('no fixed products or services (owner 21 Dec 2026: "for going to 1 billion we cant stop on some products only")', () => {
+  it('demand topics come from failed searches, requests and gaps CJ could not fill; the AI search rotates campaign / demand / explore', async () => {
+    const { demandTopics, EXPLORE } = await import('../src/handlers/demand-topics.js');
+    const { openFocus } = await import('../src/handlers/buyer-outreach.js');
+    await db.query(`INSERT INTO search_history (query, results) VALUES ('Moringa Powder Bulk',0),('moringa powder bulk',1),('laptop',40)`);
+    await db.query(`INSERT INTO product_gaps (keyword, searches, requests, status) VALUES ('ISO 9001 testing lab', 2, 1, 'not_found'), ('desk lamp', 3, 0, 'open')`);
+    const t = await demandTopics(db);
+    expect(t).toContain('iso 9001 testing lab');
+    expect(t).toContain('moringa powder bulk');
+    expect(t).not.toContain('laptop'); expect(t).not.toContain('desk lamp');
+    const at = (h: number) => ({ db, now: new Date(Date.UTC(2026, 11, 22, h)) });
+    expect((await openFocus(at(1), { countries: ['US'] }, []))?.segment).toMatch(/moringa|iso 9001/);
+    expect((await openFocus(at(2), { countries: ['US'] }, []))?.segment).toBe(EXPLORE);
+  });
+
+  it('Wikidata companies in any industry become buyers under their own industry; SAM takes any private sector', async () => {
+    const { classifyIndustry } = await import('../src/handlers/company-crawler.js');
+    expect(classifyIndustry('hospitality')).toEqual({ segment: 'hospitality', role: 'buyer' });
+    expect(classifyIndustry('packaging')).toMatchObject({ segment: 'packaging buyers' });
+    // @ts-expect-error plain ESM script without types
+    const { classifyNaics } = await import('../../../scripts/sam-import.mjs');
+    expect(classifyNaics('484121')).toEqual({ role: 'buyer', segment: 'transport and logistics' });
+    expect(classifyNaics('921110')).toBeNull();
+    expect(classifyNaics('611110')).toBeNull();
   });
 });

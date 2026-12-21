@@ -1,5 +1,26 @@
 # Project status
 
+## 21 Dec 2026 — 0.12.19 consultant programme
+Consultants sign up free at /partners/consultants, get a code and RFQ link; their RFQs and plain requirements (no RFQ needed) are linked; share agreed per deal in writing, no fixed % (owner card). Owner verifies in Admin → Procurement → Consultants. A37 partner emails invite consultants, brokers and forwarders. No payouts automated.
+
+## 21 Dec 2026 — 0.12.18 contact discovery first
+Crawler follows own-site contact/procurement links (6 pages max); daily report item 11 shows email-found share and buyers contacted, flags STARVED.
+
+## 21 Dec 2026 — 0.12.17 no fixed products or services
+Owner: explore any product/service. Demand topics (failed searches, RFQs, requests, CJ not_found gaps) drive A37 buyer search (rotation campaign/demand/explore) and A20 supplier search (every other day); Wikidata and SAM accept any industry.
+
+## 21 Dec 2026 — 0.12.16 crawler → emails
+30,000 crawler companies were all suppliers, 43 crawled, A37 budget-paused after one run a day. Now: A37 never paused (AI share checked per call), crawl every run, 8 sites at once, SAM role=buyer import, Wikidata 55 s timeout. Next: run "SAM supplier import" with role=buyer.
+
+## 21 Dec 2026 — 0.12.15 supplier terms per project
+Owner blocked verifying MATEST by the 1% field. Terms 2026-12-21 name no %; fees agreed per RFQ / per deal. Verify needs no fee. MATEST/Paper Arizona accept the new terms in their portal.
+
+## 21 Dec 2026 — 0.12.14 A37 24/7
+Discovery runs hourly every day; emails only weekdays 06-22 UTC; A37 AI share USD 0.60/day.
+
+## 21 Dec 2026 — 0.12.13 buyer discovery feeds campaigns
+Campaigns got 0 sends: discovery now searches for each campaign that is short of prospects and matches crawler prospects by product word. Open question for owner: shared AI budget USD 1.50/day may cap discovery.
+
 ## 19 Dec 2026 — 0.12.12 shorter outreach copy
 Owner: clean message, no download, what we do for them / what we want. Outreach rewritten as "What we do for you" / "What we need from you". Inline HTML, no attachments.
 

@@ -14,12 +14,13 @@ async function call(path: string, init?: RequestInit): Promise<{ ok: boolean; st
 
 export function Procurement() {
   const [quotes, setQuotes] = useState<Json[]>([]); const [prospects, setProspects] = useState<Json[]>([]); const [exps, setExps] = useState<Json[]>([]);
-  const [demand, setDemand] = useState<Json>(null); const [suppliers, setSuppliers] = useState<Json[]>([]); const [apiUse, setApiUse] = useState<Json>(null); const [outreach, setOutreach] = useState<Json>(null); const [orders, setOrders] = useState<Json[]>([]); const [rfqs, setRfqs] = useState<Json[]>([]); const [revenue, setRevenue] = useState<Json[]>([]); const [files, setFiles] = useState<Json[]>([]); const [pStatus, setPStatus] = useState(''); const [msg, setMsg] = useState('');
+  const [demand, setDemand] = useState<Json>(null); const [suppliers, setSuppliers] = useState<Json[]>([]); const [apiUse, setApiUse] = useState<Json>(null); const [outreach, setOutreach] = useState<Json>(null); const [orders, setOrders] = useState<Json[]>([]); const [rfqs, setRfqs] = useState<Json[]>([]); const [revenue, setRevenue] = useState<Json[]>([]); const [files, setFiles] = useState<Json[]>([]); const [pStatus, setPStatus] = useState(''); const [msg, setMsg] = useState(''); const [consultants, setConsultants] = useState<Json[]>([]);
   const load = useCallback(() => {
     void call('/admin/procurement/quotes').then((r) => r.ok && setQuotes(r.data));
     void call(`/admin/procurement/prospects${pStatus ? `?status=${pStatus}` : ''}`).then((r) => r.ok && setProspects(r.data));
     void call('/admin/procurement/experiments').then((r) => r.ok && setExps(r.data));
     void call('/admin/procurement/suppliers').then((r) => r.ok && setSuppliers(r.data));
+    void call('/admin/consultants').then((r) => r.ok && setConsultants(r.data));
     void call('/admin/procurement/outreach').then((r) => r.ok && setOutreach(r.data));
     void call('/admin/procurement/rfq-orders').then((r) => r.ok && setOrders(r.data));
     void call('/admin/procurement/rfqs').then((r) => r.ok && setRfqs(r.data));
@@ -29,9 +30,23 @@ export function Procurement() {
     void call('/admin/divisions/summary').then((r) => r.ok && setDemand(r.data));
   }, [pStatus]);
   useEffect(load, [load]);
+  const perDeal = (x: { terms_version?: string | null; terms_accepted_at?: string | null }) => !x.terms_accepted_at || !['2026-12-17', '2026-12-18'].includes(String(x.terms_version));
   const post = async (path: string, body?: Json) => { const r = await call(path, { method: 'POST', body: body ? JSON.stringify(body) : undefined }); setMsg(r.ok ? 'Done.' : `Not done: ${r.data?.message ?? `HTTP ${r.status}`}`); if (r.ok) load(); };
   return (<div className="space-y-6 text-sm">
     {msg && <p role="status" className="text-ink-700">{msg}</p>}
+    <section className="card">
+      <h3 className="text-base">Consultants{consultants.filter((x) => x.status === 'pending').length ? <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-900">{consultants.filter((x) => x.status === 'pending').length} waiting for verification</span> : null}</h3>
+      <p className="mt-1 text-xs text-ink-500">Sales and import consultants who send client RFQs with their code (/partners/consultants). Their share is worked out from fees we actually receive; you approve every payout.</p>
+      {!consultants.length ? <p className="mt-3 text-ink-600">None yet.</p> : <ul className="mt-3 space-y-3">{consultants.map((c) => (
+        <li key={c.id} className="border-t border-ink-100 pt-3">
+          <div className="flex flex-wrap justify-between gap-2"><b>{c.name}{c.company ? ` · ${c.company}` : ''} <span className="font-normal text-ink-500">{c.code} · {c.country_code ?? '-'}</span></b><span>{c.status}</span></div>
+          <p className="text-xs text-ink-600">{c.email}{c.website ? <> · <a className="underline" href={c.website} target="_blank" rel="noreferrer noopener">{c.website}</a></> : null} · RFQs {c.rfqs} ({c.rfqs_confirmed} confirmed) · requirements {c.requirements ?? 0}{c.speciality ? ` · ${c.speciality}` : ''}</p>
+          {c.status === 'pending' && <form className="mt-1 flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); const d = ((e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value ?? 'verify';
+            void post(`/admin/consultants/${c.id}/${d}`, { note: String(f.get('note') || '') }); }}>
+            <input name="note" className="input w-64 py-1" placeholder="What you checked (needed to verify)" maxLength={1000} />
+            <button className="btn-ghost" value="verify">Verify</button><button className="btn-ghost" value="reject">Reject</button></form>}
+        </li>))}</ul>}
+    </section>
     <section className="card">
       <h3 className="text-base">Registered suppliers{suppliers.filter((x) => x.status === 'pending').length ? <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-900">{suppliers.filter((x) => x.status === 'pending').length} waiting for verification</span> : null}</h3>
       <p className="mt-1 text-xs text-ink-500">Companies that registered at /supplier. Only verified suppliers see RFQs and can quote. Verify only after checking the website, business address and contact; write what you checked. The supplier gets an email from info@buysense.online when you verify or reject.</p>
@@ -43,14 +58,16 @@ export function Procurement() {
           {s.catalog_feed_url && <p className="text-xs text-ink-600">Price-list link (read daily): {s.catalog_feed_url} · {s.catalog_feed_synced_at ? `last read ${String(s.catalog_feed_synced_at).slice(0, 16).replace('T', ' ')} UTC, ${s.catalog_feed_result?.ok ? `${s.catalog_feed_result.saved} rows` : `failed: ${s.catalog_feed_result?.errors?.[0] ?? 'unknown'}`}` : 'not read yet'}</p>}
           {s.description && <p className="text-xs text-ink-600">{s.description}</p>}
           <p className="text-xs text-ink-600"><b>Supplier terms:</b> {s.terms_accepted_at ? `accepted ${String(s.terms_accepted_at).slice(0, 10)} (version ${s.terms_version})` : 'not accepted yet (cannot quote or sell in the shop)'}
-            {' '}· commission RFQ {((s.rfq_rate ?? 0.01) * 100).toFixed(2)}% · Business {((s.business_rate ?? 0.015) * 100).toFixed(2)}%{s.rate_agreement_ref ? ` (agreed: ${s.rate_agreement_ref})` : ' (standard)'}</p>
-          <form className="mt-1 flex flex-wrap items-end gap-2 text-xs" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); const num = (k: string) => { const v = String(f.get(k) || '').trim(); return v ? Number(v) : null; };
-            void post(`/admin/procurement/suppliers/${s.id}/rates`, { rfqPercent: num('rfq'), businessPercent: num('business'), agreement: String(f.get('agreement') || '') }); }}>
-            <label>RFQ %<input name="rfq" type="number" step="0.05" min="0.5" max="1" className="input ml-1 w-20 py-1" placeholder="1.00" /></label>
-            <label>Business %<input name="business" type="number" step="0.05" min="1" max="2" className="input ml-1 w-20 py-1" placeholder="1.50" /></label>
-            <input name="agreement" className="input max-w-xs py-1" maxLength={500} placeholder="Where is the written rate agreement?" />
-            <button className="btn-ghost">Save agreed rate</button>
-          </form>
+            {' '}· fees: {perDeal(s) ? 'agreed project by project (RFQ: the fee you set on each request) / business to business' : `RFQ ${s.terms_version === '2026-12-17' ? `${((s.rfq_rate ?? 0.01) * 100).toFixed(2)}%` : 'fee set on each request'} · Business ${((s.business_rate ?? 0.015) * 100).toFixed(2)}% (older terms; they can accept the new per-project terms in their portal)`}
+            {s.business_rate != null && perDeal(s) ? ` · business deal fee ${(s.business_rate * 100).toFixed(2)}%` : ''}{s.rate_agreement_ref ? ` (agreed: ${s.rate_agreement_ref})` : ''}</p>
+          <p className="text-xs text-ink-500">Verifying a supplier needs no fee. Record a fee only when you have agreed one in writing for a business deal.</p>
+          <details className="text-xs"><summary className="cursor-pointer text-ink-600">Record a fee agreed for a business deal (optional)</summary>
+          <form className="mt-1 flex flex-wrap items-end gap-2 text-xs" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); const v = String(f.get('business') || '').trim();
+            void post(`/admin/procurement/suppliers/${s.id}/rates`, { businessPercent: v ? Number(v) : null, agreement: String(f.get('agreement') || '') }); }}>
+            <label>Fee %<input name="business" type="number" step="0.01" min="0.5" max="10" className="input ml-1 w-20 py-1" placeholder="e.g. 3" /></label>
+            <input name="agreement" className="input max-w-xs py-1" maxLength={500} placeholder="Where is it agreed? (e.g. email 21 Dec, deal with Acme)" />
+            <button className="btn-ghost">Save</button>
+          </form></details>
           <form className="mt-2 flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget);
             const d = ((e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value ?? 'verify';
             void post(`/admin/procurement/suppliers/${s.id}/${d}`, { note: String(f.get('note') || '') }); }}>
@@ -95,7 +112,7 @@ export function Procurement() {
     </section>
     <section className="card">
       <h3 className="text-base">Open RFQs: BuySense fee</h3>
-      <p className="mt-1 text-xs text-ink-500">Your decision 18 Dec: our fee is set per request (0.5% to 10% of order value, excluding tax and shipping). Suppliers on the current terms see it before they quote and can quote only once it is set. After a supplier quotes, the fee can only be lowered. Suppliers who accepted the 17 Dec terms keep their 1%.</p>
+      <p className="mt-1 text-xs text-ink-500">Your decision 18 Dec: our fee is set per request (0.5% to 10% of order value, excluding tax and shipping). Suppliers on the current terms see it before they quote and can quote only once it is set. After a supplier quotes, the fee can only be lowered. Since 21 Dec the supplier terms name no percentage: fees are agreed project by project (this fee) or business to business.</p>
       {!rfqs.length ? <p className="mt-3 text-ink-600">No open RFQs.</p> : <ul className="mt-3 space-y-2">{rfqs.map((r: Json) => (
         <li key={r.id} className="rounded border border-ink-100 p-2">
           <p className="font-medium">{r.quantity ? `${r.quantity} × ` : ''}{String(r.request_text).slice(0, 140)}</p>
