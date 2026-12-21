@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.16 — 21 Dec 2026 — Crawler companies turn into emails (owner: "30000 companies but buyer emails only 20-22")
+No migration.
+- D21d Live data 21 Dec: 30,000 companies in the crawler, all SAM.gov suppliers (0 buyers); 29,957 never crawled (43 checked, 13 emails); Wikidata added 0 ("unreachable" on every run); A37 ran about once a day because A57 budget-paused it for the whole day after its first run's AI spend, which also stopped the free crawler and the emails.
+- D21d Fixes: A57 no longer budget-pauses A37; A37 checks its own AI share before every AI call (contact lookups, discovery, ideas, research) so only the AI steps stop at the limit. The free crawler runs on every hourly run (not only when AI discovery is due), 8 sites in parallel (up to 120 a run, 1 page a second per site, robots.txt as before), buyers and suppliers taking turns. Wikidata queries get 55 s (they were cut off at 8 s) and smaller pages.
+- D21d SAM.gov import: buyers added (shops, grocery and health stores, restaurants/cafes for packaging, IT services for hardware, builders for MRO) and the workflow takes role=buyer to import buyers only.
+
 ## 0.12.15 — 21 Dec 2026 — Supplier terms with no percentage: fees agreed project by project
 Migration 0065.
 - D21c Owner 21 Dec: "no % in contract ... project to project or business to business basis". New supplier terms version 2026-12-21: the fee section names no percentage; BuySense's fee is agreed in writing for each request (stated on the RFQ before quoting) or each business deal (signed order form or email). All other clauses unchanged word for word. The 2027-01-01 version (fixed 1.5%/2%/3%) is withdrawn; nobody could accept it before 1 Jan.

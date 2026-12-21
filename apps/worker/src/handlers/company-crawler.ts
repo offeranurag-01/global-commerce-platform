@@ -41,8 +41,8 @@ let fetchImpl: Fetch = (u, i) => fetch(u, i as RequestInit) as never;
 let mxImpl: (domain: string) => Promise<boolean> = async (d) => { try { return (await dns.resolveMx(d)).length > 0; } catch { return false; } };
 export function setCrawlerFetchForTests(f: Fetch | null, mx?: (domain: string) => Promise<boolean>) { fetchImpl = f ?? ((u, i) => fetch(u, i as RequestInit) as never); if (mx) mxImpl = mx; }
 
-async function get(url: string, maxBytes = 1_500_000): Promise<{ status: number; text: string; finalUrl: string } | null> {
-  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 8000);
+async function get(url: string, maxBytes = 1_500_000, timeoutMs = 8000): Promise<{ status: number; text: string; finalUrl: string } | null> {
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), timeoutMs);
   try {
     const r = await fetchImpl(url, { headers: { 'User-Agent': UA, Accept: 'text/html,text/plain' }, signal: ctl.signal });
     const ct = r.headers?.get('content-type') ?? 'text/html';
@@ -133,15 +133,17 @@ const WIKIDATA = 'https://query.wikidata.org/sparql';
 const INDUSTRY_RE = 'packag|container|corrugat|industrial|machinery|engineering|construction|chemical|electronic|semiconductor|electrical|textile|apparel|clothing|garment|retail|furniture|consumer goods|information technology|computer|telecommunication|solar|renewable|energy|wholesale|distribut|logistic|manufactur';
 
 /** One page of Wikidata companies (official website + industry in our categories) for one country. */
-export async function wikidataCompanies(country: string, offset: number, limit = 200): Promise<{ id: string; name: string; website: string; industry: string }[]> {
+export async function wikidataCompanies(country: string, offset: number, limit = 100): Promise<{ id: string; name: string; website: string; industry: string }[]> {
   if (!/^[A-Z]{2}$/.test(country)) return [];
   const q = `SELECT ?item (SAMPLE(?n) AS ?name) (SAMPLE(?w) AS ?website) (SAMPLE(?il) AS ?industry) WHERE {
   ?c wdt:P297 "${country}". ?item wdt:P17 ?c; wdt:P856 ?w; wdt:P452 ?ind. ?ind rdfs:label ?il FILTER(lang(?il)="en" && REGEX(?il, "${INDUSTRY_RE}", "i"))
   ?item rdfs:label ?n FILTER(lang(?n)="en")
   FILTER NOT EXISTS { ?item wdt:P576 ?dissolved }
 } GROUP BY ?item ORDER BY ?item LIMIT ${limit} OFFSET ${Math.max(0, Math.floor(offset))}`;
-  const r = await get(`${WIKIDATA}?format=json&query=${encodeURIComponent(q)}`, 5_000_000);
-  if (!r || r.status >= 400) throw new Error(`wikidata ${r?.status ?? 'unreachable'}`);
+  // 21 Dec: the 8-second page timeout always cut this query off ("wikidata unreachable" on every live run, 0 companies);
+  // Wikidata's query service allows up to 60 seconds, and a smaller page answers faster.
+  const r = await get(`${WIKIDATA}?format=json&query=${encodeURIComponent(q)}`, 5_000_000, 55_000);
+  if (!r || r.status >= 400) throw new Error(`wikidata ${r?.status ?? 'unreachable or timed out (55 s)'}`);
   const rows = (JSON.parse(r.text)?.results?.bindings ?? []) as Record<string, { value: string }>[];
   return rows.map((b) => ({ id: b.item!.value.replace(/^.*\//, ''), name: b.name?.value ?? '', website: b.website?.value ?? '', industry: b.industry?.value ?? '' }))
     .filter((x) => x.name && /^https?:\/\//.test(x.website));
@@ -169,7 +171,7 @@ export async function refillCandidates(ctx: AgentContext, minQueued = 300): Prom
     if (r.rowCount) added++;
   }
   // Next page of this country, or move on when it ran out.
-  await ctx.setState(rows.length >= 200 ? { wdCountry: ci, wdOffset: offset + 200 } : { wdCountry: ci + 1, wdOffset: 0 });
+  await ctx.setState(rows.length >= 100 ? { wdCountry: ci, wdOffset: offset + 100 } : { wdCountry: ci + 1, wdOffset: 0 });
   return { added, country };
 }
 
@@ -181,20 +183,22 @@ export function sourceUrl(c: { source: string; external_id: string }): string {
 }
 
 /** Crawl queued companies within a time box; found contacts become buyer or supplier prospects. */
-export async function crawlCandidates(ctx: AgentContext, maxCompanies = 30, timeBoxMs = 120_000): Promise<{ crawled: number; found: number; buyers: number; suppliers: number }> {
+export async function crawlCandidates(ctx: AgentContext, maxCompanies = Number(process.env.CRAWL_MAX_COMPANIES ?? 120), timeBoxMs = 150_000, concurrency = Number(process.env.CRAWL_CONCURRENCY ?? 8)): Promise<{ crawled: number; found: number; buyers: number; suppliers: number }> {
   const started = Date.now(); let crawled = 0, found = 0, buyers = 0, suppliers = 0;
-  // Sources take turns (Wikidata worldwide, SAM.gov US, ...): within each, suppliers and priority countries first.
-  const rows = (await ctx.db.query(`SELECT * FROM (SELECT c.*, row_number() OVER (PARTITION BY c.source
+  // Sources and roles take turns (Wikidata worldwide, SAM.gov US; buyers and suppliers): within each, priority countries first.
+  const rows = (await ctx.db.query(`SELECT * FROM (SELECT c.*, row_number() OVER (PARTITION BY c.source, c.role
         ORDER BY (c.role = 'supplier' OR c.country_code = ANY('{US,GB,CA,AU,AE,SG}')) DESC, (coalesce(c.segment, 'general manufacturing') <> 'general manufacturing') DESC, c.created_at) turn
       FROM company_candidates c WHERE c.status='queued'
       AND NOT EXISTS (SELECT 1 FROM buyer_prospects b WHERE b.host=c.host) AND NOT EXISTS (SELECT 1 FROM partner_prospects p WHERE p.host=c.host)) q
-    ORDER BY turn, source LIMIT $1`, [maxCompanies])).rows;
-  for (const c of rows) {
-    if (Date.now() - started > timeBoxMs) break;
+    ORDER BY turn, (role = 'buyer') DESC, source LIMIT $1`, [maxCompanies])).rows;
+  // 21 Dec: one site at a time managed ~15 companies a run; several sites in parallel (each still 1 page a second, robots.txt
+  // respected) gets through ~100 a run. Each site is still crawled by one worker only.
+  let next = 0;
+  const one = async (c: Record<string, any>) => {
     crawled++;
     const r = await crawlCompany(c.website);
     await ctx.db.query(`UPDATE company_candidates SET status=$2, contact_email=$3, contact_source=$4, note=$5, checked_at=now() WHERE id=$1`, [c.id, r.status, r.email ?? null, r.page ?? null, r.note ?? null]);
-    if (r.status !== 'found') continue;
+    if (r.status !== 'found') return;
     found++;
     if (c.role === 'buyer') {
       const ins = await ctx.db.query(`INSERT INTO buyer_prospects (name, website, host, country_code, segment, needs, contact_email, contact_source, discovered_by, audience)
@@ -204,10 +208,13 @@ export async function crawlCandidates(ctx: AgentContext, maxCompanies = 30, time
       const kind = /wholesal/i.test(c.industry ?? '') ? 'wholesaler' : /distribut/i.test(c.industry ?? '') ? 'distributor' : 'manufacturer';
       const ins = await ctx.db.query(`INSERT INTO partner_prospects (kind, name, website, host, country_code, categories, discovered_by, contact_email, contact_source, source_url, feed_url)
         VALUES ($1,$2,$3,$4,$5,$6,'A37-crawl',$7,$8,$9,$10) ON CONFLICT (host) DO NOTHING`, [kind, c.name, c.website, c.host, c.country_code,
-        [c.segment.replace(/ (buyers|brands|retailers|contractors and distributors)$/, ''), c.industry].filter(Boolean).slice(0, 2), r.email, r.page, sourceUrl(c), r.catalogue ?? null]);
+        [c.segment.replace(/ (buyers|brands|retailers|contractors and distributors)$/, ''), c.industry].filter(Boolean).slice(0, 2), r.email, r.page, sourceUrl(c as { source: string; external_id: string }), r.catalogue ?? null]);
       if (ins.rowCount) suppliers++;
     }
-  }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(concurrency, rows.length)) }, async () => {
+    while (next < rows.length && Date.now() - started <= timeBoxMs) await one(rows[next++]!);
+  }));
   await ctx.log('info', 'company crawl', { crawled, found, buyers, suppliers });
   return { crawled, found, buyers, suppliers };
 }

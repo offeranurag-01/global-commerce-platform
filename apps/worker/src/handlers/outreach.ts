@@ -10,6 +10,7 @@
  *   header and the company's postal address (CAN-SPAM). It never calls the prospect a partner.
  * - Daily cap from system_settings.supplier_outreach (ramp); each hourly run sends a share of what is left.
  */
+import { a37AiShare } from './ai-share.js';
 import { holdRamp, linearCap, mailboxRoom, rampHealthProblem, sentYesterday, streamHealth, THROTTLE, type LinearRamp, type RampHealth, type RampHold } from './ramp.js';
 import { llmComplete, llmConfigured, outreachStopToken, parseJsonFromText, sendMail, smtpConfig, syncDueCatalogFeeds } from '@gacp/db';
 import type { AgentContext } from '../context.js';
@@ -157,7 +158,7 @@ export async function supplierOutreach(ctx: AgentContext): Promise<Record<string
        AND NOT EXISTS (SELECT 1 FROM outreach_log l WHERE l.prospect_id=p.id AND l.direction='out')) q
      ORDER BY turn, created_at LIMIT $1`, [Math.max(0, quota - follow.length)])).rows;
   let looked = 0;
-  if (follow.length + fresh.length < quota) {
+  if (follow.length + fresh.length < quota && (await a37AiShare(ctx)).room) {
     looked = await lookUpContacts(ctx, 8).catch(async (e) => { await ctx.log('warn', 'contact lookup failed', { error: (e as Error).message }); return 0; });
     if (looked) fresh = fresh.concat((await ctx.db.query(`SELECT p.id, p.name, p.host, p.kind, p.categories, p.country_code, p.contact_email, 0 next_step FROM partner_prospects p
       WHERE p.status='prospect' AND p.contact_email IS NOT NULL AND NOT (p.id = ANY($2)) AND p.kind NOT IN ('affiliate_network','affiliate_programme')
