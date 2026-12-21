@@ -1,5 +1,8 @@
 # Project status
 
+## 21 Dec 2026 — 0.12.23 consultants daily
+Partners/consultants searched every 4th hour every day; up to 150 partner first emails/day ahead of buyers within the 600 buyer stream.
+
 ## 21 Dec 2026 — 0.12.22 max outreach
 600/day buyers + 200/day suppliers (owner 21 Dec), every day 06-22 UTC, 200 reserved; holds unchanged. Discovery never capped: floor 1,000 fresh published addresses/day shown in report item 12; crawl 300 sites/hr. Buyers record what they sell; a confirmed RFQ matching it adds them as supplier prospects (A37-rfq-match), no blanket pitch. Real limit = published addresses found.
 
