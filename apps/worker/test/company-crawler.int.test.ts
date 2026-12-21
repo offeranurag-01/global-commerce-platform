@@ -98,6 +98,25 @@ describe('SAM.gov public extract (owner 18 Dec 2026: more free, allowed supplier
     expect(classifyNaics('315990')).toMatchObject({ role: 'supplier', segment: 'textiles and apparel brands' });
     expect(classifyNaics('423610')).toMatchObject({ role: 'supplier', segment: 'solar and electrical contractors and distributors' });
     expect(classifyNaics('449110')).toMatchObject({ role: 'buyer', segment: 'home and gift retailers' });
+    // 21 Dec: more buyer kinds (the first import had 30,000 suppliers and no buyers).
+    expect(classifyNaics('722515')).toMatchObject({ role: 'buyer', segment: 'packaging buyers' });
+    expect(classifyNaics('445110')).toMatchObject({ role: 'buyer', segment: 'grocery and natural food retailers' });
+    expect(classifyNaics('456191')).toMatchObject({ role: 'buyer', segment: 'health and natural products retailers' });
+    expect(classifyNaics('541512')).toMatchObject({ role: 'buyer', segment: 'IT hardware buyers' });
+    expect(classifyNaics('236220')).toMatchObject({ role: 'buyer', segment: 'MRO and industrial supplies buyers' });
+  });
+
+  it('buyers and suppliers take turns in the crawl, so a supplier-only queue never hides buyers (21 Dec)', async () => {
+    await db.query(`UPDATE company_candidates SET status='skipped' WHERE status='queued'`);
+    for (let i = 0; i < 20; i++) await db.query(`INSERT INTO company_candidates (source, external_id, name, website, host, country_code, industry, role, segment)
+      VALUES ('sam',$1,$2,$3,$4,'US','NAICS 322211','supplier','packaging buyers')`, [`T${i}`, `Supplier ${i}`, `https://sup${i}.example`, `sup${i}.example`]);
+    await db.query(`INSERT INTO company_candidates (source, external_id, name, website, host, country_code, industry, role, segment)
+      VALUES ('sam','TB1','Corner Cafe','https://cafe1.example','cafe1.example','US','NAICS 722515','buyer','packaging buyers')`);
+    pages['https://cafe1.example/'] = { body: 'Orders: orders@cafe1.example' };
+    const k = await crawlCandidates(ctx(), 4, 60_000, 2);
+    expect(k.crawled).toBe(4);
+    expect(k.buyers).toBe(1);
+    expect((await db.query(`SELECT discovered_by, segment FROM buyer_prospects WHERE host='cafe1.example'`)).rows[0]).toMatchObject({ discovered_by: 'A37-crawl', segment: 'packaging buyers' });
   });
 
   it('a big SAM queue does not stop the worldwide Wikidata refill; sources take turns; evidence links to SAM.gov', async () => {

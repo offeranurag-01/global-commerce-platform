@@ -1,5 +1,11 @@
 # Test results
 
+## 21 Dec 2026 — 0.12.16 Crawler companies turn into emails
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/worker` | **183 / 183 pass** | A57 never pauses A37, A25 still paused; A37 share used → crawler still runs and its buyer becomes a prospect with no AI call; buyers and suppliers take turns in the crawl (parallel); new buyer NAICS (722, 445, 456, 5415, 236) |
+| `@gacp/core` 107, `@gacp/api` 108, `@gacp/web` 33, `@gacp/server` 9 | pass | clean build |
+
 ## 21 Dec 2026 — 0.12.15 Supplier terms per project
 | Suite | Result | Covers |
 |---|---|---|

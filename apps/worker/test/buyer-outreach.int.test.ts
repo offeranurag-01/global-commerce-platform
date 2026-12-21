@@ -304,3 +304,26 @@ describe('A37 around the clock (owner 16 Dec: all agents 24/7)', () => {
     expect((await db.query(`SELECT schedule FROM agent_definitions WHERE code='A37'`)).rows[0].schedule).toBe('20 * * * *');
   });
 });
+
+describe('A37 keeps doing its free work when its AI share is used (21 Dec 2026: 30,000 companies, ~22 buyer emails)', () => {
+  it('A57 never budget-pauses A37; the crawler runs every run and only the AI steps stop at the share', async () => {
+    const { costControl } = await import('../src/handlers/operations.js');
+    const { a37AiShare } = await import('../src/handlers/ai-share.js');
+    await db.query(`INSERT INTO agent_costs (agent_code, provider, model, input_tokens, output_tokens, cost_usd) VALUES ('A37','anthropic','m',1,1,5), ('A25','anthropic','m',1,1,5)`);
+    const r = await costControl(ctx(new Date())) as { budgetPaused: string[] };
+    expect(r.budgetPaused).not.toContain('A37');
+    expect(r.budgetPaused).toContain('A25');
+    expect((await a37AiShare({ db, env } as never)).room).toBe(false);
+    // The free crawler still runs and its buyers are emailed, with no AI call at all.
+    await db.query(`UPDATE company_candidates SET status='skipped' WHERE status='queued'`);
+    await db.query(`UPDATE system_settings SET value = value || '{"enabled":true,"postalAddress":"Lucknow","countries":["US"]}'::jsonb WHERE key='buyer_outreach'`);
+    await db.query(`INSERT INTO company_candidates (source, external_id, name, website, host, country_code, industry, role, segment)
+      VALUES ('sam','SB9','Cup Cafe','https://cupcafe.example','cupcafe.example','US','NAICS 722515','buyer','packaging buyers')`);
+    setCrawlerFetchForTests(async (u: string) => u === 'https://cupcafe.example/' ? { ok: true, status: 200, text: async () => 'Write to info@cupcafe.example' } : { ok: false, status: 404, text: async () => '' }, async () => true);
+    const res = await buyerOutreach(ctx(new Date('2026-12-22T10:00:00Z')), { send: false }) as { crawl: { crawled: number; buyers: number }; discoveryError?: string };
+    setCrawlerFetchForTests(async () => ({ ok: false, status: 503, text: async () => '' }), async () => false);
+    expect(res.crawl.buyers).toBe(1);
+    expect(res.discoveryError ?? '').toMatch(/AI share for today used|^$/);
+    expect((await db.query(`SELECT count(*)::int n FROM buyer_prospects WHERE host='cupcafe.example' AND contact_email='info@cupcafe.example'`)).rows[0].n).toBe(1);
+  });
+});
