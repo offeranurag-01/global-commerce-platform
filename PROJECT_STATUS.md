@@ -1,5 +1,8 @@
 # Project status
 
+## 21 Dec 2026 — 0.12.17 no fixed products or services
+Owner: explore any product/service. Demand topics (failed searches, RFQs, requests, CJ not_found gaps) drive A37 buyer search (rotation campaign/demand/explore) and A20 supplier search (every other day); Wikidata and SAM accept any industry.
+
 ## 21 Dec 2026 — 0.12.16 crawler → emails
 30,000 crawler companies were all suppliers, 43 crawled, A37 budget-paused after one run a day. Now: A37 never paused (AI share checked per call), crawl every run, 8 sites at once, SAM role=buyer import, Wikidata 55 s timeout. Next: run "SAM supplier import" with role=buyer.
 

@@ -1,5 +1,11 @@
 # Test results
 
+## 21 Dec 2026 — 0.12.17 No fixed products or services
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/worker` | **185 / 185 pass** | demand topics from failed searches + CJ not_found gaps (not found-in-stock searches, not open gaps); A37 rotation demand/explore; any Wikidata industry is a buyer; SAM sector buyers, no government/schools |
+| `@gacp/core` 107, `@gacp/api` 108, `@gacp/web` 33, `@gacp/server` 9 | pass | clean build |
+
 ## 21 Dec 2026 — 0.12.16 Crawler companies turn into emails
 | Suite | Result | Covers |
 |---|---|---|

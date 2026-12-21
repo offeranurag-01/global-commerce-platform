@@ -55,7 +55,7 @@ describe('crawler rules', () => {
   it('maps industries to our categories and buyer/supplier role; never queues EU', () => {
     expect(classifyIndustry('packaging')).toEqual({ segment: 'packaging buyers', role: 'buyer' });
     expect(classifyIndustry('textile manufacturing')).toEqual({ segment: 'textiles and apparel brands', role: 'supplier' });
-    expect(classifyIndustry('banking')).toBeNull();
+    expect(classifyIndustry('banking')).toEqual({ segment: 'banking', role: 'buyer' }); // 21 Dec: any industry is a possible buyer
     expect(SOURCE_COUNTRIES.some((c) => EU.has(c))).toBe(false);
     expect(findCatalogueLink('<a href="/files/price-list.pdf">Download price list</a>', 'https://x.example')).toBe('https://x.example/files/price-list.pdf');
   });
@@ -70,7 +70,7 @@ describe('free pipeline end to end', () => {
   it('Wikidata companies → crawl own site → buyer and supplier prospects (no AI cost)', async () => {
     const c = ctx();
     const r = await refillCandidates(c);
-    expect(r).toMatchObject({ added: 3, country: 'US' }); // bank skipped (not our categories)
+    expect(r).toMatchObject({ added: 4, country: 'US' }); // 21 Dec: the bank is kept too (any industry is a possible buyer)
     const k = await crawlCandidates(c);
     expect(k).toMatchObject({ found: 2, buyers: 1, suppliers: 1 });
     const b = (await db.query(`SELECT host, contact_email, contact_source, segment, discovered_by FROM buyer_prospects`)).rows;
