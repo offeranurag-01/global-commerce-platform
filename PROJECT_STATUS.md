@@ -1,5 +1,8 @@
 # Project status
 
+## 21 Dec 2026 — 0.12.19 consultant programme
+Consultants sign up free at /partners/consultants, get a code and RFQ link; their RFQs are linked; 25% of our fee for 12 months (owner card). Owner verifies in Admin → Procurement → Consultants. A37 partner emails invite consultants, brokers and forwarders. No payouts automated.
+
 ## 21 Dec 2026 — 0.12.18 contact discovery first
 Crawler follows own-site contact/procurement links (6 pages max); daily report item 11 shows email-found share and buyers contacted, flags STARVED.
 

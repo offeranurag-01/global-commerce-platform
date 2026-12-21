@@ -110,3 +110,9 @@ Accounts exist (14 Dec) for CJdropshipping, Printful and Printify under info@buy
 | # | Action | Why | Where | Info needed |
 |---|---|---|---|---|
 | 9.1 🟢 | Create a free SAM.gov individual account (sign in with Login.gov), open Account Details and copy the **Public API Key**. Add it as GitHub secret `SAM_API_KEY`, then run Actions → "SAM supplier import" once | Adds up to 30,000 US manufacturers and wholesalers a month (name, own website, NAICS) to the free company finder; the crawler then reads contacts from their own sites | sam.gov → Sign in; github.com repo → Settings → Secrets → Actions | Key only (never paste it in chat). If SAM.gov later expires or rotates the key, update the secret |
+
+## 10. Consultant programme (owner 21 Dec 2026)
+| # | Action | Why | Where | Info needed |
+|---|---|---|---|---|
+| 10.1 | Verify each new consultant after checking their website or LinkedIn (an owner action appears per sign-up). | Only real consultants keep a working code. | Admin → Procurement → Consultants | A short note of what you checked |
+| 10.2 | Pay consultant shares by hand when a deal from their client completes (25% of our fee received, after the 30-day return window). No payout is automated. | Payments stay with the founder. | Bank/PayPal | Consultant's payment and tax details |

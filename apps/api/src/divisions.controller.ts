@@ -9,6 +9,7 @@ import { getDocumentProxy, extractText } from 'unpdf';
 import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
 import { searchTerms } from './public.controller.js';
+import { consultantForCode } from './consultant.controller.js';
 
 /**
  * BuySense divisions, Phase 1 (owner 17 Dec 2026): early-access lists, RFQ / business purchase requests, AI quotation analysis,
@@ -66,26 +67,27 @@ export class DivisionsController {
       email: z.string().email().max(254), product: z.string().trim().min(3).max(300), details: z.string().trim().max(3000).optional(),
       quantity: z.number().int().positive().max(10_000_000), maxUnitPrice: z.number().positive().max(10_000_000), currency: z.string().regex(/^[A-Z]{3}$/),
       neededBy: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), country: Country.optional(), company: z.string().trim().max(200).optional(),
-      website: z.string().max(0).optional(),
+      website: z.string().max(0).optional(), ref: z.string().max(20).optional(), // ref = consultant code (owner 21 Dec)
     }).safeParse(body);
     if (!p.success) throw new BadRequestException('Please give the product, quantity, the most you would pay per unit and a valid email.');
+    const consultantId = await consultantForCode(this.db, p.data.ref);
     if (!smtpConfig(process.env)) throw new ServiceUnavailableException('Requests are not available yet. Please check back soon.');
     const recent = Number((await this.db.query(`SELECT count(*) n FROM shopping_requests WHERE email=$1 AND created_at > now() - interval '24 hours'`, [p.data.email])).rows[0].n);
     if (recent >= 5) throw new BadRequestException('You already have 5 new requests today. Please try again tomorrow.');
     const terms = searchTerms(p.data.product);
     if (!terms) throw new BadRequestException('Please name the product you need.');
     const confirm = randomBytes(24).toString('base64url'); const stop = randomBytes(24).toString('base64url');
-    const id = (await this.db.query(`INSERT INTO shopping_requests (email, request_text, terms, max_price, currency_code, country_code, confirm_token, stop_token, kind, quantity, needed_by, company, details, expires_at)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'business',$9,$10,$11,$12, now() + interval '30 days') RETURNING id`,
-      [p.data.email, p.data.product, terms, p.data.maxUnitPrice, p.data.currency, p.data.country ?? null, confirm, stop, p.data.quantity, p.data.neededBy ?? null, p.data.company || null, p.data.details || null])).rows[0].id;
-    const text = ['Request for quotation (BuySense RFQ)', `Company: ${p.data.company || '-'}`, `Product: ${p.data.product}`, `Quantity: ${p.data.quantity}`,
+    const id = (await this.db.query(`INSERT INTO shopping_requests (email, request_text, terms, max_price, currency_code, country_code, confirm_token, stop_token, kind, quantity, needed_by, company, details, expires_at, consultant_id)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'business',$9,$10,$11,$12, now() + interval '30 days',$13) RETURNING id`,
+      [p.data.email, p.data.product, terms, p.data.maxUnitPrice, p.data.currency, p.data.country ?? null, confirm, stop, p.data.quantity, p.data.neededBy ?? null, p.data.company || null, p.data.details || null, consultantId])).rows[0].id;
+    const text = ['Request for quotation (BuySense RFQ)', ...(consultantId ? [`Via consultant code: ${String(p.data.ref).toUpperCase()}`] : []), `Company: ${p.data.company || '-'}`, `Product: ${p.data.product}`, `Quantity: ${p.data.quantity}`,
       `Max per unit: ${p.data.maxUnitPrice} ${p.data.currency}`, `Needed by: ${p.data.neededBy || '-'}`, `Deliver to: ${p.data.country || '-'}`, '', p.data.details || ''].join('\n');
     const enq = (await this.db.query(`INSERT INTO customer_enquiries (email, subject, body) VALUES ($1,$2,$3) RETURNING id`, [p.data.email, `RFQ: ${p.data.quantity} × ${p.data.product.slice(0, 100)}`, text])).rows[0].id;
     await this.db.query(`INSERT INTO agent_tasks (agent_code, created_by, kind, dedupe_key) VALUES ('A41','api','run_now',$1) ON CONFLICT (dedupe_key) DO NOTHING`, [`a41-enquiry:${enq}`]);
     const site = process.env.SITE_URL ?? 'https://buysense.online'; const brand = process.env.BRAND_NAME ?? 'BuySense';
     const sent = await sendMail(this.db, process.env, { kind: 'request_confirm', to: p.data.email, relatedId: id,
       subject: `Confirm your ${brand} RFQ: ${p.data.quantity} × ${p.data.product.slice(0, 50)}`,
-      text: `Someone (hopefully you) posted a request for quotation on ${brand}: ${p.data.quantity} × "${p.data.product}", up to ${p.data.maxUnitPrice} ${p.data.currency} per unit.\n\nConfirm it: ${site}/api/requests/confirm?token=${confirm}\n\nWithin about 20 minutes of confirming, we'll email first options: 2-3 candidate suppliers with public prices, marked as indicative and not yet verified. Then we invite suppliers to send firm quotes, and you can compare them at ${site}/account/rfqs. We never buy or accept a quote for you.\n\nStop at any time: ${site}/api/requests/stop?token=${stop}\n\nIf this was not you, ignore this email.\n\n${brand}`,
+      text: `Someone (hopefully you) posted a request for quotation on ${brand}: ${p.data.quantity} × "${p.data.product}", up to ${p.data.maxUnitPrice} ${p.data.currency} per unit.\n\nConfirm it: ${site}/api/requests/confirm?token=${confirm}\n\nAfter you confirm, we look for suppliers and aim to send quotes within 72 hours, compared by total landed cost. You can compare them at ${site}/account/rfqs. We never buy or accept a quote for you.\n\nStop at any time: ${site}/api/requests/stop?token=${stop}\n\nIf this was not you, ignore this email.\n\n${brand}`,
     });
     return { id, status: sent.status === 'sent' ? 'confirmation_sent' : 'confirmation_not_sent' };
   }

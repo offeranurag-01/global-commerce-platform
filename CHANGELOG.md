@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.19 — 21 Dec 2026 — Sales and import consultant programme
+Migration 0066_consultants.
+- D21g Owner 21 Dec 11:33 UTC: consultants worldwide send their clients' RFQs and import needs. Free sign-up at /partners/consultants (terms version 2026-12-21: 25% of the fee BuySense actually receives on completed deals, 12 months per client, client never pays more, no targets or exclusivity, payouts approved by the founder). Sign-up gives a code and a link /rfq/new?ref=CODE; RFQs with the code are linked (shopping_requests.consultant_id; rejected/suspended codes ignored).
+- D21g Admin → Procurement → Consultants: list with linked RFQs, Verify (note required) / Reject; owner action per new consultant; welcome and verified emails (kind consultant_notice, 72-hour wording).
+- D21g A37 partner outreach now targets import consultants, customs brokers, freight forwarders, independent sales agents and export-import advisers too, and invites them to the programme instead of asking for a call.
+- RFQ confirmation email no longer promises "about 20 minutes"; 72 hours is the only time promise.
+
 ## 0.12.18 — 21 Dec 2026 — Contact discovery first
 No migration.
 - D21f GMV strategy thread 21 Dec: outreach is starved of addresses (49 published emails from 55,293 companies, 26 buyers contacted). The crawler now follows the company's own contact, about, procurement, supplier/vendor and "work with us" links from its home page (e.g. /pages/contact-us), then the usual paths; up to 6 pages per site, same rules (own site, robots.txt, no-harvest notices, role addresses with mail servers).

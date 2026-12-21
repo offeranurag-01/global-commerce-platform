@@ -1,5 +1,13 @@
 # Test results
 
+## 21 Dec 2026 — 0.12.19 Consultant programme
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/api` | **111 / 111 pass** | consultant sign-up needs current terms, honeypot; code + owner action + welcome email (72 h, no "20 minutes"); repeat email never reveals the code; RFQ with ?ref links consultant, unknown/rejected codes ignored; admin verify needs a note, closes owner action, emails |
+| `@gacp/core` | **110 / 110 pass** | consultantShare from fee received (0 for none/negative); terms text has no placeholders |
+| `@gacp/worker` | **186 / 186 pass** | channel-partner email invites to /partners/consultants with 25% and 72 hours |
+| `@gacp/web` 33, `@gacp/server` 9 | pass | clean build |
+
 ## 21 Dec 2026 — 0.12.18 Contact discovery first
 | Suite | Result | Covers |
 |---|---|---|

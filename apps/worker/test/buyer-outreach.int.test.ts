@@ -55,12 +55,14 @@ describe('buyer outreach (T-item6)', () => {
     expect(composeBuyerOutreach({ name: 'Acme' }, 1, s, env, 'a@acme.com').text).toMatch(/last follow-up/);
   });
 
-  it('channel partners get a partnership note, not the pilot offer (GMV strategy)', () => {
+  it('channel partners get the consultant programme invite, not the pilot offer (GMV strategy, D21g)', () => {
     const m = composeBuyerOutreach({ name: 'Delta Sourcing', audience: 'channel_partner' }, 0, s, env, 'info@delta.com');
-    expect(m.subject).toMatch(/^Partnership/);
-    expect(m.text).toContain('20-minute call');
+    expect(m.subject).toMatch(/^Earn 25% of our fee/);
+    expect(m.text).toContain('[[Join free as a consultant|https://buysense.online/partners/consultants]]');
+    expect(m.text).toContain('72 hours');
     expect(m.text).not.toContain('pilot');
-    expect(composeBuyerOutreach({ name: 'Delta', audience: 'channel_partner' }, 1, s, env, 'a@delta.com').subject).toMatch(/^Re: Partnership/);
+    expect(m.text).not.toContain('20 minute');
+    expect(composeBuyerOutreach({ name: 'Delta', audience: 'channel_partner' }, 1, s, env, 'a@delta.com').subject).toMatch(/^Re: Earn 25%/);
   });
 
   it('focus: US every other hour, then GB/CA/AU/AE/SG only, never EU; 7 categories plus channel partners every 4th day', () => {

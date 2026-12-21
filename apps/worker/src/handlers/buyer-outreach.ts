@@ -12,6 +12,7 @@
  * appeared in the search results are kept, so invented entries are dropped.
  */
 import { llmComplete, llmConfigured, outreachStopToken, parseJsonFromText, sendMail, smtpConfig } from '@gacp/db';
+import { CONSULTANT_TERMS } from '@gacp/core';
 import type { AgentContext } from '../context.js';
 import { a37AiShare } from './ai-share.js';
 import { demandTopics, EXPLORE } from './demand-topics.js';
@@ -34,7 +35,8 @@ export { rampHealthProblem };
  */
 export const BUYER_SEGMENTS = ['packaging buyers', 'MRO and industrial supplies buyers', 'electronics components buyers', 'textiles and apparel brands',
   'home and gift retailers', 'IT hardware buyers', 'solar and electrical contractors and distributors'] as const;
-export const PARTNER_SEGMENTS = ['sourcing agents', 'procurement consultancies', 'trading houses'] as const;
+// Owner 21 Dec: sales and import consultants worldwide send client RFQs and earn a share of our fee (/partners/consultants).
+export const PARTNER_SEGMENTS = ['sourcing agents', 'import consultants', 'procurement consultancies', 'customs brokers', 'trading houses', 'freight forwarders', 'independent sales agents', 'export-import advisers'] as const;
 export const COUNTRY_ORDER = ['US', 'GB', 'CA', 'AU', 'AE', 'SG'] as const;
 
 /**
@@ -74,10 +76,13 @@ export function composeBuyerOutreach(p: { name: string; audience?: string }, ste
   const weDo = `**What we do for you**\n- **Supplier quotes within 72 hours** (we aim for 3 or more), compared by landed cost (price, shipping, duties and fees).\n- **It costs you nothing.** You only pay the supplier, and only if you decide to buy.`;
   const weNeed = `**What we need from you**\n- One product you buy: what it is, how many, and where to deliver.`;
   if (p.audience === 'channel_partner') {
-    if (step === 0) return { stop, subject: 'Partnership: supplier quotes for your clients within 72 hours',
-      text: `Hello ${p.name} team,\n\n**BuySense** (${host}) helps sourcing agents and trading houses get supplier quotes for their clients.\n\n**What we do for you**\n- **Post your clients' RFQs free of charge.**\n- **Supplier quotes within 72 hours**, compared by landed cost.\n- List your own supply as a supplier too.\n\n**What we need from you**\n- **A 20-minute call** to see whether there's a fit. Just reply with a time that suits you.\n\n${intro}${footer}` };
-    return { stop, subject: 'Re: Partnership: supplier quotes for your clients within 72 hours',
-      text: `Hello ${p.name} team,\n\nA short, last follow-up.\n\nIf a **20-minute call** about posting client RFQs on BuySense, or listing as a supplier, would be useful, **just reply with a time**.\n\nWe won't email again unless you reply.${footer}` };
+    // Owner 21 Dec: consultants send client RFQs with their own code and earn a share of our fee (terms in @gacp/core).
+    const share = `${Math.round(CONSULTANT_TERMS.share * 100)}%`;
+    const join = `[[Join free as a consultant|${site(env)}/partners/consultants]]`;
+    if (step === 0) return { stop, subject: `Earn ${share} of our fee on your clients' sourcing: quotes within 72 hours`,
+      text: `Hello ${p.name} team,\n\n**BuySense** (${host}) finds suppliers for your clients' import and purchase needs, any product or service.\n\n**What we do for you**\n- **Supplier quotes within 72 hours**, compared by landed cost (price, shipping, duties and fees).\n- **You earn ${share} of our fee** on every completed deal from a client you send, for ${CONSULTANT_TERMS.months} months. Your client never pays more.\n- Free to join. No targets, no exclusivity.\n\n**What we need from you**\n- Join free and send one client request with your own link.\n\n${join}\n\nOr simply **reply to this email** with questions.\n\n${intro}${footer}` };
+    return { stop, subject: `Re: Earn ${share} of our fee on your clients' sourcing: quotes within 72 hours`,
+      text: `Hello ${p.name} team,\n\nA short, last follow-up.\n\n- **${share} of our fee** on every completed deal from your clients.\n- **Supplier quotes within 72 hours.** Free to join.\n\n${join}\n\nWe won't email again unless you reply.${footer}` };
   }
   if (campaign) {
     if (step === 0) return { stop, subject: campaign.subject,
