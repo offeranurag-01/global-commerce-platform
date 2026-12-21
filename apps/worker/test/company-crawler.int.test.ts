@@ -59,6 +59,14 @@ describe('crawler rules', () => {
     expect(SOURCE_COUNTRIES.some((c) => EU.has(c))).toBe(false);
     expect(findCatalogueLink('<a href="/files/price-list.pdf">Download price list</a>', 'https://x.example')).toBe('https://x.example/files/price-list.pdf');
   });
+  it('follows the site\'s own contact/procurement links from the home page (21 Dec: contact discovery is the bottleneck)', async () => {
+    const { contactLinks } = await import('../src/handlers/company-crawler.js');
+    expect(contactLinks('<a href="/pages/contact-us">Contact</a><a href="https://other.example/contact">x</a><a href="/company/procurement">Suppliers</a><a href="/blog">Blog</a><a href="/brochure.pdf">contact</a>', 'https://linky.example'))
+      .toEqual(['/pages/contact-us', '/company/procurement']);
+    pages['https://linky.example/'] = { body: '<a href="/pages/get-in-touch">Get in touch</a>' };
+    pages['https://linky.example/pages/get-in-touch'] = { body: 'Write to sales@linky.example' };
+    expect(await crawlCompany('https://linky.example')).toMatchObject({ status: 'found', email: 'sales@linky.example', page: 'https://linky.example/pages/get-in-touch' });
+  });
   it('a site that blocks us in robots.txt is skipped; an address without mail servers is not used', async () => {
     expect((await crawlCompany('https://norobots.example')).status).toBe('blocked');
     pages['https://nomx.example/'] = { body: 'info@nomx.example' };

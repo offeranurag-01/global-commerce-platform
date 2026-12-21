@@ -1,5 +1,8 @@
 # Project status
 
+## 21 Dec 2026 — 0.12.18 contact discovery first
+Crawler follows own-site contact/procurement links (6 pages max); daily report item 11 shows email-found share and buyers contacted, flags STARVED.
+
 ## 21 Dec 2026 — 0.12.17 no fixed products or services
 Owner: explore any product/service. Demand topics (failed searches, RFQs, requests, CJ not_found gaps) drive A37 buyer search (rotation campaign/demand/explore) and A20 supplier search (every other day); Wikidata and SAM accept any industry.
 

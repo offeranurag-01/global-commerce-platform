@@ -60,7 +60,8 @@ describe('procurement Phase A', () => {
     const from = new Date(Date.now() - 86_400_000), to = new Date(Date.now() + 60_000);
     const { lines, data } = await procurementReport(db, { from, to });
     expect(data).toMatchObject({ programmesDiscovered: 2, suppliersDiscovered: 0, approvedPartnersTotal: 0, rfqs: 1, businessCustomers: 1, quotesDrafted: 1, quotesAwaitingOwner: 1, earlyAccess: 2 });
-    expect(lines).toHaveLength(13);
+    expect(lines).toHaveLength(14);
+    expect(lines[13]).toMatch(/Contact pipeline: crawled \d+ companies yesterday.*Buyers contacted yesterday \d+; \d+ buyer addresses waiting \(STARVED/);
     expect(lines[12]).toMatch(/GMV vs checkpoint: \d{4}-\d{2} so far USD 0\./);
     expect(lines[11]).toMatch(/GMV, orders placed through BuySense \(NOT revenue.*yesterday 0; last 365 days 0/);
     expect(lines.join('\n')).toContain('prospects, not partners');

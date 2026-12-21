@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.12.18 — 21 Dec 2026 — Contact discovery first
+No migration.
+- D21f GMV strategy thread 21 Dec: outreach is starved of addresses (49 published emails from 55,293 companies, 26 buyers contacted). The crawler now follows the company's own contact, about, procurement, supplier/vendor and "work with us" links from its home page (e.g. /pages/contact-us), then the usual paths; up to 6 pages per site, same rules (own site, robots.txt, no-harvest notices, role addresses with mail servers).
+- D21f Daily report item 11 "Contact pipeline": companies crawled yesterday, share with a published email (yesterday and all time), queue left, buyers contacted yesterday and addresses waiting, with STARVED when fewer than one day of the ramp is waiting.
+
 ## 0.12.17 — 21 Dec 2026 — No fixed products or services (owner: "for going to 1 billion we cant stop on some products only")
 No migration.
 - D21e Owner 21 Dec 09:36 UTC: agents explore any product or service and find buyers and suppliers for it. Demand topics (apps/worker/src/handlers/demand-topics.ts) come from real asks: site searches with 0-2 results, RFQs and "find it for me" requests (30 days), and product gaps A62 could not find at CJ (services and B2B items).

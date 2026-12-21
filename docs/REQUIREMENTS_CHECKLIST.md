@@ -654,6 +654,7 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 - [x] D21c Supplier terms 2026-12-21: no % in contract, fees agreed per project/deal; verify without fee; limits 0.5-10% — 0.12.15, migration 0065, packages/core/test/supplier-terms.test.ts, apps/api/test/supplier.int.test.ts
 - [x] D21d Crawler companies → emails: A37 never budget-paused (AI share per call), crawl every run in parallel, SAM buyers (role=buyer), Wikidata timeout — 0.12.16, apps/worker/test/buyer-outreach.int.test.ts, apps/worker/test/company-crawler.int.test.ts
 - [x] D21e No fixed products/services: demand topics drive A37 buyer search + A20 supplier search; any-industry crawler sources — 0.12.17, apps/worker/test/buyer-outreach.int.test.ts, apps/worker/test/company-crawler.int.test.ts
+- [x] D21f Contact discovery: crawler follows own-site contact/procurement links; daily contact-pipeline numbers with STARVED flag — 0.12.18, apps/worker/test/company-crawler.int.test.ts, apps/worker/test/procurement.int.test.ts
 - [x] D20 Admin → Directory: per-division counts, lists of suppliers/customers/businesses/leads with search, filters, details, audited CSV export — 0.12.5, apps/api/test/directory.int.test.ts
 - [ ] D19b Paid plans via PayPal subscriptions (awaiting founder OK per plan)
 - [x] D16d RFQ alerts to verified suppliers (daily digest, opt-out) — 0.9.10, apps/worker/test/rfq-alerts.int.test.ts
