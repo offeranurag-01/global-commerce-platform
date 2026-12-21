@@ -44,9 +44,11 @@ export function RfqForm({ defaultProduct, defaultDetails }: { defaultProduct?: s
     <form className="card space-y-5 p-6" onSubmit={async (e) => {
       e.preventDefault(); setState('sending');
       const f = new FormData(e.currentTarget); const s = (k: string) => String(f.get(k) ?? '').trim() || undefined;
+      const q = new URLSearchParams(window.location.search); // ad attribution only (utm tags from the link the buyer clicked)
       const res = await fetch('/api/rfq', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
         email: s('email'), company: s('company'), product: s('product'), details: s('details'), quantity: Number(f.get('quantity')),
-        maxUnitPrice: Number(f.get('maxUnitPrice')), currency: s('currency'), neededBy: s('neededBy'), country: s('country')?.toUpperCase(), website: s('website') }) });
+        maxUnitPrice: Number(f.get('maxUnitPrice')), currency: s('currency'), neededBy: s('neededBy'), country: s('country')?.toUpperCase(), website: s('website'),
+        utmSource: q.get('utm_source') ?? undefined, utmCampaign: q.get('utm_campaign') ?? undefined }) });
       const d = await res.json().catch(() => null);
       if (res.ok) { setSent(d?.status === 'confirmation_sent'); setState('ok'); }
       else { setState('err'); setMsg(d?.message ?? 'Please check the form and try again.'); }

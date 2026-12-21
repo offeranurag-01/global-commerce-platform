@@ -129,6 +129,11 @@ describe('divisions Phase 1', () => {
       const r = await request(http).post('/rfq').send(body).expect(201);
       const q = (await db.query(`SELECT kind, quantity, company, active, confirm_token FROM shopping_requests WHERE id=$1`, [r.body.id])).rows[0];
       expect(q).toMatchObject({ kind: 'business', quantity: 25, company: 'Acme Ltd', active: false });
+      // Ad attribution: plain utm tags are kept, anything else is dropped without rejecting the request.
+      const u = await request(http).post('/rfq').send({ ...body, email: 'ad@biz.test', utmSource: 'Meta', utmCampaign: 'b2b-pilot' }).expect(201);
+      expect((await db.query(`SELECT utm_source, utm_campaign FROM shopping_requests WHERE id=$1`, [u.body.id])).rows[0]).toEqual({ utm_source: 'meta', utm_campaign: 'b2b-pilot' });
+      const bad = await request(http).post('/rfq').send({ ...body, email: 'odd@biz.test', utmCampaign: '<script>' }).expect(201);
+      expect((await db.query(`SELECT utm_campaign FROM shopping_requests WHERE id=$1`, [bad.body.id])).rows[0].utm_campaign).toBeNull();
       expect(sent[0].text).toContain(`/api/requests/confirm?token=${q.confirm_token}`);
       expect(sent[0].text).toMatch(/never buy or accept a quote/);
       const e = (await db.query(`SELECT subject FROM customer_enquiries WHERE email='buyer@biz.test'`)).rows[0];

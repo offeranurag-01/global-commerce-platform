@@ -67,17 +67,20 @@ export class DivisionsController {
       quantity: z.number().int().positive().max(10_000_000), maxUnitPrice: z.number().positive().max(10_000_000), currency: z.string().regex(/^[A-Z]{3}$/),
       neededBy: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), country: Country.optional(), company: z.string().trim().max(200).optional(),
       website: z.string().max(0).optional(),
+      utmSource: z.string().optional(), utmCampaign: z.string().optional(),
     }).safeParse(body);
     if (!p.success) throw new BadRequestException('Please give the product, quantity, the most you would pay per unit and a valid email.');
+    // Ad attribution: keep the campaign only if it is a plain tag; anything else is dropped, never rejected.
+    const tag = (v?: string) => { const t = (v ?? '').toLowerCase().trim().slice(0, 60); return /^[a-z0-9_.-]+$/.test(t) ? t : null; };
     if (!smtpConfig(process.env)) throw new ServiceUnavailableException('Requests are not available yet. Please check back soon.');
     const recent = Number((await this.db.query(`SELECT count(*) n FROM shopping_requests WHERE email=$1 AND created_at > now() - interval '24 hours'`, [p.data.email])).rows[0].n);
     if (recent >= 5) throw new BadRequestException('You already have 5 new requests today. Please try again tomorrow.');
     const terms = searchTerms(p.data.product);
     if (!terms) throw new BadRequestException('Please name the product you need.');
     const confirm = randomBytes(24).toString('base64url'); const stop = randomBytes(24).toString('base64url');
-    const id = (await this.db.query(`INSERT INTO shopping_requests (email, request_text, terms, max_price, currency_code, country_code, confirm_token, stop_token, kind, quantity, needed_by, company, details, expires_at)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'business',$9,$10,$11,$12, now() + interval '30 days') RETURNING id`,
-      [p.data.email, p.data.product, terms, p.data.maxUnitPrice, p.data.currency, p.data.country ?? null, confirm, stop, p.data.quantity, p.data.neededBy ?? null, p.data.company || null, p.data.details || null])).rows[0].id;
+    const id = (await this.db.query(`INSERT INTO shopping_requests (email, request_text, terms, max_price, currency_code, country_code, confirm_token, stop_token, kind, quantity, needed_by, company, details, expires_at, utm_source, utm_campaign)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'business',$9,$10,$11,$12, now() + interval '30 days',$13,$14) RETURNING id`,
+      [p.data.email, p.data.product, terms, p.data.maxUnitPrice, p.data.currency, p.data.country ?? null, confirm, stop, p.data.quantity, p.data.neededBy ?? null, p.data.company || null, p.data.details || null, tag(p.data.utmSource), tag(p.data.utmCampaign)])).rows[0].id;
     const text = ['Request for quotation (BuySense RFQ)', `Company: ${p.data.company || '-'}`, `Product: ${p.data.product}`, `Quantity: ${p.data.quantity}`,
       `Max per unit: ${p.data.maxUnitPrice} ${p.data.currency}`, `Needed by: ${p.data.neededBy || '-'}`, `Deliver to: ${p.data.country || '-'}`, '', p.data.details || ''].join('\n');
     const enq = (await this.db.query(`INSERT INTO customer_enquiries (email, subject, body) VALUES ($1,$2,$3) RETURNING id`, [p.data.email, `RFQ: ${p.data.quantity} × ${p.data.product.slice(0, 100)}`, text])).rows[0].id;
