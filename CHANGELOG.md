@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.x — 21 Dec 2026 — AdSense fixes after the account review
+- /ads.txt used the wrong certification ID; now Google's TAG ID `f08c47fec0942fa0` (same line as the owner's other sites).
+- Privacy and cookie policies now disclose Google AdSense advertising cookies and how to opt out (required by AdSense policy). Still no ad script on the site.
+
 ## 0.12.12 — 19 Dec 2026 — Shorter outreach: what we do for you, what we need from you
 No migration.
 - D19s Owner 19 Dec 21:20 UTC: no verification clause; 72 hours is the one time promise (no "20 minutes"). Owner 21:10 UTC: a clean message, no download, saying in a few lines what we do for them and what we want from them. Buyer and supplier first emails now lead with one bold line, then "What we do for you" and "What we need from you" lists, one button and "or just reply". Emails are inline HTML + plain text (multipart/alternative); nothing is attached (checked with nodemailer's stream transport).
@@ -241,7 +245,7 @@ Owner: five divisions (Shop, Business, AI, RFQ, API) "which customers can identi
 
 ## 0.8.1 — 17 Dec 2026 — Google AdSense site ownership
 Owner: "yes add that in google ad sense" (buysense.online in the owner's existing AdSense account, publisher pub-7626800676408061).
-- /ads.txt: `google.com, pub-7626800676408061, DIRECT, f08c7922ca5dc8fd`.
+- /ads.txt: `google.com, pub-7626800676408061, DIRECT, f08c47fec0942fa0`.
 - `<meta name="google-adsense-account" content="ca-pub-7626800676408061">` on every page (env ADSENSE_ACCOUNT overrides).
 - Verification only: no AdSense ad script is loaded, so no ads show on any page (product pages stay clean). Showing ads later is a separate, opt-in change after Google approves the site.
 

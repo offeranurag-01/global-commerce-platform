@@ -31,6 +31,7 @@ export const LEGAL: Record<string, LegalDoc> = {
     'Price Watch: we keep the email, product, maximum price, brand and country you give us until the watch ends or you stop it, and use them only to email matching offers.',
     `Browser extension: on product pages of shopping websites (or when you click “Compare this page”) the ${B} extension sends the product name it reads from the page and the store’s country to ${B} to look up other offers. It collects no browsing history, no personal data and sets no cookies; turn it off in its popup at any time.`,
     `Website widgets: ${B} widgets shown on other websites load from our site in an iframe and set no cookies on those websites.`,
+    'Google ads: where Google AdSense ads appear on our pages, third-party vendors, including Google, use cookies to serve ads based on your prior visits to this and other websites. Google’s advertising cookies let it and its partners serve ads based on those visits. You can opt out of personalised advertising at https://www.google.com/settings/ads, or opt out of some third-party vendors’ cookies at https://www.aboutads.info/choices. Ads are kept off product and checkout pages.',
     'Retention: we keep data only as long as needed for the purpose or as the law requires. You can delete your account at any time.',
     'Your rights: access, correction, deletion, objection and withdrawal of consent, including under India’s Digital Personal Data Protection Act 2023 and, for EU/UK visitors, the GDPR. Contact ' + CONTACT + '.'] },
   terms: { title: 'Terms and conditions', body: [
@@ -49,6 +50,7 @@ export const LEGAL: Record<string, LegalDoc> = {
   cookies: { title: 'Cookie policy', body: [
     'Essential cookies: sign-in session, country selection and security. These are needed for the site to work. If you sign in to a shopper account we set a session cookie (bsid, up to 30 days) and a small marker (bs_in) that only tells the page to show “My account”.',
     'Analytics cookies: used only after you agree. You can change your choice at any time.',
+    'Advertising cookies: where Google AdSense ads appear, Google and its partners may set cookies to serve and measure ads (see our Privacy policy for how to opt out).',
     'Partner stores set their own cookies after you leave our site.'] },
   // Shipping and returns: final text approved by the owner on 17 Dec 2026 (decision card, "Approve as written").
   shipping: { title: 'Shipping policy', body: [
