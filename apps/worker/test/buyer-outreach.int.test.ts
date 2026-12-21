@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import pg from 'pg';
 import { migrate, seed, setMailTransportForTests, outreachStopToken } from '@gacp/db';
-import { buyerOutreach, recordBuyerReply, composeBuyerOutreach, buyerFocus, buyerDailyCap, rampHealthProblem, liveCampaigns, campaignFor, campaignFocus, topicWords, campaignShortOfProspects } from '../src/handlers/buyer-outreach.js';
+import { buyerOutreach, recordBuyerReply, composeBuyerOutreach, buyerFocus, buyerDailyCap, rampHealthProblem, liveCampaigns, campaignFor, campaignFocus, topicWords, campaignShortOfProspects, BUYER_SEGMENTS } from '../src/handlers/buyer-outreach.js';
 import { buyerCampaignStats, emailPlainText } from '@gacp/db';
 import { supplierOutreach } from '../src/handlers/outreach.js';
 import { setCrawlerFetchForTests, pageShowsEmail } from '../src/handlers/company-crawler.js';
@@ -67,14 +67,15 @@ describe('buyer outreach (T-item6)', () => {
     expect(composeBuyerOutreach({ name: 'Delta', audience: 'channel_partner' }, 1, s, env, 'a@delta.com').subject).toMatch(/^Re: Earn on your clients/);
   });
 
-  it('focus: US every other hour, then GB/CA/AU/AE/SG only, never EU; 7 categories plus channel partners every 4th day', () => {
+  it('focus: US every other hour, then GB/CA/AU/AE/SG only, never EU; 10 categories (incl. procurement, machinery, wholesale) plus channel partners every 4th day', () => {
     const all = ['US', 'CA', 'GB', 'AU', 'NZ', 'IN', 'AE', 'SG', 'DE'];
     const cs = Array.from({ length: 48 }, (_, h) => buyerFocus(new Date(Date.UTC(2026, 11, 17, h)), all).country);
     expect(cs.filter((c) => c === 'US')).toHaveLength(24);
     expect(new Set(cs)).toEqual(new Set(['US', 'GB', 'CA', 'AU', 'AE', 'SG']));
     const days = Array.from({ length: 28 }, (_, d) => buyerFocus(new Date(Date.UTC(2026, 11, d + 1, 10)), all));
     expect(days.filter((f) => f.audience === 'channel_partner')).toHaveLength(7);
-    expect(new Set(days.filter((f) => f.audience === 'buyer').map((f) => f.segment)).size).toBe(7);
+    const long = Array.from({ length: 56 }, (_, d) => buyerFocus(new Date(Date.UTC(2027, 0, d + 1, 10)), all));
+    expect(new Set(long.filter((f) => f.audience === 'buyer').map((f) => f.segment))).toEqual(new Set(BUYER_SEGMENTS));
     for (let h = 0; h < 24; h++) expect(['US', 'GB']).toContain(buyerFocus(new Date(Date.UTC(2026, 11, 17, h)), ['US', 'GB']).country);
   });
 

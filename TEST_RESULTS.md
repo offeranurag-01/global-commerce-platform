@@ -1,5 +1,10 @@
 # Test results
 
+## 21 Dec 2026 — 0.12.21 Procurement, machinery and wholesale buyers
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/worker` | **186 / 186 pass** | buyer rotation reaches all 10 segments incl. procurement, machinery, wholesale |
+
 ## 21 Dec 2026 — 0.12.20 Registering as
 | Suite | Result | Covers |
 |---|---|---|

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.21 — 21 Dec 2026 — Procurement, machinery and wholesale buyers
+No migration.
+- D21i Owner 21 Dec 12:39 UTC: A37 buyer rotation adds corporate procurement and purchasing departments, industrial machinery and equipment buyers, and wholesale and bulk purchasers (10 segments). A20 supplier search examples lead with industrial machinery and equipment and wholesale and bulk goods. Demand topics and open exploration still cover anything else.
+
 ## 0.12.20 — 21 Dec 2026 — "Registering as" at sign-up
 Migration 0067_account_registering_as.
 - D21h Owner 21 Dec 12:09 UTC: /account/signup asks "I'm registering as": customer, business buyer, supplier or service provider, or sales/import consultant (?as= preselects). Stored in users.registered_as and shown in /account/me. After the email code, business buyers go to /rfq/new, suppliers to /supplier, consultants to /partners/consultants, customers where they were going (an explicit ?next= still wins).

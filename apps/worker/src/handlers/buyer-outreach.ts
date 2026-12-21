@@ -33,7 +33,9 @@ export { rampHealthProblem };
  * trading houses), who get a partnership note instead of the pilot offer. Cap stays 25/day (more needs a new owner OK).
  */
 export const BUYER_SEGMENTS = ['packaging buyers', 'MRO and industrial supplies buyers', 'electronics components buyers', 'textiles and apparel brands',
-  'home and gift retailers', 'IT hardware buyers', 'solar and electrical contractors and distributors'] as const;
+  'home and gift retailers', 'IT hardware buyers', 'solar and electrical contractors and distributors',
+  // Owner 21 Dec 12:39 UTC: business procurement, industrial machinery and equipment, wholesale and bulk purchasing.
+  'corporate procurement and purchasing departments', 'industrial machinery and equipment buyers', 'wholesale and bulk purchasers (distributors, resellers, importers)'] as const;
 // Owner 21 Dec: sales and import consultants worldwide send client RFQs and earn a share of our fee (/partners/consultants).
 export const PARTNER_SEGMENTS = ['sourcing agents', 'import consultants', 'procurement consultancies', 'customs brokers', 'trading houses', 'freight forwarders', 'independent sales agents', 'export-import advisers'] as const;
 export const COUNTRY_ORDER = ['US', 'GB', 'CA', 'AU', 'AE', 'SG'] as const;
