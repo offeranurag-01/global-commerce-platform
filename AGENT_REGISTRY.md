@@ -44,7 +44,7 @@ Schedules below are defaults (UTC unless noted). The live schedule is in `agent_
 | A34 | Pinterest Marketing | marketing | `35 * * * *` | flag `SOCIAL_PUBLISHING_ENABLED`; env `PINTEREST_ACCESS_TOKEN`; env `PINTEREST_BOARD_ID` | no | no | ✅ implemented |
 | A35 | LinkedIn Marketing | marketing | `0 19 * * 1-5` | flag `SOCIAL_PUBLISHING_ENABLED`; env `LINKEDIN_ACCESS_TOKEN` | no | no | ⏳ not yet |
 | A36 | Email Marketing | marketing | `45 * * * *` | flag `EMAIL_MARKETING_ENABLED`; env `SMTP_PASSWORD` | no | no | ✅ implemented |
-| A37 | Partnership Marketing | marketing | `20 14-22 * * 1-5` | env `LLM_API_KEY` | yes | no | ✅ implemented |
+| A37 | Partnership Marketing | marketing | `20 * * * *` | env `LLM_API_KEY` | yes | no | ✅ implemented |
 | A38 | Referral Management | marketing | `0 22 * * *` | — | no | no | ✅ implemented |
 | A39 | Advertising Management | marketing | `20 * * * *` | flag `PAID_ADVERTISING_ENABLED`; env `META_ADS_ACCESS_TOKEN`; env `META_AD_ACCOUNT_ID`; env `META_PAGE_ID` | no | no | ✅ implemented |
 | A40 | AI Shopping Assistant | customer_ops | `20 * * * *` | env `LLM_API_KEY` | yes | no | ✅ implemented |
