@@ -1,8 +1,13 @@
 # Changelog
 
-## 0.8.x — 21 Dec 2026 — AdSense fixes after the account review
+## 0.12.14 — 21 Dec 2026 — AdSense fixes after the account review
 - /ads.txt used the wrong certification ID; now Google's TAG ID `f08c47fec0942fa0` (same line as the owner's other sites).
 - Privacy and cookie policies now disclose Google AdSense advertising cookies and how to opt out (required by AdSense policy). Still no ad script on the site.
+
+## 0.12.13 — 21 Dec 2026 — Buyer discovery feeds the campaigns (paper, testing, packaging)
+No migration.
+- D21a Live data 21 Dec: 22 buyer prospects in total, all US, 20 sends in 7 days, 0 under any campaign. Causes: (1) the free crawler (SAM, US only) found buyers most runs, so the AI search that targets campaigns was skipped; (2) crawler prospects carry our seven category names, never a campaign's free-text segment, so none matched a campaign; (3) the AI search asked only for USD 50M-2B companies and dropped every find whose site wasn't among the few search-result URLs.
+- D21a Fixes: a live campaign with fewer than 10 waiting prospects gets its own AI search every hourly run (rotating country/segment), even when the crawler found buyers; campaign searches look for importers, distributors, wholesalers, manufacturers and retailers that buy the product (any size); a prospect joins a campaign on a shared product word (e.g. "paper"); an AI-reported email is accepted when we fetch the company's own page and see the address there (stronger than the old search-result check, which remains as a fallback). Discovery errors (e.g. the daily AI budget) now show in the A37 run result.
 
 ## 0.12.12 — 19 Dec 2026 — Shorter outreach: what we do for you, what we need from you
 No migration.

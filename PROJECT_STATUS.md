@@ -1,5 +1,8 @@
 # Project status
 
+## 21 Dec 2026 — 0.12.13 buyer discovery feeds campaigns
+Campaigns got 0 sends: discovery now searches for each campaign that is short of prospects and matches crawler prospects by product word. Open question for owner: shared AI budget USD 1.50/day may cap discovery.
+
 ## 19 Dec 2026 — 0.12.12 shorter outreach copy
 Owner: clean message, no download, what we do for them / what we want. Outreach rewritten as "What we do for you" / "What we need from you". Inline HTML, no attachments.
 
