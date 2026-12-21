@@ -206,6 +206,12 @@ export async function procurementReport(db: pg.Pool, p: { from: Date; to: Date }
   // Buyer-email campaigns (daily tactics): shown with the experiments so they are judged the same way.
   const campaigns = await buyerCampaignStats(db).catch(() => []);
   const campaignText = campaigns.length ? ` Email campaigns: ${campaigns.map((c) => `${c.campaign} (${c.sent} sent to ${c.prospects} companies, ${c.replies} replies, ${c.stops} opt-outs, ${c.rfqs} RFQs)`).join('; ')}.` : '';
+  // 21 Dec (GMV thread): contact discovery is the bottleneck, so the two pipeline numbers are reported every day.
+  const crawl = (await db.query(`SELECT count(*) FILTER (WHERE checked_at >= $1 AND checked_at < $2)::int crawled, count(*) FILTER (WHERE checked_at >= $1 AND checked_at < $2 AND status='found')::int found,
+      count(*) FILTER (WHERE checked_at IS NOT NULL)::int crawled_all, count(*) FILTER (WHERE status='found')::int found_all, count(*) FILTER (WHERE status='queued')::int queued FROM company_candidates`, [p.from, p.to])).rows[0];
+  const buyerSent = Number((await db.query(`SELECT count(*) n FROM outreach_log WHERE direction='out' AND status='sent' AND buyer_prospect_id IS NOT NULL AND sent_at >= $1 AND sent_at < $2`, [p.from, p.to])).rows[0].n);
+  const buyerWaiting = Number((await db.query(`SELECT count(*) n FROM buyer_prospects WHERE status='prospect' AND contact_email IS NOT NULL`)).rows[0].n);
+  const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 1000) / 10}%` : 'n/a');
   const lines = [
     'PROCUREMENT (your 17 Dec mandate). Real rows only; 0 means none recorded.',
     `  1. New qualified prospects: ${data.suppliersDiscovered} suppliers, ${data.programmesDiscovered} affiliate programmes (prospects, not partners); supplier registrations ${data.supplierRegistrations}, verified by you ${data.suppliersVerified}.`,
@@ -220,8 +226,9 @@ export async function procurementReport(db: pg.Pool, p: { from: Date; to: Date }
     `  10. Experiments: ${experiments.length ? experiments.map((e) => `${e.name} (${e.metric.replace(/_/g, ' ')} ${e.result ?? 0}${e.target != null ? `/${e.target}` : ''}, ${e.decision})`).join('; ') : 'none running'}.${campaignText}`,
     gmvLine(gmvDay, gmvYear),
     gmvCheckpointLine(monthStart.toISOString().slice(0, 7), gmvMonth),
+    `  11. Contact pipeline: crawled ${crawl.crawled} companies yesterday, published email found for ${crawl.found} (${pct(crawl.found, crawl.crawled)}); all time ${crawl.found_all} of ${crawl.crawled_all} (${pct(crawl.found_all, crawl.crawled_all)}), ${crawl.queued} still queued. Buyers contacted yesterday ${buyerSent}; ${buyerWaiting} buyer addresses waiting${buyerWaiting < 75 ? ' (STARVED: fewer addresses than one day of the ramp)' : ''}.`,
   ];
-  return { lines, data: { ...data, orders, aiUsd, experiments, blockers, gmvDay, gmvYear } };
+  return { lines, data: { ...data, orders, aiUsd, experiments, blockers, gmvDay, gmvYear, contactPipeline: { ...crawl, buyerSent, buyerWaiting } } };
 }
 
 /**

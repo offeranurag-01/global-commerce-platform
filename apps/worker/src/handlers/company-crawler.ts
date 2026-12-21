@@ -105,7 +105,24 @@ export function findCatalogueLink(html: string, origin: string): string | null {
   return null;
 }
 
-/** Up to 4 pages of the company's own site. */
+/** Same-site links that usually show a business address: contact, about, procurement, suppliers/vendors, work with us. */
+export function contactLinks(html: string, origin: string, max = 3): string[] {
+  const out: string[] = []; const host = new URL(origin).hostname.replace(/^www\./, '');
+  for (const m of html.matchAll(/<a\b[^>]*href=["']([^"'#]+)["'][^>]*>([\s\S]{0,120}?)<\/a>/gi)) {
+    const label = `${m[2]!.replace(/<[^>]+>/g, ' ')} ${m[1]}`;
+    if (!/contact|about|procure|purchas|supplier|vendor|work[- ]?with[- ]?us|enquir|inquir|get[- ]in[- ]touch|reach[- ]us|locations?|offices?/i.test(label)) continue;
+    try {
+      const u = new URL(m[1]!, origin);
+      if (!/^https?:$/.test(u.protocol) || u.hostname.replace(/^www\./, '') !== host || /\.(pdf|jpe?g|png|zip|docx?)$/i.test(u.pathname)) continue;
+      const path = u.pathname + u.search;
+      if (path !== '/' && !out.includes(path)) out.push(path);
+    } catch { /* skip */ }
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+/** Up to 6 pages of the company's own site: home, contact/about pages linked from it, then the usual paths. */
 export async function crawlCompany(website: string): Promise<CrawlResult> {
   let base: URL; try { base = new URL(website); if (!/^https?:$/.test(base.protocol)) return { status: 'error', note: 'bad url' }; } catch { return { status: 'error', note: 'bad url' }; }
   const origin = `https://${base.hostname}`; const host = base.hostname.replace(/^www\./, '').toLowerCase();
@@ -113,13 +130,19 @@ export async function crawlCompany(website: string): Promise<CrawlResult> {
   const robotsTxt = robots && robots.status < 400 ? robots.text : '';
   if (robotsTxt && !robotsAllows(robotsTxt, '/')) return { status: 'blocked', note: 'robots.txt disallows' };
   let reached = false; let catalogue: string | null = null;
-  for (const path of ['/', '/contact', '/contact-us', '/about']) {
-    if (robotsTxt && !robotsAllows(robotsTxt, path)) continue;
+  // 21 Dec (GMV thread: contact discovery is the bottleneck): after the home page, follow the site's own contact/about/
+  // procurement/supplier links (often /pages/contact, /contact.html, /company/contact-us), then the usual paths; max 6 pages.
+  const paths = ['/', '/contact', '/contact-us', '/about']; let tried = 0;
+  for (let i = 0; i < paths.length && tried < 6; i++) {
+    const path = paths[i]!;
+    if (robotsTxt && !robotsAllows(robotsTxt, path.split('?')[0]!)) continue;
+    tried++;
     const page = await get(`${origin}${path}`);
     if (!page || page.status >= 400) continue;
     reached = true;
     if (NO_HARVEST.test(page.text)) return { status: 'blocked', note: 'site asks not to collect or use its addresses' };
     catalogue ??= findCatalogueLink(page.text, origin);
+    if (path === '/') paths.splice(1, 0, ...contactLinks(page.text, origin).filter((x) => !paths.includes(x)));
     const emails = extractRoleEmails(page.text, host);
     for (const e of emails) {
       if (await mxImpl(e.split('@')[1]!)) return { status: 'found', email: e, page: `${origin}${path}`, ...(catalogue ? { catalogue } : {}) };

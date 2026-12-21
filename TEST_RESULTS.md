@@ -1,5 +1,11 @@
 # Test results
 
+## 21 Dec 2026 — 0.12.18 Contact discovery first
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/worker` | **186 / 186 pass** | contact links found on the home page (same site only, no files); email found on a linked "get in touch" page; report item 11 with STARVED flag |
+| `@gacp/core` 107, `@gacp/api` 108, `@gacp/web` 33, `@gacp/server` 9 | pass | clean build |
+
 ## 21 Dec 2026 — 0.12.17 No fixed products or services
 | Suite | Result | Covers |
 |---|---|---|
