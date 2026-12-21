@@ -69,6 +69,10 @@ export async function loadBuyer(db: pg.Pool, req: Request): Promise<BuyerUser | 
   return row ? { id: row.id, email: row.email, sessionId: row.sid } : null;
 }
 
+/** What someone registers as (owner 21 Dec 2026), and where they go right after sign-up. */
+export const REGISTERING_AS = ['customer', 'business', 'supplier', 'consultant'] as const;
+const NEXT_STEP: Record<string, string | null> = { customer: null, business: '/rfq/new', supplier: '/supplier', consultant: '/partners/consultants' };
+
 @Controller('account')
 export class AccountController {
   constructor(@InjectPool() private db: pg.Pool) {}
@@ -152,7 +156,8 @@ export class AccountController {
   @Post('signup') @HttpCode(200) @Throttle(AUTH_LIMIT)
   async signup(@Body() body: unknown, @Req() req: Request) {
     const p = z.object({ name: Name, email: Email, password: Password, country: Country, phone: Phone,
-      marketing: z.boolean().optional(), website: z.string().max(0).optional() }).safeParse(body);
+      marketing: z.boolean().optional(), website: z.string().max(0).optional(),
+      registeringAs: z.enum(REGISTERING_AS).optional() }).safeParse(body); // owner 21 Dec: "registering as" dropdown
     if (!p.success) bad(p.error);
     const d = p.data;
     if (!(await this.db.query(`SELECT 1 FROM countries WHERE code=$1`, [d.country])).rowCount) throw new BadRequestException('Please choose your country.');
@@ -168,7 +173,7 @@ export class AccountController {
     }
     const passwordHash = await hashPassword(d.password, MIN_PASSWORD);
     const id = await this.sendCode('signup', d.email, { send: true, ip: req.ip,
-      payload: { name: d.name, passwordHash, country: d.country, phone: d.phone || null, marketing: !!d.marketing } });
+      payload: { name: d.name, passwordHash, country: d.country, phone: d.phone || null, marketing: !!d.marketing, registeringAs: d.registeringAs ?? 'customer' } });
     return { challengeId: id, resendAfterSeconds: RESEND_SECONDS };
   }
 
@@ -176,12 +181,13 @@ export class AccountController {
   async signupVerify(@Body() body: unknown, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const c = await this.checkCode(body, 'signup');
     if (!c.payload) throw new BadRequestException('That code is not right.');
-    const d = c.payload as { name: string; passwordHash: string; country: string; phone: string | null; marketing: boolean };
+    const d = c.payload as { name: string; passwordHash: string; country: string; phone: string | null; marketing: boolean; registeringAs?: string };
     const currency = (await this.db.query(`SELECT currency_code FROM countries WHERE code=$1`, [d.country])).rows[0]?.currency_code ?? null;
     let userId: string;
     try {
-      userId = (await this.db.query(`INSERT INTO users (email, password_hash, display_name, country_code, currency_code, phone, email_verified_at, is_admin)
-        VALUES ($1,$2,$3,$4,$5,$6, now(), false) RETURNING id`, [c.email, d.passwordHash, d.name, d.country, currency, d.phone])).rows[0].id;
+      userId = (await this.db.query(`INSERT INTO users (email, password_hash, display_name, country_code, currency_code, phone, email_verified_at, is_admin, registered_as)
+        VALUES ($1,$2,$3,$4,$5,$6, now(), false, $7) RETURNING id`, [c.email, d.passwordHash, d.name, d.country, currency, d.phone,
+        (REGISTERING_AS as readonly string[]).includes(d.registeringAs ?? '') ? d.registeringAs : 'customer'])).rows[0].id;
     } catch (e) {
       if ((e as { code?: string }).code === '23505') throw new BadRequestException('An account with this email already exists. Please sign in.');
       throw e;
@@ -192,7 +198,7 @@ export class AccountController {
       ON CONFLICT (email, channel) DO UPDATE SET status='opted_in', user_id=EXCLUDED.user_id, source=EXCLUDED.source, changed_at=now()`, [c.email, userId, req.ip ?? null]);
     await audit(this.db, userId, 'buyer_signup', 'user', userId, undefined, req.ip);
     await this.startSession(userId, req, res);
-    return { ok: true };
+    return { ok: true, next: NEXT_STEP[d.registeringAs ?? 'customer'] ?? null };
   }
 
   // ───────────── login (password + email code) ─────────────
@@ -266,11 +272,11 @@ export class AccountController {
   @Get('me')
   async profile(@Req() req: Request) {
     const u = await this.me(req);
-    const r = (await this.db.query(`SELECT u.email, u.display_name, u.phone, u.country_code, u.currency_code, u.created_at,
+    const r = (await this.db.query(`SELECT u.email, u.display_name, u.phone, u.country_code, u.currency_code, u.created_at, u.registered_as,
         (SELECT status FROM marketing_consent m WHERE m.email=u.email AND m.channel='email') marketing
       FROM users u WHERE u.id=$1`, [u.id])).rows[0];
     return { email: r.email, name: r.display_name, phone: r.phone, country: r.country_code?.trim() ?? null, currency: r.currency_code?.trim() ?? null,
-      memberSince: r.created_at, marketing: r.marketing === 'opted_in' };
+      memberSince: r.created_at, marketing: r.marketing === 'opted_in', registeredAs: r.registered_as ?? 'customer' };
   }
 
   @Patch('profile') @Throttle(AUTH_LIMIT)

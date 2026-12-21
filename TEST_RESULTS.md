@@ -1,5 +1,11 @@
 # Test results
 
+## 21 Dec 2026 — 0.12.20 Registering as
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/api` | **113 / 113 pass** | registering-as stored; next step per kind (supplier → /supplier, consultant → /partners/consultants, business → /rfq/new, customer → none); unknown kind refused |
+| `@gacp/core` 109, `@gacp/worker` 186, `@gacp/web` 33, `@gacp/server` 9 | pass | clean build |
+
 ## 21 Dec 2026 — 0.12.19 Consultant programme
 | Suite | Result | Covers |
 |---|---|---|

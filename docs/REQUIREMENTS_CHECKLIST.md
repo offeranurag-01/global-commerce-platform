@@ -656,6 +656,7 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 - [x] D21e No fixed products/services: demand topics drive A37 buyer search + A20 supplier search; any-industry crawler sources — 0.12.17, apps/worker/test/buyer-outreach.int.test.ts, apps/worker/test/company-crawler.int.test.ts
 - [x] D21f Contact discovery: crawler follows own-site contact/procurement links; daily contact-pipeline numbers with STARVED flag — 0.12.18, apps/worker/test/company-crawler.int.test.ts, apps/worker/test/procurement.int.test.ts
 - [x] D21g Sales and import consultant programme: sign-up + code, RFQ ref linking, plain requirement without RFQ, share agreed per deal (no %), admin verify, partner outreach invite; payouts manual (founder) — 0.12.19, migration 0066, apps/api/test/consultant.int.test.ts, packages/core/test/consultants.test.ts, apps/worker/test/buyer-outreach.int.test.ts
+- [x] D21h Sign-up "registering as" dropdown (customer/business/supplier/consultant) with next step per kind — 0.12.20, migration 0067, apps/api/test/account.int.test.ts
 - [x] D20 Admin → Directory: per-division counts, lists of suppliers/customers/businesses/leads with search, filters, details, audited CSV export — 0.12.5, apps/api/test/directory.int.test.ts
 - [ ] D19b Paid plans via PayPal subscriptions (awaiting founder OK per plan)
 - [x] D16d RFQ alerts to verified suppliers (daily digest, opt-out) — 0.9.10, apps/worker/test/rfq-alerts.int.test.ts

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.20 — 21 Dec 2026 — "Registering as" at sign-up
+Migration 0067_account_registering_as.
+- D21h Owner 21 Dec 12:09 UTC: /account/signup asks "I'm registering as": customer, business buyer, supplier or service provider, or sales/import consultant (?as= preselects). Stored in users.registered_as and shown in /account/me. After the email code, business buyers go to /rfq/new, suppliers to /supplier, consultants to /partners/consultants, customers where they were going (an explicit ?next= still wins).
+
 ## 0.12.19 — 21 Dec 2026 — Sales and import consultant programme
 Migration 0066_consultants.
 - D21g Owner 21 Dec 11:33 UTC: consultants worldwide send their clients' RFQs and import needs. Free sign-up at /partners/consultants (terms version 2026-12-21, owner card "Agreed per deal, no %": no fixed percentage; each share agreed in writing per deal out of BuySense's fee, client never pays more, no targets or exclusivity, payouts approved by the founder). Sign-up gives a code and a link /rfq/new?ref=CODE; RFQs with the code are linked (shopping_requests.consultant_id; rejected/suspended codes ignored).

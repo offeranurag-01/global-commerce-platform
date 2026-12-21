@@ -1,5 +1,8 @@
 # Project status
 
+## 21 Dec 2026 — 0.12.20 registering as
+Sign-up dropdown (customer / business / supplier / consultant) stored on the account; each goes to its next step. Owner then said: no new features until demand appears.
+
 ## 21 Dec 2026 — 0.12.19 consultant programme
 Consultants sign up free at /partners/consultants, get a code and RFQ link; their RFQs and plain requirements (no RFQ needed) are linked; share agreed per deal in writing, no fixed % (owner card). Owner verifies in Admin → Procurement → Consultants. A37 partner emails invite consultants, brokers and forwarders. No payouts automated.
 
