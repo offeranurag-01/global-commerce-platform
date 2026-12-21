@@ -18,6 +18,7 @@ import { supplierOutreach, acceptableContactEmail } from './outreach.js';
 import { buyerOutreach } from './buyer-outreach.js';
 import { a37AiShare } from './ai-share.js';
 import { demandTopics } from './demand-topics.js';
+import { matchSellersToRfqs } from './seller-match.js';
 import { tradeSectorFor } from '@gacp/core';
 
 const day = (d: Date) => d.toISOString().slice(0, 10);
@@ -190,6 +191,8 @@ export const partnershipMarketing: AgentHandler = async (ctx) => {
   // 21 Dec: A37 runs every hour, every day (owner: all agents 24/7). Emails go out only in the business-hours window; outside it
   // buyer discovery keeps filling the campaigns so the next window starts with prospects ready.
   const window = sendWindow(ctx.now);
+  // Owner 21 Dec 12:58 UTC: buyers that sell what a real RFQ asks for become supplier prospects (matched sellers are emailed first).
+  const sellerMatch = await matchSellersToRfqs(ctx).catch(async (e) => { await ctx.log('warn', 'RFQ seller match failed', { error: (e as Error).message }); return null; });
   const outreach = window ? await supplierOutreach(ctx) : { skipped: 'outside the sending window (06-22 UTC)' };
   // Buyer outreach (owner item 6, approved 17 Dec 2026: 25 a day worldwide, no EU). A failure here never stops supplier outreach.
   const buyers = await buyerOutreach(ctx, { send: window }).catch(async (e) => { await ctx.log('warn', 'buyer outreach failed', { error: (e as Error).message }); return { error: (e as Error).message }; });
@@ -202,12 +205,12 @@ export const partnershipMarketing: AgentHandler = async (ctx) => {
   const ideas = st.ideasDone === day(ctx.now) || tries >= 3 || !(await aiRoom()) ? undefined
     : await ctx.setState({ ideasTried: day(ctx.now), ideasTries: tries + 1 }).then(() => growthIdeas(ctx)).then(async (r) => { await ctx.setState({ ideasDone: day(ctx.now) }); return r; }).catch(async (e) => { await ctx.log('warn', 'growth ideas failed', { error: (e as Error).message }); return { error: (e as Error).message }; });
   const due = ctx.now.getUTCDay() === 2 && ctx.now.getUTCHours() >= 21 && (!st.lastResearchAt || ctx.now.getTime() - new Date(st.lastResearchAt).getTime() > 6 * 86_400_000);
-  if (!due || !(await aiRoom())) return { outreach, buyers, ideas };
+  if (!due || !(await aiRoom())) return { outreach, buyers, ideas, sellerMatch };
   const cats = (await ctx.db.query(`SELECT c.name FROM categories c JOIN products p ON p.category_id=c.id AND p.status='active' WHERE c.parent_id IS NULL GROUP BY c.name ORDER BY count(*) DESC LIMIT 3`)).rows.map((r) => r.name as string);
   const research_ = await research(ctx, 'A37', `Find up to 8 US-focused blogs, newsletters or independent creators (not YouTube or LinkedIn) about ${cats.join(', ') || 'shopping deals'} that publicly invite product submissions, guest posts or partnerships, so a new deals and comparison site could work with them.`,
     'Partner ideas from web research', 'Look at each one. If you want to work with one, tell me and I will draft a short, honest first message for you to send yourself. Nothing is sent automatically.');
   await ctx.setState({ lastResearchAt: ctx.now.toISOString() });
-  return { outreach, buyers, ideas, research: research_ };
+  return { outreach, buyers, ideas, sellerMatch, research: research_ };
 };
 
 export const shoppingAssistant: AgentHandler = async (ctx) => {

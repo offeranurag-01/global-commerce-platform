@@ -208,7 +208,7 @@ export function sourceUrl(c: { source: string; external_id: string }): string {
 }
 
 /** Crawl queued companies within a time box; found contacts become buyer or supplier prospects. */
-export async function crawlCandidates(ctx: AgentContext, maxCompanies = Number(process.env.CRAWL_MAX_COMPANIES ?? 120), timeBoxMs = 150_000, concurrency = Number(process.env.CRAWL_CONCURRENCY ?? 8)): Promise<{ crawled: number; found: number; buyers: number; suppliers: number }> {
+export async function crawlCandidates(ctx: AgentContext, maxCompanies = Number(process.env.CRAWL_MAX_COMPANIES ?? 300), timeBoxMs = 150_000, concurrency = Number(process.env.CRAWL_CONCURRENCY ?? 16)): Promise<{ crawled: number; found: number; buyers: number; suppliers: number }> {
   const started = Date.now(); let crawled = 0, found = 0, buyers = 0, suppliers = 0;
   // Sources and roles take turns (Wikidata worldwide, SAM.gov US; buyers and suppliers): within each, priority countries first.
   const rows = (await ctx.db.query(`SELECT * FROM (SELECT c.*, row_number() OVER (PARTITION BY c.source, c.role
@@ -226,8 +226,9 @@ export async function crawlCandidates(ctx: AgentContext, maxCompanies = Number(p
     if (r.status !== 'found') return;
     found++;
     if (c.role === 'buyer') {
-      const ins = await ctx.db.query(`INSERT INTO buyer_prospects (name, website, host, country_code, segment, needs, contact_email, contact_source, discovered_by, audience)
-        VALUES ($1,$2,$3,$4,$5,'{}',$6,$7,'A37-crawl','buyer') ON CONFLICT (host) DO NOTHING`, [c.name, c.website, c.host, c.country_code, c.segment, r.email, r.page]);
+      // Owner 21 Dec 12:58 UTC: a buyer can also be a seller of its own products; keep what it does (registry industry).
+      const ins = await ctx.db.query(`INSERT INTO buyer_prospects (name, website, host, country_code, segment, needs, contact_email, contact_source, discovered_by, audience, sells)
+        VALUES ($1,$2,$3,$4,$5,'{}',$6,$7,'A37-crawl','buyer',$8) ON CONFLICT (host) DO NOTHING`, [c.name, c.website, c.host, c.country_code, c.segment, r.email, r.page, [String(c.segment ?? '').replace(/ (buyers|brands|retailers|contractors and distributors)$/, ''), String(c.industry ?? '')].filter((x) => x && !/^NAICS /.test(x)).map((x) => x.slice(0, 80)).slice(0, 2)]);
       if (ins.rowCount) buyers++;
     } else {
       const kind = /wholesal/i.test(c.industry ?? '') ? 'wholesaler' : /distribut/i.test(c.industry ?? '') ? 'distributor' : 'manufacturer';

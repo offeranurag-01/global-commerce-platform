@@ -3,7 +3,7 @@
 ## 21 Dec 2026 — 0.12.22 Maximum outreach
 | Suite | Result | Covers |
 |---|---|---|
-| `@gacp/worker` | **186 / 186 pass** | migration sets 400/day both streams, reserve 200; hard ceiling 400; holds still cap; sending window includes Saturday |
+| `@gacp/worker` | **187 / 187 pass** | migration sets 600/day buyers, 200/day suppliers, reserve 200; hard ceiling 600; holds still cap; sending window includes Saturday; RFQ "kraft paper" adds only the buyer that sells it as supplier prospect (A37-rfq-match), once per RFQ; report line shows fresh addresses vs 1,000 floor |
 | `@gacp/api` 113, `@gacp/core` 109 | pass | clean build |
 
 ## 21 Dec 2026 — 0.12.21 Every trade and item

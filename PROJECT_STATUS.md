@@ -1,7 +1,7 @@
 # Project status
 
 ## 21 Dec 2026 — 0.12.22 max outreach
-400/day buyers + 400/day suppliers, every day 06-22 UTC, 200 reserved; holds unchanged. Real limit = published addresses found (report items 11-12).
+600/day buyers + 200/day suppliers (owner 21 Dec), every day 06-22 UTC, 200 reserved; holds unchanged. Discovery never capped: floor 1,000 fresh published addresses/day shown in report item 12; crawl 300 sites/hr. Buyers record what they sell; a confirmed RFQ matching it adds them as supplier prospects (A37-rfq-match), no blanket pitch. Real limit = published addresses found.
 
 ## 21 Dec 2026 — 0.12.21 every trade and item
 Owner standing rule: no fixed products. A37/A20 rotate over 56 trade sectors (all HS goods sections + software, AI, services) plus demand topics and exploration; generic "anything you buy / list anything you sell" emails; report item 12 search breadth. Next proposed: open-demand scan (public tenders/buy leads) matched to suppliers.

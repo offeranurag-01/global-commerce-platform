@@ -2,7 +2,9 @@
 
 ## 0.12.22 — 21 Dec 2026 — Maximum outreach every day
 Migration 0068_max_outreach.
-- D21j Owner 21 Dec 12:52 UTC: "daily max emails should go now". Buyer stream (incl. partners and consultants) and supplier stream may each send 400 a day from today (was 75 +5/day ramp, ceiling 250); any ramp hold cleared. Emails go every day 06-22 UTC (weekends included). Mailbox reserve for replies and site emails 200 of Hostinger's 1,000/24h; mailboxRoom still stops outreach before the limit. Auto-holds on bounces >3%, complaints >0.1% and throttling unchanged.
+- D21j Owner 21 Dec 12:52-12:59 UTC: "daily max emails should go now", "buyers 600 now and suppliers 200". Buyer stream (incl. partners and consultants) sends up to 600 a day and the supplier stream up to 200 a day from today (was 75 +5/day ramp, ceiling 250); any ramp hold cleared; hard ceiling 600. Emails go every day 06-22 UTC (weekends included). Mailbox reserve for replies and site emails 200 of Hostinger's 1,000/24h; mailboxRoom still stops outreach before the limit. Auto-holds on bounces >3%, complaints >0.1% and throttling unchanged.
+- D21j Owner: "at least 1000 fresh emails a day ... don't stop collecting". A37 buyer discovery now runs every hour whatever the send queue (only sending is capped); crawler checks up to 300 company sites an hour, 16 at a time (was 120/8). Daily report item 12 shows fresh published addresses found yesterday against the 1,000/day floor and flags BELOW FLOOR.
+- D21j Owner: "buyers can be our sellers ... when we get any their product enquiry we will contact them". Buyer prospects record what they make or sell (`buyer_prospects.sells`). New A37 step `matchSellersToRfqs`: each confirmed business RFQ (last 30 days, once) finds up to 5 buyers whose `sells` match it and adds them as supplier prospects (`discovered_by = 'A37-rfq-match'`), sent first in the supplier stream. Buyers are never pitched as sellers without a matching enquiry; suppressed and not-suitable addresses are skipped.
 
 ## 0.12.21 — 21 Dec 2026 — Every trade and item (owner standing rule)
 No migration.
