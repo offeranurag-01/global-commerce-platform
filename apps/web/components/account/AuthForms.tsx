@@ -21,8 +21,8 @@ function safeNext(n: string | null) { return n && n.startsWith('/') && !n.starts
 
 function Err({ msg }: { msg: string }) { return msg ? <p role="alert" className="text-sm text-danger">{msg}</p> : null; }
 
-function CodeStep({ challengeId, email, verify, extra, submitLabel }: {
-  challengeId: string; email: string; submitLabel: string;
+function CodeStep({ challengeId, email, verify, extra, submitLabel, intro }: {
+  challengeId: string; email: string; submitLabel: string; intro?: React.ReactNode;
   verify: (code: string, form: FormData) => Promise<void>; extra?: React.ReactNode;
 }) {
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [info, setInfo] = useState('');
@@ -34,7 +34,7 @@ function CodeStep({ challengeId, email, verify, extra, submitLabel }: {
       const f = new FormData(e.currentTarget);
       try { await verify(String(f.get('code') ?? '').trim(), f); } catch (x) { setErr((x as Error).message); setBusy(false); }
     }}>
-      <p className="text-sm text-ink-700">We emailed a 6-digit code to <strong>{email}</strong>. It expires in 10 minutes. Check your spam folder if you don&apos;t see it.</p>
+      {intro ?? <p className="text-sm text-ink-700">We emailed a 6-digit code to <strong>{email}</strong>. It expires in 10 minutes. Check your spam folder if you don&apos;t see it.</p>}
       <label className="label" htmlFor="code">Email code</label>
       <input id="code" name="code" required inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} className="input text-lg tracking-[0.4em]" autoFocus />
       {extra}
@@ -125,8 +125,8 @@ export function ForgotForm() {
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   if (step) return (
     <CodeStep {...step} submitLabel="Set new password"
+      intro={<p className="text-sm text-ink-700">If an account uses <strong>{step.email}</strong>, we have emailed it a <strong>Set a new password</strong> link. Open it on any device; it works for 10 minutes. Check your spam folder if you don&apos;t see it. You can also type the 6-digit code from that email here.</p>}
       extra={<>
-        <p className="text-xs text-ink-500">If no account uses this email, no code is sent.</p>
         <label className="label" htmlFor="np">New password</label>
         <input id="np" name="password" type="password" required minLength={8} maxLength={200} autoComplete="new-password" className="input" />
         <label className="label" htmlFor="np2">Confirm new password</label>
@@ -145,12 +145,53 @@ export function ForgotForm() {
       try { const r = await post('password/forgot', { email }); setStep({ challengeId: r.challengeId, email }); }
       catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
     }}>
-      <p className="text-sm text-ink-700">Enter the email you signed up with. We&apos;ll email you a code to set a new password.</p>
+      <p className="text-sm text-ink-700">Enter the email you signed up with. We&apos;ll email you a link to set a new password.</p>
       <label className="label" htmlFor="email">Email</label>
       <input id="email" name="email" type="email" required autoComplete="email" maxLength={254} className="input" />
-      <button className="btn-primary w-full" disabled={busy}>{busy ? 'Sending code…' : 'Email me a code'}</button>
+      <button className="btn-primary w-full" disabled={busy}>{busy ? 'Sending…' : 'Email me a reset link'}</button>
       <Err msg={err} />
       <p className="text-sm text-ink-600"><Link href="/account/login" className="text-teal-700 underline">Back to sign in</Link></p>
+    </form>
+  );
+}
+
+/** Opened from the reset email: /account/reset#c=<challenge>&k=<code>. The fragment never reaches a server. */
+export function ResetLinkForm() {
+  const router = useRouter();
+  const [link, setLink] = useState<{ c: string; k: string } | null | undefined>(undefined);
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  useEffect(() => {
+    const h = new URLSearchParams(window.location.hash.slice(1));
+    const c = h.get('c') ?? '', k = h.get('k') ?? '';
+    setLink(/^[0-9a-f-]{36}$/i.test(c) && /^\d{6}$/.test(k) ? { c, k } : null);
+    // Keep the one-time code out of the address bar and browser history.
+    if (window.location.hash) window.history.replaceState(null, '', window.location.pathname);
+  }, []);
+  if (link === undefined) return <p className="text-sm text-ink-600">Loading…</p>;
+  if (link === null) return (
+    <div className="space-y-3 text-sm text-ink-700">
+      <p>This reset link is incomplete or has already been opened. Please ask for a new one.</p>
+      <Link href="/account/forgot" className="btn-primary inline-block">Email me a new link</Link>
+    </div>
+  );
+  return (
+    <form className="space-y-3" onSubmit={async (e) => {
+      e.preventDefault(); setBusy(true); setErr('');
+      const f = new FormData(e.currentTarget);
+      try {
+        if (f.get('password') !== f.get('password2')) throw new Error('The two passwords do not match.');
+        await post('password/reset', { challengeId: link.c, code: link.k, password: f.get('password') });
+        router.replace('/account'); router.refresh();
+      } catch (x) { setErr((x as Error).message); setBusy(false); }
+    }}>
+      <p className="text-sm text-ink-700">Choose a new password for your BuySense account. At least 8 characters.</p>
+      <label className="label" htmlFor="np">New password</label>
+      <input id="np" name="password" type="password" required minLength={8} maxLength={200} autoComplete="new-password" className="input" autoFocus />
+      <label className="label" htmlFor="np2">Confirm new password</label>
+      <input id="np2" name="password2" type="password" required minLength={8} maxLength={200} autoComplete="new-password" className="input" />
+      <button className="btn-primary w-full" disabled={busy}>{busy ? 'Saving…' : 'Set new password'}</button>
+      <Err msg={err} />
+      {err && <p className="text-sm"><Link href="/account/forgot" className="text-teal-700 underline">Email me a new link</Link></p>}
     </form>
   );
 }
