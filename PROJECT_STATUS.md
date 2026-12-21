@@ -1,5 +1,8 @@
 # Project status
 
+## 21 Dec 2026 — 0.12.15 supplier terms per project
+Owner blocked verifying MATEST by the 1% field. Terms 2026-12-21 name no %; fees agreed per RFQ / per deal. Verify needs no fee. MATEST/Paper Arizona accept the new terms in their portal.
+
 ## 21 Dec 2026 — 0.12.14 A37 24/7
 Discovery runs hourly every day; emails only weekdays 06-22 UTC; A37 AI share USD 0.60/day.
 

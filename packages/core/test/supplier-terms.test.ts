@@ -35,50 +35,43 @@ describe('supplier terms (owner item 8, approved 17 Dec 2026 with defaults)', ()
   });
 });
 
-describe('supplier terms version 2027-01-01 (owner "Approve all" 17 Dec 2026, $1B GMV plan s1b)', () => {
-  const v2 = { terms_version: '2027-01-01', terms_accepted_at: '2027-01-03T09:00:00Z' };
+describe('supplier terms version 2026-12-21 (owner 21 Dec 2026: no % in the contract, fees agreed project by project)', () => {
+  const v3 = { terms_version: '2026-12-21', terms_accepted_at: '2026-12-22T09:00:00Z' };
   const v1 = { terms_version: '2026-12-17', terms_accepted_at: '2026-12-18T09:00:00Z' };
-  it('becomes the version new suppliers accept on 1 Jan 2027, and is shown in advance before that', () => {
-    expect(currentSupplierTermsVersion(new Date('2026-12-17T23:59:00Z')).version).toBe('2026-12-17');
-    expect(currentSupplierTermsVersion(new Date('2026-12-31T23:59:00Z')).version).toBe('2026-12-18'); // per-RFQ fee (owner 18 Dec)
-    expect(upcomingSupplierTermsVersion(new Date('2026-12-31T23:59:00Z'))!.version).toBe('2027-01-01');
-    expect(currentSupplierTermsVersion(new Date('2027-01-01T00:00:00Z')).version).toBe('2027-01-01');
-    expect(upcomingSupplierTermsVersion(new Date('2027-01-01T00:00:00Z'))).toBeNull();
-    expect(currentFeeSchedule(new Date('2026-12-17'))).toBe('2026-12-17');
-    expect(currentFeeSchedule(new Date('2026-12-20'))).toBe('2026-12-18');
-    expect(currentFeeSchedule(new Date('2027-02-01'))).toBe('2027-01-01');
-    expect(upcomingFeeSchedule(new Date('2026-12-20'))).toBe('2027-01-01');
+  it('is the version new suppliers accept from 21 Dec; the withdrawn 2027-01-01 version never comes into force', () => {
+    expect(currentSupplierTermsVersion(new Date('2026-12-20T23:59:00Z')).version).toBe('2026-12-18');
+    expect(currentSupplierTermsVersion(new Date('2026-12-21T00:00:00Z')).version).toBe('2026-12-21');
+    expect(currentSupplierTermsVersion(new Date('2027-02-01T00:00:00Z')).version).toBe('2026-12-21');
+    expect(upcomingSupplierTermsVersion(new Date('2026-12-21T00:00:00Z'))).toBeNull();
+    expect(SUPPLIER_TERMS_VERSIONS['2027-01-01']).toBeUndefined();
+    // The supplier-only fee schedule never becomes the public pricing schedule.
+    expect(currentFeeSchedule(new Date('2026-12-22'))).toBe('2026-12-18');
+    expect(upcomingFeeSchedule(new Date('2026-12-22'))).toBe('2027-01-01');
   });
-  it('carries the approved rates: Business 2%, India sourcing desk 3%, savings 15%, floor 1.5%; RFQ fee per request (owner 18 Dec)', () => {
-    expect(SUPPLIER_TERMS_VERSIONS['2027-01-01']).toMatchObject({ rates: { business: 0.02, india_desk: 0.03 }, savingsShare: 0.15, rfqFee: 'per_request' });
-    expect(SUPPLIER_TERMS_VERSIONS['2027-01-01']!.rates.rfq).toBeUndefined();
-    const all = JSON.stringify(SUPPLIER_TERMS_VERSIONS['2027-01-01']!.terms);
-    for (const phrase of ['2%', '3%', '15%', 'India sourcing desk', 'never more than one of the RFQ, Business and India sourcing desk', 'below 1.5%', 'Set per request', 'states its fee on each request', '12 months', 'laws of India', 'never by commission'])
+  it('names no percentage anywhere in the contract; other clauses are word for word the same', () => {
+    const v = SUPPLIER_TERMS_VERSIONS['2026-12-21']!;
+    expect(v).toMatchObject({ rates: {}, feeModel: 'per_deal', rfqFee: 'per_request' });
+    const all = JSON.stringify(v.terms);
+    expect(all).not.toMatch(/\d%/);
+    for (const phrase of ['agreed separately for each project', 'business deal', 'before the supplier can quote', 'never added or raised', '12 months', 'laws of India', 'never by commission'])
       expect(all).toContain(phrase);
-    for (const [k, r] of Object.entries(FEE_SCHEDULES['2027-01-01']!.ranges)) if (k !== 'savings' && k !== 'rfq') expect(r!.min).toBeGreaterThanOrEqual(0.015);
-    // Every clause other than who/commission is word for word the same as the first version.
-    const same = (v: string) => SUPPLIER_TERMS_VERSIONS[v]!.terms.sections.filter((x) => !['Who these terms apply to', 'Commission schedule'].includes(x.heading));
-    expect(same('2027-01-01')).toEqual(same('2026-12-17'));
+    const same = (k: string) => SUPPLIER_TERMS_VERSIONS[k]!.terms.sections.filter((x) => !['Who these terms apply to', 'Commission schedule', 'Fees: agreed project by project', 'Invoicing, payment and disputes'].includes(x.heading));
+    expect(same('2026-12-21')).toEqual(same('2026-12-17'));
   });
-  it('suppliers keep the version they accepted; fees follow it', () => {
-    expect(termsAccepted(v1)).toBe(true); expect(termsAccepted(v2)).toBe(true);
+  it('fees: RFQ = the fee stated on the request; Business = only a fee agreed in writing (0.5% to 10%); none otherwise', () => {
     expect(supplierStandardRates(v1)).toEqual({ rfq: 0.01, business: 0.015 });
-    expect(supplierFeeAgreement(v1, 'india_desk')).toBeNull(); // not part of the first version
-    expect(supplierFeeAgreement(v2, 'rfq')).toBeNull(); // per-request: no fee stated → none due
-    const r2 = supplierFeeAgreement(v2, 'rfq', { rate: 0.015, requestId: 'R1' })!;
-    expect(r2).toEqual({ kind: 'rfq', rate: 0.015, agreementRef: 'fee stated on RFQ R1, accepted by quoting (terms 2027-01-01)', schedule: '2027-01-01' });
-    expect(transactionFee({ amount: 10_000, currency: 'USD', origin: 'rfq', agreements: [r2] }).fee).toBe(150);
-    const d = supplierFeeAgreement(v2, 'india_desk')!;
-    expect(transactionFee({ amount: 10_000, currency: 'USD', origin: 'india_desk', agreements: [d] })).toMatchObject({ kind: 'india_desk', fee: 300 });
-    expect(transactionFee({ amount: 10_000, currency: 'USD', origin: 'business', agreements: [supplierFeeAgreement(v2, 'business')!] }).fee).toBe(200);
-    // Negotiated: inside the 2027 range down to the 1.5% floor, never below; a 2026 supplier keeps 2026 ranges.
-    expect(supplierFeeAgreement({ ...v2, business_rate: '0.0175', rate_agreement_ref: 'email 5 Jan' }, 'business')!.rate).toBe(0.0175);
-    expect(() => supplierFeeAgreement({ ...v2, business_rate: 0.012, rate_agreement_ref: 'x' }, 'business')).toThrow(/outside/);
-    expect(() => supplierFeeAgreement(v2, 'rfq', { rate: 0.2, requestId: 'R1' })).toThrow(/outside/);
+    expect(supplierFeeAgreement(v3, 'rfq')).toBeNull();
+    const r = supplierFeeAgreement(v3, 'rfq', { rate: 0.04, requestId: 'R1' })!;
+    expect(r).toEqual({ kind: 'rfq', rate: 0.04, agreementRef: 'fee stated on RFQ R1, accepted by quoting (terms 2026-12-21)', schedule: 'per-deal-2026-12-21' });
+    expect(transactionFee({ amount: 10_000, currency: 'USD', origin: 'rfq', agreements: [r] }).fee).toBe(400);
+    expect(supplierFeeAgreement(v3, 'business')).toBeNull(); // no deal fee agreed: nothing due
+    const b = supplierFeeAgreement({ ...v3, business_rate: '0.05', rate_agreement_ref: 'email 21 Dec, deal with Acme' }, 'business')!;
+    expect(transactionFee({ amount: 10_000, currency: 'USD', origin: 'business', agreements: [b] }).fee).toBe(500);
+    expect(() => supplierFeeAgreement({ ...v3, business_rate: 0.2, rate_agreement_ref: 'x' }, 'business')).toThrow(/outside/);
+    expect(supplierFeeAgreement({ ...v3, business_rate: 0.05 }, 'business')).toBeNull(); // no written reference
+    expect(supplierFeeAgreement(v3, 'india_desk')).toBeNull();
+    expect(() => supplierFeeAgreement(v3, 'rfq', { rate: 0.2, requestId: 'R1' })).toThrow(/outside/);
     expect(supplierFeeAgreement({ ...v1, rfq_rate: 0.0075, rate_agreement_ref: 'x' }, 'rfq')!.rate).toBe(0.0075);
-    // A rate is checked against the schedule it was agreed under: 1.5% RFQ is refused under the 2026 schedule.
-    expect(() => transactionFee({ amount: 100, currency: 'USD', origin: 'rfq', agreements: [{ kind: 'rfq', rate: 0.015, agreementRef: 'x' }] })).toThrow(/outside/);
-    expect(() => transactionFee({ amount: 100, currency: 'USD', origin: 'india_desk', agreements: [{ kind: 'india_desk', rate: 0.03, agreementRef: 'x' }] })).toThrow(/not part of/);
     expect(supplierFeeAgreement({ terms_version: '2099-01-01', terms_accepted_at: '2027-01-01' }, 'rfq')).toBeNull();
   });
   it('one fee per order also with the India sourcing desk; savings fee at 15% replaces it', () => {

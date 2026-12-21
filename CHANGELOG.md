@@ -1,8 +1,14 @@
 # Changelog
 
-## 0.12.15 — 21 Dec 2026 — AdSense fixes after the account review
+## 0.12.16 — 21 Dec 2026 — AdSense fixes after the account review
 - /ads.txt used the wrong certification ID; now Google's TAG ID `f08c47fec0942fa0` (same line as the owner's other sites).
 - Privacy and cookie policies now disclose Google AdSense advertising cookies and how to opt out (required by AdSense policy). Still no ad script on the site.
+
+## 0.12.15 — 21 Dec 2026 — Supplier terms with no percentage: fees agreed project by project
+Migration 0065.
+- D21c Owner 21 Dec: "no % in contract ... project to project or business to business basis". New supplier terms version 2026-12-21: the fee section names no percentage; BuySense's fee is agreed in writing for each request (stated on the RFQ before quoting) or each business deal (signed order form or email). All other clauses unchanged word for word. The 2027-01-01 version (fixed 1.5%/2%/3%) is withdrawn; nobody could accept it before 1 Jan.
+- D21c Admin → Procurement: verifying a supplier needs no fee; the old RFQ % (max 1%) / Business % (max 2%) form is replaced by an optional "fee agreed for a business deal" (0.5% to 10%, written reference required). Database limits widened to the same 0.5% to 10% guard rails (migration 0065).
+- D21c Supplier portal: suppliers on an older version are offered the new terms to accept; until they do, they keep their version.
 
 ## 0.12.14 — 21 Dec 2026 — Buyer discovery around the clock
 Migration 0064.

@@ -98,7 +98,8 @@ export class SupplierController {
     const terms = s ? { current: cur.version, accepted: termsAccepted(s), acceptedVersion: termsAccepted(s) ? s.terms_version : null, acceptedAt: s.terms_accepted_at,
       upcoming: next ? { version: next.version, effectiveFrom: next.effectiveFrom } : null,
       rates: { rfq: s.rfq_rate ?? std.rfq ?? null, business: s.business_rate ?? std.business ?? null, indiaDesk: std.india_desk ?? null },
-      rfqFeePerRequest: rfqFeePerRequest(s, termsToday()) } : null;
+      rfqFeePerRequest: rfqFeePerRequest(s, termsToday()),
+      feeModelPerDeal: (termsAccepted(s) ? SUPPLIER_TERMS_VERSIONS[s.terms_version]! : cur).feeModel === 'per_deal', currentPerDeal: cur.feeModel === 'per_deal' } : null;
     return { email: u.email, supplier: s, counts, terms };
   }
 
