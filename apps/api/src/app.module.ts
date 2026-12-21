@@ -12,6 +12,7 @@ import { AccountController } from './account.controller.js';
 import { GscController } from './gsc.controller.js';
 import { DivisionsController, DivisionsAdminController } from './divisions.controller.js';
 import { DirectoryAdminController } from './directory.controller.js';
+import { ConsultantController, ConsultantAdminController } from './consultant.controller.js';
 import { SupplierController, SupplierAdminController, OutreachController } from './supplier.controller.js';
 import { ApiV1Controller, McpController, DeveloperKeysController, DeveloperAdminController, ApiKeyGuard } from './developer.controller.js';
 
@@ -34,7 +35,7 @@ export class SiteThrottlerGuard extends ThrottlerGuard {
 
 @Module({
   imports: [ThrottlerModule.forRoot([{ ttl: 60_000, limit: Number(process.env.RATE_LIMIT_PER_MINUTE ?? 120) }])],
-  controllers: [AuthController, AdminController, PublicController, CheckoutController, AccountController, GscController, DivisionsController, DivisionsAdminController, SupplierController, SupplierAdminController, OutreachController, ApiV1Controller, McpController, DeveloperKeysController, DeveloperAdminController, DirectoryAdminController],
+  controllers: [AuthController, AdminController, PublicController, CheckoutController, AccountController, GscController, DivisionsController, DivisionsAdminController, SupplierController, SupplierAdminController, OutreachController, ApiV1Controller, McpController, DeveloperKeysController, DeveloperAdminController, DirectoryAdminController, ConsultantController, ConsultantAdminController],
   providers: [
     { provide: POOL, useFactory: () => createPool() },
     AdminGuard, ApiKeyGuard,

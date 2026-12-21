@@ -14,12 +14,13 @@ async function call(path: string, init?: RequestInit): Promise<{ ok: boolean; st
 
 export function Procurement() {
   const [quotes, setQuotes] = useState<Json[]>([]); const [prospects, setProspects] = useState<Json[]>([]); const [exps, setExps] = useState<Json[]>([]);
-  const [demand, setDemand] = useState<Json>(null); const [suppliers, setSuppliers] = useState<Json[]>([]); const [apiUse, setApiUse] = useState<Json>(null); const [outreach, setOutreach] = useState<Json>(null); const [orders, setOrders] = useState<Json[]>([]); const [rfqs, setRfqs] = useState<Json[]>([]); const [revenue, setRevenue] = useState<Json[]>([]); const [files, setFiles] = useState<Json[]>([]); const [pStatus, setPStatus] = useState(''); const [msg, setMsg] = useState('');
+  const [demand, setDemand] = useState<Json>(null); const [suppliers, setSuppliers] = useState<Json[]>([]); const [apiUse, setApiUse] = useState<Json>(null); const [outreach, setOutreach] = useState<Json>(null); const [orders, setOrders] = useState<Json[]>([]); const [rfqs, setRfqs] = useState<Json[]>([]); const [revenue, setRevenue] = useState<Json[]>([]); const [files, setFiles] = useState<Json[]>([]); const [pStatus, setPStatus] = useState(''); const [msg, setMsg] = useState(''); const [consultants, setConsultants] = useState<Json[]>([]);
   const load = useCallback(() => {
     void call('/admin/procurement/quotes').then((r) => r.ok && setQuotes(r.data));
     void call(`/admin/procurement/prospects${pStatus ? `?status=${pStatus}` : ''}`).then((r) => r.ok && setProspects(r.data));
     void call('/admin/procurement/experiments').then((r) => r.ok && setExps(r.data));
     void call('/admin/procurement/suppliers').then((r) => r.ok && setSuppliers(r.data));
+    void call('/admin/consultants').then((r) => r.ok && setConsultants(r.data));
     void call('/admin/procurement/outreach').then((r) => r.ok && setOutreach(r.data));
     void call('/admin/procurement/rfq-orders').then((r) => r.ok && setOrders(r.data));
     void call('/admin/procurement/rfqs').then((r) => r.ok && setRfqs(r.data));
@@ -33,6 +34,19 @@ export function Procurement() {
   const post = async (path: string, body?: Json) => { const r = await call(path, { method: 'POST', body: body ? JSON.stringify(body) : undefined }); setMsg(r.ok ? 'Done.' : `Not done: ${r.data?.message ?? `HTTP ${r.status}`}`); if (r.ok) load(); };
   return (<div className="space-y-6 text-sm">
     {msg && <p role="status" className="text-ink-700">{msg}</p>}
+    <section className="card">
+      <h3 className="text-base">Consultants{consultants.filter((x) => x.status === 'pending').length ? <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-900">{consultants.filter((x) => x.status === 'pending').length} waiting for verification</span> : null}</h3>
+      <p className="mt-1 text-xs text-ink-500">Sales and import consultants who send client RFQs with their code (/partners/consultants). Their share is worked out from fees we actually receive; you approve every payout.</p>
+      {!consultants.length ? <p className="mt-3 text-ink-600">None yet.</p> : <ul className="mt-3 space-y-3">{consultants.map((c) => (
+        <li key={c.id} className="border-t border-ink-100 pt-3">
+          <div className="flex flex-wrap justify-between gap-2"><b>{c.name}{c.company ? ` · ${c.company}` : ''} <span className="font-normal text-ink-500">{c.code} · {c.country_code ?? '-'}</span></b><span>{c.status}</span></div>
+          <p className="text-xs text-ink-600">{c.email}{c.website ? <> · <a className="underline" href={c.website} target="_blank" rel="noreferrer noopener">{c.website}</a></> : null} · RFQs {c.rfqs} ({c.rfqs_confirmed} confirmed) · requirements {c.requirements ?? 0}{c.speciality ? ` · ${c.speciality}` : ''}</p>
+          {c.status === 'pending' && <form className="mt-1 flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); const d = ((e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value ?? 'verify';
+            void post(`/admin/consultants/${c.id}/${d}`, { note: String(f.get('note') || '') }); }}>
+            <input name="note" className="input w-64 py-1" placeholder="What you checked (needed to verify)" maxLength={1000} />
+            <button className="btn-ghost" value="verify">Verify</button><button className="btn-ghost" value="reject">Reject</button></form>}
+        </li>))}</ul>}
+    </section>
     <section className="card">
       <h3 className="text-base">Registered suppliers{suppliers.filter((x) => x.status === 'pending').length ? <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-900">{suppliers.filter((x) => x.status === 'pending').length} waiting for verification</span> : null}</h3>
       <p className="mt-1 text-xs text-ink-500">Companies that registered at /supplier. Only verified suppliers see RFQs and can quote. Verify only after checking the website, business address and contact; write what you checked. The supplier gets an email from info@buysense.online when you verify or reject.</p>
