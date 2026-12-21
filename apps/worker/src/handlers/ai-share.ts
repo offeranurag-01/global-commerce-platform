@@ -6,13 +6,22 @@
  */
 import type { AgentContext } from '../context.js';
 
-export const SELF_LIMITED_AGENTS = new Set(['A37']);
+export const SELF_LIMITED_AGENTS = new Set(['A37', 'A63']);
 
 /** USD A37 may spend on AI today: A37_DISCOVERY_DAILY_USD if set, else the agent's own daily limit (default 0.60). */
 export async function a37AiShare(ctx: Pick<AgentContext, 'db' | 'env'>): Promise<{ spent: number; share: number; room: boolean }> {
   const r = (await ctx.db.query(`SELECT coalesce((SELECT sum(cost_usd) FROM agent_costs WHERE agent_code='A37' AND incurred_at >= date_trunc('day', now())), 0)::float spent,
       (SELECT daily_cost_limit_usd::float FROM agent_definitions WHERE code='A37') lim`)).rows[0] ?? {};
   const share = Number(ctx.env.A37_DISCOVERY_DAILY_USD ?? (Number(r.lim) > 0 ? r.lim : 0.6));
+  const spent = Number(r.spent ?? 0);
+  return { spent, share, room: spent < share };
+}
+
+/** Any self-limited agent's share of today's AI budget: env override, else its own daily limit in agent_definitions, else `fallback`. */
+export async function aiShare(ctx: Pick<AgentContext, 'db' | 'env'>, code: string, envKey: string, fallback: number): Promise<{ spent: number; share: number; room: boolean }> {
+  const r = (await ctx.db.query(`SELECT coalesce((SELECT sum(cost_usd) FROM agent_costs WHERE agent_code=$1 AND incurred_at >= date_trunc('day', now())), 0)::float spent,
+      (SELECT daily_cost_limit_usd::float FROM agent_definitions WHERE code=$1) lim`, [code])).rows[0] ?? {};
+  const share = Number(ctx.env[envKey] ?? (Number(r.lim) > 0 ? r.lim : fallback));
   const spent = Number(r.spent ?? 0);
   return { spent, share, room: spent < share };
 }

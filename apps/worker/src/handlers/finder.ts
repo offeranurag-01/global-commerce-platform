@@ -11,6 +11,7 @@
  *    only searched are offered "email me when we find it" on the empty search page, which creates such a request.
  * Keywords with no supplier match after 3 tries are left for the owner's daily list (A07).
  */
+import { researchDemandKeywords } from './growth-research.js';
 import { cjAddToMyProducts, cjSearchProducts } from '@gacp/db';
 import type { AgentHandler } from '../context.js';
 
@@ -82,7 +83,8 @@ export const productFinder: AgentHandler = async (ctx) => {
   const catNames = (await ctx.db.query(`SELECT lower(regexp_replace(name, '[^A-Za-z0-9 ]+', ' ', 'g')) n FROM categories c
       WHERE status='active' AND scoring_profile='physical' AND NOT EXISTS (SELECT 1 FROM categories k WHERE k.parent_id=c.id) ORDER BY name`)).rows
     .map((r) => String(r.n).replace(/\s+/g, ' ').trim());
-  const pool = [...new Set([...(signals?.hotKeywords ?? []).map((k) => gapKeyword(k.keyword)), ...catNames, ...EVERYDAY_DEMAND].filter((k) => k.length >= 3))];
+  const researched = (await researchDemandKeywords(ctx.db).catch(() => [] as string[])).map(gapKeyword); // A63 (owner 21 Dec)
+  const pool = [...new Set([...(signals?.hotKeywords ?? []).map((k) => gapKeyword(k.keyword)), ...researched, ...catNames, ...EVERYDAY_DEMAND].filter((k) => k.length >= 3))];
   const due = pool.filter((k) => !seen[k] || Date.parse(seen[k]!) < ctx.now.getTime() - 3 * 86400_000).slice(0, trendKw);
   let trendAdded = 0; const trendDone: string[] = [];
   for (const k of due) {

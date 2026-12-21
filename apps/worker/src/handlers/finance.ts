@@ -1,4 +1,5 @@
 import { gapKeyword } from './finder.js';
+import { readGrowthResearch } from './growth-research.js';
 import { financeSummary, catalogueCounts, trafficSummary, agentSummary, ownerActionSummary, sendMail, smtpConfig } from '@gacp/db';
 import type { AgentHandler } from '../context.js';
 import { procurementReport } from './procurement.js';
@@ -205,6 +206,16 @@ export const ownerReporting: AgentHandler = async (ctx) => {
       ...(ideaState?.items?.length ? [`  New ideas found by web research on ${ideaState.day} (ideas only; nothing is signed up, paid or sent without your OK; your open actions list has them too):`,
         ...ideaState.items.map((i) => `    [${i.division} · ${i.type}] ${i.idea} (${i.cost || 'cost not stated'}) ${i.url}`)] : ['  No new ideas recorded yet (A37 researches once a day).']),
     ];
+    // A63 Growth Research (owner 21 Dec 2026): the last 24 hours of findings and what its AI spend has brought back so far.
+    const gr = await readGrowthResearch(ctx.db).catch(() => null);
+    const gr24 = (gr?.findings ?? []).filter((f) => Date.parse(f.at) > ctx.now.getTime() - 86400_000);
+    const a63Day = Number((await ctx.db.query(`SELECT coalesce(sum(cost_usd),0)::float s FROM agent_costs WHERE agent_code='A63' AND incurred_at >= now() - interval '24 hours'`)).rows[0].s);
+    const researchBlock = gr ? [
+      'GROWTH RESEARCH (A63, every 3 hours; ideas only, nothing is signed up, paid or sent without your OK):',
+      `  AI spend last 24 h $${a63Day.toFixed(2)}. Since ${String(gr.roi?.since ?? '').slice(0, 10) || 'start'}: $${(gr.roi?.spendUsd ?? 0).toFixed(2)} spent; its keywords brought ${gr.roi?.prospects ?? 0} buyer prospects, ${gr.roi?.contacted ?? 0} contacted, ${gr.roi?.replies ?? 0} replies, ${gr.roi?.signups ?? 0} sign-ups, ${gr.roi?.requests ?? 0} shopper or RFQ requests. 7 days with no results halves its AI limit.`,
+      ...(gr24.length ? gr24.map((f) => `  [${f.topic} · for ${f.forAgent}] ${f.title}: ${f.action} (${f.cost || 'cost not stated'}) ${f.url}`) : ['  No new findings in the last 24 hours.']),
+      `  Demand keywords handed to A37 and A62: ${(gr.demandKeywords ?? []).slice(0, 10).map((k) => k.keyword).join(', ') || 'none yet'}.`,
+    ] : [];
     const lines = [
       `BuySense daily report for ${p.label} (IST). All figures are recorded data; 0 means nothing was recorded.`,
       ...(targets.north_star_valuation_usd ? [`NORTH STAR (your goal, 17 Dec): a $${(targets.north_star_valuation_usd / 1e9).toFixed(0)} billion company by Dec 2027. Every agent reads it in the team signals; spend caps and your approvals are unchanged.`] : []),
@@ -220,6 +231,7 @@ export const ownerReporting: AgentHandler = async (ctx) => {
       '',
       ...ideasBlock,
       '',
+      ...(researchBlock.length ? [...researchBlock, ''] : []),
       `TRAFFIC yesterday: ${t.visits ?? 0} visits, ${t.pageViews ?? 0} page views. By source: ${(t.visitSources ?? []).map((x: { source: string; visits: number }) => `${x.source} ${x.visits}`).join(', ') || 'none'}.`,
       `Shopper clicks to partner stores: ${t.affiliateClicks ?? 0} (bots and our own clicks excluded).`,
       `ADS (Meta): ${ads.map((a) => `${a.d}: Rs ${Number(a.spend ?? 0).toFixed(2)}, ${a.impressions ?? 0} impressions, ${a.link_clicks ?? a.clicks ?? 0} link clicks${a.cpc ? `, CPC Rs ${Number(a.cpc).toFixed(2)}` : ''}`).join(' | ') || 'no spend recorded'}.`,
