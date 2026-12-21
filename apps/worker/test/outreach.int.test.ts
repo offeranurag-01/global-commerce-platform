@@ -69,6 +69,14 @@ describe('supplier outreach rules', () => {
     expect(m.text).not.toMatch(/partner(ed)? with|our partner/i);
     expect(composeOutreach({ name: 'Acme', host: 'acme.com', kind: 'wholesaler', categories: [] }, 2, s, env, 'sales@acme.com').text).toContain('last follow-up');
   });
+  it('a seller matched to a real RFQ hears about that buyer enquiry (demand first, owner 21 Dec 16:36 UTC)', () => {
+    const s = { enabled: true, startDate: '2026-12-17', ramp: [25], rampStepDays: 2, followUpDays: [5, 12], postalAddress: 'Shashwatek Innovations Pvt Ltd, Lucknow', signature: 'BuySense sourcing team' };
+    const m = composeOutreach({ name: 'Kraft Mills', host: 'kraftmills.example', kind: 'other', categories: ['kraft paper'], discovered_by: 'A37-rfq-match' }, 0, s, env, 'info@kraftmills.example');
+    expect(m.subject).toBe('Buyer enquiry: quote needed for kraft paper');
+    expect(m.text).toContain('A business buyer has asked us for quotes for kraft paper');
+    expect(composeOutreach({ name: 'K', host: 'k.example', kind: 'other', categories: ['kraft paper'], discovered_by: 'A37-rfq-match' }, 1, s, env, 'a@k.example').subject).toBe('Re: Buyer enquiry: quote needed for kraft paper');
+    expect(composeOutreach({ name: 'K', host: 'k.example', kind: 'manufacturer', categories: ['kraft paper'], discovered_by: 'A20' }, 0, s, env, 'a@k.example').subject).not.toMatch(/Buyer enquiry/);
+  });
   it('worldwide wording for non-US suppliers, US wording for US suppliers (owner 17 Dec: worldwide)', () => {
     const s = { enabled: true, startDate: '2026-12-17', ramp: [25], rampStepDays: 2, followUpDays: [5, 12], postalAddress: 'Shashwatek Innovations Pvt Ltd, Lucknow', signature: 'BuySense sourcing team' };
     const de = composeOutreach({ name: 'Kraft', host: 'kraft.de', kind: 'manufacturer', categories: ['tools'], country_code: 'DE' }, 0, s, env, 'sales@kraft.de');

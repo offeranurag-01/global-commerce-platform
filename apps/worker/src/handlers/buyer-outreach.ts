@@ -68,7 +68,13 @@ export function campaignFor(live: BuyerCampaign[], p: { segment?: string | null;
 }
 const site = (env: Record<string, string | undefined>) => (env.SITE_URL ?? 'https://buysense.online').replace(/\/$/, '');
 
-export function composeBuyerOutreach(p: { name: string; audience?: string; needs?: string[] | null; sells?: string[] | null }, step: number, s: BuyerOutreachSettings, env: Record<string, string | undefined>, to: string, campaign?: BuyerCampaign | null) {
+/** Owner 21 Dec 16:36 UTC (be creative, deliver sales): two offers tested side by side; each company keeps its variant for the follow-up. Results per variant show in the daily report (item 10). */
+export const AB_VARIANTS = ['ab-items', 'ab-invoice'] as const;
+export function abVariant(id: unknown): (typeof AB_VARIANTS)[number] {
+  let h = 0; for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return AB_VARIANTS[h % 2]!;
+}
+export function composeBuyerOutreach(p: { name: string; audience?: string; needs?: string[] | null; sells?: string[] | null }, step: number, s: BuyerOutreachSettings, env: Record<string, string | undefined>, to: string, campaign?: BuyerCampaign | null, variant: string | null = 'ab-items') {
   const stop = `${site(env)}/api/outreach/stop?e=${encodeURIComponent(to)}&t=${outreachStopToken(env, to)}`;
   const host = site(env).replace(/^https?:\/\//, '');
   // Owner 19 Dec: formatted HTML (bold highlights, gaps, a button) with plain-text fallback; markup in email-html.ts.
@@ -102,6 +108,16 @@ export function composeBuyerOutreach(p: { name: string; audience?: string; needs
     ? `We understand ${p.name} buys **${list(needs)}**. We can get you **competing supplier quotes for these** (or anything else you buy), free.`
     : does ? `We help **${does}** companies like ${p.name} pay less for what they buy: materials, equipment, supplies, software and services.`
     : `**BuySense** finds and compares suppliers worldwide for **anything your business buys**: goods, machinery, raw materials, software, AI tools or services.`;
+  if (variant === 'ab-invoice') {
+    // "Beat my invoice": one concrete, risk-free ask that turns straight into a sourcing request.
+    const item = needs[0] ?? (does ? `anything your ${does} business buys` : 'anything you buy');
+    const subjectB = needs.length ? `Paying too much for ${needs[0]}? Send us one invoice` : 'Send us one invoice: we find it cheaper or confirm it is fair';
+    const ask = `**Send us one recent invoice or quote** for ${item} (reply with it attached, prices only are fine). **Within 72 hours** we either find you a better supplier offer, or confirm you're already paying a fair price. **Free, no obligation.**`;
+    if (step === 0) return { stop, subject: subjectB,
+      text: `Hello ${p.name} team,\n\n${needs.length ? `We understand ${p.name} buys **${list(needs)}**.` : does ? `We work with **${does}** companies like ${p.name}.` : `We help businesses pay less for what they buy.`}\n\n${ask}\n\n**BuySense** (${host}) compares suppliers worldwide by landed cost (price, shipping, duties and fees). You only pay the supplier, and only if you decide to switch.\n\n${rfqButton}\n\nOr simply **reply to this email** with the invoice.\n\n${intro}${footer}` };
+    return { stop, subject: `Re: ${subjectB}`,
+      text: `Hello ${p.name} team,\n\nA short, last follow-up. ${ask}\n\n${rfqButton}\n\nWe won't email again unless you reply.${footer}` };
+  }
   if (step === 0) return { stop, subject: subject0,
     text: `Hello ${p.name} team,\n\n${opener}\n\n**BuySense** (${host}) runs a **free sourcing pilot**.\n\n${weDo}\n- Moving sourcing away from China? Our **India sourcing desk** compares Indian manufacturers for you.\n\n${weNeed}\n\n${rfqButton}\n\nOr simply **reply to this email** with it.\n\n${intro}${footer}` };
   return { stop, subject: `Re: ${subject0}`,
@@ -251,9 +267,10 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean } 
     const to = String(p.contact_email);
     // A follow-up stays in the campaign of the first email; a first email joins a live campaign that matches the prospect.
     const camp = Number(p.next_step) > 0 ? (p.campaign ? allCampaigns.find((c) => c.id === p.campaign) ?? null : null) : campaignFor(campaigns, p);
-    const m = composeBuyerOutreach({ name: p.name, audience: p.audience, needs: p.needs, sells: p.sells }, Number(p.next_step), s, ctx.env, to, camp);
+    const variant = camp || p.audience === 'channel_partner' ? null : Number(p.next_step) > 0 ? (AB_VARIANTS.includes(p.campaign) ? p.campaign : null) : abVariant(p.id);
+    const m = composeBuyerOutreach({ name: p.name, audience: p.audience, needs: p.needs, sells: p.sells }, Number(p.next_step), s, ctx.env, to, camp, variant);
     const log = (await ctx.db.query(`INSERT INTO outreach_log (buyer_prospect_id, direction, subject, body, status, created_by, to_email, step, campaign) VALUES ($1,'out',$2,$3,'draft','A37',$4,$5,$6) RETURNING id`,
-      [p.id, m.subject, m.text, to, p.next_step, camp?.id ?? null])).rows[0].id;
+      [p.id, m.subject, m.text, to, p.next_step, camp?.id ?? variant])).rows[0].id;
     const r = await sendMail(ctx.db, ctx.env, { kind: 'buyer_outreach', to, subject: m.subject, text: m.text, replyTo: ctx.env.SMTP_USER, relatedId: log, listUnsubscribe: m.stop });
     if (r.status === 'sent') {
       sent++;

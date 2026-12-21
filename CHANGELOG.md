@@ -3,6 +3,8 @@
 ## 0.12.24 — 21 Dec 2026 — Personalised outreach emails
 No migration.
 - D21l Owner 21 Dec 16:28 UTC (no results yet; generic copy kills replies): buyer first emails and follow-ups name what that company buys, found on its own site (subject "Supplier quotes for <item> within 72 hours", opener "We understand <company> buys <items>"). Companies found by the crawler, where we only know what they do, get "Cutting purchasing costs for <their industry> companies". Supplier emails name their own products in the subject ("Wholesale enquiry: your <products>"). Generic wording only when nothing is known.
+- D21l Owner 21 Dec 16:36 UTC ("think creatively, deliver sales"): A/B test on buyer emails. Half the companies (fixed per company, kept on the follow-up) get "Send us one invoice: within 72 hours we find it cheaper or confirm you pay a fair price, free"; the other half get the named-items pilot. Variant stored in outreach_log.campaign (ab-items / ab-invoice), so replies, opt-outs and RFQs per variant show in report item 10 and Admin campaign stats.
+- D21l Demand first: sellers matched to a real confirmed RFQ get "Buyer enquiry: quote needed for <item>" asking for price, MOQ and delivery, instead of the generic supplier invite.
 
 ## 0.12.23 — 21 Dec 2026 — Consultants and partners contacted every day
 No migration.

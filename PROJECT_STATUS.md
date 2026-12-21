@@ -1,7 +1,7 @@
 # Project status
 
 ## 21 Dec 2026 — 0.12.24 personalised emails
-Buyer emails name the items the company buys (or its industry); supplier subjects name their products.
+Buyer emails name the items the company buys (or its industry); supplier subjects name their products. A/B: ab-items vs ab-invoice (send one invoice, we beat it or confirm fair price) per company, results in report item 10. RFQ-matched sellers get "Buyer enquiry: quote needed for <item>".
 
 ## 21 Dec 2026 — 0.12.23 consultants daily
 Partners/consultants searched every 4th hour every day; up to 150 partner first emails/day ahead of buyers within the 600 buyer stream.
