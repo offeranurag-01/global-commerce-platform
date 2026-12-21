@@ -19,7 +19,7 @@ export const TOOLS: ToolDef[] = [
   { n: 8, slug: 'gaming-pc-budget', name: 'Gaming PC budget calculator', blurb: 'Split a budget sensibly across PC parts.', status: 'live' },
   { n: 9, slug: 'software-recommender', name: 'Software cost & recommendations', blurb: 'True yearly cost for your team, with matching software.', status: 'catalogue', preset: { category: 'software-saas' } },
   { n: 10, slug: 'hosting-cost', name: 'Website hosting cost calculator', blurb: 'True yearly cost including renewals and add-ons.', status: 'live' },
-  { n: 11, slug: 'ai-subscription-comparison', name: 'AI subscription comparison', blurb: 'Compare AI tool plans.', status: 'catalogue', preset: { category: 'ai-products' } },
+  { n: 11, slug: 'ai-subscription-comparison', name: 'AI subscription comparison', blurb: 'Compare AI tool plans.', status: 'awaiting', awaiting: 'AI plan prices from the providers in our catalogue' },
   { n: 12, slug: 'review-summariser', name: 'Authorised review summariser', blurb: 'Summaries of reviews we are licensed to use.', status: 'awaiting', awaiting: 'a licensed review source' },
   { n: 13, slug: 'cheaper-alternative', name: 'Cheaper alternative finder', blurb: 'Find lower-priced options for what you want.', status: 'catalogue', preset: {} },
   { n: 14, slug: 'gift-finder', name: 'Gift recommendation engine', blurb: 'Gift ideas by person, occasion and budget.', status: 'catalogue', preset: { category: 'gifts-personalised' } },
@@ -48,7 +48,7 @@ export const TOOLS: ToolDef[] = [
   { n: 37, slug: 'course-comparison', name: 'Online course comparison', blurb: 'Compare courses on price and format.', status: 'catalogue', preset: { category: 'education' } },
   { n: 38, slug: 'renewal-reminder', name: 'Subscription renewal reminder', blurb: 'Add renewal reminders to your own calendar before you get charged.', status: 'live' },
   { n: 39, slug: 'shopping-budget', name: 'Shopping budget planner', blurb: 'Split a shopping budget across a list.', status: 'live' },
-  { n: 40, slug: 'ai-tool-wizard', name: 'AI tool selection wizard', blurb: 'Find AI tools for your task.', status: 'catalogue', preset: { category: 'ai-products' } },
+  { n: 40, slug: 'ai-tool-wizard', name: 'AI tool selection wizard', blurb: 'Find AI tools for your task.', status: 'awaiting', awaiting: 'AI tools listed in our catalogue' },
 ];
 
 export function toolHref(t: ToolDef): string | null {

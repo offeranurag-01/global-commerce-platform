@@ -282,3 +282,12 @@ describe('A30 page posts', () => {
     } finally { vi.unstubAllGlobals(); await db.query(`UPDATE agent_definitions SET paused=false WHERE code='A34'`); }
   });
 });
+
+describe('spreadByCategory (owner 21 Dec: every category, not the same few items)', () => {
+  it('takes one per category in turn, least-posted categories first', async () => {
+    const { spreadByCategory } = await import('../src/handlers/marketing.js');
+    const rows = [{ id: 1, category_id: 'a' }, { id: 2, category_id: 'a' }, { id: 3, category_id: 'b' }, { id: 4, category_id: 'c' }, { id: 5, category_id: 'a' }];
+    expect(spreadByCategory(rows, new Map([['a', 5]]), 4).map((r) => r.id)).toEqual([3, 4, 1, 2]);
+    expect(spreadByCategory(rows, new Map(), 10).map((r) => r.id)).toEqual([1, 3, 4, 2, 5]);
+  });
+});
