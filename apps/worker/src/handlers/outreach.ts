@@ -152,12 +152,12 @@ export async function supplierOutreach(ctx: AgentContext): Promise<Record<string
        AND last.sent_at <= now() - make_interval(days => (($2::int[])[last.step + 1] - coalesce(($2::int[])[last.step], 0)))
      ORDER BY last.sent_at LIMIT $1`, [quota, s.followUpDays])).rows;
   let fresh = (await ctx.db.query(`
-    SELECT * FROM (SELECT p.id, p.name, p.host, p.kind, p.categories, p.country_code, p.contact_email, 0 next_step, p.created_at,
+    SELECT * FROM (SELECT p.id, p.name, p.host, p.kind, p.categories, p.country_code, p.contact_email, 0 next_step, p.created_at, p.discovered_by,
            row_number() OVER (PARTITION BY coalesce(p.country_code, '--') ORDER BY p.created_at) turn FROM partner_prospects p
      WHERE p.status='prospect' AND p.contact_email IS NOT NULL AND p.kind NOT IN ('affiliate_network','affiliate_programme')
        AND NOT EXISTS (SELECT 1 FROM outreach_suppressions x WHERE x.email=p.contact_email)
        AND NOT EXISTS (SELECT 1 FROM outreach_log l WHERE l.prospect_id=p.id AND l.direction='out')) q
-     ORDER BY turn, created_at LIMIT $1`, [Math.max(0, quota - follow.length)])).rows;
+     ORDER BY (discovered_by = 'A37-rfq-match') DESC, turn, created_at LIMIT $1`, [Math.max(0, quota - follow.length)])).rows; // sellers matched to a real RFQ first
   let looked = 0;
   if (follow.length + fresh.length < quota && (await a37AiShare(ctx)).room) {
     looked = await lookUpContacts(ctx, 8).catch(async (e) => { await ctx.log('warn', 'contact lookup failed', { error: (e as Error).message }); return 0; });

@@ -35,13 +35,14 @@ describe('supplier outreach rules', () => {
     expect(acceptableContactEmail('sales@other.com', 'acme-supply.com')).toBeNull();
     expect(acceptableContactEmail('noreply@acme-supply.com', 'acme-supply.com')).toBeNull();
   });
-  it('owner warm-up from 18 Dec: 75, +5 a day, up to 250 (mailbox split 17 Dec 17:54 UTC)', async () => {
+  it('owner 21 Dec 12:58 UTC: suppliers 200 a day now (buyers 600); a held ramp still holds; old warm-up shape still computes', async () => {
     const v = (await db.query(`SELECT value FROM system_settings WHERE key='supplier_outreach'`)).rows[0].value;
-    expect(v.linear).toEqual({ startDate: '2026-12-18', start: 75, perDay: 5, max: 250 });
-    expect(linearCap(v.linear, null, new Date('2026-12-18T10:00:00Z'), 25)).toBe(75);
-    expect(linearCap(v.linear, null, new Date('2026-12-28T10:00:00Z'), 25)).toBe(125);
-    expect(linearCap(v.linear, null, new Date('2027-03-01T10:00:00Z'), 25)).toBe(250);
+    expect(v.linear).toEqual({ startDate: '2026-12-21', start: 200, perDay: 0, max: 200 });
+    expect(linearCap(v.linear, null, new Date('2026-12-21T10:00:00Z'), 25)).toBe(200);
+    expect(linearCap(v.linear, null, new Date('2027-03-01T10:00:00Z'), 25)).toBe(200);
     expect(linearCap(v.linear, { at: 'x', cap: 80, reason: 'r' }, new Date('2027-03-01T10:00:00Z'), 25)).toBe(80);
+    const old = { startDate: '2026-12-18', start: 75, perDay: 5, max: 250 };
+    expect(linearCap(old, null, new Date('2026-12-28T10:00:00Z'), 25)).toBe(125);
   });
 
   it('a supplier is also offered sourcing for its own inputs in the same email (owner 17 Dec 17:58 UTC)', () => {

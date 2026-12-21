@@ -36,7 +36,8 @@ describe('buyer outreach (T-item6)', () => {
   it('settings from the migration: 25 a day, one follow-up, 8 countries, no EU', async () => {
     const v = (await db.query(`SELECT value FROM system_settings WHERE key='buyer_outreach'`)).rows[0].value;
     expect(v.ramp).toEqual([25]); expect(v.followUpDays).toEqual([7]);
-    expect(v.linear).toEqual({ startDate: '2026-12-18', start: 75, perDay: 5, max: 250 }); // owner 17 Dec 17:39 + 17:54 UTC
+    expect(v.linear).toEqual({ startDate: '2026-12-21', start: 600, perDay: 0, max: 600 }); // owner 21 Dec 12:58 UTC: buyers 600
+    expect(v.health.mailboxReserve).toBe(200);
     expect(v.countries).toEqual(['US', 'CA', 'GB', 'AU', 'NZ', 'IN', 'AE', 'SG']);
     expect(v.countries.some((c: string) => ['DE', 'FR', 'IT', 'ES', 'NL', 'IE'].includes(c))).toBe(false);
   });
@@ -90,7 +91,7 @@ describe('buyer outreach (T-item6)', () => {
     expect(buyerDailyCap(r, new Date('2026-12-19T06:00:00Z'))).toBe(80);
     expect(buyerDailyCap(r, new Date('2027-01-17T06:00:00Z'))).toBe(225);
     expect(buyerDailyCap(r, new Date('2027-06-01T06:00:00Z'))).toBe(250);
-    expect(buyerDailyCap({ ...r, linear: { ...r.linear, max: 5000 } }, new Date('2028-06-01T06:00:00Z'))).toBe(250); // hard ceiling (owner split)
+    expect(buyerDailyCap({ ...r, linear: { ...r.linear, max: 5000 } }, new Date('2028-06-01T06:00:00Z'))).toBe(600); // hard ceiling (owner 21 Dec: buyers 600)
     expect(buyerDailyCap({ ...r, rampHeld: { at: 'x', cap: 90, reason: 'r' } }, new Date('2027-01-17T06:00:00Z'))).toBe(90);
     const cfg = { maxBounceRate: 0.03, maxComplaintRate: 0.001, minSample: 50, mailboxDailyLimit: 1000, mailboxReserve: 100 };
     expect(rampHealthProblem({ sent: 40, bounces: 10, complaints: 0 }, cfg)).toBeNull(); // too few to judge
@@ -301,7 +302,7 @@ describe('A37 around the clock (owner 16 Dec: all agents 24/7)', () => {
     const { sendWindow } = await import('../src/handlers/ai.js');
     expect(sendWindow(new Date('2026-12-21T06:20:00Z'))).toBe(true); // Monday
     expect(sendWindow(new Date('2026-12-21T23:20:00Z'))).toBe(false);
-    expect(sendWindow(new Date('2026-12-26T12:20:00Z'))).toBe(false); // Saturday
+    expect(sendWindow(new Date('2026-12-26T12:20:00Z'))).toBe(true); // Saturday: every day now (owner 21 Dec 12:52 UTC)
     await db.query(`INSERT INTO buyer_prospects (name, website, host, country_code, segment, contact_email, contact_source, discovered_by)
       VALUES ('night.com','https://night.com','night.com','US','packaging buyers','info@night.com','https://night.com','test')`);
     sent.length = 0;
@@ -334,6 +335,23 @@ describe('A37 keeps doing its free work when its AI share is used (21 Dec 2026: 
     expect(res.crawl.buyers).toBe(1);
     expect(res.discoveryError ?? '').toMatch(/AI share for today used|^$/);
     expect((await db.query(`SELECT count(*)::int n FROM buyer_prospects WHERE host='cupcafe.example' AND contact_email='info@cupcafe.example'`)).rows[0].n).toBe(1);
+  });
+});
+
+describe('buyers as sellers (owner 21 Dec 12:58 UTC: contact them only when an enquiry names their product)', () => {
+  it('a confirmed RFQ turns up to 5 buyers that sell it into supplier prospects; others are never pitched; each RFQ matched once', async () => {
+    const { matchSellersToRfqs } = await import('../src/handlers/seller-match.js');
+    await db.query(`INSERT INTO buyer_prospects (name, website, host, country_code, segment, contact_email, discovered_by, sells) VALUES
+      ('Kraft Mills','https://kraftmills.example','kraftmills.example','US','paper buyers','info@kraftmills.example','A37','{"kraft paper","corrugated boxes"}'),
+      ('Cafe Co','https://cafeco.example','cafeco.example','US','food buyers','info@cafeco.example','A37','{"coffee"}')`);
+    await db.query(`INSERT INTO shopping_requests (email, request_text, terms, max_price, currency_code, confirm_token, stop_token, kind, confirmed_at) VALUES
+      ('b@x.example','Kraft paper rolls 80gsm','kraft paper',2,'USD','ct-seller','st-seller','business', now())`);
+    const r = await matchSellersToRfqs({ db, log: async () => {} } as never);
+    expect(r.added).toBe(1);
+    const p = (await db.query(`SELECT discovered_by, categories, contact_email FROM partner_prospects WHERE host='kraftmills.example'`)).rows[0];
+    expect(p).toMatchObject({ discovered_by: 'A37-rfq-match', contact_email: 'info@kraftmills.example' });
+    expect((await db.query(`SELECT 1 FROM partner_prospects WHERE host='cafeco.example'`)).rowCount).toBe(0);
+    expect((await matchSellersToRfqs({ db, log: async () => {} } as never)).rfqs).toBe(0);
   });
 });
 

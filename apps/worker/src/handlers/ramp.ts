@@ -9,8 +9,8 @@ import type { AgentContext } from '../context.js';
 export interface LinearRamp { startDate: string; start: number; perDay: number; max: number }
 export interface RampHealth { maxBounceRate: number; maxComplaintRate: number; minSample: number; mailboxDailyLimit: number; mailboxReserve: number }
 export interface RampHold { at: string; cap: number; reason: string }
-/** Owner split 17 Dec 17:54 UTC: no stream above 250 a day. */
-export const STREAM_HARD_CEILING = 250;
+/** Owner 21 Dec 12:58 UTC: buyers 600 a day, suppliers 200 (settings); no stream above 600. The shared 1,000/24h mailbox keeps 200 for replies and site emails. */
+export const STREAM_HARD_CEILING = 600;
 export const THROTTLE = /\b(421|450|451|452|454)\b|rate limit|too many|throttl|quota|sending limit|try again later/i;
 
 export function linearCap(l: LinearRamp | undefined, held: RampHold | null | undefined, now: Date, fallback: number): number {
