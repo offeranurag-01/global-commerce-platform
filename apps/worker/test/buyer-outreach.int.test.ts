@@ -2,10 +2,10 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import pg from 'pg';
 import { migrate, seed, setMailTransportForTests, outreachStopToken } from '@gacp/db';
-import { buyerOutreach, recordBuyerReply, composeBuyerOutreach, buyerFocus, buyerDailyCap, rampHealthProblem, liveCampaigns, campaignFor, campaignFocus } from '../src/handlers/buyer-outreach.js';
+import { buyerOutreach, recordBuyerReply, composeBuyerOutreach, buyerFocus, buyerDailyCap, rampHealthProblem, liveCampaigns, campaignFor, campaignFocus, topicWords, campaignShortOfProspects } from '../src/handlers/buyer-outreach.js';
 import { buyerCampaignStats, emailPlainText } from '@gacp/db';
 import { supplierOutreach } from '../src/handlers/outreach.js';
-import { setCrawlerFetchForTests } from '../src/handlers/company-crawler.js';
+import { setCrawlerFetchForTests, pageShowsEmail } from '../src/handlers/company-crawler.js';
 
 const DB = process.env.TEST_DATABASE_URL!;
 const env = { DATABASE_URL: DB, SMTP_HOST: 'smtp.example.test', SMTP_USER: 'info@buysense.test', SMTP_PASSWORD: 'x', APP_ENCRYPTION_KEY: 'k', SITE_URL: 'https://buysense.online' };
@@ -257,5 +257,32 @@ describe('Buyer campaign workflow script (daily tactic 19 Dec: q1-office-it-refr
     const list = (await db.query(`SELECT value FROM system_settings WHERE key='buyer_campaigns'`)).rows[0].value;
     expect(list.map((c: { id: string }) => c.id)).toEqual(['india-2027-sourcing', 'q1-office-it-refresh']);
     expect((await db.query(`SELECT count(*)::int n FROM audit_logs WHERE action='buyer_campaigns_set' AND actor='workflow'`)).rows[0].n).toBe(2);
+  });
+});
+
+describe('buyer discovery for campaigns (21 Dec: 22 prospects in total, 0 campaign sends)', () => {
+  const camps = [{ id: 'paper-packaging-india', from: '2026-12-19', to: '2027-01-18', countries: ['US', 'GB'], segments: ['paper and board importers'], subject: 'S', lead: 'L' }];
+  it('crawler prospects join a campaign on a shared product word, never on generic words or another country', async () => {
+    expect(topicWords('paper and board importers')).toEqual(['paper', 'board']);
+    expect(campaignFor(camps, { segment: 'packaging buyers', country_code: 'US', needs: ['kraft paper'] })?.id).toBe('paper-packaging-india');
+    expect(campaignFor(camps, { segment: 'IT hardware buyers', country_code: 'US', needs: ['laptops'] })).toBeNull();
+    expect(campaignFor(camps, { segment: 'packaging buyers', country_code: 'AU', needs: ['paper'] })).toBeNull();
+    expect(campaignFor(camps, { segment: 'importers and buyers', country_code: 'US' })).toBeNull();
+  });
+  it('a live campaign with fewer than 10 waiting prospects gets its own search; a full one does not', async () => {
+    const now = new Date('2026-12-21T09:20:00Z');
+    expect(await campaignShortOfProspects({ db, now } as never, camps, ['US', 'GB'])).toMatchObject({ segment: 'paper and board importers', audience: 'buyer' });
+    expect(await campaignShortOfProspects({ db, now } as never, camps, ['AU'])).toBeNull(); // campaign countries not allowed
+    for (let i = 0; i < 10; i++) await db.query(`INSERT INTO buyer_prospects (name, website, host, country_code, segment, contact_email, contact_source, discovered_by)
+      VALUES ($1,$2,$1,'US','paper and board importers',$3,$2,'test')`, [`paper${i}.com`, `https://paper${i}.com`, `info@paper${i}.com`]);
+    expect(await campaignShortOfProspects({ db, now } as never, camps, ['US', 'GB'])).toBeNull();
+    await db.query(`DELETE FROM buyer_prospects WHERE segment='paper and board importers'`);
+  });
+  it('an AI-reported address counts only if the company page really shows it', async () => {
+    setCrawlerFetchForTests(async (u: string) => ({ ok: true, status: 200, url: u, headers: { get: () => 'text/html' }, text: async () => (u.includes('real') ? '<a href="mailto:sales@real.com">sales&#64;real.com</a>' : '<p>contact form</p>') }));
+    expect(await pageShowsEmail('https://real.com/contact', 'sales@real.com')).toBe(true);
+    expect(await pageShowsEmail('https://fake.com/contact', 'sales@fake.com')).toBe(false);
+    expect(await pageShowsEmail('http://real.com/contact', 'sales@real.com')).toBe(false);
+    setCrawlerFetchForTests(async () => ({ ok: false, status: 503, text: async () => '' }), async () => false);
   });
 });

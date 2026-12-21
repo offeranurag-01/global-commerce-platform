@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.12.13 — 21 Dec 2026 — Buyer discovery feeds the campaigns (paper, testing, packaging)
+No migration.
+- D21a Live data 21 Dec: 22 buyer prospects in total, all US, 20 sends in 7 days, 0 under any campaign. Causes: (1) the free crawler (SAM, US only) found buyers most runs, so the AI search that targets campaigns was skipped; (2) crawler prospects carry our seven category names, never a campaign's free-text segment, so none matched a campaign; (3) the AI search asked only for USD 50M-2B companies and dropped every find whose site wasn't among the few search-result URLs.
+- D21a Fixes: a live campaign with fewer than 10 waiting prospects gets its own AI search every hourly run (rotating country/segment), even when the crawler found buyers; campaign searches look for importers, distributors, wholesalers, manufacturers and retailers that buy the product (any size); a prospect joins a campaign on a shared product word (e.g. "paper"); an AI-reported email is accepted when we fetch the company's own page and see the address there (stronger than the old search-result check, which remains as a fallback). Discovery errors (e.g. the daily AI budget) now show in the A37 run result.
+
 ## 0.12.12 — 19 Dec 2026 — Shorter outreach: what we do for you, what we need from you
 No migration.
 - D19s Owner 19 Dec 21:20 UTC: no verification clause; 72 hours is the one time promise (no "20 minutes"). Owner 21:10 UTC: a clean message, no download, saying in a few lines what we do for them and what we want from them. Buyer and supplier first emails now lead with one bold line, then "What we do for you" and "What we need from you" lists, one button and "or just reply". Emails are inline HTML + plain text (multipart/alternative); nothing is attached (checked with nodemailer's stream transport).

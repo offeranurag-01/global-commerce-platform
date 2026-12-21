@@ -649,6 +649,7 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 - [x] D19q "Send email from info@" workflow + owner_outbox, sent by the site mailer with cc — 0.12.10, apps/worker/test/outreach.int.test.ts
 - [x] D19r All site emails as formatted HTML (bold, gaps, button, footer) with plain-text fallback; outreach templates rewritten — 0.12.11, apps/worker/test/outreach.int.test.ts
 - [x] D19s Outreach copy: what we do for you / what we need from you; inline HTML, no attachments — 0.12.12, apps/worker/test/buyer-outreach.int.test.ts
+- [x] D21a Buyer discovery feeds live campaigns (search per short campaign, product-word match, page-verified emails) — 0.12.13, apps/worker/test/buyer-outreach.int.test.ts
 - [x] D20 Admin → Directory: per-division counts, lists of suppliers/customers/businesses/leads with search, filters, details, audited CSV export — 0.12.5, apps/api/test/directory.int.test.ts
 - [ ] D19b Paid plans via PayPal subscriptions (awaiting founder OK per plan)
 - [x] D16d RFQ alerts to verified suppliers (daily digest, opt-out) — 0.9.10, apps/worker/test/rfq-alerts.int.test.ts

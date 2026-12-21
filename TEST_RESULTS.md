@@ -1,5 +1,11 @@
 # Test results
 
+## 21 Dec 2026 — 0.12.13 Buyer discovery for campaigns
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/worker` | **179 / 179 pass** (clean build) | campaign match on shared product word (not generic words, not other countries); campaign short of prospects gets a search, a full one doesn't; AI-reported email accepted only when the fetched https page shows it |
+| `@gacp/api` 108/108 | pass | |
+
 ## 19 Dec 2026 — 0.12.12 Shorter outreach copy
 | Suite | Result | Covers |
 |---|---|---|
