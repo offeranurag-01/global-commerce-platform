@@ -51,6 +51,15 @@ async function get(url: string, maxBytes = 1_500_000): Promise<{ status: number;
   } catch { return null; } finally { clearTimeout(t); }
 }
 
+/** True when the https page really shows this address (checks an AI-reported contact before we ever email it). */
+export async function pageShowsEmail(url: string, email: string): Promise<boolean> {
+  try { if (new URL(url).protocol !== 'https:') return false; } catch { return false; }
+  const r = await get(url);
+  if (!r || r.status >= 400) return false;
+  const text = r.text.toLowerCase().replace(/&#64;|&#x40;|\[at\]|\(at\)/g, '@');
+  return text.includes(email.toLowerCase());
+}
+
 /** robots.txt check for our bot (group "*" or "BuySenseBot"): longest matching Allow/Disallow wins. */
 export function robotsAllows(robots: string, path: string): boolean {
   let applies = false, seenAgent = false; const rules: { allow: boolean; p: string }[] = [];
