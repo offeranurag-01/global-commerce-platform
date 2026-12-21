@@ -18,7 +18,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.21.0",
+    "@anthropic-ai/sdk": "^1.22.0",
     "@gacp/core": "workspace:*",
     "nodemailer": "^10.6.7",
     "pg": "^8.16.0"
