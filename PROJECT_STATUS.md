@@ -1,5 +1,8 @@
 # Project status
 
+## 21 Dec 2026 — 0.12.14 A37 24/7
+Discovery runs hourly every day; emails only weekdays 06-22 UTC; A37 AI share USD 0.60/day.
+
 ## 21 Dec 2026 — 0.12.13 buyer discovery feeds campaigns
 Campaigns got 0 sends: discovery now searches for each campaign that is short of prospects and matches crawler prospects by product word. Open question for owner: shared AI budget USD 1.50/day may cap discovery.
 

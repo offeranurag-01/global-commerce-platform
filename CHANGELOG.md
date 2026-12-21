@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.12.14 — 21 Dec 2026 — Buyer discovery around the clock
+Migration 0064.
+- D21b Owner standing rule (16 Dec): all agents work 24/7. A37 now runs every hour, every day. Buyer discovery (free crawler + campaign AI search) runs around the clock; emails still go out only on weekdays 06:00-22:59 UTC (business hours in the target countries), as before.
+- D21b A37's AI discovery has its own daily share of the shared AI budget (A37_DISCOVERY_DAILY_USD, default USD 0.60 of the 1.50 daily cap) so round-the-clock searching never starves the other agents. When the share is used, the run result says so.
+
 ## 0.12.13 — 21 Dec 2026 — Buyer discovery feeds the campaigns (paper, testing, packaging)
 No migration.
 - D21a Live data 21 Dec: 22 buyer prospects in total, all US, 20 sends in 7 days, 0 under any campaign. Causes: (1) the free crawler (SAM, US only) found buyers most runs, so the AI search that targets campaigns was skipped; (2) crawler prospects carry our seven category names, never a campaign's free-text segment, so none matched a campaign; (3) the AI search asked only for USD 50M-2B companies and dropped every find whose site wasn't among the few search-result URLs.

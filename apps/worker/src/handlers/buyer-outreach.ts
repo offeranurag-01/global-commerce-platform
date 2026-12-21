@@ -155,7 +155,8 @@ async function discoverBuyers(ctx: AgentContext, s: BuyerOutreachSettings, campa
   return added;
 }
 
-export async function buyerOutreach(ctx: AgentContext): Promise<Record<string, unknown>> {
+export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean } = {}): Promise<Record<string, unknown>> {
+  const send = opts.send !== false;
   const s = await settings(ctx);
   if (!s?.enabled) return { skipped: 'buyer outreach disabled in system_settings.buyer_outreach' };
   if (!s.postalAddress) return { skipped: 'no postal address set (required in every email)' };
@@ -166,12 +167,12 @@ export async function buyerOutreach(ctx: AgentContext): Promise<Record<string, u
   if (s.health) {
     const problem = rampHealthProblem(await streamHealth(ctx, 'buyer'), s.health);
     if (problem) { await holdRamp(ctx, 'buyer', s, Math.max(25, await sentYesterday(ctx, 'buyer')), problem); cap = buyerDailyCap(s, ctx.now); }
-    if (await mailboxRoom(ctx, s.health) <= 0) return { cap, sent: 0, skipped: 'mailbox 24-hour limit reached (250 kept for replies)' };
+    if (send && await mailboxRoom(ctx, s.health) <= 0) return { cap, sent: 0, skipped: 'mailbox 24-hour limit reached (250 kept for replies)' };
   }
   const sentToday = Number((await ctx.db.query(`SELECT count(*) n FROM outreach_log WHERE direction='out' AND status='sent' AND buyer_prospect_id IS NOT NULL AND sent_at >= date_trunc('day', now())`)).rows[0].n);
   const hour = ctx.now.getUTCHours(); const runsLeft = Math.max(1, 22 - Math.max(6, hour) + 1);
-  const quota = Math.max(0, Math.min(cap - sentToday, Math.ceil((cap - sentToday) / runsLeft)));
-  if (quota <= 0) return { cap, sentToday, sent: 0 };
+  const quota = send ? Math.max(0, Math.min(cap - sentToday, Math.ceil((cap - sentToday) / runsLeft))) : 0;
+  if (send && quota <= 0) return { cap, sentToday, sent: 0 };
 
   const follow = (await ctx.db.query(`
     SELECT p.id, p.name, p.audience, p.contact_email, last.step + 1 next_step, last.campaign FROM buyer_prospects p
@@ -205,9 +206,13 @@ export async function buyerOutreach(ctx: AgentContext): Promise<Record<string, u
     const failed = async (e: unknown) => { discoveryError = (e as Error).message.slice(0, 160); await ctx.log('warn', 'buyer discovery failed', { error: discoveryError }); return 0; };
     // 21 Dec: the crawler only finds US companies (SAM data) in our seven categories, so it starved the campaigns
     // (paper, testing, packaging): a live campaign short of prospects now gets its own search every run.
-    const short = await campaignShortOfProspects(ctx, campaigns, s.countries);
+    // Discovery now runs 24/7, so it gets its own share of the shared daily AI budget (default USD 0.60 of 1.50).
+    const spent = Number((await ctx.db.query(`SELECT coalesce(sum(cost_usd),0)::float s FROM agent_costs WHERE agent_code='A37' AND incurred_at >= date_trunc('day', now())`)).rows[0].s);
+    const aiRoom = spent < Number(ctx.env.A37_DISCOVERY_DAILY_USD ?? 0.6);
+    if (!aiRoom) discoveryError = `A37 AI share for today used (USD ${spent.toFixed(2)})`;
+    const short = aiRoom ? await campaignShortOfProspects(ctx, campaigns, s.countries) : null;
     if (short) discovered += await discoverBuyers(ctx, s, campaigns, short).catch(failed);
-    else if (!discovered) discovered = await discoverBuyers(ctx, s, campaigns).catch(failed);
+    else if (!discovered && aiRoom) discovered = await discoverBuyers(ctx, s, campaigns).catch(failed);
     if (discovered && follow.length + fresh.length < quota) fresh = (await ctx.db.query(freshSql, [Math.max(0, quota - follow.length), s.countries, campaignKeys])).rows;
   }
 
