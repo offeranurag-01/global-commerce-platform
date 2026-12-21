@@ -78,7 +78,8 @@ export function composeOutreach(p: { name: string; host: string; kind: string; c
   const questions = (us: boolean) => ask3(us
     ? ['Do you offer **wholesale or dropship pricing**, and what is the minimum order?', 'Can you **ship to US addresses**, and roughly how long does it take?', 'Do you have a **product feed, CSV catalogue or API**?']
     : ['Do you offer **wholesale, export or dropship pricing**, and what is the minimum order?', 'Which **countries do you ship to** (including the US), and roughly how long does delivery take?', 'Do you have a **product feed, CSV catalogue or API**?']);
-  const weDo = (us: boolean) => `**What we do for you**\n- Show your products to ${us ? 'US shoppers and small businesses' : 'shoppers and business buyers in many countries'}.\n- Send you buyers' **requests for quotation, free**.`;
+  // Owner 21 Dec 12:42 UTC: every trade and item, so suppliers are invited to list anything they sell, not one product line.
+  const weDo = (us: boolean) => `**What we do for you**\n- Show your products to ${us ? 'US shoppers and small businesses' : 'shoppers and business buyers in many countries'}.\n- Send you buyers' **requests for quotation, free**.\n- **List anything you sell**: goods, machinery, materials, software or services.`;
   // Owner 17 Dec 10:57 UTC: suppliers and buyers worldwide. US suppliers get the US-delivery wording (US shop, item 10); everyone else the worldwide one.
   if (p.country_code === 'US') {
     if (step === 0) return { stop, subject: 'Wholesale enquiry from BuySense (US buyers)',

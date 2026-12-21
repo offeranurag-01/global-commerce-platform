@@ -1,7 +1,7 @@
 # Project status
 
-## 21 Dec 2026 — 0.12.21 procurement, machinery, wholesale
-A37 buyer segments + A20 supplier examples now name business procurement, industrial machinery and equipment, and wholesale/bulk.
+## 21 Dec 2026 — 0.12.21 every trade and item
+Owner standing rule: no fixed products. A37/A20 rotate over 56 trade sectors (all HS goods sections + software, AI, services) plus demand topics and exploration; generic "anything you buy / list anything you sell" emails; report item 12 search breadth. Next proposed: open-demand scan (public tenders/buy leads) matched to suppliers.
 
 ## 21 Dec 2026 — 0.12.20 registering as
 Sign-up dropdown (customer / business / supplier / consultant) stored on the account; each goes to its next step. Owner then said: no new features until demand appears.

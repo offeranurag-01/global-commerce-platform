@@ -1,8 +1,11 @@
 # Changelog
 
-## 0.12.21 — 21 Dec 2026 — Procurement, machinery and wholesale buyers
+## 0.12.21 — 21 Dec 2026 — Every trade and item (owner standing rule)
 No migration.
-- D21i Owner 21 Dec 12:39 UTC: A37 buyer rotation adds corporate procurement and purchasing departments, industrial machinery and equipment buyers, and wholesale and bulk purchasers (10 segments). A20 supplier search examples lead with industrial machinery and equipment and wholesale and bulk goods. Demand topics and open exploration still cover anything else.
+- D21i OWNER STANDING RULE 21 Dec 12:42 UTC: agents search buyers and suppliers of every trade and item bought and sold anywhere (machinery, raw materials, goods, software, AI agents, services); no fixed product list. New `TRADE_SECTORS` in @gacp/core: 56 sectors covering every HS goods section plus software, AI, IT and service trades.
+- D21i A37 buyer search: every hour a different trade sector (replaces the seven fixed categories), alternating with real demand topics and open exploration; campaigns no longer get their own search turn. Default buyer email offers sourcing for "anything your business buys" (goods, machinery, raw materials, software, AI tools or services). Size filter USD 50M-2B dropped (larger buyers first).
+- D21i A20 supplier search: one trade sector a day (pairing rotates with the supplier kind); supplier emails invite them to list anything they sell.
+- D21i Daily report PROCUREMENT item 12 "Search breadth (all trades)": industries and distinct items among new buyers, distinct items among new suppliers.
 
 ## 0.12.20 — 21 Dec 2026 — "Registering as" at sign-up
 Migration 0067_account_registering_as.
