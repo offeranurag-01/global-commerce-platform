@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { BUSINESS, BUSINESS_ADDRESS } from '@/lib/business';
-import { Manrope, Inter } from 'next/font/google';
+import localFont from 'next/font/local';
 import { NewsletterForm } from '@/components/NewsletterForm';
 import Link from 'next/link';
 import { Suspense } from 'react';
@@ -19,8 +19,10 @@ import { DIVISIONS } from '@gacp/core';
 import { christmasActive, CHRISTMAS_YEAR, newYearActive, NEW_YEAR } from '@/lib/christmas';
 
 // Redesign 17 Dec 2026: Manrope headings, Inter text (owner brief). The logo wordmark is an outlined SVG, so it is unchanged.
-const manrope = Manrope({ subsets: ['latin'], weight: ['600', '700', '800'], variable: '--font-manrope', display: 'swap' });
-const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' });
+// Fonts ship with the repo (latin variable woff2 from Fontsource, SIL OFL; licences in ./fonts). Builds used to fetch them from
+// Google Fonts, and a failed fetch broke 4 of 10 Hostinger deploys on 21 Dec 2026.
+const manrope = localFont({ src: './fonts/manrope-latin-wght-normal.woff2', weight: '200 800', variable: '--font-manrope', display: 'swap' });
+const inter = localFont({ src: './fonts/inter-latin-wght-normal.woff2', weight: '100 900', variable: '--font-inter', display: 'swap' });
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
