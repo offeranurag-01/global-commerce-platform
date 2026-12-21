@@ -13,6 +13,7 @@
  */
 import { llmComplete, llmConfigured, outreachStopToken, parseJsonFromText, sendMail, smtpConfig } from '@gacp/db';
 import type { AgentContext } from '../context.js';
+import { a37AiShare } from './ai-share.js';
 import { crawlCandidates, pageShowsEmail, refillCandidates } from './company-crawler.js';
 import { holdRamp, linearCap, mailboxRoom, rampHealthProblem, sentYesterday, streamHealth, THROTTLE, type LinearRamp, type RampHealth, type RampHold } from './ramp.js';
 import { acceptableContactEmail, dailyCap, type OutreachSettings } from './outreach.js';
@@ -193,28 +194,27 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean } 
       ORDER BY (audience <> 'channel_partner' AND (country_code || '|' || segment) = ANY($3::text[])) DESC, (country_code = 'US') DESC, turn, created_at LIMIT $1`; // live campaigns, then US first (GMV strategy)
   let fresh = (await ctx.db.query(freshSql, [Math.max(0, quota - follow.length), s.countries, campaignKeys])).rows;
   let discovered = 0; let crawlStats: Record<string, number> | null = null; let discoveryError: string | null = null;
+  // Free first (owner 17 Dec 17:49 UTC): open company data + each company's own contact page, no AI cost. 21 Dec: the crawler
+  // runs on EVERY run (it used to wait for the AI discovery gate, so 30,000 queued companies got ~40 crawls in 3 days).
+  const refill = await refillCandidates(ctx).catch(async (e) => { await ctx.log('warn', 'company source refill failed', { error: (e as Error).message }); return { added: 0 }; });
+  const crawl = await crawlCandidates(ctx).catch(async (e) => { await ctx.log('warn', 'company crawl failed', { error: (e as Error).message }); return { crawled: 0, found: 0, buyers: 0, suppliers: 0 }; });
+  discovered = crawl.buyers;
+  crawlStats = { ...crawl, sourced: refill.added };
   const st = await ctx.getState<{ lastBuyerDiscoveryAt?: string }>();
   const waiting = Number((await ctx.db.query(`SELECT count(*) n FROM buyer_prospects WHERE status='prospect' AND contact_email IS NOT NULL`)).rows[0].n);
   if (waiting < cap && (!st.lastBuyerDiscoveryAt || ctx.now.getTime() - new Date(st.lastBuyerDiscoveryAt).getTime() > 50 * 60_000)) {
     await ctx.setState({ lastBuyerDiscoveryAt: ctx.now.toISOString() });
-    // Free first (owner 17 Dec 17:49 UTC): open company data + each company's own contact page, no AI cost.
-    const refill = await refillCandidates(ctx).catch(async (e) => { await ctx.log('warn', 'company source refill failed', { error: (e as Error).message }); return { added: 0 }; });
-    const crawl = await crawlCandidates(ctx).catch(async (e) => { await ctx.log('warn', 'company crawl failed', { error: (e as Error).message }); return { crawled: 0, found: 0, buyers: 0, suppliers: 0 }; });
-    discovered = crawl.buyers;
-    crawlStats = { ...crawl, sourced: refill.added };
-    // The paid AI search only tops up when the free crawl found nothing this run.
     const failed = async (e: unknown) => { discoveryError = (e as Error).message.slice(0, 160); await ctx.log('warn', 'buyer discovery failed', { error: discoveryError }); return 0; };
     // 21 Dec: the crawler only finds US companies (SAM data) in our seven categories, so it starved the campaigns
     // (paper, testing, packaging): a live campaign short of prospects now gets its own search every run.
-    // Discovery now runs 24/7, so it gets its own share of the shared daily AI budget (default USD 0.60 of 1.50).
-    const spent = Number((await ctx.db.query(`SELECT coalesce(sum(cost_usd),0)::float s FROM agent_costs WHERE agent_code='A37' AND incurred_at >= date_trunc('day', now())`)).rows[0].s);
-    const aiRoom = spent < Number(ctx.env.A37_DISCOVERY_DAILY_USD ?? 0.6);
-    if (!aiRoom) discoveryError = `A37 AI share for today used (USD ${spent.toFixed(2)})`;
-    const short = aiRoom ? await campaignShortOfProspects(ctx, campaigns, s.countries) : null;
+    // A37's AI calls stay inside its own daily share (ai-share.ts); the free crawler and the emails never stop for it.
+    const ai = await a37AiShare(ctx);
+    if (!ai.room) discoveryError = `A37 AI share for today used (USD ${ai.spent.toFixed(2)} of ${ai.share.toFixed(2)})`;
+    const short = ai.room ? await campaignShortOfProspects(ctx, campaigns, s.countries) : null;
     if (short) discovered += await discoverBuyers(ctx, s, campaigns, short).catch(failed);
-    else if (!discovered && aiRoom) discovered = await discoverBuyers(ctx, s, campaigns).catch(failed);
-    if (discovered && follow.length + fresh.length < quota) fresh = (await ctx.db.query(freshSql, [Math.max(0, quota - follow.length), s.countries, campaignKeys])).rows;
+    else if (!crawl.buyers && ai.room) discovered += await discoverBuyers(ctx, s, campaigns).catch(failed);
   }
+  if (discovered && follow.length + fresh.length < quota) fresh = (await ctx.db.query(freshSql, [Math.max(0, quota - follow.length), s.countries, campaignKeys])).rows;
 
   let sent = 0, failed = 0;
   for (const p of [...follow, ...fresh].slice(0, quota)) {

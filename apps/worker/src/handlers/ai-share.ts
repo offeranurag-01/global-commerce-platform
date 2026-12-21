@@ -1,0 +1,18 @@
+/**
+ * A37's own share of the shared daily AI budget (21 Dec 2026, owner: "why not sending emails").
+ * A37 used to be budget-paused by A57 as soon as its AI spend passed its daily limit, which also stopped the FREE parts
+ * (company crawler, supplier and buyer emails) for the rest of the day: it really ran about once a day. Now A57 leaves A37
+ * running and A37 checks this share before every AI call instead, so only the AI calls stop at the limit.
+ */
+import type { AgentContext } from '../context.js';
+
+export const SELF_LIMITED_AGENTS = new Set(['A37']);
+
+/** USD A37 may spend on AI today: A37_DISCOVERY_DAILY_USD if set, else the agent's own daily limit (default 0.60). */
+export async function a37AiShare(ctx: Pick<AgentContext, 'db' | 'env'>): Promise<{ spent: number; share: number; room: boolean }> {
+  const r = (await ctx.db.query(`SELECT coalesce((SELECT sum(cost_usd) FROM agent_costs WHERE agent_code='A37' AND incurred_at >= date_trunc('day', now())), 0)::float spent,
+      (SELECT daily_cost_limit_usd::float FROM agent_definitions WHERE code='A37') lim`)).rows[0] ?? {};
+  const share = Number(ctx.env.A37_DISCOVERY_DAILY_USD ?? (Number(r.lim) > 0 ? r.lim : 0.6));
+  const spent = Number(r.spent ?? 0);
+  return { spent, share, room: spent < share };
+}

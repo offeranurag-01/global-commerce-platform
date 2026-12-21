@@ -16,6 +16,7 @@ import { saveProspects, draftBusinessQuotes, type ProspectKind } from './procure
 import { rfqSupplierAlerts } from './rfq-alerts.js';
 import { supplierOutreach, acceptableContactEmail } from './outreach.js';
 import { buyerOutreach } from './buyer-outreach.js';
+import { a37AiShare } from './ai-share.js';
 
 const day = (d: Date) => d.toISOString().slice(0, 10);
 const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80);
@@ -186,10 +187,12 @@ export const partnershipMarketing: AgentHandler = async (ctx) => {
   // Daily growth ideas (owner 17 Dec 2026), one attempt per UTC day; a failure never stops outreach.
   // A failed attempt (e.g. AI credit ran out) is retried next hour; at most 3 tries a day.
   const tries = st.ideasTried === day(ctx.now) ? (st.ideasTries ?? 1) : 0;
-  const ideas = st.ideasDone === day(ctx.now) || tries >= 3 || !llmConfigured(ctx.env) ? undefined
+  // A37 is never budget-paused (its free crawler and emails keep going), so every AI step checks A37's own share first.
+  const aiRoom = async () => llmConfigured(ctx.env) && (await a37AiShare(ctx)).room;
+  const ideas = st.ideasDone === day(ctx.now) || tries >= 3 || !(await aiRoom()) ? undefined
     : await ctx.setState({ ideasTried: day(ctx.now), ideasTries: tries + 1 }).then(() => growthIdeas(ctx)).then(async (r) => { await ctx.setState({ ideasDone: day(ctx.now) }); return r; }).catch(async (e) => { await ctx.log('warn', 'growth ideas failed', { error: (e as Error).message }); return { error: (e as Error).message }; });
   const due = ctx.now.getUTCDay() === 2 && ctx.now.getUTCHours() >= 21 && (!st.lastResearchAt || ctx.now.getTime() - new Date(st.lastResearchAt).getTime() > 6 * 86_400_000);
-  if (!due) return { outreach, buyers, ideas };
+  if (!due || !(await aiRoom())) return { outreach, buyers, ideas };
   const cats = (await ctx.db.query(`SELECT c.name FROM categories c JOIN products p ON p.category_id=c.id AND p.status='active' WHERE c.parent_id IS NULL GROUP BY c.name ORDER BY count(*) DESC LIMIT 3`)).rows.map((r) => r.name as string);
   const research_ = await research(ctx, 'A37', `Find up to 8 US-focused blogs, newsletters or independent creators (not YouTube or LinkedIn) about ${cats.join(', ') || 'shopping deals'} that publicly invite product submissions, guest posts or partnerships, so a new deals and comparison site could work with them.`,
     'Partner ideas from web research', 'Look at each one. If you want to work with one, tell me and I will draft a short, honest first message for you to send yourself. Nothing is sent automatically.');

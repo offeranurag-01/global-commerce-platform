@@ -1,5 +1,8 @@
 # Project status
 
+## 21 Dec 2026 — 0.12.16 crawler → emails
+30,000 crawler companies were all suppliers, 43 crawled, A37 budget-paused after one run a day. Now: A37 never paused (AI share checked per call), crawl every run, 8 sites at once, SAM role=buyer import, Wikidata 55 s timeout. Next: run "SAM supplier import" with role=buyer.
+
 ## 21 Dec 2026 — 0.12.15 supplier terms per project
 Owner blocked verifying MATEST by the 1% field. Terms 2026-12-21 name no %; fees agreed per RFQ / per deal. Verify needs no fee. MATEST/Paper Arizona accept the new terms in their portal.
 
