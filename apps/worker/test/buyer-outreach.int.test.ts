@@ -57,6 +57,17 @@ describe('buyer outreach (T-item6)', () => {
     expect(composeBuyerOutreach({ name: 'Acme' }, 1, s, env, 'a@acme.com').text).toMatch(/last follow-up/);
   });
 
+  it('first email names what the company buys, or what it does (coordinator 21 Dec 16:28 UTC: no generic copy)', () => {
+    const a = composeBuyerOutreach({ name: 'Acme Foods', needs: ['stainless steel tanks', 'labels', 'pallets'] }, 0, s, env, 'info@acme.com');
+    expect(a.subject).toBe('Supplier quotes for stainless steel tanks within 72 hours');
+    expect(a.text).toContain('Acme Foods buys **stainless steel tanks, labels and pallets**');
+    expect(composeBuyerOutreach({ name: 'Acme Foods', needs: ['labels'] }, 1, s, env, 'info@acme.com').subject).toBe('Re: Supplier quotes for labels within 72 hours');
+    const b = composeBuyerOutreach({ name: 'Bright Dental', needs: [], sells: ['dental laboratories'] }, 0, s, env, 'info@bright.com');
+    expect(b.subject).toBe('Cutting purchasing costs for dental laboratories companies');
+    expect(b.text).toContain('**dental laboratories** companies like Bright Dental');
+    expect(composeBuyerOutreach({ name: 'X' }, 0, s, env, 'a@x.com').subject).toMatch(/Free sourcing pilot/);
+  });
+
   it('channel partners get the consultant programme invite, not the pilot offer (GMV strategy, D21g)', () => {
     const m = composeBuyerOutreach({ name: 'Delta Sourcing', audience: 'channel_partner' }, 0, s, env, 'info@delta.com');
     expect(m.subject).toMatch(/^Earn on your clients' sourcing/);

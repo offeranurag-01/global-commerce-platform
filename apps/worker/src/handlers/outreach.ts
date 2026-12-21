@@ -82,12 +82,12 @@ export function composeOutreach(p: { name: string; host: string; kind: string; c
   const weDo = (us: boolean) => `**What we do for you**\n- Show your products to ${us ? 'US shoppers and small businesses' : 'shoppers and business buyers in many countries'}.\n- Send you buyers' **requests for quotation, free**.\n- **List anything you sell**: goods, machinery, materials, software or services.`;
   // Owner 17 Dec 10:57 UTC: suppliers and buyers worldwide. US suppliers get the US-delivery wording (US shop, item 10); everyone else the worldwide one.
   if (p.country_code === 'US') {
-    if (step === 0) return { stop, subject: 'Wholesale enquiry from BuySense (US buyers)',
+    if (step === 0) return { stop, subject: p.categories.length ? `Wholesale enquiry: your ${p.categories[0]} for US buyers` : 'Wholesale enquiry from BuySense (US buyers)',
       text: `Hello ${p.name} team,\n\n**We'd like to sell your ${what} to US buyers** through BuySense (${host}), an online store and procurement service.\n\n${weDo(true)}\n\n**What we need from you**\n${questions(true)}\n\n${join}\n\nOr simply **reply to this email**.${inputsLine(p).replace('${SITE}', site(env))}\n\n${early}${footer}` };
     return { stop, subject: 'Re: Wholesale enquiry from BuySense (US buyers)',
       text: `Hello ${p.name} team,\n\nA short follow-up to my earlier email about supplying **${what}** to US buyers through BuySense.\n\nIf wholesale or dropship works for you, **a reply with your minimum order and US shipping times** would be very helpful.${step === 2 ? ' This is my last follow-up.' : ''}\n\n${join}${footer}` };
   }
-  if (step === 0) return { stop, subject: 'Wholesale enquiry from BuySense',
+  if (step === 0) return { stop, subject: p.categories.length ? `Wholesale enquiry: your ${p.categories[0]}` : 'Wholesale enquiry from BuySense',
     text: `Hello ${p.name} team,\n\n**We'd like to sell your ${what} to our buyers** through BuySense (${host}), an online store and procurement platform.\n\n${weDo(false)}\n\n**What we need from you**\n${questions(false)}\n\n${join}\n\nOr simply **reply to this email**.${inputsLine(p).replace('${SITE}', site(env))}\n\n${early}${footer}` };
   return { stop, subject: 'Re: Wholesale enquiry from BuySense',
     text: `Hello ${p.name} team,\n\nA short follow-up to my earlier email about supplying **${what}** to buyers through BuySense.\n\nIf wholesale, export or dropship works for you, **a reply with your minimum order and the countries you ship to** would be very helpful.${step === 2 ? ' This is my last follow-up.' : ''}\n\n${join}${footer}` };

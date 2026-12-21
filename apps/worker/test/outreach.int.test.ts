@@ -72,7 +72,7 @@ describe('supplier outreach rules', () => {
   it('worldwide wording for non-US suppliers, US wording for US suppliers (owner 17 Dec: worldwide)', () => {
     const s = { enabled: true, startDate: '2026-12-17', ramp: [25], rampStepDays: 2, followUpDays: [5, 12], postalAddress: 'Shashwatek Innovations Pvt Ltd, Lucknow', signature: 'BuySense sourcing team' };
     const de = composeOutreach({ name: 'Kraft', host: 'kraft.de', kind: 'manufacturer', categories: ['tools'], country_code: 'DE' }, 0, s, env, 'sales@kraft.de');
-    expect(de.subject).toBe('Wholesale enquiry from BuySense');
+    expect(de.subject).toBe('Wholesale enquiry: your tools'); // names their own products (21 Dec 16:28 UTC)
     expect(de.text).toMatch(/Which \*\*countries do you ship to/);
     expect(de.text).not.toMatch(/US shoppers/);
     expect(de.text).toContain("We aren't making any commitment");

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.24 — 21 Dec 2026 — Personalised outreach emails
+No migration.
+- D21l Owner 21 Dec 16:28 UTC (no results yet; generic copy kills replies): buyer first emails and follow-ups name what that company buys, found on its own site (subject "Supplier quotes for <item> within 72 hours", opener "We understand <company> buys <items>"). Companies found by the crawler, where we only know what they do, get "Cutting purchasing costs for <their industry> companies". Supplier emails name their own products in the subject ("Wholesale enquiry: your <products>"). Generic wording only when nothing is known.
+
 ## 0.12.23 — 21 Dec 2026 — Consultants and partners contacted every day
 No migration.
 - D21k Owner 21 Dec 13:27 UTC ("who is contacting them to send us requirements"): A37 searches channel partners (import and sales consultants, customs brokers, freight forwarders, sales agents, sourcing agents, trading houses, procurement consultancies, export-import advisers) every 4th hour, every day (03/07/11/15/19/23 UTC; was every 4th day). Up to 150 first emails a day to partners go ahead of buyers inside the 600/day buyer stream, each with the consultant-programme invite (send us your clients' requirements, /partners/consultants). Run result shows partnerFirstEmails24h.

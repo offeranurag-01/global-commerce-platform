@@ -1,5 +1,10 @@
 # Test results
 
+## 21 Dec 2026 — 0.12.24 Personalised emails
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/worker` | **188 / 188 pass**; root build pass | subject and opener name the buyer's items; follow-up keeps the item; industry wording when only the industry is known; generic only with nothing known; supplier subject names their products |
+
 ## 21 Dec 2026 — 0.12.23 Consultants daily
 | Suite | Result | Covers |
 |---|---|---|
