@@ -1,5 +1,11 @@
 # Test results
 
+## 21 Dec 2026 — 0.12.22 Maximum outreach
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/worker` | **186 / 186 pass** | migration sets 400/day both streams, reserve 200; hard ceiling 400; holds still cap; sending window includes Saturday |
+| `@gacp/api` 113, `@gacp/core` 109 | pass | clean build |
+
 ## 21 Dec 2026 — 0.12.21 Every trade and item
 | Suite | Result | Covers |
 |---|---|---|

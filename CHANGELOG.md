@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.22 — 21 Dec 2026 — Maximum outreach every day
+Migration 0068_max_outreach.
+- D21j Owner 21 Dec 12:52 UTC: "daily max emails should go now". Buyer stream (incl. partners and consultants) and supplier stream may each send 400 a day from today (was 75 +5/day ramp, ceiling 250); any ramp hold cleared. Emails go every day 06-22 UTC (weekends included). Mailbox reserve for replies and site emails 200 of Hostinger's 1,000/24h; mailboxRoom still stops outreach before the limit. Auto-holds on bounces >3%, complaints >0.1% and throttling unchanged.
+
 ## 0.12.21 — 21 Dec 2026 — Every trade and item (owner standing rule)
 No migration.
 - D21i OWNER STANDING RULE 21 Dec 12:42 UTC: agents search buyers and suppliers of every trade and item bought and sold anywhere (machinery, raw materials, goods, software, AI agents, services); no fixed product list. New `TRADE_SECTORS` in @gacp/core: 56 sectors covering every HS goods section plus software, AI, IT and service trades.

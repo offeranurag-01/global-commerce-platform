@@ -182,15 +182,15 @@ export async function growthIdeas(ctx: AgentContext) {
   return { ideas: items.length, dropped: (parsed?.items?.length ?? 0) - items.length, webSearches: res.webSearches, costUsd: Math.round(res.costUsd * 10000) / 10000 };
 }
 
-/** Outreach emails only go out on weekdays 06:00-22:59 UTC (the old A37 schedule). */
-export function sendWindow(now: Date): boolean { const d = now.getUTCDay(), h = now.getUTCHours(); return d >= 1 && d <= 5 && h >= 6 && h <= 22; }
+/** Outreach emails go out every day 06:00-22:59 UTC (owner 21 Dec 12:52 UTC: max emails daily; nights stay quiet for deliverability). */
+export function sendWindow(now: Date): boolean { const h = now.getUTCHours(); return h >= 6 && h <= 22; }
 
 export const partnershipMarketing: AgentHandler = async (ctx) => {
   // Supplier outreach every run (hourly, US business hours); the weekly creator/blog research once a week (Tuesday from 21:00 UTC).
   // 21 Dec: A37 runs every hour, every day (owner: all agents 24/7). Emails go out only in the business-hours window; outside it
   // buyer discovery keeps filling the campaigns so the next window starts with prospects ready.
   const window = sendWindow(ctx.now);
-  const outreach = window ? await supplierOutreach(ctx) : { skipped: 'outside the sending window (weekdays 06-22 UTC)' };
+  const outreach = window ? await supplierOutreach(ctx) : { skipped: 'outside the sending window (06-22 UTC)' };
   // Buyer outreach (owner item 6, approved 17 Dec 2026: 25 a day worldwide, no EU). A failure here never stops supplier outreach.
   const buyers = await buyerOutreach(ctx, { send: window }).catch(async (e) => { await ctx.log('warn', 'buyer outreach failed', { error: (e as Error).message }); return { error: (e as Error).message }; });
   const st = await ctx.getState<{ lastResearchAt?: string; ideasTried?: string; ideasTries?: number; ideasDone?: string }>();
