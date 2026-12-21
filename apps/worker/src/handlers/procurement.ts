@@ -212,6 +212,11 @@ export async function procurementReport(db: pg.Pool, p: { from: Date; to: Date }
   const buyerSent = Number((await db.query(`SELECT count(*) n FROM outreach_log WHERE direction='out' AND status='sent' AND buyer_prospect_id IS NOT NULL AND sent_at >= $1 AND sent_at < $2`, [p.from, p.to])).rows[0].n);
   const buyerWaiting = Number((await db.query(`SELECT count(*) n FROM buyer_prospects WHERE status='prospect' AND contact_email IS NOT NULL`)).rows[0].n);
   const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 1000) / 10}%` : 'n/a');
+  // Owner 21 Dec 12:42 UTC: every trade and item. Show how wide the agents searched yesterday (industries and items).
+  const breadth = (await db.query(`SELECT
+      (SELECT count(DISTINCT segment)::int FROM buyer_prospects WHERE created_at >= $1 AND created_at < $2) buyer_industries,
+      (SELECT count(DISTINCT lower(n))::int FROM buyer_prospects b, unnest(coalesce(b.needs, '{}')) n WHERE b.created_at >= $1 AND b.created_at < $2) buyer_items,
+      (SELECT count(DISTINCT lower(c))::int FROM partner_prospects q, unnest(coalesce(q.categories, '{}')) c WHERE q.created_at >= $1 AND q.created_at < $2) supplier_items`, [p.from, p.to])).rows[0];
   const lines = [
     'PROCUREMENT (your 17 Dec mandate). Real rows only; 0 means none recorded.',
     `  1. New qualified prospects: ${data.suppliersDiscovered} suppliers, ${data.programmesDiscovered} affiliate programmes (prospects, not partners); supplier registrations ${data.supplierRegistrations}, verified by you ${data.suppliersVerified}.`,
@@ -227,8 +232,9 @@ export async function procurementReport(db: pg.Pool, p: { from: Date; to: Date }
     gmvLine(gmvDay, gmvYear),
     gmvCheckpointLine(monthStart.toISOString().slice(0, 7), gmvMonth),
     `  11. Contact pipeline: crawled ${crawl.crawled} companies yesterday, published email found for ${crawl.found} (${pct(crawl.found, crawl.crawled)}); all time ${crawl.found_all} of ${crawl.crawled_all} (${pct(crawl.found_all, crawl.crawled_all)}), ${crawl.queued} still queued. Buyers contacted yesterday ${buyerSent}; ${buyerWaiting} buyer addresses waiting${buyerWaiting < 75 ? ' (STARVED: fewer addresses than one day of the ramp)' : ''}.`,
+    `  12. Search breadth (all trades): new buyers yesterday came from ${breadth.buyer_industries} industries and named ${breadth.buyer_items} different items; new suppliers named ${breadth.supplier_items} different items.`,
   ];
-  return { lines, data: { ...data, orders, aiUsd, experiments, blockers, gmvDay, gmvYear, contactPipeline: { ...crawl, buyerSent, buyerWaiting } } };
+  return { lines, data: { ...data, orders, aiUsd, experiments, blockers, gmvDay, gmvYear, contactPipeline: { ...crawl, buyerSent, buyerWaiting }, searchBreadth: breadth } };
 }
 
 /**

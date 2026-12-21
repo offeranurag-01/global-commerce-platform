@@ -18,6 +18,7 @@ import { supplierOutreach, acceptableContactEmail } from './outreach.js';
 import { buyerOutreach } from './buyer-outreach.js';
 import { a37AiShare } from './ai-share.js';
 import { demandTopics } from './demand-topics.js';
+import { tradeSectorFor } from '@gacp/core';
 
 const day = (d: Date) => d.toISOString().slice(0, 10);
 const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80);
@@ -101,21 +102,22 @@ Answer with JSON only: {"items":[{"name":"...","url":"https://official-site","ki
 // One focus and one region per day so the list stays varied. Dropship stays US-based (US shop delivery, owner item 10).
 export const REGIONS = ['the United States', 'the United Kingdom and Ireland', 'the European Union', 'India', 'China, Hong Kong and Taiwan', 'Southeast Asia',
   'Canada', 'Australia and New Zealand', 'the Middle East (UAE, Saudi Arabia, Turkey)', 'Latin America (Mexico, Brazil and others)', 'Japan and South Korea', 'Africa'];
-const FOCUS: { kind: ProspectKind; ask: (region: string) => string }[] = [
+// OWNER STANDING RULE 21 Dec 12:42 UTC: suppliers of EVERY trade and item; A20 takes a different trade sector each day (TRADE_SECTORS).
+const FOCUS: { kind: ProspectKind; ask: (region: string, sector: string) => string }[] = [
   { kind: 'dropship', ask: () => 'US-based dropshipping suppliers or wholesale platforms with a reseller API or product feed that ship to US customers from US warehouses within about 7 days' },
   // $1B GMV strategy (owner-approved 17 Dec 2026): suppliers in the seven focus categories; India gets extra turns (India sourcing desk for buyers leaving China).
-  { kind: 'distributor', ask: (r) => `distributors in ${r} in any category business buyers purchase (goods or services; for example packaging, MRO and industrial supplies, electronics components, textiles and apparel, home and gift, IT hardware, solar and electrical, food ingredients, testing services); that sell to business buyers in volume and offer export, trade or API programmes` },
-  { kind: 'manufacturer', ask: (r) => `manufacturers in ${r} in any category business buyers purchase (goods or services; for example packaging, MRO and industrial supplies, electronics components, textiles and apparel, home and gift, IT hardware, solar and electrical, food ingredients, testing services); that publicly offer export or wholesale supply to business buyers, with published minimum orders` },
-  { kind: 'manufacturer', ask: () => `export-oriented manufacturers in India in any category business buyers purchase (goods or services; for example packaging, MRO and industrial supplies, electronics components, textiles and apparel, home and gift, IT hardware, solar and electrical, food ingredients, testing services); that supply international business buyers (ISO or export certifications preferred)` },
-  { kind: 'wholesaler', ask: (r) => `wholesalers or B2B exporters in ${r} in any category business buyers purchase (goods or services; for example packaging, MRO and industrial supplies, electronics components, textiles and apparel, home and gift, IT hardware, solar and electrical, food ingredients, testing services); with trade accounts and published minimum orders` },
+  { kind: 'distributor', ask: (r, sector) => `distributors in ${r} of ${sector}; that sell to business buyers in volume and offer export, trade or API programmes` },
+  { kind: 'manufacturer', ask: (r, sector) => `manufacturers in ${r} of ${sector}; that publicly offer export or wholesale supply to business buyers, with published minimum orders` },
+  { kind: 'manufacturer', ask: (_r, sector) => `export-oriented manufacturers in India of ${sector}; that supply international business buyers (ISO or export certifications preferred)` },
+  { kind: 'wholesaler', ask: (r, sector) => `wholesalers or B2B exporters in ${r} of ${sector}; with trade accounts and published minimum orders` },
   { kind: 'software', ask: (r) => `software or SaaS vendors used by small businesses (headquartered in ${r} or selling there) that run public reseller or affiliate programmes with an API or partner portal` },
   { kind: 'print_on_demand', ask: (r) => `print-on-demand or custom merchandise suppliers with an API that fulfil from ${r} (exclude Printful and Printify)` },
   { kind: 'digital', ask: (r) => `digital product providers in ${r} (templates, courses, gift cards, software licences) with an official reseller or affiliate programme and an API or feed` },
 ];
 export function discoveryFocus(now: Date) {
   const d = Math.floor(now.getTime() / 86_400_000);
-  const focus = FOCUS[d % FOCUS.length]!; const region = focus.kind === 'dropship' ? 'the United States' : /^export-oriented manufacturers in India/.test(focus.ask('')) ? 'India' : REGIONS[d % REGIONS.length]!;
-  return { kind: focus.kind, region, ask: focus.ask(region) };
+  const focus = FOCUS[d % FOCUS.length]!; const region = focus.kind === 'dropship' ? 'the United States' : /^export-oriented manufacturers in India/.test(focus.ask('', '')) ? 'India' : REGIONS[d % REGIONS.length]!;
+  return { kind: focus.kind, region, ask: focus.ask(region, tradeSectorFor(d + Math.floor(d / FOCUS.length))) };
 }
 
 export const supplierDiscovery: AgentHandler = async (ctx) => {

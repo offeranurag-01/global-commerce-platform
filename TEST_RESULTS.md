@@ -1,5 +1,11 @@
 # Test results
 
+## 21 Dec 2026 — 0.12.21 Every trade and item
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/worker` | **186 / 186 pass** | buyer segment = one of 56 trade sectors (machinery, software, AI agents, services, raw materials, food), different every hour; third AI turn = trade sector not campaign; report item 12 search breadth |
+| `@gacp/core` 109, `@gacp/api` 113, `@gacp/web` 33, `@gacp/server` 9 | pass | clean build |
+
 ## 21 Dec 2026 — 0.12.20 Registering as
 | Suite | Result | Covers |
 |---|---|---|

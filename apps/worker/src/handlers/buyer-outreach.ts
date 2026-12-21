@@ -12,6 +12,7 @@
  * appeared in the search results are kept, so invented entries are dropped.
  */
 import { llmComplete, llmConfigured, outreachStopToken, parseJsonFromText, sendMail, smtpConfig } from '@gacp/db';
+import { TRADE_SECTORS } from '@gacp/core';
 import type { AgentContext } from '../context.js';
 import { a37AiShare } from './ai-share.js';
 import { demandTopics, EXPLORE } from './demand-topics.js';
@@ -32,8 +33,9 @@ export { rampHealthProblem };
  * GB, CA, AU, AE, SG (no EU). Every fourth day the focus is channel partners (sourcing agents, procurement consultancies,
  * trading houses), who get a partnership note instead of the pilot offer. Cap stays 25/day (more needs a new owner OK).
  */
-export const BUYER_SEGMENTS = ['packaging buyers', 'MRO and industrial supplies buyers', 'electronics components buyers', 'textiles and apparel brands',
-  'home and gift retailers', 'IT hardware buyers', 'solar and electrical contractors and distributors'] as const;
+// OWNER STANDING RULE 21 Dec 12:42 UTC: every trade and item, no fixed list. Buyer turns rotate over every trade sector
+// (TRADE_SECTORS in @gacp/core: all HS goods sections plus machinery, software, AI agents and services), one per hour.
+export const BUYER_SEGMENTS = TRADE_SECTORS.map((t) => `${t} buyers`);
 // Owner 21 Dec: sales and import consultants worldwide send client RFQs and earn a share of our fee (/partners/consultants).
 export const PARTNER_SEGMENTS = ['sourcing agents', 'import consultants', 'procurement consultancies', 'customs brokers', 'trading houses', 'freight forwarders', 'independent sales agents', 'export-import advisers'] as const;
 export const COUNTRY_ORDER = ['US', 'GB', 'CA', 'AU', 'AE', 'SG'] as const;
@@ -73,7 +75,7 @@ export function composeBuyerOutreach(p: { name: string; audience?: string }, ste
   const intro = `We found your company on your website. This is a one-off introduction from an early-stage company.`;
   // Owner 19 Dec 21:10 UTC: a clean message, in a few lines: what we do for them, what we want from them.
   const weDo = `**What we do for you**\n- **Supplier quotes within 72 hours** (we aim for 3 or more), compared by landed cost (price, shipping, duties and fees).\n- **It costs you nothing.** You only pay the supplier, and only if you decide to buy.`;
-  const weNeed = `**What we need from you**\n- One product you buy: what it is, how many, and where to deliver.`;
+  const weNeed = `**What we need from you**\n- One thing you buy (any product, machine, material, software or service): what it is, how many, and where to deliver.`;
   if (p.audience === 'channel_partner') {
     // Owner 21 Dec: consultants send client RFQs with their own code and earn a share of our fee agreed per deal (owner card: no fixed %).
     const join = `[[Join free as a consultant|${site(env)}/partners/consultants]]`;
@@ -89,7 +91,7 @@ export function composeBuyerOutreach(p: { name: string; audience?: string }, ste
       text: `Hello ${p.name} team,\n\nA short, last follow-up.\n\n- **Supplier quotes within 72 hours** (we aim for 3 or more).\n- **Free for buyers.**\n\n${rfqButton}\n\nOr reply with what you need. We won't email again unless you reply.${footer}` };
   }
   if (step === 0) return { stop, subject: 'Free sourcing pilot: supplier quotes within 72 hours',
-    text: `Hello ${p.name} team,\n\n**BuySense** (${host}) finds and compares suppliers for your purchasing team: a **free sourcing pilot**.\n\n${weDo}\n- Moving sourcing away from China? Our **India sourcing desk** compares Indian manufacturers for you.\n\n${weNeed}\n\n${rfqButton}\n\nOr simply **reply to this email** with it.\n\n${intro}${footer}` };
+    text: `Hello ${p.name} team,\n\n**BuySense** (${host}) finds and compares suppliers worldwide for **anything your business buys**: goods, machinery, raw materials, software, AI tools or services. A **free sourcing pilot**.\n\n${weDo}\n- Moving sourcing away from China? Our **India sourcing desk** compares Indian manufacturers for you.\n\n${weNeed}\n\n${rfqButton}\n\nOr simply **reply to this email** with it.\n\n${intro}${footer}` };
   return { stop, subject: 'Re: Free sourcing pilot: supplier quotes within 72 hours',
     text: `Hello ${p.name} team,\n\nA short, last follow-up: **the free sourcing pilot is still open.**\n\n- **Supplier quotes within 72 hours** (we aim for 3 or more).\n\n${rfqButton}\n\nOr reply with what you need. We won't email again unless you reply.${footer}` };
 }
@@ -99,7 +101,7 @@ async function settings(ctx: AgentContext): Promise<BuyerOutreachSettings | null
   return v ? { ...v, ramp: v.ramp ?? [25], followUpDays: v.followUpDays ?? [7], rampStepDays: Number(v.rampStepDays ?? 14), countries: v.countries ?? [] } as BuyerOutreachSettings : null;
 }
 
-/** Country and segment for this run: US on every other hour, the other priority countries take turns; every fourth day is channel partners. */
+/** Country and segment for this run: US on every other hour, the other priority countries take turns; the trade sector changes every hour; every fourth day is channel partners. */
 export function buyerFocus(now: Date, countries: string[]) {
   const allowed = COUNTRY_ORDER.filter((c) => countries.includes(c));
   const others = allowed.filter((c) => c !== 'US');
@@ -107,7 +109,8 @@ export function buyerFocus(now: Date, countries: string[]) {
   const c = allowed.includes('US') && (h % 2 === 0 || !others.length) ? 'US' : others[Math.floor(h / 2) % Math.max(1, others.length)] ?? countries[0] ?? 'US';
   const day = Math.floor(now.getTime() / 86_400_000);
   const partner = day % 4 === 3;
-  const segment = partner ? PARTNER_SEGMENTS[Math.floor(day / 4) % PARTNER_SEGMENTS.length]! : BUYER_SEGMENTS[(day - Math.floor(day / 4)) % BUYER_SEGMENTS.length]!;
+  const hour = Math.floor(now.getTime() / 3_600_000); // every trade sector in turn, a different one each hour
+  const segment = partner ? PARTNER_SEGMENTS[Math.floor(day / 4) % PARTNER_SEGMENTS.length]! : BUYER_SEGMENTS[hour % BUYER_SEGMENTS.length]!;
   return { country: c, segment, audience: partner ? 'channel_partner' as const : 'buyer' as const };
 }
 
@@ -135,7 +138,7 @@ async function discoverBuyers(ctx: AgentContext, s: BuyerOutreachSettings, campa
       : f.audience === 'channel_partner'
       ? `Find up to 20 ${f.segment} based in country code ${f.country} that source products for business clients and publish a general, partnerships or sales email on their own website. needs = 1-3 product categories they source.`
       : camp ? `Find up to 15 businesses in country code ${f.country} that fit "${f.segment}": companies that buy this regularly (importers, distributors, wholesalers, manufacturers using it as an input, or retailers), not government bodies, and that publish a general, purchasing, sourcing or sales email on their own website. needs = 1-3 products they buy.`
-      : `Find up to 20 ${f.segment} in country code ${f.country}: private companies with roughly USD 50M-2B annual revenue (not government bodies) that publish a general, procurement, purchasing, sourcing or sales email on their own website. needs = 1-3 categories they buy in high volume.` });
+      : `Find up to 20 ${f.segment} in country code ${f.country}: private companies of any size that regularly buy these (larger buyers first; importers, distributors, manufacturers using them as inputs, retailers or service users; not government bodies) and publish a general, procurement, purchasing, sourcing or sales email on their own website. needs = 1-3 specific items they buy.` });
   type Item = { name?: string; url?: string; country?: string; email?: string; emailPage?: string; needs?: string[] };
   const items = parseJsonFromText<{ items?: Item[] }>(res.text)?.items ?? [];
   const seen = res.sources.map((x) => { try { return new URL(x.url).hostname.replace(/^www\./, ''); } catch { return ''; } }).filter(Boolean);
@@ -221,8 +224,7 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean } 
     // a short campaign, a real demand topic (searches/requests/gaps we couldn't fill) and open exploration of any product or service.
     if (ai.room) {
       const focus = await openFocus(ctx, s, campaigns);
-      if (focus) discovered += await discoverBuyers(ctx, s, campaigns, focus).catch(failed);
-      else if (!crawl.buyers) discovered += await discoverBuyers(ctx, s, campaigns).catch(failed);
+      discovered += await discoverBuyers(ctx, s, campaigns, focus ?? undefined).catch(failed);
     }
   }
   if (discovered && follow.length + fresh.length < quota) fresh = (await ctx.db.query(freshSql, [Math.max(0, quota - follow.length), s.countries, campaignKeys])).rows;
@@ -252,16 +254,22 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean } 
   return { cap, sentToday: sentToday + sent, sent, failed, followUps: follow.length, newProspects: fresh.length, discovered, crawl: crawlStats, ...(discoveryError ? { discoveryError } : {}) };
 }
 
-/** This run's AI search: hour % 3 = 0 a campaign short of prospects, 1 a real demand topic, 2 open exploration (any product or service). */
-export async function openFocus(ctx: Pick<AgentContext, 'db' | 'now'>, s: { countries: string[] }, campaigns: BuyerCampaign[]): Promise<{ country: string; segment: string; audience: 'buyer' } | null> {
+/**
+ * This run's AI search (OWNER STANDING RULE 21 Dec 12:42 UTC: every trade and item in the world, no fixed list):
+ * hour % 3 = 1 a real demand topic (what people asked for), 2 open exploration (anything businesses buy now),
+ * 0 (and whenever there is no demand topic) the next trade sector of the whole economy (TRADE_SECTORS, one per hour).
+ * Campaign prospects come from these searches too; campaigns no longer get their own search turn.
+ */
+export async function openFocus(ctx: Pick<AgentContext, 'db' | 'now'>, s: { countries: string[] }, _campaigns: BuyerCampaign[] = []): Promise<{ country: string; segment: string; audience: 'buyer' } | null> {
   const turn = ctx.now.getUTCHours() % 3;
-  const country = buyerFocus(ctx.now, s.countries).country;
+  const f = buyerFocus(ctx.now, s.countries);
   if (turn === 1) {
     const topics = await demandTopics(ctx.db);
-    if (topics.length) return { country, segment: topics[Math.floor(ctx.now.getTime() / 10_800_000) % topics.length]!, audience: 'buyer' };
+    if (topics.length) return { country: f.country, segment: topics[Math.floor(ctx.now.getTime() / 10_800_000) % topics.length]!, audience: 'buyer' };
   }
-  if (turn === 2) return { country, segment: EXPLORE, audience: 'buyer' };
-  return campaignShortOfProspects(ctx, campaigns, s.countries);
+  if (turn === 2) return { country: f.country, segment: EXPLORE, audience: 'buyer' };
+  if (f.audience === 'channel_partner') return null; // partner day: the default search below finds partners
+  return { country: f.country, segment: f.segment, audience: 'buyer' };
 }
 
 /** The live campaign pair (country, segment) to search next, when that campaign has fewer than 10 prospects waiting. */
