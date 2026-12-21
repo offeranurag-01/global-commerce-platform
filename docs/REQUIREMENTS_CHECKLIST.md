@@ -651,6 +651,7 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 - [x] D19s Outreach copy: what we do for you / what we need from you; inline HTML, no attachments — 0.12.12, apps/worker/test/buyer-outreach.int.test.ts
 - [x] D21a Buyer discovery feeds live campaigns (search per short campaign, product-word match, page-verified emails) — 0.12.13, apps/worker/test/buyer-outreach.int.test.ts
 - [x] D21b A37 hourly 24/7 (discovery), emails weekdays 06-22 UTC, A37 AI share USD 0.60/day — 0.12.14, migration 0064, apps/worker/test/buyer-outreach.int.test.ts
+- [x] D21c Supplier terms 2026-12-21: no % in contract, fees agreed per project/deal; verify without fee; limits 0.5-10% — 0.12.15, migration 0065, packages/core/test/supplier-terms.test.ts, apps/api/test/supplier.int.test.ts
 - [x] D20 Admin → Directory: per-division counts, lists of suppliers/customers/businesses/leads with search, filters, details, audited CSV export — 0.12.5, apps/api/test/directory.int.test.ts
 - [ ] D19b Paid plans via PayPal subscriptions (awaiting founder OK per plan)
 - [x] D16d RFQ alerts to verified suppliers (daily digest, opt-out) — 0.9.10, apps/worker/test/rfq-alerts.int.test.ts

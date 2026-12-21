@@ -63,10 +63,13 @@ export const API_BETA = { dailyCalls: 1000, perMinute: 60 } as const;
 export const RFQ_FEE_LIMITS = { min: 0.005, max: 0.1 } as const;
 export type FeeKind = 'business' | 'rfq' | 'savings' | 'india_desk';
 export interface Range { min: number; max: number }
-export const FEE_SCHEDULES: Record<string, { effectiveFrom: string; ranges: Partial<Record<FeeKind, Range>> }> = {
+export const FEE_SCHEDULES: Record<string, { effectiveFrom: string; ranges: Partial<Record<FeeKind, Range>>; /** supplier terms only: never the public pricing schedule */ supplierOnly?: boolean }> = {
   '2026-12-17': { effectiveFrom: '2026-12-17', ranges: { business: { min: 0.01, max: 0.02 }, rfq: { min: 0.005, max: 0.01 }, savings: { min: 0.05, max: 0.05 } } },
   '2026-12-18': { effectiveFrom: '2026-12-18', ranges: { business: { min: 0.01, max: 0.02 }, rfq: { min: 0.005, max: 0.1 }, savings: { min: 0.05, max: 0.05 } } },
   '2027-01-01': { effectiveFrom: '2027-01-01', ranges: { business: { min: 0.015, max: 0.02 }, rfq: { min: 0.005, max: 0.1 }, india_desk: { min: 0.015, max: 0.03 }, savings: { min: 0.15, max: 0.15 } } },
+  // Owner 21 Dec 2026: supplier fees are agreed project by project / business to business; the contract names no percentage.
+  // Each fee agreed in writing must still sit inside these guard rails (deterministic limits, CLAUDE.md).
+  'per-deal-2026-12-21': { effectiveFrom: '2026-12-21', supplierOnly: true, ranges: { rfq: { min: 0.005, max: 0.1 }, business: { min: 0.005, max: 0.1 }, india_desk: { min: 0.005, max: 0.1 } } },
 };
 export const FIRST_FEE_SCHEDULE = '2026-12-17';
 /** Founder floor for negotiated commission on big clients under the 2027 schedule (gross, share of order value). */
@@ -75,12 +78,12 @@ export const FOUNDER_FLOOR_GROSS = 0.015;
 /** The schedule that new agreements are made under on a given day (latest effectiveFrom on or before it). */
 export function currentFeeSchedule(now: Date = new Date()): string {
   const day = now.toISOString().slice(0, 10);
-  return Object.keys(FEE_SCHEDULES).filter((k) => FEE_SCHEDULES[k]!.effectiveFrom <= day).sort().pop() ?? FIRST_FEE_SCHEDULE;
+  return Object.keys(FEE_SCHEDULES).filter((k) => !FEE_SCHEDULES[k]!.supplierOnly && FEE_SCHEDULES[k]!.effectiveFrom <= day).sort().pop() ?? FIRST_FEE_SCHEDULE;
 }
 /** The next schedule after today's, if one is already approved (shown in advance on public pages). */
 export function upcomingFeeSchedule(now: Date = new Date()): string | null {
   const day = now.toISOString().slice(0, 10);
-  return Object.keys(FEE_SCHEDULES).filter((k) => FEE_SCHEDULES[k]!.effectiveFrom > day).sort()[0] ?? null;
+  return Object.keys(FEE_SCHEDULES).filter((k) => !FEE_SCHEDULES[k]!.supplierOnly && FEE_SCHEDULES[k]!.effectiveFrom > day).sort()[0] ?? null;
 }
 
 /** Commission ranges of the first schedule (kept for existing callers). Only charged where agreed in writing, inside these ranges. */
