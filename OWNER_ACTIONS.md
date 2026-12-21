@@ -115,4 +115,4 @@ Accounts exist (14 Dec) for CJdropshipping, Printful and Printify under info@buy
 | # | Action | Why | Where | Info needed |
 |---|---|---|---|---|
 | 10.1 | Verify each new consultant after checking their website or LinkedIn (an owner action appears per sign-up). | Only real consultants keep a working code. | Admin → Procurement → Consultants | A short note of what you checked |
-| 10.2 | Pay consultant shares by hand when a deal from their client completes (25% of our fee received, after the 30-day return window). No payout is automated. | Payments stay with the founder. | Bank/PayPal | Consultant's payment and tax details |
+| 10.2 | Agree each consultant's share in writing per deal before it closes (no fixed %), and pay it by hand once our fee is received. No payout is automated. | Owner card 21 Dec: agreed per deal. | Email / Bank / PayPal | Agreed share, consultant's payment and tax details |

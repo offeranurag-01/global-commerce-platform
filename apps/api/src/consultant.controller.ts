@@ -1,7 +1,7 @@
 /**
  * Sales and import consultant programme (owner 21 Dec 2026). Public sign-up (free, accepts the consultant terms) gives a code;
- * RFQs posted with ?ref=CODE are linked to the consultant. The owner verifies consultants in Admin → Procurement. Shares are
- * worked out from fees BuySense actually received (consultantShare in @gacp/core); payouts are made and approved by the
+ * RFQs posted with ?ref=CODE are linked to the consultant. The owner verifies consultants in Admin → Procurement. Each share is
+ * agreed in writing per deal (owner card 21 Dec: no fixed %); payouts are made and approved by the
  * founder, never by code here.
  */
 import { Body, Controller, Get, HttpCode, Param, Post, Req, UseGuards, BadRequestException, NotFoundException } from '@nestjs/common';
@@ -47,11 +47,36 @@ export class ConsultantController {
       VALUES ('authorisation',$1,$2,'consultants','consultant_portal',$3,$4) ON CONFLICT (dedupe_key) DO NOTHING`,
       [`New consultant to verify: ${d.name}${d.company ? ` (${d.company})` : ''}`, `${d.email} · ${d.country ?? '-'} · ${d.website ?? 'no website'}\n${d.speciality ?? ''}`.slice(0, 1900),
         `consultant-verify-${row.id}`, 'Check their website or LinkedIn, then press Verify in Admin → Procurement → Consultants. Their RFQs are already linked to them.']);
-    const share = `${Math.round(CONSULTANT_TERMS.share * 100)}%`;
     if (smtpConfig(process.env)) await sendMail(this.db, process.env, { kind: 'consultant_notice', to: d.email, relatedId: row.id,
       subject: `Welcome to ${brand()}: your consultant code ${code}`,
-      text: `Hello ${d.name},\n\nThank you for joining the **${brand()} consultant programme**.\n\n**Your code: ${code}**\n\n**How it works**\n- Send your clients' purchase or import needs with your own link (below), or email them to info@buysense.online with your code.\n- We aim to send supplier quotes within 72 hours, compared by landed cost.\n- When a deal from your client completes, you earn **${share} of the fee ${brand()} receives**, for ${CONSULTANT_TERMS.months} months from that client's first request.\n\n[[Send a client request|${site()}/rfq/new?ref=${code}]]\n\nWe will check your details and confirm by email. Your requests count from today.\n\n--\n${brand()} · info@buysense.online · ${site().replace(/^https?:\/\//, '')}\nTerms: ${site()}/partners/consultants#terms` }).catch(() => null);
+      text: `Hello ${d.name},\n\nThank you for joining the **${brand()} consultant programme**.\n\n**Your code: ${code}**\n\n**How it works**\n- Send your clients' needs with your own RFQ link (below), or, with no formal RFQ, just describe the requirement at ${site()}/partners/consultants#requirement or email it to info@buysense.online with your code.\n- We aim to send supplier quotes within 72 hours, compared by landed cost.\n- When a deal from your client completes, you earn **a share of ${brand()}'s fee, agreed with you in writing for that deal**. Your client never pays more.\n\n[[Send a client request|${site()}/rfq/new?ref=${code}]]\n\nWe will check your details and confirm by email. Your requests count from today.\n\n--\n${brand()} · info@buysense.online · ${site().replace(/^https?:\/\//, '')}\nTerms: ${site()}/partners/consultants#terms` }).catch(() => null);
     return { ok: true, code };
+  }
+
+  /**
+   * Owner 21 Dec: consultants can send a client's requirement as plain text when there's no formal RFQ (no quantity or price
+   * needed). It goes to the support inbox for A41 and the team, linked to the consultant. The acknowledgement goes only to the
+   * consultant's registered email, so the form can't be used to email strangers.
+   */
+  @Post('consultants/requirement') @HttpCode(201) @Throttle(FORM_LIMIT)
+  async requirement(@Body() body: unknown) {
+    const p = z.object({
+      code: z.string().trim().toUpperCase().regex(CONSULTANT_CODE), requirement: z.string().trim().min(10).max(5000),
+      client: z.string().trim().max(200).optional(), country: z.string().trim().toUpperCase().refine(isCountryCode).optional(), hp: z.string().max(0).optional(),
+    }).safeParse(body);
+    if (!p.success) throw new BadRequestException('Please give your consultant code and describe the requirement (at least a sentence).');
+    const c = (await this.db.query(`SELECT id, name, email, code FROM consultant_accounts WHERE code=$1 AND status IN ('pending','verified')`, [p.data.code])).rows[0];
+    if (!c) throw new BadRequestException('That consultant code was not found. Check the code in your welcome email.');
+    const today = Number((await this.db.query(`SELECT count(*) n FROM customer_enquiries WHERE consultant_id=$1 AND created_at > now() - interval '24 hours'`, [c.id])).rows[0].n);
+    if (today >= 20) throw new BadRequestException('You have sent 20 requirements today. Please send more tomorrow, or email info@buysense.online.');
+    const text = ['Client requirement from consultant (no RFQ form)', `Consultant: ${c.name} (${c.code}) <${c.email}>`, `Client: ${p.data.client || '-'}`, `Deliver to: ${p.data.country || '-'}`, '', p.data.requirement].join('\n');
+    const enq = (await this.db.query(`INSERT INTO customer_enquiries (email, subject, body, consultant_id) VALUES ($1,$2,$3,$4) RETURNING id`,
+      [c.email, `Requirement via consultant ${c.code}: ${p.data.requirement.replace(/\s+/g, ' ').slice(0, 90)}`, text, c.id])).rows[0].id;
+    await this.db.query(`INSERT INTO agent_tasks (agent_code, created_by, kind, dedupe_key) VALUES ('A41','api','run_now',$1) ON CONFLICT (dedupe_key) DO NOTHING`, [`a41-enquiry:${enq}`]);
+    if (smtpConfig(process.env)) await sendMail(this.db, process.env, { kind: 'consultant_notice', to: c.email, relatedId: enq,
+      subject: `${brand()}: we received your client's requirement`,
+      text: `Hello ${c.name},\n\nWe received this requirement${p.data.client ? ` for **${p.data.client}**` : ''}:\n\n${p.data.requirement.slice(0, 1500)}\n\n**What happens next**\n- We look for suppliers and aim to send options within **72 hours**, compared by landed cost.\n- If we need details (quantity, specs, delivery), we reply to this email.\n- Your share for any deal is agreed with you in writing before it closes.\n\n--\n${brand()} · info@buysense.online` }).catch(() => null);
+    return { ok: true, id: enq };
   }
 }
 
@@ -64,7 +89,8 @@ export class ConsultantAdminController {
   async list() {
     return (await this.db.query(`SELECT c.id, c.code, c.name, c.company, c.email, c.country_code, c.website, c.speciality, c.status, c.status_note, c.terms_version, c.created_at,
         (SELECT count(*)::int FROM shopping_requests r WHERE r.consultant_id=c.id) rfqs,
-        (SELECT count(*)::int FROM shopping_requests r WHERE r.consultant_id=c.id AND r.confirmed_at IS NOT NULL) rfqs_confirmed
+        (SELECT count(*)::int FROM shopping_requests r WHERE r.consultant_id=c.id AND r.confirmed_at IS NOT NULL) rfqs_confirmed,
+        (SELECT count(*)::int FROM customer_enquiries q WHERE q.consultant_id=c.id) requirements
       FROM consultant_accounts c ORDER BY c.created_at DESC LIMIT 500`)).rows;
   }
 

@@ -12,7 +12,6 @@
  * appeared in the search results are kept, so invented entries are dropped.
  */
 import { llmComplete, llmConfigured, outreachStopToken, parseJsonFromText, sendMail, smtpConfig } from '@gacp/db';
-import { CONSULTANT_TERMS } from '@gacp/core';
 import type { AgentContext } from '../context.js';
 import { a37AiShare } from './ai-share.js';
 import { demandTopics, EXPLORE } from './demand-topics.js';
@@ -76,13 +75,12 @@ export function composeBuyerOutreach(p: { name: string; audience?: string }, ste
   const weDo = `**What we do for you**\n- **Supplier quotes within 72 hours** (we aim for 3 or more), compared by landed cost (price, shipping, duties and fees).\n- **It costs you nothing.** You only pay the supplier, and only if you decide to buy.`;
   const weNeed = `**What we need from you**\n- One product you buy: what it is, how many, and where to deliver.`;
   if (p.audience === 'channel_partner') {
-    // Owner 21 Dec: consultants send client RFQs with their own code and earn a share of our fee (terms in @gacp/core).
-    const share = `${Math.round(CONSULTANT_TERMS.share * 100)}%`;
+    // Owner 21 Dec: consultants send client RFQs with their own code and earn a share of our fee agreed per deal (owner card: no fixed %).
     const join = `[[Join free as a consultant|${site(env)}/partners/consultants]]`;
-    if (step === 0) return { stop, subject: `Earn ${share} of our fee on your clients' sourcing: quotes within 72 hours`,
-      text: `Hello ${p.name} team,\n\n**BuySense** (${host}) finds suppliers for your clients' import and purchase needs, any product or service.\n\n**What we do for you**\n- **Supplier quotes within 72 hours**, compared by landed cost (price, shipping, duties and fees).\n- **You earn ${share} of our fee** on every completed deal from a client you send, for ${CONSULTANT_TERMS.months} months. Your client never pays more.\n- Free to join. No targets, no exclusivity.\n\n**What we need from you**\n- Join free and send one client request with your own link.\n\n${join}\n\nOr simply **reply to this email** with questions.\n\n${intro}${footer}` };
-    return { stop, subject: `Re: Earn ${share} of our fee on your clients' sourcing: quotes within 72 hours`,
-      text: `Hello ${p.name} team,\n\nA short, last follow-up.\n\n- **${share} of our fee** on every completed deal from your clients.\n- **Supplier quotes within 72 hours.** Free to join.\n\n${join}\n\nWe won't email again unless you reply.${footer}` };
+    if (step === 0) return { stop, subject: `Earn on your clients' sourcing: supplier quotes within 72 hours`,
+      text: `Hello ${p.name} team,\n\n**BuySense** (${host}) finds suppliers for your clients' import and purchase needs, any product or service.\n\n**What we do for you**\n- **Supplier quotes within 72 hours**, compared by landed cost (price, shipping, duties and fees).\n- **You earn a share of our fee** on completed deals from clients you send, agreed with you deal by deal. Your client never pays more.\n- Free to join. No targets, no exclusivity.\n\n**What we need from you**\n- Join free and send one client request with your own link.\n\n${join}\n\nOr simply **reply to this email** with questions.\n\n${intro}${footer}` };
+    return { stop, subject: `Re: Earn on your clients' sourcing: supplier quotes within 72 hours`,
+      text: `Hello ${p.name} team,\n\nA short, last follow-up.\n\n- **A share of our fee** on completed deals from your clients, agreed deal by deal.\n- **Supplier quotes within 72 hours.** Free to join.\n\n${join}\n\nWe won't email again unless you reply.${footer}` };
   }
   if (campaign) {
     if (step === 0) return { stop, subject: campaign.subject,

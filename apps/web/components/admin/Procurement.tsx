@@ -40,7 +40,7 @@ export function Procurement() {
       {!consultants.length ? <p className="mt-3 text-ink-600">None yet.</p> : <ul className="mt-3 space-y-3">{consultants.map((c) => (
         <li key={c.id} className="border-t border-ink-100 pt-3">
           <div className="flex flex-wrap justify-between gap-2"><b>{c.name}{c.company ? ` · ${c.company}` : ''} <span className="font-normal text-ink-500">{c.code} · {c.country_code ?? '-'}</span></b><span>{c.status}</span></div>
-          <p className="text-xs text-ink-600">{c.email}{c.website ? <> · <a className="underline" href={c.website} target="_blank" rel="noreferrer noopener">{c.website}</a></> : null} · RFQs {c.rfqs} ({c.rfqs_confirmed} confirmed){c.speciality ? ` · ${c.speciality}` : ''}</p>
+          <p className="text-xs text-ink-600">{c.email}{c.website ? <> · <a className="underline" href={c.website} target="_blank" rel="noreferrer noopener">{c.website}</a></> : null} · RFQs {c.rfqs} ({c.rfqs_confirmed} confirmed) · requirements {c.requirements ?? 0}{c.speciality ? ` · ${c.speciality}` : ''}</p>
           {c.status === 'pending' && <form className="mt-1 flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); const d = ((e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value ?? 'verify';
             void post(`/admin/consultants/${c.id}/${d}`, { note: String(f.get('note') || '') }); }}>
             <input name="note" className="input w-64 py-1" placeholder="What you checked (needed to verify)" maxLength={1000} />

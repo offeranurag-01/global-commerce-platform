@@ -44,6 +44,8 @@ describe('consultant programme', () => {
     expect(mail.text).toContain(`/rfq/new?ref=${r.body.code}`);
     expect(mail.text).toContain('72 hours');
     expect(mail.text).not.toMatch(/20 minutes/);
+    expect(mail.text).not.toMatch(/\d+\s*%/);
+    expect(mail.text).toContain('agreed with you in writing');
     const again = await request(http).post('/consultants').send(body).expect(201);
     expect(again.body).toEqual({ ok: true, alreadyRegistered: true });
   });
@@ -60,6 +62,21 @@ describe('consultant programme', () => {
     expect(confirm.text).not.toMatch(/20 minutes/);
   });
 
+  it('a consultant can send a plain requirement without an RFQ; linked, sent to A41, acknowledged only to their own email', async () => {
+    const c = (await db.query(`SELECT id, code, email FROM consultant_accounts LIMIT 1`)).rows[0];
+    await request(http).post('/consultants/requirement').send({ code: c.code, requirement: 'short' }).expect(400);
+    await request(http).post('/consultants/requirement').send({ code: 'NOSUCH99', requirement: 'Organic moringa powder for a Dubai food brand, samples first' }).expect(400);
+    const before = sent.length;
+    const r = await request(http).post('/consultants/requirement').send({ code: c.code.toLowerCase(), client: 'Gulf Foods', country: 'AE', requirement: 'Organic moringa powder for a Dubai food brand, samples first' }).expect(201);
+    const e = (await db.query(`SELECT consultant_id, email, subject, body FROM customer_enquiries WHERE id=$1`, [r.body.id])).rows[0];
+    expect(e).toMatchObject({ consultant_id: c.id, email: c.email });
+    expect(e.body).toContain('Gulf Foods');
+    expect((await db.query(`SELECT 1 FROM agent_tasks WHERE agent_code='A41' AND dedupe_key=$1`, [`a41-enquiry:${r.body.id}`])).rowCount).toBe(1);
+    expect(sent.length).toBe(before + 1);
+    expect(sent.at(-1).to).toBe(c.email);
+    expect(sent.at(-1).text).toContain('72 hours');
+  });
+
   it('owner verifies only with a note; list shows linked RFQs; verify closes the owner action and emails the consultant', async () => {
     await db.query(`INSERT INTO users (email, password_hash, is_admin) VALUES ('owner@x.test',$1,true)`, [await hashPassword('correct horse battery staple')]);
     const l = await request(http).post('/auth/login').send({ email: 'owner@x.test', password: 'correct horse battery staple' }).expect(200);
@@ -70,6 +87,7 @@ describe('consultant programme', () => {
     const list = (await request(http).get('/admin/consultants').set(auth).expect(200)).body;
     expect(list).toHaveLength(1);
     expect(list[0].rfqs).toBe(1);
+    expect(list[0].requirements).toBe(1);
     const id = list[0].id;
     await request(http).post(`/admin/consultants/${id}/verify`).set(auth).send({}).expect(400);
     await request(http).post(`/admin/consultants/${id}/promote`).set(auth).send({ note: 'checked website' }).expect(400);

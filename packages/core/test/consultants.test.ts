@@ -1,20 +1,16 @@
 import { describe, it, expect } from 'vitest';
-import { CONSULTANT_TERMS, consultantTermsText, consultantShare, CONSULTANT_CODE } from '../src/consultants.js';
+import { CONSULTANT_TERMS, consultantTermsText, CONSULTANT_CODE } from '../src/consultants.js';
 
-describe('consultant programme terms (owner 21 Dec 2026, D21g)', () => {
-  it('share is a fixed part of the fee BuySense actually receives, never of the deal value', () => {
-    expect(consultantShare(1000)).toBe(1000 * CONSULTANT_TERMS.share);
-    expect(consultantShare(33.33)).toBe(Math.round(33.33 * CONSULTANT_TERMS.share * 100) / 100);
-    expect(consultantShare(0)).toBe(0);
-    expect(consultantShare(-50)).toBe(0);
-  });
-  it('published text has no unfilled placeholders and states share, months, no exclusivity, notice and law', () => {
+describe('consultant programme terms (owner card 21 Dec 2026: "Agreed per deal, no %", D21g)', () => {
+  it('published text has no fixed percentage; share is agreed in writing per deal, out of our fee', () => {
     const all = JSON.stringify(consultantTermsText());
-    expect(all).not.toMatch(/\{share\}|\{months\}/);
-    expect(all).toContain(`${Math.round(CONSULTANT_TERMS.share * 100)}%`);
-    expect(all).toContain(`${CONSULTANT_TERMS.months} months`);
-    expect(all).toMatch(/exclusiv/i);
-    expect(all).toMatch(/India/);
+    expect(all).not.toMatch(/\d+(\.\d+)?\s*%/);
+    expect(all).toMatch(/agreed with you in writing, deal by deal/);
+    expect(all).toMatch(/client never pays more/);
+    expect(all).toMatch(/no exclusivity/);
+    expect(all).toContain('72 hours');
+    expect(all).toMatch(/Indian law/);
+    expect(CONSULTANT_TERMS).not.toHaveProperty('share');
   });
   it('codes are 6-12 upper-case letters or digits', () => {
     expect(CONSULTANT_CODE.test('AB12CD34')).toBe(true);

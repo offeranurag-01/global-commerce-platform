@@ -2,8 +2,9 @@
 
 ## 0.12.19 — 21 Dec 2026 — Sales and import consultant programme
 Migration 0066_consultants.
-- D21g Owner 21 Dec 11:33 UTC: consultants worldwide send their clients' RFQs and import needs. Free sign-up at /partners/consultants (terms version 2026-12-21: 25% of the fee BuySense actually receives on completed deals, 12 months per client, client never pays more, no targets or exclusivity, payouts approved by the founder). Sign-up gives a code and a link /rfq/new?ref=CODE; RFQs with the code are linked (shopping_requests.consultant_id; rejected/suspended codes ignored).
-- D21g Admin → Procurement → Consultants: list with linked RFQs, Verify (note required) / Reject; owner action per new consultant; welcome and verified emails (kind consultant_notice, 72-hour wording).
+- D21g Owner 21 Dec 11:33 UTC: consultants worldwide send their clients' RFQs and import needs. Free sign-up at /partners/consultants (terms version 2026-12-21, owner card "Agreed per deal, no %": no fixed percentage; each share agreed in writing per deal out of BuySense's fee, client never pays more, no targets or exclusivity, payouts approved by the founder). Sign-up gives a code and a link /rfq/new?ref=CODE; RFQs with the code are linked (shopping_requests.consultant_id; rejected/suspended codes ignored).
+- D21g Owner 21 Dec 11:44 UTC: consultants without a formal RFQ send the requirement as plain text (POST /consultants/requirement, form on the same page): goes to the support inbox for A41, linked to the consultant (customer_enquiries.consultant_id), acknowledgement only to the consultant's registered email, 20 a day.
+- D21g Admin → Procurement → Consultants: list with linked RFQs and requirements, Verify (note required) / Reject; owner action per new consultant; welcome and verified emails (kind consultant_notice, 72-hour wording).
 - D21g A37 partner outreach now targets import consultants, customs brokers, freight forwarders, independent sales agents and export-import advisers too, and invites them to the programme instead of asking for a call.
 - RFQ confirmation email no longer promises "about 20 minutes"; 72 hours is the only time promise.
 

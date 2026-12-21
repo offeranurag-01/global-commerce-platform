@@ -41,3 +41,40 @@ export function ConsultantForm() {
     </form>
   );
 }
+
+/** Owner 21 Dec: a consultant can send a client's requirement as plain text, without a formal RFQ (POST /api/consultants/requirement). */
+export function ConsultantRequirementForm() {
+  const [state, setState] = useState<'idle' | 'sending' | 'ok' | 'err'>('idle'); const [msg, setMsg] = useState('');
+  if (state === 'ok') return (
+    <div className="card" role="status">
+      <h2 className="flex items-center gap-2 text-xl"><Icon name="checkCircle" className="text-teal-700" />Requirement received</h2>
+      <p className="mt-2">We've emailed you a copy. We aim to send supplier options within 72 hours, and we'll reply if we need more details.</p>
+      <button className="btn-ghost mt-3" onClick={() => setState('idle')}>Send another</button>
+    </div>
+  );
+  return (
+    <form id="requirement" className="card space-y-4 p-6" onSubmit={async (e) => {
+      e.preventDefault(); setState('sending');
+      const f = new FormData(e.currentTarget); const s = (k: string) => String(f.get(k) ?? '').trim() || undefined;
+      const res = await fetch('/api/consultants/requirement', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
+        code: s('code'), client: s('client'), country: s('country'), requirement: s('requirement'), hp: s('hp') }) });
+      const d = await res.json().catch(() => null);
+      if (res.ok) setState('ok'); else { setState('err'); setMsg(d?.message ?? 'Please check the form and try again.'); }
+    }}>
+      <div>
+        <h2 className="text-lg">No RFQ? Just send the requirement</h2>
+        <p className="text-sm text-ink-600">Describe what your client needs in your own words: any product or service, any detail you have. No quantity or price needed.</p>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div><label className="label" htmlFor="r-code">Your consultant code</label><input id="r-code" name="code" required pattern="[A-Za-z0-9]{6,12}" className="input font-mono uppercase" /></div>
+        <div><label className="label" htmlFor="r-client">Client name (optional)</label><input id="r-client" name="client" maxLength={200} className="input" /></div>
+        <div className="sm:col-span-2"><label className="label" htmlFor="r-country">Deliver to (optional)</label>
+          <select id="r-country" name="country" className="input" defaultValue=""><option value="">Choose…</option>{WORLD_COUNTRIES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select></div>
+        <div className="sm:col-span-2"><label className="label" htmlFor="r-req">Requirement</label><textarea id="r-req" name="requirement" required minLength={10} maxLength={5000} rows={5} className="input" placeholder="e.g. 2 containers of moringa powder, organic certified, for a food brand in Dubai; samples first" /></div>
+      </div>
+      <input name="hp" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden="true" />
+      <button className="btn-primary" disabled={state === 'sending'}>{state === 'sending' ? 'Sending…' : 'Send requirement'}</button>
+      {state === 'err' && <p role="alert" className="text-sm text-red-700">{msg}</p>}
+    </form>
+  );
+}
