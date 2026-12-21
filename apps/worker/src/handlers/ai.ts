@@ -17,6 +17,7 @@ import { rfqSupplierAlerts } from './rfq-alerts.js';
 import { supplierOutreach, acceptableContactEmail } from './outreach.js';
 import { buyerOutreach } from './buyer-outreach.js';
 import { a37AiShare } from './ai-share.js';
+import { demandTopics } from './demand-topics.js';
 
 const day = (d: Date) => d.toISOString().slice(0, 10);
 const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80);
@@ -103,10 +104,10 @@ export const REGIONS = ['the United States', 'the United Kingdom and Ireland', '
 const FOCUS: { kind: ProspectKind; ask: (region: string) => string }[] = [
   { kind: 'dropship', ask: () => 'US-based dropshipping suppliers or wholesale platforms with a reseller API or product feed that ship to US customers from US warehouses within about 7 days' },
   // $1B GMV strategy (owner-approved 17 Dec 2026): suppliers in the seven focus categories; India gets extra turns (India sourcing desk for buyers leaving China).
-  { kind: 'distributor', ask: (r) => `distributors in ${r} in these categories: packaging, MRO and industrial supplies, electronics components, textiles and apparel, home and gift, IT hardware, solar and electrical; that sell to business buyers in volume and offer export, trade or API programmes` },
-  { kind: 'manufacturer', ask: (r) => `manufacturers in ${r} in these categories: packaging, MRO and industrial supplies, electronics components, textiles and apparel, home and gift, IT hardware, solar and electrical; that publicly offer export or wholesale supply to business buyers, with published minimum orders` },
-  { kind: 'manufacturer', ask: () => `export-oriented manufacturers in India in these categories: packaging, MRO and industrial supplies, electronics components, textiles and apparel, home and gift, IT hardware, solar and electrical; that supply international business buyers (ISO or export certifications preferred)` },
-  { kind: 'wholesaler', ask: (r) => `wholesalers or B2B exporters in ${r} in these categories: packaging, MRO and industrial supplies, electronics components, textiles and apparel, home and gift, IT hardware, solar and electrical; with trade accounts and published minimum orders` },
+  { kind: 'distributor', ask: (r) => `distributors in ${r} in any category business buyers purchase (goods or services; for example packaging, MRO and industrial supplies, electronics components, textiles and apparel, home and gift, IT hardware, solar and electrical, food ingredients, testing services); that sell to business buyers in volume and offer export, trade or API programmes` },
+  { kind: 'manufacturer', ask: (r) => `manufacturers in ${r} in any category business buyers purchase (goods or services; for example packaging, MRO and industrial supplies, electronics components, textiles and apparel, home and gift, IT hardware, solar and electrical, food ingredients, testing services); that publicly offer export or wholesale supply to business buyers, with published minimum orders` },
+  { kind: 'manufacturer', ask: () => `export-oriented manufacturers in India in any category business buyers purchase (goods or services; for example packaging, MRO and industrial supplies, electronics components, textiles and apparel, home and gift, IT hardware, solar and electrical, food ingredients, testing services); that supply international business buyers (ISO or export certifications preferred)` },
+  { kind: 'wholesaler', ask: (r) => `wholesalers or B2B exporters in ${r} in any category business buyers purchase (goods or services; for example packaging, MRO and industrial supplies, electronics components, textiles and apparel, home and gift, IT hardware, solar and electrical, food ingredients, testing services); with trade accounts and published minimum orders` },
   { kind: 'software', ask: (r) => `software or SaaS vendors used by small businesses (headquartered in ${r} or selling there) that run public reseller or affiliate programmes with an API or partner portal` },
   { kind: 'print_on_demand', ask: (r) => `print-on-demand or custom merchandise suppliers with an API that fulfil from ${r} (exclude Printful and Printify)` },
   { kind: 'digital', ask: (r) => `digital product providers in ${r} (templates, courses, gift cards, software licences) with an official reseller or affiliate programme and an API or feed` },
@@ -119,7 +120,14 @@ export function discoveryFocus(now: Date) {
 
 export const supplierDiscovery: AgentHandler = async (ctx) => {
   const cats = await thinCategories(ctx, ['dropship', 'print_on_demand']);
-  const focus = discoveryFocus(ctx.now);
+  // 21 Dec (owner: "don't stop on any fixed products and services"): every other day A20 looks for suppliers of what people
+  // actually asked for (searches with no result, RFQs, requests, gaps CJ couldn't fill), goods or services, worldwide.
+  const topics = await demandTopics(ctx.db);
+  const d = Math.floor(ctx.now.getTime() / 86_400_000);
+  const topic = topics.length && d % 2 === 1 ? topics[Math.floor(d / 2) % topics.length]! : null;
+  const base = discoveryFocus(ctx.now);
+  const focus = topic ? { kind: 'manufacturer' as ProspectKind, region: REGIONS[d % REGIONS.length]!, topic,
+    ask: `suppliers of "${topic}" (manufacturers, distributors, wholesalers, exporters, or service providers if it is a service) based in ${REGIONS[d % REGIONS.length]!} or India that sell to business buyers` } : base;
   const known = (await ctx.db.query(`SELECT host FROM partner_prospects ORDER BY created_at DESC LIMIT 60`)).rows.map((r) => r.host).join(', ');
   const res = await llmComplete(ctx.db, ctx.env, 'A20', { runId: ctx.runId, effort: 'medium', maxTokens: 6000, system: SUPPLIER_SYSTEM, webSearch: { maxUses: 5 },
     prompt: `Find up to 8 ${focus.ask}. Prefer these categories where our store is thin: ${cats.join(', ')}. Exclude CJdropshipping, Printful, Printify${known ? ` and these sites we already know: ${known}` : ''}.` });
@@ -130,11 +138,11 @@ export const supplierDiscovery: AgentHandler = async (ctx) => {
   const items = (parsed?.items ?? []).filter((i) => { try { const h = new URL(String(i.url)).hostname.replace(/^www\./, ''); return /^https:/.test(String(i.url)) && [...seen].some((x) => x && (h === x || h.endsWith(`.${x}`) || x.endsWith(`.${h}`))); } catch { return false; } }).slice(0, 10);
   const added = await saveProspects(ctx.db, 'A20', items.map((i) => ({ kind: (i.kind as ProspectKind) ?? focus.kind, name: String(i.name ?? ''), website: String(i.url ?? ''), country: i.country,
     categories: Array.isArray(i.categories) ? i.categories : [], apiUrl: i.api, feedUrl: i.feed, commission: i.commission, requirements: i.requirements, fulfilment: i.fulfilment, howToJoin: i.howToJoin, sourceUrl: i.url, contactEmail: i.email, contactSource: i.emailPage })));
-  await ctx.setState({ focus: focus.kind, region: focus.region, items, at: ctx.now.toISOString(), costUsd: res.costUsd });
+  await ctx.setState({ focus: focus.kind, region: focus.region, topic: topic ?? undefined, items, at: ctx.now.toISOString(), costUsd: res.costUsd });
   if (added) await ctx.ownerAction({ kind: 'other', service: 'suppliers', title: `${added} new ${focus.kind} prospects in ${focus.region} found (not partners yet)`,
     reason: items.map((i) => `${clean(i.name, 80)} (${clean(i.kind, 20)}): ${clean(i.what, 140)} API: ${clean(i.api, 100) || 'not stated'}. Join: ${clean(i.howToJoin, 120) || 'not stated'} ${i.url}`).join('\n').slice(0, 1900),
     recommendedResponse: 'Admin → Procurement → Prospects lists them with evidence. Nothing is applied for or sent without your decision.', dedupeKey: `a20-${day(ctx.now)}` });
-  return { focus: focus.kind, region: focus.region, found: items.length, added, dropped: (parsed?.items?.length ?? 0) - items.length, webSearches: res.webSearches, costUsd: Math.round(res.costUsd * 10000) / 10000 };
+  return { focus: focus.kind, region: focus.region, ...(topic ? { demandTopic: topic } : {}), found: items.length, added, dropped: (parsed?.items?.length ?? 0) - items.length, webSearches: res.webSearches, costUsd: Math.round(res.costUsd * 10000) / 10000 };
 };
 
 // Owner 17 Dec 2026 14:37 UTC: "keep running, finding new ways for promotion and new ways for earning with all our business models".

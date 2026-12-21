@@ -31,7 +31,8 @@ const SUPPLIER_RE = /manufactur|producer|\bmill\b|factory|wholesal|distribut|exp
 export function classifyIndustry(industry: string): { segment: string; role: 'buyer' | 'supplier' } | null {
   const c = CATEGORIES.find((x) => x.re.test(industry));
   const supplier = SUPPLIER_RE.test(industry);
-  if (!c && !supplier) return null;
+  // 21 Dec (owner: no fixed products or services): any other industry is a possible buyer, under its own industry name.
+  if (!c && !supplier) { const own = industry.toLowerCase().replace(/[^a-z0-9 &,-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60); return own.length >= 3 ? { segment: own, role: 'buyer' } : null; }
   return { segment: c?.segment ?? 'general manufacturing', role: supplier ? 'supplier' : 'buyer' };
 }
 
@@ -130,13 +131,14 @@ export async function crawlCompany(website: string): Promise<CrawlResult> {
 
 // ---------- sources ----------
 const WIKIDATA = 'https://query.wikidata.org/sparql';
-const INDUSTRY_RE = 'packag|container|corrugat|industrial|machinery|engineering|construction|chemical|electronic|semiconductor|electrical|textile|apparel|clothing|garment|retail|furniture|consumer goods|information technology|computer|telecommunication|solar|renewable|energy|wholesale|distribut|logistic|manufactur';
+// 21 Dec: kept for reference only; Wikidata now takes companies in ANY industry (owner: no fixed products or services).
+export const INDUSTRY_RE = 'packag|container|corrugat|industrial|machinery|engineering|construction|chemical|electronic|semiconductor|electrical|textile|apparel|clothing|garment|retail|furniture|consumer goods|information technology|computer|telecommunication|solar|renewable|energy|wholesale|distribut|logistic|manufactur';
 
 /** One page of Wikidata companies (official website + industry in our categories) for one country. */
 export async function wikidataCompanies(country: string, offset: number, limit = 100): Promise<{ id: string; name: string; website: string; industry: string }[]> {
   if (!/^[A-Z]{2}$/.test(country)) return [];
   const q = `SELECT ?item (SAMPLE(?n) AS ?name) (SAMPLE(?w) AS ?website) (SAMPLE(?il) AS ?industry) WHERE {
-  ?c wdt:P297 "${country}". ?item wdt:P17 ?c; wdt:P856 ?w; wdt:P452 ?ind. ?ind rdfs:label ?il FILTER(lang(?il)="en" && REGEX(?il, "${INDUSTRY_RE}", "i"))
+  ?c wdt:P297 "${country}". ?item wdt:P17 ?c; wdt:P856 ?w; wdt:P452 ?ind. ?ind rdfs:label ?il FILTER(lang(?il)="en")
   ?item rdfs:label ?n FILTER(lang(?n)="en")
   FILTER NOT EXISTS { ?item wdt:P576 ?dissolved }
 } GROUP BY ?item ORDER BY ?item LIMIT ${limit} OFFSET ${Math.max(0, Math.floor(offset))}`;
