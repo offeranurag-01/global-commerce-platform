@@ -1,8 +1,13 @@
 # Changelog
 
-## 0.12.14 — 21 Dec 2026 — AdSense fixes after the account review
+## 0.12.15 — 21 Dec 2026 — AdSense fixes after the account review
 - /ads.txt used the wrong certification ID; now Google's TAG ID `f08c47fec0942fa0` (same line as the owner's other sites).
 - Privacy and cookie policies now disclose Google AdSense advertising cookies and how to opt out (required by AdSense policy). Still no ad script on the site.
+
+## 0.12.14 — 21 Dec 2026 — Buyer discovery around the clock
+Migration 0064.
+- D21b Owner standing rule (16 Dec): all agents work 24/7. A37 now runs every hour, every day. Buyer discovery (free crawler + campaign AI search) runs around the clock; emails still go out only on weekdays 06:00-22:59 UTC (business hours in the target countries), as before.
+- D21b A37's AI discovery has its own daily share of the shared AI budget (A37_DISCOVERY_DAILY_USD, default USD 0.60 of the 1.50 daily cap) so round-the-clock searching never starves the other agents. When the share is used, the run result says so.
 
 ## 0.12.13 — 21 Dec 2026 — Buyer discovery feeds the campaigns (paper, testing, packaging)
 No migration.

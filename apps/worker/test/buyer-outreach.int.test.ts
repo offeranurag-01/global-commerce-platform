@@ -286,3 +286,21 @@ describe('buyer discovery for campaigns (21 Dec: 22 prospects in total, 0 campai
     setCrawlerFetchForTests(async () => ({ ok: false, status: 503, text: async () => '' }), async () => false);
   });
 });
+
+describe('A37 around the clock (owner 16 Dec: all agents 24/7)', () => {
+  it('emails only go out on weekdays 06-22 UTC; outside that, buyer outreach sends nothing', async () => {
+    const { sendWindow } = await import('../src/handlers/ai.js');
+    expect(sendWindow(new Date('2026-12-21T06:20:00Z'))).toBe(true); // Monday
+    expect(sendWindow(new Date('2026-12-21T23:20:00Z'))).toBe(false);
+    expect(sendWindow(new Date('2026-12-26T12:20:00Z'))).toBe(false); // Saturday
+    await db.query(`INSERT INTO buyer_prospects (name, website, host, country_code, segment, contact_email, contact_source, discovered_by)
+      VALUES ('night.com','https://night.com','night.com','US','packaging buyers','info@night.com','https://night.com','test')`);
+    sent.length = 0;
+    const r = await buyerOutreach(ctx(new Date('2026-12-21T23:20:00Z')), { send: false }) as any;
+    expect(r.sent).toBe(0);
+    expect(sent.length).toBe(0);
+  });
+  it('the migration runs A37 every hour', async () => {
+    expect((await db.query(`SELECT schedule FROM agent_definitions WHERE code='A37'`)).rows[0].schedule).toBe('20 * * * *');
+  });
+});

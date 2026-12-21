@@ -1,5 +1,11 @@
 # Test results
 
+## 21 Dec 2026 — 0.12.14 A37 around the clock
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/worker` | **181 / 181 pass** (clean build) | send window (weekdays 06-22 UTC); outside it buyer outreach sends nothing; migration 0064 sets A37 hourly |
+| `@gacp/core` 107, `@gacp/api` 108, `@gacp/server` 9 | pass | |
+
 ## 21 Dec 2026 — 0.12.13 Buyer discovery for campaigns
 | Suite | Result | Covers |
 |---|---|---|
