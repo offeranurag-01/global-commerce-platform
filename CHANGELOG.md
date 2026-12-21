@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.15 — 21 Dec 2026 — Supplier terms with no percentage: fees agreed project by project
+Migration 0065.
+- D21c Owner 21 Dec: "no % in contract ... project to project or business to business basis". New supplier terms version 2026-12-21: the fee section names no percentage; BuySense's fee is agreed in writing for each request (stated on the RFQ before quoting) or each business deal (signed order form or email). All other clauses unchanged word for word. The 2027-01-01 version (fixed 1.5%/2%/3%) is withdrawn; nobody could accept it before 1 Jan.
+- D21c Admin → Procurement: verifying a supplier needs no fee; the old RFQ % (max 1%) / Business % (max 2%) form is replaced by an optional "fee agreed for a business deal" (0.5% to 10%, written reference required). Database limits widened to the same 0.5% to 10% guard rails (migration 0065).
+- D21c Supplier portal: suppliers on an older version are offered the new terms to accept; until they do, they keep their version.
+
 ## 0.12.14 — 21 Dec 2026 — Buyer discovery around the clock
 Migration 0064.
 - D21b Owner standing rule (16 Dec): all agents work 24/7. A37 now runs every hour, every day. Buyer discovery (free crawler + campaign AI search) runs around the clock; emails still go out only on weekdays 06:00-22:59 UTC (business hours in the target countries), as before.

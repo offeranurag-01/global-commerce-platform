@@ -12,7 +12,7 @@ type Supplier = { id: string; company: string; website: string | null; country_c
   catalog_feed_url?: string | null; catalog_feed_synced_at?: string | null; catalog_feed_result?: FeedResult | null };
 type FeedResult = { ok: boolean; saved: number; errors: string[] };
 type Terms = { current: string; accepted: boolean; acceptedVersion?: string | null; acceptedAt: string | null; upcoming?: { version: string; effectiveFrom: string } | null;
-  rates: { rfq: number | null; business: number | null; indiaDesk?: number | null }; rfqFeePerRequest?: boolean };
+  rates: { rfq: number | null; business: number | null; indiaDesk?: number | null }; rfqFeePerRequest?: boolean; feeModelPerDeal?: boolean; currentPerDeal?: boolean };
 type Me = { email: string; supplier: Supplier | null; counts: { items: number; quotes: number } | null; terms: Terms | null };
 type Rfq = { id: string; request_text: string; details: string | null; quantity: number | null; needed_by: string | null; country_code: string | null; created_at: string;
   quote_id: string | null; quote_status: string | null; quote_unit_price: number | null; quote_currency: string | null; fee_rate?: number | null; quote_fee_rate?: number | null };
@@ -230,9 +230,21 @@ function TermsCard({ terms, onDone }: { terms: Terms; onDone: () => void }) {
   const pct = (r: number | null | undefined) => r == null ? '—' : `${+(r * 100).toFixed(2)}%`;
   const desk = terms.rates.indiaDesk != null ? `, India sourcing desk ${pct(terms.rates.indiaDesk)}` : '';
   const rfqText = terms.rfqFeePerRequest ? 'RFQ: the fee shown on each request before you quote' : `RFQ ${pct(terms.rates.rfq)}`;
+  const perDeal = !!terms.feeModelPerDeal;
+  const feeText = perDeal ? 'fees agreed project by project (the fee shown on each request before you quote) or deal by deal in writing, no fixed percentage' : `${rfqText}, Business ${pct(terms.rates.business)}${desk}`;
+  if (terms.accepted && terms.acceptedVersion !== terms.current && terms.currentPerDeal) return (
+    <form onSubmit={accept} className="card space-y-3">
+      <h2 className="text-lg">New supplier terms: no fixed percentage</h2>
+      <p className="text-sm text-ink-600">You accepted version {terms.acceptedVersion}. The <Link href="/supplier/terms" target="_blank" className="underline">new terms (version {terms.current})</Link> set no commission percentage: our fee is agreed project by project (shown on each request before you quote) or deal by deal in writing. Everything else is unchanged. You keep your current version until you accept.</p>
+      <label className="flex items-start gap-2 text-sm"><input type="checkbox" required className="mt-1" />
+        <span>I have read the new supplier terms and accept them for my company.</span></label>
+      {err && <p role="alert" className="text-sm text-danger">{err}</p>}
+      <button disabled={busy} className="btn-primary">{busy ? 'Saving…' : 'Accept the new terms'}</button>
+    </form>
+  );
   if (terms.accepted) return (
     <div className="card text-sm text-ink-600">
-      <p>Supplier terms version {terms.acceptedVersion} accepted on {day(terms.acceptedAt!)} (<Link href={`/supplier/terms?version=${terms.acceptedVersion}`} className="underline">read them</Link>). Your commission: {rfqText}, Business {pct(terms.rates.business)}{desk}, only on completed orders, invoiced monthly after the 30-day return window. You keep this version until you accept a newer one.</p>
+      <p>Supplier terms version {terms.acceptedVersion} accepted on {day(terms.acceptedAt!)} (<Link href={`/supplier/terms?version=${terms.acceptedVersion}`} className="underline">read them</Link>). Your fees: {feeText}, only on completed orders, invoiced monthly after the 30-day return window. You keep this version until you accept a newer one.</p>
     </div>
   );
   async function accept(e: React.FormEvent<HTMLFormElement>) {
@@ -244,7 +256,7 @@ function TermsCard({ terms, onDone }: { terms: Terms; onDone: () => void }) {
     <form onSubmit={accept} className="card space-y-3">
       <h2 className="text-lg">Supplier terms</h2>
       <p className="text-sm text-ink-600">Before you send quotes or sell in the BuySense shop, please read and accept our <Link href="/supplier/terms" target="_blank" className="underline">supplier terms</Link> (version {terms.current}).
-        In short: registering, listing and quoting are free; you pay a commission only on completed orders ({rfqText}, Business {pct(terms.rates.business)}{desk}), never two fees on one order; dropship suppliers pay no commission.</p>
+        In short: registering, listing and quoting are free; you pay a fee only on completed orders ({feeText}), never two fees on one order; dropship suppliers pay no commission.</p>
       {terms.upcoming && <p className="text-xs text-ink-500">A new version (<Link href={`/supplier/terms?version=${terms.upcoming.version}`} target="_blank" className="underline">{terms.upcoming.version}</Link>) applies to suppliers who accept from {day(terms.upcoming.effectiveFrom)}. If you accept now, you keep version {terms.current}.</p>}
       <label className="flex items-start gap-2 text-sm"><input type="checkbox" required className="mt-1" />
         <span>I have read the supplier terms and accept them for my company.</span></label>

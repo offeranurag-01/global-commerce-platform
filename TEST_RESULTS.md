@@ -1,5 +1,12 @@
 # Test results
 
+## 21 Dec 2026 — 0.12.15 Supplier terms per project
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/core` | **107 / 107 pass** | 2026-12-21 is current from 21 Dec, 2027-01-01 withdrawn, no "%" anywhere in the contract text, other clauses identical; RFQ fee = fee on the request; Business only with written fee 0.5-10%; supplier-only schedule never public |
+| `@gacp/api` | **108 / 108 pass** | new supplier sees per-project terms; verify without any fee; deal fee 5% accepted, 12% refused; RFQ % refused (set per request); 2026 supplier keeps its ranges |
+| `@gacp/worker` 181, `@gacp/web` 33, `@gacp/server` 9 | pass | clean build |
+
 ## 21 Dec 2026 — 0.12.14 A37 around the clock
 | Suite | Result | Covers |
 |---|---|---|
