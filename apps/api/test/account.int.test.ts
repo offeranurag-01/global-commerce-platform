@@ -64,7 +64,19 @@ describe('buyer sign-up (email code required)', () => {
     expect(u.email_verified_at).not.toBeNull();
     expect((await db.query(`SELECT status FROM marketing_consent WHERE email=$1`, [BUYER])).rows[0].status).toBe('opted_in');
     const me = await request(http).get('/account/me').set('Cookie', cookie).expect(200);
-    expect(me.body).toMatchObject({ email: BUYER, name: 'Asha Buyer', country: 'IN', marketing: true });
+    expect(me.body).toMatchObject({ email: BUYER, name: 'Asha Buyer', country: 'IN', marketing: true, registeredAs: 'customer' });
+    expect(ok.body.next).toBeNull();
+  });
+
+  it('"registering as" (owner 21 Dec): stored on the account and sends each kind to its next step; unknown kinds refused', async () => {
+    await request(http).post('/account/signup').send({ name: 'Bad Kind', email: 'x@kind.test', password: PW, country: 'US', registeringAs: 'admin' }).expect(400);
+    for (const [kind, next] of [['supplier', '/supplier'], ['consultant', '/partners/consultants'], ['business', '/rfq/new']] as const) {
+      const email = `${kind}@kinds.test`;
+      const r = await request(http).post('/account/signup').send({ name: `A ${kind}`, email, password: PW, country: 'GB', registeringAs: kind }).expect(200);
+      const ok = await request(http).post('/account/signup/verify').send({ challengeId: r.body.challengeId, code: lastCode(email) }).expect(200);
+      expect(ok.body.next).toBe(next);
+      expect((await db.query(`SELECT registered_as FROM users WHERE email=$1`, [email])).rows[0].registered_as).toBe(kind);
+    }
   });
 
   it('a second sign-up with the same email sends a notice, never a working code', async () => {

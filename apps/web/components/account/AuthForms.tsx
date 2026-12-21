@@ -73,13 +73,27 @@ export function LoginForm() {
   );
 }
 
+/** Owner 21 Dec 2026: the person picks what they are registering as; each goes to its own next step after sign-up. */
+const REGISTERING_AS = [
+  ['customer', 'Customer (shopping for myself)'],
+  ['business', 'Business buyer (RFQs and bulk purchases)'],
+  ['supplier', 'Supplier or service provider'],
+  ['consultant', 'Sales or import consultant'],
+] as const;
+type RegisteringAs = (typeof REGISTERING_AS)[number][0];
+
 export function SignupForm() {
-  const router = useRouter(); const next = safeNext(useSearchParams().get('next'));
+  const params = useSearchParams(); const router = useRouter();
+  const explicitNext = params.get('next'); const next = safeNext(explicitNext);
+  const asParam = params.get('as');
+  const [kind, setKind] = useState<RegisteringAs>(REGISTERING_AS.some(([k]) => k === asParam) ? asParam as RegisteringAs : 'customer');
   const [step, setStep] = useState<{ challengeId: string; email: string } | null>(null);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   const [country, setCountry] = useState('US');
   useEffect(() => { const m = document.cookie.match(/(?:^|; )market=([A-Z]{2})/); if (m) setCountry(m[1]!); }, []);
-  if (step) return <CodeStep {...step} submitLabel="Create account" verify={async (code) => { await post('signup/verify', { challengeId: step.challengeId, code }); router.replace(next); router.refresh(); }} />;
+  if (step) return <CodeStep {...step} submitLabel="Create account" verify={async (code) => {
+    const r = await post('signup/verify', { challengeId: step.challengeId, code });
+    router.replace(explicitNext ? next : safeNext(r?.next ?? null)); router.refresh(); }} />;
   return (
     <form className="space-y-3" onSubmit={async (e) => {
       e.preventDefault(); setErr('');
@@ -88,13 +102,20 @@ export function SignupForm() {
       setBusy(true);
       try {
         const r = await post('signup', { name: f.get('name'), email, password: f.get('password'), country: f.get('country'), phone: String(f.get('phone') ?? ''),
-          marketing: f.get('marketing') === 'on', website: String(f.get('website') ?? '') || undefined });
+          marketing: f.get('marketing') === 'on', website: String(f.get('website') ?? '') || undefined, registeringAs: kind });
         setStep({ challengeId: r.challengeId, email });
       } catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
     }}>
+      <label className="label" htmlFor="registering-as">I&apos;m registering as</label>
+      <select id="registering-as" name="registeringAs" value={kind} onChange={(e) => setKind(e.target.value as RegisteringAs)} className="input">
+        {REGISTERING_AS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+      </select>
+      {kind === 'supplier' && <p className="text-xs text-ink-500">After your account is created you&apos;ll go straight to the supplier form to add your company and products.</p>}
+      {kind === 'consultant' && <p className="text-xs text-ink-500">After your account is created you&apos;ll go to the consultant page to get your code and send client requirements.</p>}
+      {kind === 'business' && <p className="text-xs text-ink-500">After your account is created you can send your first request for quotation.</p>}
       <label className="label" htmlFor="name">Full name</label>
       <input id="name" name="name" required autoComplete="name" maxLength={120} className="input" />
-      <label className="label" htmlFor="email">Email</label>
+      <label className="label" htmlFor="email">{kind === 'customer' ? 'Email' : 'Business email'}</label>
       <input id="email" name="email" type="email" required autoComplete="email" maxLength={254} className="input" />
       <div className="grid gap-3 sm:grid-cols-2">
         <div><label className="label" htmlFor="country">Country</label>
