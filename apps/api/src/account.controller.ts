@@ -92,8 +92,13 @@ export class AccountController {
     await this.db.query(`UPDATE email_otps SET code_hash=$2, attempts=0, last_sent_at=now(), expires_at=now() + make_interval(mins => $3) WHERE id=$1`, [id, codeHash(id, code), CODE_MINUTES]);
     const what = purpose === 'signup' ? 'finish creating your account' : purpose === 'login' ? 'sign in' : 'reset your password';
     const sent = await sendMail(this.db, process.env, { kind: 'account_code', to: email, relatedId: id,
-      subject: `${code} is your ${brand()} code`,
-      text: [`Your ${brand()} code is: ${code}`, '', `Enter it on the website to ${what}. It expires in ${CODE_MINUTES} minutes.`, '',
+      subject: purpose === 'reset' ? `Reset your ${brand()} password` : `${code} is your ${brand()} code`,
+      // Owner 21 Dec: a password reset email carries a link that opens our own set-new-password page. The code
+      // rides in the URL fragment, which browsers never send to a server or in a Referer header.
+      text: [...(purpose === 'reset'
+        ? [`Someone asked to reset the password for your ${brand()} account.`, '', `[[Set a new password|${site()}/account/reset#c=${id}&k=${code}]]`, '',
+           `The link opens ${site().replace(/^https?:\/\//, '')} and works for ${CODE_MINUTES} minutes. You can also type this code on the reset page: **${code}**`, '']
+        : [`Your ${brand()} code is: ${code}`, '', `Enter it on the website to ${what}. It expires in ${CODE_MINUTES} minutes.`, '']),
         `Never share this code. ${brand()} will never ask for it by phone, chat or email.`,
         `If you did not ask for it, someone may have typed your email by mistake; you can ignore this email.`, '', brand()].join('\n') });
     if (sent.status !== 'sent') throw new ServiceUnavailableException('We could not send the email code. Please try again in a few minutes.');
