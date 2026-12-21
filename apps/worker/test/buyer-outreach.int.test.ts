@@ -69,18 +69,21 @@ describe('buyer outreach (T-item6)', () => {
     expect(composeBuyerOutreach({ name: 'Delta', audience: 'channel_partner' }, 1, s, env, 'a@delta.com').subject).toMatch(/^Re: Earn on your clients/);
   });
 
-  it('focus: US every other hour, then GB/CA/AU/AE/SG only, never EU; every trade sector in turn (owner: all trades and items) plus channel partners every 4th day', () => {
+  it('focus: US every other hour, then GB/CA/AU/AE/SG only, never EU; every trade sector in turn (owner: all trades and items) plus channel partners every 4th hour, every day (owner 21 Dec 13:27 UTC)', () => {
     const all = ['US', 'CA', 'GB', 'AU', 'NZ', 'IN', 'AE', 'SG', 'DE'];
     const cs = Array.from({ length: 48 }, (_, h) => buyerFocus(new Date(Date.UTC(2026, 11, 17, h)), all).country);
     expect(cs.filter((c) => c === 'US')).toHaveLength(24);
     expect(new Set(cs)).toEqual(new Set(['US', 'GB', 'CA', 'AU', 'AE', 'SG']));
-    const days = Array.from({ length: 28 }, (_, d) => buyerFocus(new Date(Date.UTC(2026, 11, d + 1, 10)), all));
-    expect(days.filter((f) => f.audience === 'channel_partner')).toHaveLength(7);
+    for (let d = 1; d <= 7; d++) {
+      const day = Array.from({ length: 24 }, (_, h) => buyerFocus(new Date(Date.UTC(2026, 11, d, h)), all));
+      expect(day.filter((f) => f.audience === 'channel_partner')).toHaveLength(6);
+    }
+    const kinds = new Set(Array.from({ length: 48 }, (_, k) => buyerFocus(new Date(Date.UTC(2026, 11, 22 + Math.floor(k / 6), (k % 6) * 4 + 3)), all).segment));
+    for (const sg of ['import consultants', 'customs brokers', 'freight forwarders', 'independent sales agents']) expect(kinds).toContain(sg);
     expect(BUYER_SEGMENTS.length).toBe(TRADE_SECTORS.length);
     for (const w of ['machinery', 'software', 'AI agents', 'services', 'raw|minerals', 'food']) expect(BUYER_SEGMENTS.some((x) => new RegExp(w, 'i').test(x))).toBe(true);
-    const buyerDay = Date.UTC(2027, 0, 2); // day % 4 != 3, a buyer day
-    const hours = Array.from({ length: 24 }, (_, h) => buyerFocus(new Date(buyerDay + h * 3_600_000), all).segment);
-    expect(new Set(hours).size).toBe(24); // a different trade sector every hour
+    const buyerHours = Array.from({ length: 24 }, (_, h) => buyerFocus(new Date(Date.UTC(2027, 0, 2, h)), all)).filter((f) => f.audience === 'buyer').map((f) => f.segment);
+    expect(new Set(buyerHours).size).toBe(18); // a different trade sector every buyer hour
     for (let h = 0; h < 24; h++) expect(['US', 'GB']).toContain(buyerFocus(new Date(Date.UTC(2026, 11, 17, h)), ['US', 'GB']).country);
   });
 
@@ -369,8 +372,10 @@ describe('no fixed products or services (owner 21 Dec 2026: "for going to 1 bill
     expect((await openFocus(at(1), { countries: ['US'] }, []))?.segment).toMatch(/moringa|iso 9001/);
     expect((await openFocus(at(2), { countries: ['US'] }, []))?.segment).toBe(EXPLORE);
     // owner 12:42 UTC: the third turn is the next trade sector of the whole economy, not a campaign's product
-    expect((await openFocus(at(3), { countries: ['US'] }, []))?.segment).toBe(buyerFocus(at(3).now, ['US']).segment);
-    expect(BUYER_SEGMENTS).toContain((await openFocus(at(3), { countries: ['US'] }, []))?.segment);
+    expect((await openFocus(at(6), { countries: ['US'] }, []))?.segment).toBe(buyerFocus(at(6).now, ['US']).segment);
+    expect(BUYER_SEGMENTS).toContain((await openFocus(at(6), { countries: ['US'] }, []))?.segment);
+    // owner 13:27 UTC: every 4th hour searches consultants and partners, every day
+    expect((await openFocus(at(7), { countries: ['US'] }, []))?.audience).toBe('channel_partner');
   });
 
   it('Wikidata companies in any industry become buyers under their own industry; SAM takes any private sector', async () => {

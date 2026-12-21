@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.23 — 21 Dec 2026 — Consultants and partners contacted every day
+No migration.
+- D21k Owner 21 Dec 13:27 UTC ("who is contacting them to send us requirements"): A37 searches channel partners (import and sales consultants, customs brokers, freight forwarders, sales agents, sourcing agents, trading houses, procurement consultancies, export-import advisers) every 4th hour, every day (03/07/11/15/19/23 UTC; was every 4th day). Up to 150 first emails a day to partners go ahead of buyers inside the 600/day buyer stream, each with the consultant-programme invite (send us your clients' requirements, /partners/consultants). Run result shows partnerFirstEmails24h.
+
 ## 0.12.22 — 21 Dec 2026 — Maximum outreach every day
 Migration 0068_max_outreach.
 - D21j Owner 21 Dec 12:52-12:59 UTC: "daily max emails should go now", "buyers 600 now and suppliers 200". Buyer stream (incl. partners and consultants) sends up to 600 a day and the supplier stream up to 200 a day from today (was 75 +5/day ramp, ceiling 250); any ramp hold cleared; hard ceiling 600. Emails go every day 06-22 UTC (weekends included). Mailbox reserve for replies and site emails 200 of Hostinger's 1,000/24h; mailboxRoom still stops outreach before the limit. Auto-holds on bounces >3%, complaints >0.1% and throttling unchanged.

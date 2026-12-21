@@ -1,5 +1,10 @@
 # Test results
 
+## 21 Dec 2026 — 0.12.23 Consultants daily
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/worker` | **187 / 187 pass**; root build pass | 6 partner search hours every day; consultants, customs brokers, forwarders and sales agents all in rotation; buyer hours still a different trade sector each; openFocus returns the partner focus at 07 UTC |
+
 ## 21 Dec 2026 — 0.12.22 Maximum outreach
 | Suite | Result | Covers |
 |---|---|---|
