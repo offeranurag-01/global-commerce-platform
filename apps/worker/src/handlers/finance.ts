@@ -211,9 +211,10 @@ export const ownerReporting: AgentHandler = async (ctx) => {
     const gr24 = (gr?.findings ?? []).filter((f) => Date.parse(f.at) > ctx.now.getTime() - 86400_000);
     const a63Day = Number((await ctx.db.query(`SELECT coalesce(sum(cost_usd),0)::float s FROM agent_costs WHERE agent_code='A63' AND incurred_at >= now() - interval '24 hours'`)).rows[0].s);
     const researchBlock = gr ? [
-      'GROWTH RESEARCH (A63, every 3 hours; ideas only, nothing is signed up, paid or sent without your OK):',
+      'GROWTH RESEARCH (A63: our data and new ideas daily, web research weekly; ideas only, nothing is signed up, paid or sent without your OK):',
       `  AI spend last 24 h $${a63Day.toFixed(2)}. Since ${String(gr.roi?.since ?? '').slice(0, 10) || 'start'}: $${(gr.roi?.spendUsd ?? 0).toFixed(2)} spent; its keywords brought ${gr.roi?.prospects ?? 0} buyer prospects, ${gr.roi?.contacted ?? 0} contacted, ${gr.roi?.replies ?? 0} replies, ${gr.roi?.signups ?? 0} sign-ups, ${gr.roi?.requests ?? 0} shopper or RFQ requests. 7 days with no results halves its AI limit.`,
-      ...(gr24.length ? gr24.map((f) => `  [${f.topic} · for ${f.forAgent}] ${f.title}: ${f.action} (${f.cost || 'cost not stated'}) ${f.url}`) : ['  No new findings in the last 24 hours.']),
+      ...((gr.ideas ?? []).filter((i) => Date.parse(i.at) > ctx.now.getTime() - 86400_000).map((i) => `  IDEA: ${i.idea} First step: ${i.how} Expect: ${i.firstResult} (${i.cost || 'cost not stated'})`)),
+      ...gr24.map((f) => `  WEB [${f.topic}] ${f.title}: ${f.action} (${f.cost || 'cost not stated'}) ${f.url}`),
       `  Demand keywords handed to A37 and A62: ${(gr.demandKeywords ?? []).slice(0, 10).map((k) => k.keyword).join(', ') || 'none yet'}.`,
     ] : [];
     const lines = [
