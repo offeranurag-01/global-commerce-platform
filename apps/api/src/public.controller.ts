@@ -378,7 +378,7 @@ export class PublicController {
       maxPrice: z.number().positive().max(10_000_000), currency: z.string().regex(/^[A-Z]{3}$/), country: Country.optional(),
       // Price Watch (owner 18 Dec): optional preferred brand, how long to watch, and where the watch was set up.
       brand: z.string().trim().min(1).max(60).optional(), days: z.union([z.literal(30), z.literal(60), z.literal(90)]).optional(),
-      source: z.enum(['site', 'watch', 'extension', 'widget']).optional(),
+      source: z.enum(['site', 'watch', 'extension', 'widget', 'empty_search']).optional(),
       website: z.string().max(0).optional(),
     }).safeParse(body);
     if (!p.success) throw new BadRequestException('Please describe what you need, give a budget and a valid email.');
@@ -397,7 +397,7 @@ export class PublicController {
     const what = `"${p.data.request}"${p.data.brand ? ` (brand: ${p.data.brand})` : ''} up to ${p.data.maxPrice} ${p.data.currency}${p.data.country ? `, delivered to ${p.data.country}` : ''}`;
     const sent = await sendMail(this.db, process.env, { kind: 'request_confirm', to: p.data.email, relatedId: r.rows[0].id,
       subject: `Confirm: ${brand} will look for "${p.data.request.slice(0, 60)}"`,
-      text: `Someone (hopefully you) asked ${brand} to watch for ${what} and email matching offers.\n\nConfirm: ${site}/api/requests/confirm?token=${confirm}\n\nWe check every hour and email at most once a day, only with new matches, for ${days} days. We never buy anything for you: you choose and buy on the store's own page.\n\nIf this was not you, ignore this email and nothing will be sent.\n\n${brand}`,
+      text: `Someone (hopefully you) asked ${brand} to watch for ${what} and email matching offers.\n\nConfirm: ${site}/api/requests/confirm?token=${confirm}\n\n${p.data.source === 'empty_search' ? 'Once you confirm, our agent searches stores and sellers and emails you first options within 24 hours. After that we' : 'We'} check every hour and email at most once a day, only with new matches, for ${days} days. We never buy anything for you: you choose and buy on the store's own page.\n\nIf this was not you, ignore this email and nothing will be sent.\n\n${brand}`,
     });
     return { id: r.rows[0].id, status: sent.status === 'sent' ? 'confirmation_sent' : 'confirmation_not_sent' };
   }

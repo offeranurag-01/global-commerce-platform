@@ -59,4 +59,17 @@ describe('RFQ first answer (owner: first options within 20 minutes)', () => {
     expect(m.text).toContain('Estimated landed cost for 5000 units: about 4,120.00 USD');
     expect(m.text).not.toMatch(/partner/i);
   });
+
+  it('answers a shopper request from an empty search within the same run, never a plain site request', async () => {
+    const ins = (email: string, source: string) => db.query(`INSERT INTO shopping_requests (email, request_text, terms, max_price, currency_code, confirm_token, stop_token, source, active, confirmed_at, expires_at)
+      VALUES ($1,'pallet racks','pallet rack',300,'USD',$2,$3,$4,true,now(),now() + interval '30 days')`, [email, `c-${email}`, `s-${email}`, source]);
+    await ins('shopper@x.test', 'empty_search'); await ins('other@x.test', 'site');
+    const r = await rfqFirstAnswers(ctx());
+    expect(r.answered).toBe(1);
+    const m = sent.find((x) => x.to === 'shopper@x.test');
+    expect(m.subject).toBe('Still looking for "pallet racks"'); // no LLM key in this test: no web options
+    expect(m.text).toContain('We keep looking for 30 days');
+    expect(m.text).not.toMatch(/RFQ|supplier/);
+    expect(sent.some((x) => x.to === 'other@x.test')).toBe(false);
+  });
 });

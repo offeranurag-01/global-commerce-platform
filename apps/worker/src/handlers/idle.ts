@@ -13,6 +13,28 @@ import type { AgentHandler } from '../context.js';
 import { saveProspects } from './procurement.js';
 import { recordOutreachReply } from './outreach.js';
 import { recordBuyerReply } from './buyer-outreach.js';
+import { createRequire } from 'node:module';
+
+type ImapFlowCtor = typeof import('imapflow').ImapFlow;
+const ctorOf = (m: any): ImapFlowCtor | undefined => {
+  // Read each shape lazily: some loaders throw on a missing export (vitest mocks without a default).
+  const get = (f: () => unknown) => { try { return f(); } catch { return undefined; } };
+  for (const f of [() => m?.ImapFlow, () => m?.default?.ImapFlow, () => m?.default?.default?.ImapFlow, () => m?.default]) { const c = get(f); if (typeof c === 'function') return c as ImapFlowCtor; }
+  return undefined;
+};
+
+/**
+ * Loads the IMAP client. On Hostinger the ESM import of this CommonJS package gave no usable export (A18 failed every run on
+ * 21 Dec, so supplier and buyer replies were never read). Falls back to require(), which returns module.exports as published.
+ */
+export async function loadImapFlow(): Promise<ImapFlowCtor> {
+  const tried: string[] = [];
+  try { const m = await import('imapflow'); const c = ctorOf(m); if (c) return c; tried.push(`import keys ${Object.keys(m as object).join(',') || 'none'}`); }
+  catch (e) { tried.push(`import ${(e as Error).message.slice(0, 120)}`); }
+  try { const m = createRequire(import.meta.url)('imapflow'); const c = ctorOf(m); if (c) return c; tried.push(`require keys ${Object.keys(m ?? {}).join(',') || 'none'}`); }
+  catch (e) { tried.push(`require ${(e as Error).message.slice(0, 120)}`); }
+  throw new Error(`imapflow module could not be loaded on this host (${tried.join('; ')})`);
+}
 
 export const competitorResearch: AgentHandler = async (ctx) => {
   // Spread between partner offers for the same product in the same market + real drop vs its own 30-day high.
@@ -107,10 +129,7 @@ const SIGNAL: [RegExp, string][] = [[/declin|reject|unfortunately|not been appro
 
 export const approvalMonitor: AgentHandler = async (ctx) => {
   // Interop differs by host (CJS named export missing on Hostinger, 15 Dec): accept every shape.
-  const im = (await import('imapflow')) as any;
-  const pick = () => { if (typeof im.ImapFlow === 'function') return im.ImapFlow; const d = im.default; return [d?.ImapFlow, d, d?.default?.ImapFlow, d?.default].find((f) => typeof f === 'function'); };
-  const ImapFlow = pick() as typeof import('imapflow').ImapFlow;
-  if (!ImapFlow) throw new Error('imapflow module could not be loaded on this host');
+  const ImapFlow = await loadImapFlow();
   const st = await ctx.getState<{ lastUid?: number }>();
   const client = new ImapFlow({ host: ctx.env.IMAP_HOST ?? 'imap.hostinger.com', port: Number(ctx.env.IMAP_PORT ?? 993), secure: true,
     auth: { user: ctx.env.IMAP_USER ?? ctx.env.SMTP_USER!, pass: ctx.env.IMAP_PASSWORD ?? ctx.env.SMTP_PASSWORD! }, logger: false, socketTimeout: 30_000 });
@@ -119,7 +138,7 @@ export const approvalMonitor: AgentHandler = async (ctx) => {
   try {
     const lock = await client.getMailboxLock('INBOX');
     try {
-      const since = new Date(ctx.now.getTime() - 7 * 86400_000);
+      const since = new Date(ctx.now.getTime() - 14 * 86400_000); // 14 days: A18 never ran successfully before 22 Dec, so pick up 18-21 Dec replies
       const range = lastUid ? `${lastUid + 1}:*` : { since };
       for await (const m of client.fetch(range as never, { envelope: true, uid: true }, { uid: !!lastUid })) {
         if (m.uid <= lastUid && lastUid) continue;
@@ -137,6 +156,8 @@ export const approvalMonitor: AgentHandler = async (ctx) => {
           recommendedResponse: sig === 'approved?' ? `If ${net} approved us, set the programme to approved in Admin → Programmes (or run its self-test).` : sig === 'declined?' ? `If ${net} declined, set the programme to rejected in Admin → Programmes.` : `Open the email in the info@ mailbox and complete what ${net} asks.`,
           dedupeKey: `a18:${m.envelope?.messageId ?? `${addr}:${subject}`}`.slice(0, 250) });
       }
+      // TODO (divisions thread, 22 Dec): for senders matching /mailer-daemon|postmaster/i, download the message source here and
+      // call recordBounceReport(db, source) from outreach.ts once that function is on main.
     } finally { lock.release(); }
   } finally { await client.logout().catch(() => {}); }
   await ctx.setState({ lastUid, at: ctx.now.toISOString() });
