@@ -160,9 +160,12 @@ export function buyerFocus(now: Date, countries: string[]) {
   return { country: c, segment, audience: partner ? 'channel_partner' as const : 'buyer' as const };
 }
 
-/** On buyer days with a live campaign, every other hour searches a campaign segment and country instead (in the allowed countries). */
+/** On buyer days with a live campaign, one hour in four (a large-market hour) searches a campaign segment and country instead (in the allowed countries). */
 export function campaignFocus(f: ReturnType<typeof buyerFocus>, campaigns: BuyerCampaign[], countries: string[], now: Date) {
-  if (f.audience !== 'buyer' || now.getUTCHours() % 2 !== 1) return f;
+  // Audit 22 Dec: odd hours are the rest-of-world hour (hour % 4 = 1) or a partner hour (3), so a live campaign used to take
+  // every rest-of-world hour and the 144 smaller markets were never searched while any campaign ran. Campaigns now take
+  // the hour % 4 = 2 large-market hour instead.
+  if (f.audience !== 'buyer' || Math.floor(now.getTime() / 3_600_000) % 4 !== 2) return f;
   const pairs = campaigns.flatMap((c) => c.segments.flatMap((segment) => c.countries.filter((cc) => countries.includes(cc)).map((country) => ({ country, segment }))));
   if (!pairs.length) return f;
   const p = pairs[Math.floor(now.getTime() / 7_200_000) % pairs.length]!;

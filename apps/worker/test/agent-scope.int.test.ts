@@ -5,6 +5,7 @@ import { migrate, seed } from '@gacp/db';
 import { AGENT_SCOPE_RULE, agentScope } from '@gacp/core';
 import { computeSignals } from '../src/handlers/signals.js';
 import { marketOfTheDay } from '../src/handlers/marketing.js';
+import { affiliateMarketOfTheDay } from '../src/handlers/signals.js';
 
 const DB = process.env.TEST_DATABASE_URL!;
 let db: pg.Pool;
@@ -43,5 +44,15 @@ describe('agent scope rule', () => {
     const days = [0, 1, 2, 3].map((d) => new Date(Date.UTC(2026, 11, 22 + d)));
     const picked = new Set(await Promise.all(days.map((now) => marketOfTheDay({ db, env, now }))));
     expect([...picked].sort()).toEqual(['GB', 'IN']);
+  });
+
+  it('A16 and A17 rotate through every active affiliate country, never an excluded one', async () => {
+    await db.query(`UPDATE countries SET is_active=true, affiliate_enabled=true WHERE code='PK'`);
+    const n = Number((await db.query(`SELECT count(*) n FROM countries WHERE is_active AND affiliate_enabled AND code <> 'PK'`)).rows[0].n);
+    const seen = new Set<string>();
+    for (let d = 0; d < n; d++) seen.add(await affiliateMarketOfTheDay({ db, env: {}, now: new Date(Date.UTC(2026, 11, 1 + d)) }));
+    expect(seen.size).toBe(n);
+    expect(seen.has('PK')).toBe(false);
+    expect(seen.has('US') && seen.has('IN') && seen.has('BR')).toBe(true);
   });
 });

@@ -22,10 +22,11 @@ export const TRADE_SECTORS = [
   'recycled materials, scrap and waste services', 'consumer electronics and appliances', 'healthcare and clinical services', 'art, crafts, gifts and collectibles',
   // 22 Dec 2026 (owner: "many companies supply fresh vegetables from India… search all products traded all over the world"):
   // HS chapters that had no sector of their own. Interleaved again so food, metals, chemicals and services stay spread out.
-  'live animals, livestock, poultry and aquaculture', 'grains, rice, pulses, flour and milled products', 'non-ferrous metals: copper, aluminium, zinc, nickel and tin',
+  'live animals, livestock, poultry and aquaculture', 'grains, rice, pulses, flour and milled products', 'non-ferrous and minor metals: copper, aluminium, zinc, nickel, tin, lead, tungsten, titanium, cobalt and magnesium',
   'printing, publishing and books', 'plants, cut flowers, bulbs and nursery stock', 'paints, dyes, inks and pigments', 'watches, clocks and musical instruments',
   'coffee, tea, cocoa and spices', 'animal feed, pet food and fodder', 'fertilisers, pesticides and crop protection', 'umbrellas, wigs, zips, buttons, brushes and small accessories',
   'oilseeds, nuts, dried fruit, natural gums, resins and plant extracts', 'photographic, cinema and imaging supplies', 'frozen, dried and canned fruit and vegetables',
+  'soaps, waxes, candles, glues, starches, enzymes and matches',
 ] as const;
 
 /**

@@ -12,7 +12,7 @@ import { crawlCandidates } from './company-crawler.js';
 import { rfqFirstAnswers } from './rfq-first-answer.js';
 import { llmComplete, llmConfigured, parseJsonFromText, sendMail, smtpConfig } from '@gacp/db';
 import type { AgentContext, AgentHandler } from '../context.js';
-import { readSignals } from './signals.js';
+import { readSignals, marketOfTheDay } from './signals.js';
 import { saveProspects, draftBusinessQuotes, type ProspectKind } from './procurement.js';
 import { rfqSupplierAlerts } from './rfq-alerts.js';
 import { supplierOutreach, acceptableContactEmail } from './outreach.js';
@@ -42,7 +42,8 @@ export const contentWriting: AgentHandler = async (ctx) => {
     : (await ctx.db.query(`UPDATE articles SET status='published', published_at=now(), updated_at=now() WHERE status='approved' AND generated_by='A25' RETURNING id`)).rowCount ?? 0;
   if (published) await ctx.enqueueTask('A23', 'run_now', {}, `a25-a23-${day(ctx.now)}`);
   // 2) One new guide per run, for the category with the most live products and no guide in 30 days.
-  const market = (ctx.env.DEFAULT_MARKET ?? 'US').toUpperCase();
+  // Owner 22 Dec: not one country. Guides rotate daily through every market with live offers (never an excluded one).
+  const market = await marketOfTheDay(ctx);
   const cat = (await ctx.db.query(`SELECT c.id, c.name, c.slug, count(DISTINCT p.id)::int n FROM categories c JOIN products p ON p.category_id=c.id AND p.status='active' AND NOT p.is_synthetic
       JOIN offers o ON o.product_id=p.id AND o.status='active' AND o.country_code=$1
      WHERE NOT EXISTS (SELECT 1 FROM articles a WHERE a.generated_by='A25' AND a.verification->>'categoryId' = c.id::text AND a.updated_at > now() - interval '30 days')

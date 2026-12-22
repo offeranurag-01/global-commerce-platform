@@ -11,9 +11,10 @@ import { randomUUID } from 'node:crypto';
 import {
   socialConfig, adsConfigured, publishFacebook, publishInstagram, publishPinterest, publishFacebookVideo, startInstagramReel, finishInstagramReel, adAccountInfo, adInsightsToday, setAdStatus, createTrafficAd, sendMail, sendOwnerOutbox,
 } from '@gacp/db';
-import { allowedAdSpend, screenProduct, selectPaymentProvider, SCOPE_EXCLUDED_COUNTRIES } from '@gacp/core';
+import { allowedAdSpend, screenProduct, selectPaymentProvider } from '@gacp/core';
 import type { AgentContext, AgentHandler } from '../context.js';
-import { readSignals } from './signals.js';
+import { readSignals, marketOfTheDay } from './signals.js';
+export { marketOfTheDay } from './signals.js';
 
 const site = (ctx: AgentContext) => (ctx.env.SITE_URL ?? 'https://buysense.online').replace(/\/$/, '');
 const day = (d: Date) => d.toISOString().slice(0, 10);
@@ -63,13 +64,6 @@ async function promotable(ctx: AgentContext, limit: number, country?: string) {
   const recent = new Map<string, number>((await ctx.db.query(`SELECT p.category_id::text c, count(*)::int n FROM social_posts s JOIN products p ON p.id=s.product_id
       WHERE s.created_at > now() - interval '7 days' AND p.category_id IS NOT NULL GROUP BY 1`)).rows.map((r) => [r.c, r.n]));
   return spreadByCategory(rows, recent, limit);
-}
-/** Today's market for A30's product posts: the countries with active in-stock offers, excluded countries left out, rotating by day. */
-export async function marketOfTheDay(ctx: Pick<AgentContext, 'db' | 'env' | 'now'>): Promise<string> {
-  const rows = (await ctx.db.query(`SELECT country_code c FROM offers WHERE status='active' AND availability='in_stock' AND price > 0 AND country_code IS NOT NULL
-      AND NOT (country_code = ANY($1::text[])) GROUP BY 1 ORDER BY 1`, [SCOPE_EXCLUDED_COUNTRIES])).rows.map((r) => String(r.c).trim().toUpperCase());
-  if (!rows.length) return (ctx.env.DEFAULT_MARKET ?? 'US').toUpperCase();
-  return rows[Math.floor(ctx.now.getTime() / 86400_000) % rows.length]!;
 }
 /** One item per category in turn (least-posted categories first), keeping each category's own order. Exported for tests. */
 export function spreadByCategory<T extends { category_id?: string | null }>(rows: T[], recentPosts: Map<string, number>, limit: number): T[] {

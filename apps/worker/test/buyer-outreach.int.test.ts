@@ -222,10 +222,13 @@ describe('buyer email campaigns (daily tactic 18 Dec: India 2027 sourcing, Janua
     expect(campaignFor(live, { segment: 'packaging buyers', country_code: 'AU' })!.id).toBe('packaging-january');
     expect(campaignFor(live, { segment: 'packaging buyers', country_code: 'US', audience: 'channel_partner' })).toBeNull();
     // Discovery: every other hour on buyer days searches a campaign segment in an allowed country.
-    const f = buyerFocus(new Date('2026-12-20T09:00:00Z'), ['US', 'GB', 'CA']);
-    const cf = campaignFocus(f, live, ['US', 'GB', 'CA'], new Date('2026-12-20T09:00:00Z'));
+    const f = buyerFocus(new Date('2026-12-20T10:00:00Z'), ['US', 'GB', 'CA']);
+    const cf = campaignFocus(f, live, ['US', 'GB', 'CA'], new Date('2026-12-20T10:00:00Z'));
     if (f.audience === 'buyer') expect(live.some((c) => c.segments.includes(cf.segment) && c.countries.includes(cf.country))).toBe(true);
-    expect(campaignFocus(f, live, ['US'], new Date('2026-12-20T10:00:00Z'))).toEqual(f);
+    expect(campaignFocus(f, live, ['US'], new Date('2026-12-20T08:00:00Z'))).toEqual(f);
+    // Audit 22 Dec: the rest-of-world hour (09:00, hour % 4 = 1) is never taken by a campaign.
+    const rest = buyerFocus(new Date('2026-12-20T09:00:00Z'), ['US', 'GB', 'CA', 'KE', 'PE']);
+    expect(campaignFocus(rest, live, ['US', 'GB', 'CA', 'KE', 'PE'], new Date('2026-12-20T09:00:00Z'))).toEqual(rest);
   });
 
   it('first emails to matching prospects use the campaign subject and opening, go first, are tagged, and results are counted', async () => {
