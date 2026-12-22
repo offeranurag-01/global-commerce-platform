@@ -658,6 +658,7 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 - [x] D21g Sales and import consultant programme: sign-up + code, RFQ ref linking, plain requirement without RFQ, share agreed per deal (no %), admin verify, partner outreach invite; payouts manual (founder) — 0.12.19, migration 0066, apps/api/test/consultant.int.test.ts, packages/core/test/consultants.test.ts, apps/worker/test/buyer-outreach.int.test.ts
 - [x] D21h Sign-up "registering as" dropdown (customer/business/supplier/consultant) with next step per kind — 0.12.20, migration 0067, apps/api/test/account.int.test.ts
 - [x] D21i Every trade and item: A37/A20 rotate over all trade sectors (TRADE_SECTORS), generic emails, report search breadth — 0.12.21, apps/worker/test/buyer-outreach.int.test.ts
+- [x] D21m-b A18 reads delivery-failure reports and suppresses bounced outreach addresses — 0.12.26, apps/worker/test/idle.int.test.ts
 - [x] D21n "Are you overpaying?" one-quote check with real-offer savings only and one-click RFQ — 0.12.25, apps/api/test/divisions.int.test.ts
 - [x] D21m A37 crawl-only runs at :05/:35/:50 (migration 0072), NAICS industry words in emails/report, bounce reports suppress addresses — 0.12.25, test/naics.test.ts, outreach.int.test.ts
 - [x] D21l Personalised outreach: buyer emails name what the company buys or does; supplier subjects name their products; A/B invoice offer with per-variant results; demand-first email to RFQ-matched sellers — 0.12.24, buyer-outreach.int.test.ts, outreach.int.test.ts

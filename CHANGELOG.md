@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.12.26 — 22 Dec 2026 — A18 suppresses bounced outreach addresses
+- D21m A18 now hands mailer-daemon/postmaster messages to `recordBounceReport` (up to 100 a run): a permanent failure for one of our outreach recipients adds the address to outreach_suppressions (reason 'bounce'), so it is never emailed again. Returns `bounces` in the run result. Test: apps/worker/test/idle.int.test.ts.
+
 ## 0.12.25 — 22 Dec 2026 — More addresses a day, real industry names, bounce handling
 Migration 0072_a37_crawl_quarter_hour.
 - D21m Owner 22 Dec (21 Dec report: 737 fresh addresses, below the 1,000/day floor; the hourly A37 run crawled only ~90 sites an hour): A37 also runs at :05, :35 and :50 for the free company crawler only (no AI, no emails); the :20 run is unchanged. On our own server (the in-process self-tick), not GitHub Actions: GitHub's terms allow hosted runners only for building, testing and deploying the software. Rows are claimed via checked_at so overlapping runs never crawl the same site.
