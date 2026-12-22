@@ -169,7 +169,8 @@ export async function supplierOutreach(ctx: AgentContext): Promise<Record<string
            row_number() OVER (PARTITION BY coalesce(p.country_code, '--') ORDER BY p.created_at) turn FROM partner_prospects p
      WHERE p.status='prospect' AND p.contact_email IS NOT NULL AND p.kind NOT IN ('affiliate_network','affiliate_programme') AND (p.country_code = ANY($2) OR (p.country_code IS NULL AND coalesce(substring(lower(p.host) from '\\.([a-z]{2})$'), '') <> ALL($3)))
        AND NOT EXISTS (SELECT 1 FROM outreach_suppressions x WHERE x.email=p.contact_email)
-       AND NOT EXISTS (SELECT 1 FROM outreach_log l WHERE l.prospect_id=p.id AND l.direction='out')) q
+       AND NOT EXISTS (SELECT 1 FROM outreach_log l WHERE l.prospect_id=p.id AND l.direction='out')
+       AND NOT EXISTS (SELECT 1 FROM owner_outbox o WHERE lower(split_part(o.to_email, '@', 2)) = p.host)) q
      ORDER BY (discovered_by = 'A37-rfq-match') DESC, turn, created_at LIMIT $1`, [Math.max(0, quota - follow.length), OUTREACH_EMAIL_COUNTRIES, OUTREACH_BLOCKED_TLDS])).rows; // sellers matched to a real RFQ first
   let looked = 0;
   if (follow.length + fresh.length < quota && (await a37AiShare(ctx)).room) {

@@ -19,6 +19,7 @@ import { a37AiShare } from './ai-share.js';
 import { demandTopics, EXPLORE } from './demand-topics.js';
 import { crawlCandidates, pageShowsEmail, refillCandidates } from './company-crawler.js';
 import { awardEmail, collectAwards, resolveAwardWinners, type AwardInfo } from './contract-awards.js';
+import { TESTING_DAILY, TESTING_SQL_RE, testingEmail, testingFamily, type TestingFamily } from './testing-stream.js';
 import { holdRamp, linearCap, mailboxRoom, rampHealthProblem, sentYesterday, streamHealth, THROTTLE, type LinearRamp, type RampHealth, type RampHold } from './ramp.js';
 import { acceptableContactEmail, dailyCap, type OutreachSettings } from './outreach.js';
 
@@ -77,7 +78,7 @@ export function abVariant(id: unknown): (typeof AB_VARIANTS)[number] {
   let h = 0; for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return AB_VARIANTS[h % 2]!;
 }
-export function composeBuyerOutreach(p: { name: string; audience?: string; needs?: string[] | null; sells?: string[] | null }, step: number, s: BuyerOutreachSettings, env: Record<string, string | undefined>, to: string, campaign?: BuyerCampaign | null, variant: string | null = 'ab-items', award?: AwardInfo | null) {
+export function composeBuyerOutreach(p: { name: string; audience?: string; needs?: string[] | null; sells?: string[] | null }, step: number, s: BuyerOutreachSettings, env: Record<string, string | undefined>, to: string, campaign?: BuyerCampaign | null, variant: string | null = 'ab-items', award?: AwardInfo | null, testing?: TestingFamily | null) {
   const stop = `${site(env)}/api/outreach/stop?e=${encodeURIComponent(to)}&t=${outreachStopToken(env, to)}`;
   const host = site(env).replace(/^https?:\/\//, '');
   // Owner 19 Dec: formatted HTML (bold highlights, gaps, a button) with plain-text fallback; markup in email-html.ts.
@@ -89,6 +90,8 @@ export function composeBuyerOutreach(p: { name: string; audience?: string; needs
   const weNeed = `**What we need from you**\n- One thing you buy (any product, machine, material, software or service): what it is, how many, and where to deliver.`;
   // Owner 22 Dec: a company that just won a public contract gets one email about that contract.
   if (award) { const m = awardEmail(p.name, award, step, { rfqButton, footer, host }); return { stop, ...m }; }
+  // Owner 22 Dec: manufacturers whose industry needs testing hear about our testing partner (campaign 'testing').
+  if (testing) { const m = testingEmail(p.name, testing, step, { site: site(env), footer, intro }); return { stop, ...m }; }
   if (p.audience === 'channel_partner') {
     // Owner 21 Dec: consultants send client RFQs with their own code and earn a share of our fee agreed per deal (owner card: no fixed %).
     const join = `[[Join free as a consultant|${site(env)}/partners/consultants]]`;
@@ -223,7 +226,7 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean } 
   if (send && quota <= 0) return { cap, sentToday, sent: 0 };
 
   const follow = (await ctx.db.query(`
-    SELECT p.id, p.name, p.audience, p.needs, p.sells, p.contact_email, p.country_code, p.award_id, last.step + 1 next_step, last.campaign FROM buyer_prospects p
+    SELECT p.id, p.name, p.audience, p.needs, p.sells, p.segment, p.contact_email, p.country_code, p.award_id, last.step + 1 next_step, last.campaign FROM buyer_prospects p
       JOIN LATERAL (SELECT step, sent_at, campaign FROM outreach_log l WHERE l.buyer_prospect_id=p.id AND l.direction='out' AND l.status='sent' ORDER BY sent_at DESC LIMIT 1) last ON true
      WHERE p.status='contacted' AND last.step < $3 AND p.country_code = ANY($4)
        AND NOT EXISTS (SELECT 1 FROM outreach_log i WHERE i.buyer_prospect_id=p.id AND i.direction='in')
@@ -237,20 +240,24 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean } 
         row_number() OVER (PARTITION BY p.country_code ORDER BY p.created_at) turn FROM buyer_prospects p
       WHERE p.status='prospect' AND p.contact_email IS NOT NULL AND p.country_code = ANY($2)
         AND NOT EXISTS (SELECT 1 FROM outreach_suppressions x WHERE x.email=p.contact_email)
-        AND NOT EXISTS (SELECT 1 FROM outreach_log l WHERE l.buyer_prospect_id=p.id AND l.direction='out')) q
-      ORDER BY (audience = 'channel_partner' AND $4::boolean) DESC, (award_id IS NOT NULL) DESC, (audience <> 'channel_partner' AND (country_code || '|' || segment) = ANY($3::text[])) DESC, turn, created_at LIMIT $1`; // live campaigns, then one country at a time in turn (22 Dec: no country first)
+        AND NOT EXISTS (SELECT 1 FROM outreach_log l WHERE l.buyer_prospect_id=p.id AND l.direction='out')
+        AND NOT EXISTS (SELECT 1 FROM owner_outbox o WHERE lower(split_part(o.to_email, '@', 2)) = p.host)) q
+      ORDER BY (audience = 'channel_partner' AND $4::boolean) DESC, (award_id IS NOT NULL) DESC, (audience = 'buyer' AND $5::boolean AND (coalesce(segment, '') || ' ' || array_to_string(sells, ' ') || ' ' || array_to_string(needs, ' ')) ~* $6) DESC, (audience <> 'channel_partner' AND (country_code || '|' || segment) = ANY($3::text[])) DESC, turn, created_at LIMIT $1`; // live campaigns, then one country at a time in turn (22 Dec: no country first)
   // Owner 21 Dec 13:27 UTC: consultants, brokers, forwarders and sales agents get first emails every day, up to PARTNER_DAILY, ahead of buyers.
   const partnerSent = Number((await ctx.db.query(`SELECT count(*) n FROM outreach_log l JOIN buyer_prospects p ON p.id=l.buyer_prospect_id
      WHERE p.audience='channel_partner' AND l.direction='out' AND l.status='sent' AND l.step=0 AND l.sent_at > now() - interval '24 hours'`)).rows[0].n);
   const partnerRoom = partnerSent < PARTNER_DAILY;
-  let fresh = (await ctx.db.query(freshSql, [Math.max(0, quota - follow.length), s.countries, campaignKeys, partnerRoom])).rows;
+  // Owner 22 Dec (no testing enquiries yet): up to TESTING_DAILY first emails a day about testing, inside the same cap.
+  const testingSent = Number((await ctx.db.query(`SELECT count(*) n FROM outreach_log WHERE campaign='testing' AND direction='out' AND status='sent' AND step=0 AND sent_at > now() - interval '24 hours'`)).rows[0].n);
+  let testingRoom = testingSent < TESTING_DAILY;
+  let fresh = (await ctx.db.query(freshSql, [Math.max(0, quota - follow.length), s.countries, campaignKeys, partnerRoom, testingRoom, TESTING_SQL_RE])).rows;
   let discovered = 0; let crawlStats: Record<string, number> | null = null; let discoveryError: string | null = null;
   // Free first (owner 17 Dec 17:49 UTC): open company data + each company's own contact page, no AI cost. 21 Dec: the crawler
   // runs on EVERY run (it used to wait for the AI discovery gate, so 30,000 queued companies got ~40 crawls in 3 days).
   // Owner 22 Dec: companies that just won a public goods or works contract (known, current need) come before registry companies.
   const awards = await collectAwards(ctx).catch(async (e) => { await ctx.log('warn', 'contract awards failed', { error: (e as Error).message }); return null; });
   const winners = await resolveAwardWinners(ctx).catch(async (e) => { await ctx.log('warn', 'award winner lookup failed', { error: (e as Error).message }); return null; });
-  if (winners?.prospects) fresh = (await ctx.db.query(freshSql, [Math.max(0, quota - follow.length), s.countries, campaignKeys, partnerRoom])).rows;
+  if (winners?.prospects) fresh = (await ctx.db.query(freshSql, [Math.max(0, quota - follow.length), s.countries, campaignKeys, partnerRoom, testingRoom, TESTING_SQL_RE])).rows;
   const refill = await refillCandidates(ctx).catch(async (e) => { await ctx.log('warn', 'company source refill failed', { error: (e as Error).message }); return { added: 0 }; });
   const crawl = await crawlCandidates(ctx).catch(async (e) => { await ctx.log('warn', 'company crawl failed', { error: (e as Error).message }); return { crawled: 0, found: 0, buyers: 0, suppliers: 0 }; });
   discovered = crawl.buyers;
@@ -272,7 +279,7 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean } 
       discovered += await discoverBuyers(ctx, s, campaigns, focus ?? undefined).catch(failed);
     }
   }
-  if (discovered && follow.length + fresh.length < quota) fresh = (await ctx.db.query(freshSql, [Math.max(0, quota - follow.length), s.countries, campaignKeys, partnerRoom])).rows;
+  if (discovered && follow.length + fresh.length < quota) fresh = (await ctx.db.query(freshSql, [Math.max(0, quota - follow.length), s.countries, campaignKeys, partnerRoom, testingRoom, TESTING_SQL_RE])).rows;
 
   let sent = 0, failed = 0;
   for (const p of [...follow, ...fresh].slice(0, quota)) {
@@ -280,10 +287,13 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean } 
     // A follow-up stays in the campaign of the first email; a first email joins a live campaign that matches the prospect.
     const camp = Number(p.next_step) > 0 ? (p.campaign ? allCampaigns.find((c) => c.id === p.campaign) ?? null : null) : campaignFor(campaigns, p);
     const award = p.award_id ? (await ctx.db.query(`SELECT source, title, buyer_name, awarded_on, notice_url, category FROM contract_awards WHERE id=$1`, [p.award_id])).rows[0] as AwardInfo | undefined : undefined;
-    const variant = award ? 'award' : camp || p.audience === 'channel_partner' ? null : Number(p.next_step) > 0 ? (AB_VARIANTS.includes(p.campaign) ? p.campaign : null) : abVariant(p.id);
-    const m = composeBuyerOutreach({ name: p.name, audience: p.audience, needs: p.needs, sells: p.sells }, Number(p.next_step), s, ctx.env, to, award ? null : camp, variant, award ?? null);
+    // Testing: a first email while there is room today, and its follow-up stays on testing.
+    const testing = !award && p.audience !== 'channel_partner' && (Number(p.next_step) > 0 ? p.campaign === 'testing' : testingRoom) ? testingFamily(p) : null;
+    if (testing && Number(p.next_step) === 0 && testingSent + sent >= TESTING_DAILY) testingRoom = false;
+    const variant = award ? 'award' : testing ? 'testing' : camp || p.audience === 'channel_partner' ? null : Number(p.next_step) > 0 ? (AB_VARIANTS.includes(p.campaign) ? p.campaign : null) : abVariant(p.id);
+    const m = composeBuyerOutreach({ name: p.name, audience: p.audience, needs: p.needs, sells: p.sells }, Number(p.next_step), s, ctx.env, to, award || testing ? null : camp, variant, award ?? null, award ? null : testing);
     const log = (await ctx.db.query(`INSERT INTO outreach_log (buyer_prospect_id, direction, subject, body, status, created_by, to_email, step, campaign) VALUES ($1,'out',$2,$3,'draft','A37',$4,$5,$6) RETURNING id`,
-      [p.id, m.subject, m.text, to, p.next_step, award ? 'award' : camp?.id ?? variant])).rows[0].id;
+      [p.id, m.subject, m.text, to, p.next_step, award ? 'award' : testing ? 'testing' : camp?.id ?? variant])).rows[0].id;
     const r = await sendMail(ctx.db, ctx.env, { kind: 'buyer_outreach', to, subject: outreachSubject(m.subject, p.country_code), text: m.text, replyTo: ctx.env.SMTP_USER, relatedId: log, listUnsubscribe: m.stop });
     if (r.status === 'sent') {
       sent++;

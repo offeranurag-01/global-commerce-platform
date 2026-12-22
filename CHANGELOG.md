@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.12.29 — 22 Dec 2026 — Testing stream for Matestlab
+- D21q Owner 22 Dec ("till now we didn't get any enquiries for matest"). The 19 Dec "product-testing-quotes" campaign never appears in report item 10, which lists only campaigns that sent: it only attached to prospects whose segment or needs shared a word with its segments, and since 21 Dec campaigns have no search turns of their own. Now: up to 100 first emails a day (inside the 600 buyer cap) go to manufacturers whose industry needs testing (metals, plastics/rubber, coatings, electrical/electronic, medical devices, chemicals), naming the tests that fit that industry and asking for the part or material and the standard. Campaign "testing" keeps sends, replies and RFQs separate (item 10); follow-ups stay on testing. Only facts on our own Matestlab page are used.
+- Companies already written to by hand from info@ (owner outbox) are excluded from buyer and supplier first emails.
+- Test: apps/worker/test/testing-stream.int.test.ts.
+
 ## 0.12.28 — 22 Dec 2026 — Companies that win public contracts become buyers
 Migration 0075_contract_award_winners.
 - D21p Owner 22 Dec ("whoever bids for a tender has to buy from somewhere"; every country except Pakistan). A37 collects recent goods and works awards once a day from UK Contracts Finder (OGL v3), World Bank contract awards in all borrower countries (CC BY 4.0) and AusTender contract notices (CC BY 3.0 AU); services, consultancies, big IT resellers, brands that make the goods themselves and countries we may not email are skipped. A small AI web lookup per run (inside A37's AI share) finds each winner's own site and the email published there (then the free crawler). Winners are emailed first in the buyer stream, once, about their specific contract, with the data source named (licence attribution); campaign "award" keeps their replies separate (report item 10), report item 11 shows the pipeline. Companies already written to by hand from info@ (owner outbox) or by any outreach are never emailed again. The Open Contracting registry (per-publisher terms) is not used yet. Test: apps/worker/test/contract-awards.int.test.ts.
