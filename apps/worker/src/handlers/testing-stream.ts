@@ -4,24 +4,25 @@
  * testing (metals, plastics, coatings, electrical/electronic, medical devices, chemicals), naming the tests that fit that
  * industry and asking for one concrete thing: the part or material and the standard needed. Campaign 'testing' keeps
  * sends, replies and RFQs separate (report item 10). An extra stream: the all-trades buyer search is unchanged.
- * Only facts shown on our own Matestlab page are used; no lab counts or other partner claims.
+ * Only tests in Matestlab's own service list (/mnt/project-files/suppliers/matest-labs-listing.md, 18 Dec) are named; no lab
+ * counts, prices or turnaround times, which Matestlab has not confirmed for these emails. The email asks for the requirement.
  */
 export const TESTING_DAILY = 100;
 
 export interface TestingFamily { id: string; what: string; tests: string }
 export const TESTING_FAMILIES: (TestingFamily & { re: RegExp })[] = [
   { id: 'medical', re: /medical (device|equipment|instrument)|surgical|dental|orthop|diagnostic/i, what: 'medical devices',
-    tests: 'biocompatibility (ISO 10993), package integrity (ASTM F88, F2096) and material checks' },
+    tests: 'medical device materials testing, mechanical testing (tensile, compression, hardness) and failure analysis' },
   { id: 'coatings', re: /coating|paint|plating|powder coat|varnish/i, what: 'coatings and finishes',
-    tests: 'adhesion (ASTM D3359), coating thickness, salt-spray corrosion (ASTM B117) and UV weathering' },
+    tests: 'peel and adhesion testing, surface roughness (optical profilometry) and SEM microscopy' },
   { id: 'plastics', re: /plastic|rubber|polymer|resin|moulded|molded/i, what: 'plastic and rubber parts',
-    tests: 'material identification (FTIR, DSC), tensile and impact (ASTM D638, D256), flammability (UL 94) and RoHS/REACH screening' },
+    tests: 'polymer testing (DSC, TGA, pyrolysis GC-MS), tensile and Charpy/Izod impact testing, and failure analysis' },
   { id: 'electrical', re: /electric|electronic|computer|semiconductor|circuit|cable|battery/i, what: 'electrical and electronic products',
-    tests: 'RoHS screening, environmental testing (temperature, humidity, vibration), IP rating (IEC 60529) and component failure analysis' },
+    tests: 'electrical insulation and dielectric testing, HALT reliability testing and failure analysis' },
   { id: 'metals', re: /metal|steel|alumin|casting|forging|foundr|machin(ed|ing) parts|fastener/i, what: 'metal parts',
-    tests: 'chemical composition (OES, XRF), tensile and hardness (ASTM E8, E18), salt-spray corrosion (ASTM B117) and failure analysis' },
+    tests: 'metals and alloys testing, trace elements (ICP-MS), tensile, hardness and Charpy impact testing, ultrasonic testing (ASTM A578) and failure analysis' },
   { id: 'chemicals', re: /chemical|adhesive|lubricant|solvent|cosmetic|detergent/i, what: 'chemical products',
-    tests: 'composition and purity assays, impurity and heavy-metal testing, and stability testing' },
+    tests: 'chemical analysis (HPLC/GC, ICP-MS for trace metals) and thermal analysis (DSC, TGA)' },
 ];
 /** One regular expression for SQL (Postgres ~*): any family. */
 export const TESTING_SQL_RE = TESTING_FAMILIES.map((f) => f.re.source).join('|');
@@ -38,5 +39,5 @@ export function testingEmail(name: string, f: TestingFamily, step: number, parts
   if (step > 0) return { subject: `Re: ${subject}`,
     text: `Hello ${name} team,\n\nA short, last follow-up. If you need any of your ${f.what} tested, **reply with the part or material and the standard** and we'll come back with a quote from our testing partner Matestlab.\n\n${quote}\n\nWe won't email again unless you reply.${parts.footer}` };
   return { subject,
-    text: `Hello ${name} team,\n\nCompanies making **${f.what}** often need ${f.tests}.\n\n**BuySense** works with **Matestlab Inc. (USA)**, our testing partner for materials testing, product testing and failure analysis to ASTM, ISO, MIL, DIN and OECD standards.\n\n**One question:** is there a part or material you need tested? **Reply with what it is and the standard or customer requirement**, and we'll come back with a quote. No cost to ask.\n\n${quote}\n\nOr simply **reply to this email**.\n\n${parts.intro}${parts.footer}` };
+    text: `Hello ${name} team,\n\nCompanies making **${f.what}** often need tests such as ${f.tests}.\n\n**BuySense** works with **Matestlab Inc. (USA)**, our testing partner for materials testing, product testing and failure analysis to ASTM, ISO, MIL, DIN and OECD standards.\n\n**One question:** is there a part or material you need tested? **Reply with what it is and the standard or customer requirement**, and we'll come back with a quote. No cost to ask.\n\n${quote}\n\nOr simply **reply to this email**.\n\n${parts.intro}${parts.footer}` };
 }

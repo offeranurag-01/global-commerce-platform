@@ -49,7 +49,8 @@ describe('testing stream (owner 22 Dec: no Matestlab enquiries yet)', () => {
     expect(sent.map((m) => m.to).sort()).toEqual(['info@meddev.example', 'info@metalfab.example']);
     const metal = sent.find((m) => m.to === 'info@metalfab.example');
     expect(metal.subject).toBe('Testing for your metal parts');
-    expect(metal.text).toContain('ASTM B117');
+    expect(metal.text).toContain('Charpy impact');
+    expect(metal.text).not.toMatch(/salt.spray|B117|days|\$|price/i);
     expect(metal.text).toContain('Matestlab');
     expect(metal.text).toMatch(/part or material/);
     expect(metal.text).toContain('/partners/matestlab#quote');
