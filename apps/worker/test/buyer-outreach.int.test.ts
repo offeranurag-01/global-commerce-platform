@@ -143,11 +143,11 @@ describe('buyer outreach (T-item6)', () => {
     for (let i = 0; i < 4; i++) await add(`office${i}.com`, 'US', `info@office${i}.com`);
     await add('kanzlei.de', 'DE', 'info@kanzlei.de');
     await add('noemail.co.uk', 'GB', null);
-    const r = await buyerOutreach(ctx(new Date('2026-12-18T22:30:00Z'))) as any; // last run of the day: whole remaining cap
+    const r = await buyerOutreach(ctx(new Date('2026-12-18T22:50:00Z'))) as any; // last run of the day (22:50): whole remaining cap
     expect(r.sent).toBe(3);
     expect(sent.every((m) => m.to !== 'info@kanzlei.de')).toBe(true);
     expect(sent[0].headers?.['List-Unsubscribe'] ?? sent[0].list?.unsubscribe ?? 'x').toBeTruthy();
-    const again = await buyerOutreach(ctx(new Date('2026-12-18T22:40:00Z'))) as any;
+    const again = await buyerOutreach(ctx(new Date('2026-12-18T22:55:00Z'))) as any;
     expect(again.sent).toBe(0);
     // Supplier cap is not used up by buyer emails.
     const sup = Number((await db.query(`SELECT count(*) n FROM outreach_log WHERE direction='out' AND status='sent' AND buyer_prospect_id IS NULL`)).rows[0].n);
@@ -163,14 +163,14 @@ describe('buyer outreach (T-item6)', () => {
     expect(contacted.length).toBe(3);
     expect(await recordBuyerReply(db, contacted[0].contact_email, 'Re: tool - please stop')).toBe(true);
     sent.length = 0;
-    const r = await buyerOutreach(ctx(new Date('2026-12-26T22:30:00Z'))) as any;
+    const r = await buyerOutreach(ctx(new Date('2026-12-26T22:50:00Z'))) as any;
     expect(r.followUps).toBe(2);
     expect(sent.some((m) => m.to === contacted[0].contact_email)).toBe(false);
     expect((await db.query(`SELECT 1 FROM outreach_suppressions WHERE email=$1`, [contacted[0].contact_email])).rowCount).toBe(1);
     // No second follow-up, ever.
     await db.query(`UPDATE outreach_log SET sent_at = sent_at - interval '30 days' WHERE buyer_prospect_id IS NOT NULL`);
     sent.length = 0;
-    const r2 = await buyerOutreach(ctx(new Date('2027-01-30T22:30:00Z'))) as any;
+    const r2 = await buyerOutreach(ctx(new Date('2027-01-30T22:50:00Z'))) as any;
     // Only office3 (first emailed in the previous run) is due its single follow-up; the others already had theirs.
     expect(sent.filter((m) => /^Re:/.test(m.subject)).map((m) => m.to)).toEqual(['info@office3.com']);
     const steps = (await db.query(`SELECT buyer_prospect_id, max(step) s FROM outreach_log WHERE direction='out' AND buyer_prospect_id IS NOT NULL GROUP BY 1`)).rows;
@@ -180,8 +180,8 @@ describe('buyer outreach (T-item6)', () => {
 
   it('paused means nothing is sent; supplier outreach is unaffected by buyer settings', async () => {
     await db.query(`UPDATE system_settings SET value = value || '{"enabled":false}'::jsonb WHERE key='buyer_outreach'`);
-    expect(await buyerOutreach(ctx(new Date('2027-02-01T22:30:00Z')))).toMatchObject({ skipped: expect.stringContaining('disabled') });
-    const r = await supplierOutreach(ctx(new Date('2027-02-01T22:30:00Z'))) as any;
+    expect(await buyerOutreach(ctx(new Date('2027-02-01T22:50:00Z')))).toMatchObject({ skipped: expect.stringContaining('disabled') });
+    const r = await supplierOutreach(ctx(new Date('2027-02-01T22:50:00Z'))) as any;
     expect(r.skipped).toBeUndefined();
   });
 });
@@ -240,7 +240,7 @@ describe('buyer email campaigns (daily tactic 18 Dec: India 2027 sourcing, Janua
     // Earlier tests sent today (the daily count uses the database clock): move those out of today.
     await db.query(`UPDATE outreach_log SET sent_at = sent_at - interval '2 days' WHERE sent_at >= date_trunc('day', now())`);
     sent.length = 0;
-    const r = await buyerOutreach(ctx(new Date('2026-12-19T22:30:00Z'))) as any;
+    const r = await buyerOutreach(ctx(new Date('2026-12-19T22:50:00Z'))) as any;
     expect(r.followUps).toBe(0);
     expect(r.sent).toBe(3);
     const by = Object.fromEntries(sent.map((m) => [m.to, m]));
@@ -269,7 +269,7 @@ describe('buyer email campaigns (daily tactic 18 Dec: India 2027 sourcing, Janua
     await db.query(`UPDATE buyer_prospects SET status='contacted' WHERE host='threads.co.uk'`);
     await db.query(`UPDATE outreach_log SET sent_at = sent_at - interval '2 days' WHERE sent_at >= date_trunc('day', now())`);
     sent.length = 0;
-    await buyerOutreach(ctx(new Date('2026-12-28T22:30:00Z')));
+    await buyerOutreach(ctx(new Date('2026-12-28T22:50:00Z')));
     const fu = sent.find((m) => m.to === 'info@threads.co.uk');
     expect(fu.subject).toBe('Re: Planning 2027 sourcing? India quotes in 72 hours');
     expect(sent.some((m) => m.to === 'info@boxco.com')).toBe(false); // replied stop
@@ -354,7 +354,11 @@ describe('A37 around the clock (owner 16 Dec: all agents 24/7)', () => {
     const c = { ...(ctx(new Date('2026-12-22T10:35:00Z')) as object), trigger: 'schedule' } as never;
     const r = await partnershipMarketing(c) as any;
     expect(r.crawlOnly).toBe(true);
-    expect(r.buyers).toBeUndefined(); // no emails, no AI on crawl-only runs
+    // 22 Dec: these runs send too (restart-proof), but never search with AI or look up awards.
+    expect(r.buyers?.discovered).toBeUndefined();
+    expect(r.buyers?.awards).toBeUndefined();
+    const night = await partnershipMarketing({ ...(ctx(new Date('2026-12-22T02:35:00Z')) as object), trigger: 'schedule' } as never) as any;
+    expect(night.buyers).toBeNull(); // nothing is sent outside 06-22 UTC
   });
 });
 

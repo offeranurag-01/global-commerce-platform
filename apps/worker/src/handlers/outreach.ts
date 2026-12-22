@@ -11,8 +11,8 @@
  * - Daily cap from system_settings.supplier_outreach (ramp); each hourly run sends a share of what is left.
  */
 import { plainCategories } from './naics.js';
-import { a37AiShare } from './ai-share.js';
-import { holdRamp, linearCap, mailboxRoom, rampHealthProblem, sentYesterday, streamHealth, THROTTLE, type LinearRamp, type RampHealth, type RampHold } from './ramp.js';
+import { a37AiShare, awardsWaiting } from './ai-share.js';
+import { domainAcceptsMail, sendRunsLeft, holdRamp, linearCap, mailboxRoom, rampHealthProblem, sentYesterday, streamHealth, THROTTLE, type LinearRamp, type RampHealth, type RampHold } from './ramp.js';
 import { llmComplete, llmConfigured, outreachStopToken, parseJsonFromText, sendMail, smtpConfig, syncDueCatalogFeeds } from '@gacp/db';
 import { OUTREACH_BLOCKED_TLDS, OUTREACH_EMAIL_COUNTRIES, outreachSubject } from '@gacp/core';
 import type { AgentContext } from '../context.js';
@@ -134,7 +134,7 @@ async function lookUpContacts(ctx: AgentContext, limit: number): Promise<number>
   return found;
 }
 
-export async function supplierOutreach(ctx: AgentContext): Promise<Record<string, unknown>> {
+export async function supplierOutreach(ctx: AgentContext, opts: { lookUp?: boolean } = {}): Promise<Record<string, unknown>> {
   // Suppliers' own catalogue links are re-read once a day (runs even while outreach emails are paused).
   const feeds = await syncDueCatalogFeeds(ctx.db as never).catch(async (e) => { await ctx.log('warn', 'supplier catalogue links failed', { error: (e as Error).message }); return null; });
   if (feeds?.supplierIds.length) await ctx.log('info', 'supplier catalogue links', feeds);
@@ -150,7 +150,7 @@ export async function supplierOutreach(ctx: AgentContext): Promise<Record<string
     if (await mailboxRoom(ctx, s.health) <= 0) return { cap, sent: 0, skipped: 'mailbox 24-hour limit reached (250 kept for replies)' };
   }
   const sentToday = Number((await ctx.db.query(`SELECT count(*) n FROM outreach_log WHERE direction='out' AND status='sent' AND buyer_prospect_id IS NULL AND sent_at >= date_trunc('day', now())`)).rows[0].n);
-  const hour = ctx.now.getUTCHours(); const runsLeft = Math.max(1, 22 - Math.max(6, hour) + 1); // runs 06:20-22:20 UTC: Asia, Europe and US business hours
+  const runsLeft = sendRunsLeft(ctx.now); // every A37 run 06:00-22:59 UTC: Asia, Europe and US business hours
   const quota = Math.max(0, Math.min(cap - sentToday, Math.ceil((cap - sentToday) / runsLeft)));
   if (quota <= 0) return { cap, sentToday, sent: 0 };
 
@@ -173,7 +173,7 @@ export async function supplierOutreach(ctx: AgentContext): Promise<Record<string
        AND NOT EXISTS (SELECT 1 FROM owner_outbox o WHERE lower(split_part(o.to_email, '@', 2)) = p.host)) q
      ORDER BY (discovered_by = 'A37-rfq-match') DESC, turn, created_at LIMIT $1`, [Math.max(0, quota - follow.length), OUTREACH_EMAIL_COUNTRIES, OUTREACH_BLOCKED_TLDS])).rows; // sellers matched to a real RFQ first
   let looked = 0;
-  if (follow.length + fresh.length < quota && (await a37AiShare(ctx)).room) {
+  if (opts.lookUp !== false && follow.length + fresh.length < quota && (await a37AiShare(ctx, await awardsWaiting(ctx.db))).room) {
     looked = await lookUpContacts(ctx, 8).catch(async (e) => { await ctx.log('warn', 'contact lookup failed', { error: (e as Error).message }); return 0; });
     if (looked) fresh = fresh.concat((await ctx.db.query(`SELECT p.id, p.name, p.host, p.kind, p.categories, p.country_code, p.contact_email, 0 next_step FROM partner_prospects p
       WHERE p.status='prospect' AND p.contact_email IS NOT NULL AND NOT (p.id = ANY($2)) AND p.kind NOT IN ('affiliate_network','affiliate_programme') AND (p.country_code = ANY($3) OR (p.country_code IS NULL AND coalesce(substring(lower(p.host) from '\\.([a-z]{2})$'), '') <> ALL($4)))
@@ -182,9 +182,10 @@ export async function supplierOutreach(ctx: AgentContext): Promise<Record<string
       ORDER BY p.created_at LIMIT $1`, [quota - follow.length - fresh.length, fresh.map((f) => f.id), OUTREACH_EMAIL_COUNTRIES, OUTREACH_BLOCKED_TLDS])).rows);
   }
 
-  let sent = 0, failed = 0;
+  let sent = 0, failed = 0, noMx = 0;
   for (const p of [...follow, ...fresh].slice(0, quota)) {
     const to = String(p.contact_email);
+    if (Number(p.next_step) === 0 && !(await domainAcceptsMail(to))) { noMx++; await ctx.db.query(`UPDATE partner_prospects SET status='not_suitable', updated_at=now() WHERE id=$1 AND status='prospect'`, [p.id]); continue; }
     const m = composeOutreach({ name: p.name, host: p.host, kind: p.kind, categories: p.categories ?? [], country_code: p.country_code, discovered_by: p.discovered_by }, Number(p.next_step), s, ctx.env, to);
     const log = (await ctx.db.query(`INSERT INTO outreach_log (prospect_id, direction, subject, body, status, created_by, to_email, step) VALUES ($1,'out',$2,$3,'draft','A37',$4,$5) RETURNING id`,
       [p.id, m.subject, m.text, to, p.next_step])).rows[0].id;
@@ -193,6 +194,10 @@ export async function supplierOutreach(ctx: AgentContext): Promise<Record<string
       sent++;
       await ctx.db.query(`UPDATE outreach_log SET status='sent', sent_at=now() WHERE id=$1`, [log]);
       await ctx.db.query(`UPDATE partner_prospects SET status='contacted', last_contacted_at=now(), updated_at=now() WHERE id=$1 AND status IN ('prospect','contacted')`, [p.id]);
+    } else if (r.status === 'skipped') {
+      // The mailbox's 24-hour limit (or no SMTP): nothing was sent, so the prospect keeps its turn for the next run.
+      await ctx.db.query(`DELETE FROM outreach_log WHERE id=$1`, [log]);
+      break;
     } else {
       failed++;
       await ctx.db.query(`UPDATE outreach_log SET status='failed' WHERE id=$1`, [log]);
@@ -204,7 +209,7 @@ export async function supplierOutreach(ctx: AgentContext): Promise<Record<string
     }
   }
   await ctx.setState({ lastOutreachAt: ctx.now.toISOString(), cap, sentToday: sentToday + sent });
-  return { cap, sentToday: sentToday + sent, sent, failed, followUps: follow.length, newProspects: fresh.length, contactsFound: looked };
+  return { cap, sentToday: sentToday + sent, sent, failed, followUps: follow.length, newProspects: fresh.length, contactsFound: looked, skippedNoMailDomain: noMx };
 }
 
 /** Called by A18 for each inbound email: a reply from a contacted supplier is logged, marks it "replied" and stops follow-ups. */

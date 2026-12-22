@@ -44,7 +44,7 @@ describe('testing stream (owner 22 Dec: no Matestlab enquiries yet)', () => {
     await add('handsent.example', 'general manufacturing', ['plastics and rubber products']);
     await db.query(`INSERT INTO owner_outbox (to_email, subject, body, requested_by, status) VALUES ('ceo@handsent.example','Testing offer','A hand-written testing offer for this company.','buyer-hunt thread','sent')`);
     await db.query(`UPDATE system_settings SET value = (value - 'linear' - 'health' - 'rampHeld') || '{"enabled":true,"ramp":[2]}'::jsonb WHERE key='buyer_outreach'`);
-    const r = await buyerOutreach(ctx(new Date('2026-12-22T22:30:00Z'))) as any;
+    const r = await buyerOutreach(ctx(new Date('2026-12-22T22:50:00Z'))) as any;
     expect(r.sent).toBe(2);
     expect(sent.map((m) => m.to).sort()).toEqual(['info@meddev.example', 'info@metalfab.example']);
     const metal = sent.find((m) => m.to === 'info@metalfab.example');

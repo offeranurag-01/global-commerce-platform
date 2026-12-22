@@ -14,7 +14,7 @@ export function smtpConfig(env: Record<string, string | undefined>): SmtpConfig 
   const port = Number(env.SMTP_PORT ?? 465);
   return {
     host: env.SMTP_HOST ?? 'smtp.hostinger.com', port, secure: port === 465, user: env.SMTP_USER, pass: env.SMTP_PASSWORD,
-    from: env.MAIL_FROM ?? `${env.BRAND_NAME ?? 'BuySense'} <${env.SMTP_USER}>`, dailyLimit: Number(env.MAIL_DAILY_LIMIT ?? 300),
+    from: env.MAIL_FROM ?? `${env.BRAND_NAME ?? 'BuySense'} <${env.SMTP_USER}>`, dailyLimit: Number(env.MAIL_DAILY_LIMIT ?? 1000), // Hostinger Business Starter: 1,000 a day per mailbox, rolling 24 h (22 Dec: 300 throttled outreach)
   };
 }
 

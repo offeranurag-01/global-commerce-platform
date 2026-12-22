@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.12.32 — 22 Dec 2026 — Outreach volume fixes
+Migration 0077_mail_limit_requeue.
+- D21t Owner target 600 buyer / 200 supplier emails a day; 22 Dec only 18 + 23 went out (live admin, 13:17 UTC: 1,830 buyer and 2,083 supplier prospects waiting with addresses). Root cause: the mail layer stopped all mail at 300 in 24 hours (MAIL_DAILY_LIMIT default) while the Hostinger Business Starter mailbox allows 1,000 (rolling 24 h; new domains refill at about 1,000 a day). Every outreach run hit it after 0-1 emails, marked one prospect "failed" for good and stopped. Default now 1,000; the ramp still keeps 200 of it for replies and site mail.
+- A send skipped by that limit now keeps the prospect's turn and stops the run cleanly; migration 0077 gives back the turn of prospects lost that way.
+- Emails go out first in each run, from prospects already found; contract awards, Wikidata, the crawler and AI search run after (three runs were cut by restarts today before any email). The :05, :35 and :50 runs now send too (no AI), paced over every 15-minute run 06:00-22:59 UTC. A supplier-stream error no longer stops the buyer stream.
+- Bounces (buyer ramp held at 201 by a 4.2% bounce rate): a first email goes only to a domain with a mail server (MX, or A as fallback); dead domains are set aside as not suitable.
+- Contract winners: 0 were looked up because A37's daily AI share (USD 0.50) was used by discovery and ideas first. While winners wait, those routine calls leave USD 0.25 of the share for the winner lookup. The total AI cap is unchanged.
+- Tests: apps/worker/test/outreach-volume.int.test.ts; worker test setup stubs DNS.
+
 ## 0.12.31 — 22 Dec 2026 — Supplier search when a buyer replies
 Migration 0076_reply_supplier_search.
 - D21s Demand first (owner: every product traded worldwide; a 70-sector daily sweep takes 70 days). When a genuine buyer reply to our outreach names a product, A18 runs one supplier web search for it within minutes (at most 10 a day, up to 3 per 10-minute run), saves the suppliers it saw on their own sites as prospects (discovered_by A18-reply; nothing sent to them or to the buyer) and emails the owner the list. Auto-replies, bounces, opt-outs, suppressed addresses and empty replies never start a search (deterministic, no AI). A reply that names no product costs one short AI call and no search.

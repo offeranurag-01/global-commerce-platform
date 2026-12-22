@@ -1,5 +1,8 @@
 # Project status
 
+## 22 Dec 2026 — 0.12.32 outreach volume fixes
+- Mail limit 300 → 1,000/24 h (Hostinger mailbox); limit-skipped prospects keep their turn (0077); send first, every 15-min run; MX check before first emails; award lookups keep USD 0.25 of A37's AI share. Buyer ramp still held at 201 (bounce 4.2%) until the owner resumes it.
+
 ## 22 Dec 2026 — 0.12.31 supplier search on buyer replies
 - Genuine buyer reply naming a product → one supplier search (max 10/day), owner emailed; reserved inside the AI cap (routine AI stops first). A20 sweeps responding sectors first. Migration 0076.
 
