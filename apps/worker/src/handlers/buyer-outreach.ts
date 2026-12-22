@@ -68,7 +68,13 @@ export function campaignFor(live: BuyerCampaign[], p: { segment?: string | null;
 }
 const site = (env: Record<string, string | undefined>) => (env.SITE_URL ?? 'https://buysense.online').replace(/\/$/, '');
 
-export function composeBuyerOutreach(p: { name: string; audience?: string }, step: number, s: BuyerOutreachSettings, env: Record<string, string | undefined>, to: string, campaign?: BuyerCampaign | null) {
+/** Owner 21 Dec 16:36 UTC (be creative, deliver sales): two offers tested side by side; each company keeps its variant for the follow-up. Results per variant show in the daily report (item 10). */
+export const AB_VARIANTS = ['ab-items', 'ab-invoice'] as const;
+export function abVariant(id: unknown): (typeof AB_VARIANTS)[number] {
+  let h = 0; for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return AB_VARIANTS[h % 2]!;
+}
+export function composeBuyerOutreach(p: { name: string; audience?: string; needs?: string[] | null; sells?: string[] | null }, step: number, s: BuyerOutreachSettings, env: Record<string, string | undefined>, to: string, campaign?: BuyerCampaign | null, variant: string | null = 'ab-items') {
   const stop = `${site(env)}/api/outreach/stop?e=${encodeURIComponent(to)}&t=${outreachStopToken(env, to)}`;
   const host = site(env).replace(/^https?:\/\//, '');
   // Owner 19 Dec: formatted HTML (bold highlights, gaps, a button) with plain-text fallback; markup in email-html.ts.
@@ -92,10 +98,30 @@ export function composeBuyerOutreach(p: { name: string; audience?: string }, ste
     return { stop, subject: `Re: ${campaign.subject}`,
       text: `Hello ${p.name} team,\n\nA short, last follow-up.\n\n- **Supplier quotes within 72 hours** (we aim for 3 or more).\n- **Free for buyers.**\n\n${rfqButton}\n\nOr reply with what you need. We won't email again unless you reply.${footer}` };
   }
-  if (step === 0) return { stop, subject: 'Free sourcing pilot: supplier quotes within 72 hours',
-    text: `Hello ${p.name} team,\n\n**BuySense** (${host}) finds and compares suppliers worldwide for **anything your business buys**: goods, machinery, raw materials, software, AI tools or services. A **free sourcing pilot**.\n\n${weDo}\n- Moving sourcing away from China? Our **India sourcing desk** compares Indian manufacturers for you.\n\n${weNeed}\n\n${rfqButton}\n\nOr simply **reply to this email** with it.\n\n${intro}${footer}` };
-  return { stop, subject: 'Re: Free sourcing pilot: supplier quotes within 72 hours',
-    text: `Hello ${p.name} team,\n\nA short, last follow-up: **the free sourcing pilot is still open.**\n\n- **Supplier quotes within 72 hours** (we aim for 3 or more).\n\n${rfqButton}\n\nOr reply with what you need. We won't email again unless you reply.${footer}` };
+  // Coordinator/owner 21 Dec 16:28 UTC: generic copy kills replies. Name what this company buys (found on its own site),
+  // or else what it does (its own products or registry industry), in the subject and first line.
+  const clean = (a?: string[] | null) => (a ?? []).map((x) => String(x).replace(/[\r\n*\[\]|]+/g, ' ').trim()).filter((x) => x.length >= 3 && !/^explored demand$/i.test(x));
+  const needs = clean(p.needs).slice(0, 3); const does = clean(p.sells)[0];
+  const list = (a: string[]) => a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}` : a[0]!;
+  const subject0 = needs.length ? `Supplier quotes for ${needs[0]} within 72 hours` : does ? `Cutting purchasing costs for ${does} companies` : 'Free sourcing pilot: supplier quotes within 72 hours';
+  const opener = needs.length
+    ? `We understand ${p.name} buys **${list(needs)}**. We can get you **competing supplier quotes for these** (or anything else you buy), free.`
+    : does ? `We help **${does}** companies like ${p.name} pay less for what they buy: materials, equipment, supplies, software and services.`
+    : `**BuySense** finds and compares suppliers worldwide for **anything your business buys**: goods, machinery, raw materials, software, AI tools or services.`;
+  if (variant === 'ab-invoice') {
+    // "Beat my invoice": one concrete, risk-free ask that turns straight into a sourcing request.
+    const item = needs[0] ?? (does ? `anything your ${does} business buys` : 'anything you buy');
+    const subjectB = needs.length ? `Paying too much for ${needs[0]}? Send us one invoice` : 'Send us one invoice: we find it cheaper or confirm it is fair';
+    const ask = `**Send us one recent invoice or quote** for ${item} (reply with it attached, prices only are fine). **Within 72 hours** we either find you a better supplier offer, or confirm you're already paying a fair price. **Free, no obligation.**`;
+    if (step === 0) return { stop, subject: subjectB,
+      text: `Hello ${p.name} team,\n\n${needs.length ? `We understand ${p.name} buys **${list(needs)}**.` : does ? `We work with **${does}** companies like ${p.name}.` : `We help businesses pay less for what they buy.`}\n\n${ask}\n\n**BuySense** (${host}) compares suppliers worldwide by landed cost (price, shipping, duties and fees). You only pay the supplier, and only if you decide to switch.\n\n${rfqButton}\n\nOr simply **reply to this email** with the invoice.\n\n${intro}${footer}` };
+    return { stop, subject: `Re: ${subjectB}`,
+      text: `Hello ${p.name} team,\n\nA short, last follow-up. ${ask}\n\n${rfqButton}\n\nWe won't email again unless you reply.${footer}` };
+  }
+  if (step === 0) return { stop, subject: subject0,
+    text: `Hello ${p.name} team,\n\n${opener}\n\n**BuySense** (${host}) runs a **free sourcing pilot**.\n\n${weDo}\n- Moving sourcing away from China? Our **India sourcing desk** compares Indian manufacturers for you.\n\n${weNeed}\n\n${rfqButton}\n\nOr simply **reply to this email** with it.\n\n${intro}${footer}` };
+  return { stop, subject: `Re: ${subject0}`,
+    text: `Hello ${p.name} team,\n\nA short, last follow-up: **the free sourcing pilot is still open**${needs.length ? ` for ${list(needs)}` : ''}.\n\n- **Supplier quotes within 72 hours** (we aim for 3 or more).\n\n${rfqButton}\n\nOr reply with what you need. We won't email again unless you reply.${footer}` };
 }
 
 async function settings(ctx: AgentContext): Promise<BuyerOutreachSettings | null> {
@@ -189,7 +215,7 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean } 
   if (send && quota <= 0) return { cap, sentToday, sent: 0 };
 
   const follow = (await ctx.db.query(`
-    SELECT p.id, p.name, p.audience, p.contact_email, last.step + 1 next_step, last.campaign FROM buyer_prospects p
+    SELECT p.id, p.name, p.audience, p.needs, p.sells, p.contact_email, last.step + 1 next_step, last.campaign FROM buyer_prospects p
       JOIN LATERAL (SELECT step, sent_at, campaign FROM outreach_log l WHERE l.buyer_prospect_id=p.id AND l.direction='out' AND l.status='sent' ORDER BY sent_at DESC LIMIT 1) last ON true
      WHERE p.status='contacted' AND last.step < $3
        AND NOT EXISTS (SELECT 1 FROM outreach_log i WHERE i.buyer_prospect_id=p.id AND i.direction='in')
@@ -199,7 +225,7 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean } 
   const allCampaigns = ((await ctx.db.query(`SELECT value FROM system_settings WHERE key='buyer_campaigns'`)).rows[0]?.value ?? []) as BuyerCampaign[];
   const campaigns = liveCampaigns(allCampaigns, ctx.now);
   const campaignKeys = campaigns.flatMap((c) => c.segments.flatMap((sg) => c.countries.map((cc) => `${cc}|${sg}`)));
-  const freshSql = `SELECT * FROM (SELECT p.id, p.name, p.audience, p.contact_email, p.country_code, p.segment, p.needs, 0 next_step, p.created_at,
+  const freshSql = `SELECT * FROM (SELECT p.id, p.name, p.audience, p.contact_email, p.country_code, p.segment, p.needs, p.sells, 0 next_step, p.created_at,
         row_number() OVER (PARTITION BY p.country_code ORDER BY p.created_at) turn FROM buyer_prospects p
       WHERE p.status='prospect' AND p.contact_email IS NOT NULL AND p.country_code = ANY($2)
         AND NOT EXISTS (SELECT 1 FROM outreach_suppressions x WHERE x.email=p.contact_email)
@@ -241,9 +267,10 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean } 
     const to = String(p.contact_email);
     // A follow-up stays in the campaign of the first email; a first email joins a live campaign that matches the prospect.
     const camp = Number(p.next_step) > 0 ? (p.campaign ? allCampaigns.find((c) => c.id === p.campaign) ?? null : null) : campaignFor(campaigns, p);
-    const m = composeBuyerOutreach({ name: p.name, audience: p.audience }, Number(p.next_step), s, ctx.env, to, camp);
+    const variant = camp || p.audience === 'channel_partner' ? null : Number(p.next_step) > 0 ? (AB_VARIANTS.includes(p.campaign) ? p.campaign : null) : abVariant(p.id);
+    const m = composeBuyerOutreach({ name: p.name, audience: p.audience, needs: p.needs, sells: p.sells }, Number(p.next_step), s, ctx.env, to, camp, variant);
     const log = (await ctx.db.query(`INSERT INTO outreach_log (buyer_prospect_id, direction, subject, body, status, created_by, to_email, step, campaign) VALUES ($1,'out',$2,$3,'draft','A37',$4,$5,$6) RETURNING id`,
-      [p.id, m.subject, m.text, to, p.next_step, camp?.id ?? null])).rows[0].id;
+      [p.id, m.subject, m.text, to, p.next_step, camp?.id ?? variant])).rows[0].id;
     const r = await sendMail(ctx.db, ctx.env, { kind: 'buyer_outreach', to, subject: m.subject, text: m.text, replyTo: ctx.env.SMTP_USER, relatedId: log, listUnsubscribe: m.stop });
     if (r.status === 'sent') {
       sent++;

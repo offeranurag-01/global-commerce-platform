@@ -3,7 +3,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import pg from 'pg';
 import { migrate, seed, setMailTransportForTests, outreachStopToken } from '@gacp/db';
 import { TRADE_SECTORS } from '@gacp/core';
-import { buyerOutreach, recordBuyerReply, composeBuyerOutreach, buyerFocus, buyerDailyCap, rampHealthProblem, liveCampaigns, campaignFor, campaignFocus, topicWords, campaignShortOfProspects, BUYER_SEGMENTS } from '../src/handlers/buyer-outreach.js';
+import { buyerOutreach, recordBuyerReply, composeBuyerOutreach, abVariant, buyerFocus, buyerDailyCap, rampHealthProblem, liveCampaigns, campaignFor, campaignFocus, topicWords, campaignShortOfProspects, BUYER_SEGMENTS } from '../src/handlers/buyer-outreach.js';
 import { buyerCampaignStats, emailPlainText } from '@gacp/db';
 import { supplierOutreach } from '../src/handlers/outreach.js';
 import { setCrawlerFetchForTests, pageShowsEmail } from '../src/handlers/company-crawler.js';
@@ -55,6 +55,30 @@ describe('buyer outreach (T-item6)', () => {
     expect(m.text).toContain(`t=${outreachStopToken(env, 'office@acmedental.com')}`);
     expect(m.text).not.toMatch(/partner/i);
     expect(composeBuyerOutreach({ name: 'Acme' }, 1, s, env, 'a@acme.com').text).toMatch(/last follow-up/);
+  });
+
+  it('first email names what the company buys, or what it does (coordinator 21 Dec 16:28 UTC: no generic copy)', () => {
+    const a = composeBuyerOutreach({ name: 'Acme Foods', needs: ['stainless steel tanks', 'labels', 'pallets'] }, 0, s, env, 'info@acme.com');
+    expect(a.subject).toBe('Supplier quotes for stainless steel tanks within 72 hours');
+    expect(a.text).toContain('Acme Foods buys **stainless steel tanks, labels and pallets**');
+    expect(composeBuyerOutreach({ name: 'Acme Foods', needs: ['labels'] }, 1, s, env, 'info@acme.com').subject).toBe('Re: Supplier quotes for labels within 72 hours');
+    const b = composeBuyerOutreach({ name: 'Bright Dental', needs: [], sells: ['dental laboratories'] }, 0, s, env, 'info@bright.com');
+    expect(b.subject).toBe('Cutting purchasing costs for dental laboratories companies');
+    expect(b.text).toContain('**dental laboratories** companies like Bright Dental');
+    expect(composeBuyerOutreach({ name: 'X' }, 0, s, env, 'a@x.com').subject).toMatch(/Free sourcing pilot/);
+  });
+
+  it('A/B: half the companies get the "send one invoice" offer, the same variant on the follow-up (owner 21 Dec 16:36 UTC)', () => {
+    const ids = Array.from({ length: 200 }, (_, i) => `id-${i}`).map(abVariant);
+    expect(ids.filter((v) => v === 'ab-invoice').length).toBeGreaterThan(60);
+    expect(ids.filter((v) => v === 'ab-items').length).toBeGreaterThan(60);
+    expect(abVariant('x-1')).toBe(abVariant('x-1'));
+    const b = composeBuyerOutreach({ name: 'Acme Foods', needs: ['labels'] }, 0, s, env, 'info@acme.com', null, 'ab-invoice');
+    expect(b.subject).toBe('Paying too much for labels? Send us one invoice');
+    expect(b.text).toMatch(/Send us one recent invoice or quote\*\* for labels/);
+    expect(b.text).toContain('Within 72 hours');
+    expect(b.text).not.toMatch(/20 minutes|48 hours|verif/i);
+    expect(composeBuyerOutreach({ name: 'Acme Foods', needs: ['labels'] }, 1, s, env, 'info@acme.com', null, 'ab-invoice').subject).toBe('Re: Paying too much for labels? Send us one invoice');
   });
 
   it('channel partners get the consultant programme invite, not the pilot offer (GMV strategy, D21g)', () => {
@@ -217,7 +241,7 @@ describe('buyer email campaigns (daily tactic 18 Dec: India 2027 sourcing, Janua
     expect(Object.keys(by)).not.toContain('info@aussietex.com.au'); // not a campaign match, so after the campaign prospects
     const tags = (await db.query(`SELECT to_email, campaign FROM outreach_log WHERE direction='out' AND sent_at > now() - interval '1 minute' ORDER BY to_email`)).rows;
     expect(tags).toEqual(expect.arrayContaining([{ to_email: 'info@boxco.com', campaign: 'packaging-january' }, { to_email: 'info@threads.co.uk', campaign: 'india-2027-sourcing' }]));
-    expect(tags.filter((t) => t.campaign === null).length).toBe(1);
+    expect(tags.filter((t) => t.campaign === null || String(t.campaign).startsWith('ab-')).length).toBe(1); // non-campaign mail carries its A/B variant (21 Dec 16:36 UTC)
 
     // A reply, an opt-out and a confirmed RFQ from the campaign company's domain are counted per campaign.
     expect(await recordBuyerReply(db, 'info@threads.co.uk', 'Re: Planning 2027 sourcing? sounds good')).toBe(true);

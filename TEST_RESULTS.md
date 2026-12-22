@@ -1,5 +1,10 @@
 # Test results
 
+## 21 Dec 2026 — 0.12.24 Personalised emails
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/worker` | **190 / 190 pass**; root build pass | A/B split ~50/50 and stable per company, invoice offer wording (72 h, no verification clause), follow-up keeps variant, non-campaign sends tagged; RFQ-matched seller gets the buyer-enquiry email; subject and opener name the buyer's items; follow-up keeps the item; industry wording when only the industry is known; generic only with nothing known; supplier subject names their products |
+
 ## 21 Dec 2026 — 0.12.23 Consultants daily
 | Suite | Result | Covers |
 |---|---|---|
