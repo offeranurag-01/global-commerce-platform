@@ -79,7 +79,7 @@ describe('free pipeline end to end', () => {
   it('Wikidata companies → crawl own site → buyer and supplier prospects (no AI cost)', async () => {
     const c = ctx();
     const r = await refillCandidates(c);
-    expect(r).toMatchObject({ added: 4, country: 'US' }); // 21 Dec: the bank is kept too (any industry is a possible buyer)
+    expect(r).toMatchObject({ added: 4, country: 'IN' }); // 22 Dec: Wikidata skips the US (SAM.gov covers it) // 21 Dec: the bank is kept too (any industry is a possible buyer)
     const k = await crawlCandidates(c);
     expect(k).toMatchObject({ found: 2, buyers: 1, suppliers: 1 });
     const b = (await db.query(`SELECT host, contact_email, contact_source, segment, discovered_by FROM buyer_prospects`)).rows;

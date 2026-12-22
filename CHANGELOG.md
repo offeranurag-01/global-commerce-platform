@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.33 — 22 Dec 2026 — Worldwide company search
+- D21u Every crawled prospect was in the US (live 22 Dec: 2,063 buyers, 1 country). Wikidata, the only free non-US source, added 97 companies ever, all US: its rotation started with the US and drained one country before the next, and the heavy US query timed out (21 of 27 refills in 3 days) or got 403 (5). Now Wikidata skips the US (SAM.gov covers it), takes one 50-row page per country and moves on (3 countries a run), and backs off when the query service asks (429/503 Retry-After, at least 10 min; 403 an hour; timeout 15 min). Collect-only countries (EU, opt-in markets) wait for the lawyer.
+- A bad %-escape on a company page ("URI malformed") no longer stops a crawl run.
+- The send queue already takes countries in turn; a test now proves a new non-US prospect goes out ahead of the older US queue.
+- Tests: apps/worker/test/wikidata-worldwide.int.test.ts.
+
 ## 0.12.32 — 22 Dec 2026 — Outreach volume fixes
 Migration 0077_mail_limit_requeue.
 - D21t Owner target 600 buyer / 200 supplier emails a day; 22 Dec only 18 + 23 went out (live admin, 13:17 UTC: 1,830 buyer and 2,083 supplier prospects waiting with addresses). Root cause: the mail layer stopped all mail at 300 in 24 hours (MAIL_DAILY_LIMIT default) while the Hostinger Business Starter mailbox allows 1,000 (rolling 24 h; new domains refill at about 1,000 a day). Every outreach run hit it after 0-1 emails, marked one prospect "failed" for good and stopped. Default now 1,000; the ramp still keeps 200 of it for replies and site mail.
