@@ -17,7 +17,7 @@ vi.mock('imapflow', () => ({
 }));
 
 const DB = process.env.TEST_DATABASE_URL!;
-const env: Record<string, string> = { DATABASE_URL: DB, AWIN_API_TOKEN: 'awtok', AFF_AWIN: '3186699', ADMITAD_CLIENT_ID: 'cid', ADMITAD_CLIENT_SECRET: 'sec', ADMITAD_WEBSITE_ID: '3035485', SMTP_USER: 'info@buysense.online', SMTP_PASSWORD: 'mailpass' };
+const env: Record<string, string> = { DATABASE_URL: DB, DISCOVERY_MARKET: 'US', AWIN_API_TOKEN: 'awtok', AFF_AWIN: '3186699', ADMITAD_CLIENT_ID: 'cid', ADMITAD_CLIENT_SECRET: 'sec', ADMITAD_WEBSITE_ID: '3035485', SMTP_USER: 'info@buysense.online', SMTP_PASSWORD: 'mailpass' };
 let db: pg.Pool;
 const run = (code: string, e = env) => processJob(db, e, { id: `t-${Date.now()}-${Math.random()}`, data: { agentCode: code, trigger: 'manual' }, attemptsMade: 0, opts: { attempts: 1 } } as never) as Promise<any>;
 

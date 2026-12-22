@@ -10,6 +10,7 @@
  */
 import { awinConfig, admitadConfig, admitadToken, admitadWebsite } from '@gacp/db';
 import type { AgentHandler } from '../context.js';
+import { affiliateMarketOfTheDay } from './signals.js';
 import { saveProspects } from './procurement.js';
 import { recordOutreachReply, recordBounceReport } from './outreach.js';
 import { recordBuyerReply } from './buyer-outreach.js';
@@ -77,7 +78,7 @@ export const productImages: AgentHandler = async (ctx) => {
 };
 
 export const affiliateDiscovery: AgentHandler = async (ctx) => {
-  const market = (ctx.env.DISCOVERY_MARKET ?? 'US').toUpperCase();
+  const market = await affiliateMarketOfTheDay(ctx); // owner 22 Dec: every country in turn, not only the US
   const candidates: { network: string; name: string; id: string; region: string; sector?: string; link: string }[] = [];
   const notes: string[] = [];
   const aw = awinConfig(ctx.env);

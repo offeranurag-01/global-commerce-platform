@@ -5,7 +5,7 @@ import { migrate, seed } from '@gacp/db';
 import { processJob } from '../src/orchestrator.js';
 
 const DB = process.env.TEST_DATABASE_URL!;
-const env: Record<string, string> = { DATABASE_URL: DB, ADMITAD_CLIENT_ID: 'cid', ADMITAD_CLIENT_SECRET: 'sec', ADMITAD_WEBSITE_ID: '3035485', AUTO_APPLY_DAILY_MAX: '2' };
+const env: Record<string, string> = { DATABASE_URL: DB, DISCOVERY_MARKET: 'US', ADMITAD_CLIENT_ID: 'cid', ADMITAD_CLIENT_SECRET: 'sec', ADMITAD_WEBSITE_ID: '3035485', AUTO_APPLY_DAILY_MAX: '2' };
 let db: pg.Pool;
 const run = (code: string, e = env) => processJob(db, e, { id: `t-${Date.now()}-${Math.random()}`, data: { agentCode: code, trigger: 'manual' }, attemptsMade: 0, opts: { attempts: 1 } } as never) as Promise<any>;
 const out = (r: any) => r.result ?? r;

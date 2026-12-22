@@ -5,7 +5,26 @@
  * price drops in the partner feeds. No external "trend" claim is invented; the record lists its sources.
  */
 import type pg from 'pg';
-import { agentScope, type AgentScope } from '@gacp/core';
+import { agentScope, SCOPE_EXCLUDED_COUNTRIES, type AgentScope } from '@gacp/core';
+
+type MarketCtx = { db: { query: pg.Pool['query'] }; env: Record<string, string | undefined>; now: Date };
+/** Today's market for A30's product posts and A25's guides: the countries with active in-stock offers, excluded countries left out, rotating by day. */
+export async function marketOfTheDay(ctx: MarketCtx): Promise<string> {
+  const rows = (await ctx.db.query(`SELECT country_code c FROM offers WHERE status='active' AND availability='in_stock' AND price > 0 AND country_code IS NOT NULL
+      AND NOT (country_code = ANY($1::text[])) GROUP BY 1 ORDER BY 1`, [SCOPE_EXCLUDED_COUNTRIES])).rows.map((r) => String(r.c).trim().toUpperCase());
+  if (!rows.length) return (ctx.env.DEFAULT_MARKET ?? 'US').toUpperCase();
+  return rows[Math.floor(ctx.now.getTime() / 86400_000) % rows.length]!;
+}
+/** Today's market for the affiliate-network agents (A16 list, A17 auto-join): every active country of the site that takes
+ * affiliate offers, excluded countries left out, one a day in turn (owner 22 Dec: never only the US). */
+export async function affiliateMarketOfTheDay(ctx: MarketCtx): Promise<string> {
+  if (ctx.env.DISCOVERY_MARKET) return ctx.env.DISCOVERY_MARKET.toUpperCase(); // explicit pin (tests); not set on the live site
+  const rows = (await ctx.db.query(`SELECT code c FROM countries WHERE is_active AND affiliate_enabled AND NOT (code = ANY($1::text[])) ORDER BY code`,
+    [SCOPE_EXCLUDED_COUNTRIES])).rows.map((r) => String(r.c).trim().toUpperCase());
+  if (!rows.length) return (ctx.env.DISCOVERY_MARKET ?? 'US').toUpperCase();
+  return rows[Math.floor(ctx.now.getTime() / 86400_000) % rows.length]!;
+}
+
 
 export interface TeamSignals {
   at: string;
