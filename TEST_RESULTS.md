@@ -1,5 +1,11 @@
 # Test results
 
+## 22 Dec 2026 — 0.12.25 Crawling, NAICS words, bounces, overpaying check
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/worker` | **199 / 199 pass**; root build pass | NAICS code to words, catch-alls dropped; supplier and buyer emails show "fabricated metal products"/"restaurants and food service", never NAICS; bounce report 5.x.x for our recipient suppressed, 4.x.x and strangers ignored |
+| `apps/api` divisions | **10 / 10 pass** | overpaying check: saving only from a cheaper real offer in the same currency, none invented, RFQ link carries product/qty/price to beat |
+
 ## 21 Dec 2026 — 0.12.24 Personalised emails
 | Suite | Result | Covers |
 |---|---|---|

@@ -1,5 +1,8 @@
 # Project status
 
+## 22 Dec 2026 — 0.12.25 more crawling, NAICS words, bounces, overpaying check
+A37 crawl-only runs at :05/:35/:50 (own server). NAICS codes shown as industry words. "Are you overpaying?" checker on /rfq/analyse#check. recordBounceReport ready for A18. Reply tracking depends on A18 imapflow fix (build thread).
+
 ## 21 Dec 2026 — 0.12.24 personalised emails
 Buyer emails name the items the company buys (or its industry); supplier subjects name their products. A/B: ab-items vs ab-invoice (send one invoice, we beat it or confirm fair price) per company, results in report item 10. RFQ-matched sellers get "Buyer enquiry: quote needed for <item>".
 

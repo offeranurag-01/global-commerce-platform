@@ -8,6 +8,7 @@
  *   matches under the shopper's budget. It never buys or pays; the shopper opens the product and decides.
  * Model output is treated as untrusted text: it is checked (A26) or only shown to the owner with its sources.
  */
+import { crawlCandidates } from './company-crawler.js';
 import { rfqFirstAnswers } from './rfq-first-answer.js';
 import { llmComplete, llmConfigured, parseJsonFromText, sendMail, smtpConfig } from '@gacp/db';
 import type { AgentContext, AgentHandler } from '../context.js';
@@ -187,6 +188,13 @@ export async function growthIdeas(ctx: AgentContext) {
 export function sendWindow(now: Date): boolean { const h = now.getUTCHours(); return h >= 6 && h <= 22; }
 
 export const partnershipMarketing: AgentHandler = async (ctx) => {
+  // 22 Dec (owner floor 1,000 fresh addresses a day): the :05, :35 and :50 runs only crawl company sites for published
+  // addresses (free, no AI, no emails). The :20 run does everything below, as before.
+  const m = ctx.now.getUTCMinutes();
+  if (ctx.trigger === 'schedule' && (m < 15 || m >= 30)) {
+    const crawl = await crawlCandidates(ctx).catch(async (e) => { await ctx.log('warn', 'company crawl failed', { error: (e as Error).message }); return null; });
+    return { crawlOnly: true, crawl };
+  }
   // Supplier outreach every run (hourly, US business hours); the weekly creator/blog research once a week (Tuesday from 21:00 UTC).
   // 21 Dec: A37 runs every hour, every day (owner: all agents 24/7). Emails go out only in the business-hours window; outside it
   // buyer discovery keeps filling the campaigns so the next window starts with prospects ready.

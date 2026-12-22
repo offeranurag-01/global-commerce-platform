@@ -22,6 +22,8 @@ export interface AgentContext {
   env: Record<string, string | undefined>;
   flags: Flags;
   now: Date;
+  /** How this run started (schedule, manual, retry, event), when the orchestrator knows it. */
+  trigger?: string;
   log(level: 'debug' | 'info' | 'warn' | 'error', message: string, data?: unknown): Promise<void>;
   recordCost(provider: string, model: string | null, inputTokens: number, outputTokens: number, costUsd: number): Promise<void>;
   /** Creates an owner action once (deduped). Returns true if newly created. */

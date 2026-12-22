@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.25 — 22 Dec 2026 — More addresses a day, real industry names, bounce handling
+Migration 0072_a37_crawl_quarter_hour.
+- D21m Owner 22 Dec (21 Dec report: 737 fresh addresses, below the 1,000/day floor; the hourly A37 run crawled only ~90 sites an hour): A37 also runs at :05, :35 and :50 for the free company crawler only (no AI, no emails); the :20 run is unchanged. On our own server (the in-process self-tick), not GitHub Actions: GitHub's terms allow hosted runners only for building, testing and deploying the software. Rows are claimed via checked_at so overlapping runs never crawl the same site.
+- D21m Emails and the report name real industries: SAM's "NAICS 332710, CA" becomes "fabricated metal products" (NAICS 2022 subsector words); "general manufacturing" dropped when something specific exists. Report item 12 counts buyer industries from what they do, and no longer counts NAICS codes as supplier items (the 367 was inflated).
+- D21m `recordBounceReport(db, source)`: a mailer-daemon delivery report with a permanent failure suppresses that outreach address (temporary 4.x.x delays ignored). A18 calls it once the build thread's imapflow loader fix is in (A18 is also what reads outreach replies, so "0 responses" in the 21 Dec report is not reliable until then). The unsubscribe link in every email works without A18.
+- D21n Owner 22 Dec ("apply 1 and 2 first"): "Are you overpaying?" on /rfq/analyse (main button on /business and /rfq/new). One quote or invoice, pasted or PDF; AI only reads the lines; a saving is shown only where a real active catalogue offer in the same currency is cheaper; every line has one click to /rfq/new pre-filled with product, quantity and the price to beat.
+
 ## 0.12.24 — 21 Dec 2026 — Personalised outreach emails
 No migration.
 - D21l Owner 21 Dec 16:28 UTC (no results yet; generic copy kills replies): buyer first emails and follow-ups name what that company buys, found on its own site (subject "Supplier quotes for <item> within 72 hours", opener "We understand <company> buys <items>"). Companies found by the crawler, where we only know what they do, get "Cutting purchasing costs for <their industry> companies". Supplier emails name their own products in the subject ("Wholesale enquiry: your <products>"). Generic wording only when nothing is known.

@@ -9,6 +9,7 @@
  * 3. Buyers go to buyer_prospects (sent by the owner's ramp, only to countries in buyer_outreach.countries); suppliers go to
  *    partner_prospects (supplier outreach). EU companies are never queued until a lawyer confirms.
  */
+import { naicsTitle, plainCategories } from './naics.js';
 import { promises as dns } from 'node:dns';
 import type { AgentContext } from '../context.js';
 import { acceptableContactEmail } from './outreach.js';
@@ -207,36 +208,46 @@ export function sourceUrl(c: { source: string; external_id: string }): string {
   return c.source;
 }
 
+/** Store one crawl result: the candidate's status, and a buyer or supplier prospect when a published email was found. */
+export async function saveCrawlResult(db: AgentContext['db'], c: Record<string, any>, r: CrawlResult): Promise<'buyer' | 'supplier' | null> {
+  await db.query(`UPDATE company_candidates SET status=$2, contact_email=$3, contact_source=$4, note=$5, checked_at=now() WHERE id=$1`, [c.id, r.status, r.email ?? null, r.page ?? null, r.note ?? null]);
+  if (r.status !== 'found') return null;
+  // 22 Dec: name the real line of business (NAICS subsector words), never "NAICS 332710, CA".
+  const what = plainCategories([naicsTitle(c.industry), String(c.segment ?? '').replace(/ (buyers|brands|retailers|contractors and distributors)$/, ''), c.industry]).map((x) => x.slice(0, 80)).slice(0, 2);
+  if (c.role === 'buyer') {
+    // Owner 21 Dec 12:58 UTC: a buyer can also be a seller of its own products; keep what it does.
+    const ins = await db.query(`INSERT INTO buyer_prospects (name, website, host, country_code, segment, needs, contact_email, contact_source, discovered_by, audience, sells)
+      VALUES ($1,$2,$3,$4,$5,'{}',$6,$7,'A37-crawl','buyer',$8) ON CONFLICT (host) DO NOTHING`, [c.name, c.website, c.host, c.country_code, c.segment, r.email, r.page, what]);
+    return ins.rowCount ? 'buyer' : null;
+  }
+  const kind = /wholesal/i.test(c.industry ?? '') || /^NAICS 42/.test(c.industry ?? '') ? 'wholesaler' : /distribut/i.test(c.industry ?? '') ? 'distributor' : 'manufacturer';
+  const ins = await db.query(`INSERT INTO partner_prospects (kind, name, website, host, country_code, categories, discovered_by, contact_email, contact_source, source_url, feed_url)
+    VALUES ($1,$2,$3,$4,$5,$6,'A37-crawl',$7,$8,$9,$10) ON CONFLICT (host) DO NOTHING`, [kind, c.name, c.website, c.host, c.country_code,
+    what, r.email, r.page, sourceUrl(c as { source: string; external_id: string }), r.catalogue ?? null]);
+  return ins.rowCount ? 'supplier' : null;
+}
+
 /** Crawl queued companies within a time box; found contacts become buyer or supplier prospects. */
 export async function crawlCandidates(ctx: AgentContext, maxCompanies = Number(process.env.CRAWL_MAX_COMPANIES ?? 300), timeBoxMs = 150_000, concurrency = Number(process.env.CRAWL_CONCURRENCY ?? 16)): Promise<{ crawled: number; found: number; buyers: number; suppliers: number }> {
   const started = Date.now(); let crawled = 0, found = 0, buyers = 0, suppliers = 0;
   // Sources and roles take turns (Wikidata worldwide, SAM.gov US; buyers and suppliers): within each, priority countries first.
   const rows = (await ctx.db.query(`SELECT * FROM (SELECT c.*, row_number() OVER (PARTITION BY c.source, c.role
         ORDER BY (c.role = 'supplier' OR c.country_code = ANY('{US,GB,CA,AU,AE,SG}')) DESC, (coalesce(c.segment, 'general manufacturing') <> 'general manufacturing') DESC, c.created_at) turn
-      FROM company_candidates c WHERE c.status='queued'
+      FROM company_candidates c WHERE c.status='queued' AND (c.checked_at IS NULL OR c.checked_at < now() - interval '2 hours')
       AND NOT EXISTS (SELECT 1 FROM buyer_prospects b WHERE b.host=c.host) AND NOT EXISTS (SELECT 1 FROM partner_prospects p WHERE p.host=c.host)) q
     ORDER BY turn, (role = 'buyer') DESC, source LIMIT $1`, [maxCompanies])).rows;
   // 21 Dec: one site at a time managed ~15 companies a run; several sites in parallel (each still 1 page a second, robots.txt
   // respected) gets through ~100 a run. Each site is still crawled by one worker only.
   let next = 0;
   const one = async (c: Record<string, any>) => {
+    // 22 Dec: claim the row first, so the GitHub Actions crawler and A37 never crawl the same site twice.
+    const claimed = await ctx.db.query(`UPDATE company_candidates SET checked_at=now() WHERE id=$1 AND status='queued' AND (checked_at IS NULL OR checked_at < now() - interval '2 hours') RETURNING id`, [c.id]);
+    if (!claimed.rowCount) return;
     crawled++;
     const r = await crawlCompany(c.website);
-    await ctx.db.query(`UPDATE company_candidates SET status=$2, contact_email=$3, contact_source=$4, note=$5, checked_at=now() WHERE id=$1`, [c.id, r.status, r.email ?? null, r.page ?? null, r.note ?? null]);
-    if (r.status !== 'found') return;
-    found++;
-    if (c.role === 'buyer') {
-      // Owner 21 Dec 12:58 UTC: a buyer can also be a seller of its own products; keep what it does (registry industry).
-      const ins = await ctx.db.query(`INSERT INTO buyer_prospects (name, website, host, country_code, segment, needs, contact_email, contact_source, discovered_by, audience, sells)
-        VALUES ($1,$2,$3,$4,$5,'{}',$6,$7,'A37-crawl','buyer',$8) ON CONFLICT (host) DO NOTHING`, [c.name, c.website, c.host, c.country_code, c.segment, r.email, r.page, [String(c.segment ?? '').replace(/ (buyers|brands|retailers|contractors and distributors)$/, ''), String(c.industry ?? '')].filter((x) => x && !/^NAICS /.test(x)).map((x) => x.slice(0, 80)).slice(0, 2)]);
-      if (ins.rowCount) buyers++;
-    } else {
-      const kind = /wholesal/i.test(c.industry ?? '') ? 'wholesaler' : /distribut/i.test(c.industry ?? '') ? 'distributor' : 'manufacturer';
-      const ins = await ctx.db.query(`INSERT INTO partner_prospects (kind, name, website, host, country_code, categories, discovered_by, contact_email, contact_source, source_url, feed_url)
-        VALUES ($1,$2,$3,$4,$5,$6,'A37-crawl',$7,$8,$9,$10) ON CONFLICT (host) DO NOTHING`, [kind, c.name, c.website, c.host, c.country_code,
-        [c.segment.replace(/ (buyers|brands|retailers|contractors and distributors)$/, ''), c.industry].filter(Boolean).slice(0, 2), r.email, r.page, sourceUrl(c as { source: string; external_id: string }), r.catalogue ?? null]);
-      if (ins.rowCount) suppliers++;
-    }
+    const saved = await saveCrawlResult(ctx.db, c, r);
+    if (r.status === 'found') found++;
+    if (saved === 'buyer') buyers++; else if (saved === 'supplier') suppliers++;
   };
   await Promise.all(Array.from({ length: Math.max(1, Math.min(concurrency, rows.length)) }, async () => {
     while (next < rows.length && Date.now() - started <= timeBoxMs) await one(rows[next++]!);

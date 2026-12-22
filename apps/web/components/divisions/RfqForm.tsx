@@ -32,9 +32,14 @@ function Progress({ confirmed }: { confirmed: boolean }) {
 export function RfqForm({ defaultProduct, defaultDetails }: { defaultProduct?: string; defaultDetails?: string } = {}) {
   const [state, setState] = useState<'idle' | 'sending' | 'ok' | 'err'>('idle'); const [msg, setMsg] = useState(''); const [sent, setSent] = useState(false);
   const [country, setCountry] = useState(''); const [ref, setRef] = useState<string | undefined>();
+  const [pre, setPre] = useState<{ product?: string; qty?: string; max?: string; cur?: string }>({});
   useEffect(() => { const m = document.cookie.match(/(?:^|; )market=([A-Z]{2})/); setCountry(m?.[1] ?? '');
     // Consultant code (owner 21 Dec): /rfq/new?ref=CODE links the request to the consultant who sent the client.
-    const r = new URLSearchParams(window.location.search).get('ref')?.toUpperCase(); if (r && /^[A-Z0-9]{6,12}$/.test(r)) setRef(r); }, []);
+    const q = new URLSearchParams(window.location.search);
+    const r = q.get('ref')?.toUpperCase(); if (r && /^[A-Z0-9]{6,12}$/.test(r)) setRef(r);
+    // "Are you overpaying?" (22 Dec): one click from a checked quote line fills product, quantity and the price to beat.
+    const num = (v: string | null) => (v && /^\d+(\.\d+)?$/.test(v) ? v : undefined);
+    setPre({ product: q.get('product')?.slice(0, 300) || undefined, qty: num(q.get('qty')), max: num(q.get('max')), cur: CURRENCIES.includes(q.get('cur') ?? '') ? q.get('cur')! : undefined }); }, []);
   if (state === 'ok') return (
     <div className="card" role="status">
       <h2 className="flex items-center gap-2 text-xl"><Icon name="checkCircle" className="text-teal-700" />Request posted</h2>
@@ -55,16 +60,16 @@ export function RfqForm({ defaultProduct, defaultDetails }: { defaultProduct?: s
     }}>
       <div>
         <label className="label" htmlFor="rfq-product">What do you need?</label>
-        <input id="rfq-product" name="product" defaultValue={defaultProduct} required minLength={3} maxLength={300} className="input py-3 text-base" placeholder="e.g. Ergonomic office chair with lumbar support" />
+        <input id="rfq-product" name="product" key={pre.product ?? 'p'} defaultValue={pre.product ?? defaultProduct} required minLength={3} maxLength={300} className="input py-3 text-base" placeholder="e.g. Ergonomic office chair with lumbar support" />
       </div>
       <div className="grid gap-4 sm:grid-cols-[1fr_1.4fr]">
-        <div><label className="label" htmlFor="rfq-qty">Quantity</label><input id="rfq-qty" name="quantity" type="number" inputMode="numeric" min={1} step={1} required className="input" placeholder="100" /></div>
+        <div><label className="label" htmlFor="rfq-qty">Quantity</label><input id="rfq-qty" name="quantity" key={pre.qty ?? 'q'} defaultValue={pre.qty} type="number" inputMode="numeric" min={1} step={1} required className="input" placeholder="100" /></div>
         <div>
           <label className="label" htmlFor="rfq-max">Most you would pay per unit</label>
           <div className="flex">
-            <input id="rfq-max" name="maxUnitPrice" type="number" inputMode="decimal" min={0.01} step="any" required className="input rounded-r-none" placeholder="45" />
+            <input id="rfq-max" name="maxUnitPrice" key={pre.max ?? 'm'} defaultValue={pre.max} type="number" inputMode="decimal" min={0.01} step="any" required className="input rounded-r-none" placeholder="45" />
             <label htmlFor="rfq-cur" className="sr-only">Currency</label>
-            <select id="rfq-cur" name="currency" defaultValue={country === 'IN' ? 'INR' : 'USD'} key={country} className="input w-28 rounded-l-none border-l-0">{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select>
+            <select id="rfq-cur" name="currency" defaultValue={pre.cur ?? (country === 'IN' ? 'INR' : 'USD')} key={`${country}${pre.cur ?? ''}`} className="input w-28 rounded-l-none border-l-0">{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select>
           </div>
         </div>
       </div>
