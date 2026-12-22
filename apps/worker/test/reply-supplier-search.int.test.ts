@@ -48,7 +48,7 @@ describe('buyer reply supplier search (demand first, 22 Dec)', () => {
     await reply('stop.example', 'info@stop.example', 'Re: your offer', 'Please remove us from your mailing list.');
     const q = await queueReplySearches(ctx());
     expect(q).toEqual({ queued: 1, skipped: 2 });
-    expect((await llmSpentToday(db)).reserve).toBeCloseTo(0.25);
+    expect((await llmSpentToday(db)).reserve).toBeCloseTo(0.45);
     llm('{"product":"fresh okra and green chilli","items":[{"name":"AgroFresh Exports","url":"https://agrofresh.example","country":"IN","kind":"manufacturer","email":"export@agrofresh.example","emailPage":"https://agrofresh.example/contact","what":"Fresh vegetable exporter"},{"name":"Invented Co","url":"https://invented.example","country":"IN","kind":"wholesaler","what":"not in results"}]}');
     const r = await runReplySearches(ctx());
     expect(r).toEqual({ searched: 1, noProduct: 0, failed: 0 });
@@ -84,15 +84,35 @@ describe('buyer reply supplier search (demand first, 22 Dec)', () => {
     await db.query(`UPDATE budgets SET amount = 1.00 WHERE key='ai_daily_usd'`);
     await db.query(`INSERT INTO budgets (key, amount, currency_code) SELECT 'ai_daily_usd', 1.00, 'USD' WHERE NOT EXISTS (SELECT 1 FROM budgets WHERE key='ai_daily_usd')`);
     await db.query(`DELETE FROM agent_costs`);
-    await db.query(`INSERT INTO agent_costs (agent_code, provider, model, input_tokens, output_tokens, cost_usd) VALUES ('A37','anthropic','claude-opus-5-5',0,0,0.80)`);
+    await db.query(`INSERT INTO agent_costs (agent_code, provider, model, input_tokens, output_tokens, cost_usd) VALUES ('A37','anthropic','claude-opus-5-5',0,0,0.50)`); // 22 Dec hard stop: a call needs room for its worst case
     await db.query(`UPDATE reply_supplier_searches SET searched_at = now() - interval '2 days' WHERE status <> 'pending'`); // a new day for the limit
     await reply('late.example', 'buying@late.example', 'Re: offer', 'We need 2 containers of basmati rice for Riyadh.');
     await queueReplySearches(ctx());
-    expect((await llmSpentToday(db)).reserve).toBeCloseTo(0.25);
+    expect((await llmSpentToday(db)).reserve).toBeCloseTo(0.45);
     llm('{"product":"basmati rice","items":[]}');
     await expect(llmComplete(db, env, 'A37', { system: 's', prompt: 'p' })).rejects.toBeInstanceOf(LlmBudgetError);
     expect((await runReplySearches(ctx())).searched).toBe(1);
     await db.query(`INSERT INTO agent_costs (agent_code, provider, model, input_tokens, output_tokens, cost_usd) VALUES ('A37','anthropic','claude-opus-5-5',0,0,0.50)`);
     await expect(llmComplete(db, env, 'A18', { system: 's', prompt: 'p', priority: true })).rejects.toBeInstanceOf(LlmBudgetError);
+  });
+
+  it('hard stop (owner 22 Dec: USD 2 a day): a call that could go over the cap never starts, even when the budget row is higher', async () => {
+    const { worstCaseCostUsd, hardCap } = await import('@gacp/db');
+    await db.query(`UPDATE budgets SET amount = 50 WHERE key='ai_daily_usd'`);
+    await db.query(`DELETE FROM agent_costs`);
+    expect((await llmSpentToday(db)).cap).toBe(2);
+    expect(hardCap({ AI_HARD_CAP_USD: '5' })).toBe(2); // the environment can only lower it
+    const req = { system: 's', prompt: 'p', maxTokens: 6000, webSearch: { maxUses: 3 } };
+    const worst = worstCaseCostUsd(env, req);
+    await db.query(`INSERT INTO agent_costs (agent_code, provider, model, cost_usd) VALUES ('A37','anthropic','claude-opus-5-5',$1)`, [2 - worst + 0.01]);
+    await expect(llmComplete(db, env, 'A63', req)).rejects.toBeInstanceOf(LlmBudgetError);
+    await expect(llmComplete(db, env, 'A18', { ...req, priority: true })).rejects.toBeInstanceOf(LlmBudgetError);
+    // A call that fits reserves its worst case, then records only its real cost.
+    await db.query(`DELETE FROM agent_costs`);
+    llm('{"items":[]}');
+    await llmComplete(db, env, 'A63', req);
+    const rows = (await db.query(`SELECT model, cost_usd::float c FROM agent_costs`)).rows;
+    expect(rows).toHaveLength(1); expect(rows[0].model).not.toBe('reserved'); expect(rows[0].c).toBeLessThan(worst);
+    await db.query(`UPDATE budgets SET amount = 1.75 WHERE key='ai_daily_usd'`);
   });
 });
