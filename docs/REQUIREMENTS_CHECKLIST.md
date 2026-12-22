@@ -664,6 +664,7 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 - [x] D21s Supplier search on genuine buyer replies (max 10/day, AI reserve inside cap), A20 sweeps responding sectors first — 0.12.31, apps/worker/test/reply-supplier-search.int.test.ts
 - [x] D21t Outreach volume: mail limit 1,000, no lost prospects on limit, send first every 15 min, MX check, award AI reserve — 0.12.32, apps/worker/test/outreach-volume.int.test.ts
 - [x] D21u Worldwide company search: Wikidata skips US, page per country, back-off; safe URI decode — 0.12.33, apps/worker/test/wikidata-worldwide.int.test.ts
+- [x] D21v MATEST test groups on partner page and testing emails; any manufacturer — 0.12.34, apps/worker/test/testing-stream.int.test.ts
 - [x] D21w One search scope (all emailable countries, all trades except excluded) + report item 13 spread warning — 0.12.35, apps/worker/test/search-scope.int.test.ts
 - [x] D21p Contract-award winners (UK CF, World Bank, AusTender) as buyers, emailed first about their contract, campaign 'award' — 0.12.28, apps/worker/test/contract-awards.int.test.ts
 - [x] D21o Outreach worldwide except Pakistan, sanctioned, EU/EEA+CH (lawyer) and opt-in-law markets; countries take turns — 0.12.27, packages/core/test/outreach-countries.test.ts, apps/worker/test/outreach.int.test.ts

@@ -3,7 +3,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import pg from 'pg';
 import { migrate, seed, setMailTransportForTests, buyerCampaignStats } from '@gacp/db';
 import { buyerOutreach } from '../src/handlers/buyer-outreach.js';
-import { testingFamily, TESTING_SQL_RE } from '../src/handlers/testing-stream.js';
+import { testingFamily, TESTING_SQL_RE, TESTING_FAMILIES } from '../src/handlers/testing-stream.js';
 import { setCrawlerFetchForTests } from '../src/handlers/company-crawler.js';
 
 const DB = process.env.TEST_DATABASE_URL!;
@@ -30,7 +30,7 @@ describe('testing stream (owner 22 Dec: no Matestlab enquiries yet)', () => {
   it('matches industries that need testing, and only those', () => {
     expect(testingFamily({ sells: ['fabricated metal products'] })?.id).toBe('metals');
     expect(testingFamily({ sells: ['surgical instruments'] })?.id).toBe('medical');
-    expect(testingFamily({ sells: ['medical supplies and other manufactured goods'] })).toBeNull(); // NAICS 339 also covers toys and jewellery
+    expect(testingFamily({ sells: ['medical supplies and other manufactured goods'] })?.id).toBe('manufacturing'); // NAICS 339 (toys, jewellery too): general groups, not medical tests
     expect(testingFamily({ segment: 'plastics and rubber products buyers' })?.id).toBe('plastics');
     expect(testingFamily({ sells: ['electrical equipment and appliances'] })?.id).toBe('electrical');
     expect(testingFamily({ sells: ['banking'] })).toBeNull();
@@ -55,6 +55,18 @@ describe('testing stream (owner 22 Dec: no Matestlab enquiries yet)', () => {
     expect(metal.text).toMatch(/part or material/);
     expect(metal.text).toContain('/partners/matestlab#quote');
     expect(metal.text).not.toMatch(/2,200|accredited partner labs/);
+    // 22 Dec (MATEST via the owner): main groups named, other tests on request, no standard or accreditation promised.
+    expect(metal.text).toMatch(/non-destructive testing/); expect(metal.text).toContain('XRD');
+    expect(metal.text).toContain('Other tests are available on request');
+    expect(metal.text).not.toMatch(/ASTM|ISO|MIL|DIN|OECD|accredit|certif/);
     expect((await buyerCampaignStats(db)).find((s) => s.campaign === 'testing')).toMatchObject({ prospects: 2, sent: 2 });
+  });
+
+  it('any manufacturer can get the testing email, not only six industries; specific industries keep their own tests', () => {
+    expect(testingFamily({ segment: 'general manufacturing', sells: ['wood furniture manufacturing'] })).toMatchObject({ id: 'manufacturing', what: 'products and materials' });
+    expect(testingFamily({ segment: 'general manufacturing', sells: ['glass containers'] })?.id).toBe('ceramics');
+    expect(testingFamily({ segment: 'general manufacturing', sells: ['semiconductor devices'] })?.tests).toMatch(/electrical property testing.*XRD/);
+    expect(testingFamily({ segment: 'banking buyers', sells: ['banking'] })).toBeNull();
+    for (const f of TESTING_FAMILIES) expect(f.tests).not.toMatch(/salt.spray|UL94|RoHS|ISO 10993|\bIP\d/i);
   });
 });

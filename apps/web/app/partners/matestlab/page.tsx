@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { RfqForm } from '@/components/divisions/RfqForm';
 import { Icon } from '@/components/ui/Icon';
-import { MATEST_DT, MATEST_INDUSTRIES, MATEST_NDT, MATEST_TECHNIQUES, MATEST_TURNAROUND, partnerBySlug } from '@/lib/partners';
+import { MATEST_DT, MATEST_INDUSTRIES, MATEST_NDT, MATEST_GROUPS, MATEST_TECHNIQUES, MATEST_TURNAROUND, partnerBySlug } from '@/lib/partners';
 
 const P = partnerBySlug('matestlab')!;
 
@@ -39,6 +39,12 @@ export default function MatestlabPartner() {
           {P.facts.map((f) => <li key={f.value} className="card"><p className="font-display text-3xl font-bold text-teal-700">{f.value}</p><p className="mt-1 text-sm text-ink-600">{f.label}</p></li>)}
         </ul>
         <p className="mt-2 text-xs text-ink-500">Figures as published by Matestlab.</p>
+
+        <h2 className="mt-12 text-2xl">Main test groups</h2>
+        <ul className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {MATEST_GROUPS.map((x) => <li key={x} className="flex gap-2 rounded-xl border border-line bg-white p-4 font-semibold text-ink-900"><Icon name="check" size={16} className="mt-1 shrink-0 text-teal-700" />{x}</li>)}
+        </ul>
+        <p className="mt-2 text-sm text-ink-600">Other tests are available on request: send the part or material and what you need to know.</p>
 
         <h2 className="mt-12 text-2xl">Testing services</h2>
         <div className="mt-5 grid gap-4 md:grid-cols-2">

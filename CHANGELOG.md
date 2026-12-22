@@ -7,6 +7,8 @@
   - The excluded trades (PR 86) were not enforced anywhere. New excludedTrade() in @gacp/core (words and NAICS codes): such companies never become prospects (crawler, Wikidata refill, SAM import) and are never emailed (buyer and supplier streams). Banks stay possible buyers: financial products are excluded as something we source.
 - Daily report item 13: countries and trades searched and emailed yesterday, the top country's share, and a WARNING when one country is over half.
 - Tests: apps/worker/test/search-scope.int.test.ts.
+## 0.12.34 — 22 Dec 2026 — MATEST test groups
+- D21v MATEST's main test groups (MATEST via the owner, 22 Dec): destructive, non-destructive, SEM/TEM/XRD, material characterization, electrical and mechanical property testing; other tests on request. /partners/matestlab shows the groups and XRD. Testing emails name the groups that suit each industry, add "Other tests are available on request", and no longer name standards (ASTM/ISO/...). Two new families: ceramics/glass/composites and any manufacturer (general groups). 100 a day, no price or turnaround, unchanged.
 
 ## 0.12.33 — 22 Dec 2026 — Worldwide company search
 - D21u Every crawled prospect was in the US (live 22 Dec: 2,063 buyers, 1 country). Wikidata, the only free non-US source, added 97 companies ever, all US: its rotation started with the US and drained one country before the next, and the heavy US query timed out (21 of 27 refills in 3 days) or got 403 (5). Now Wikidata skips the US (SAM.gov covers it), takes one 50-row page per country and moves on (3 countries a run), and backs off when the query service asks (429/503 Retry-After, at least 10 min; 403 an hour; timeout 15 min). Collect-only countries (EU, opt-in markets) wait for the lawyer.
