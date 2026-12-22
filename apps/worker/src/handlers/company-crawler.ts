@@ -38,6 +38,9 @@ export function classifyIndustry(industry: string): { segment: string; role: 'bu
   return { segment: c?.segment ?? 'general manufacturing', role: supplier ? 'supplier' : 'buyer' };
 }
 
+/** 22 Dec: one bad %-escape in a mailto link ("URI malformed") stopped a whole crawl run. */
+export function safeDecode(s: string): string { try { return decodeURIComponent(s); } catch { return s; } }
+
 // ---------- fetching (injectable for tests) ----------
 type Fetch = (url: string, init?: { headers?: Record<string, string>; signal?: AbortSignal }) => Promise<{ ok: boolean; status: number; url?: string; text: () => Promise<string>; headers?: { get(n: string): string | null } }>;
 let fetchImpl: Fetch = (u, i) => fetch(u, i as RequestInit) as never;
@@ -88,7 +91,7 @@ export function extractRoleEmails(html: string, host: string): string[] {
   const text = html.replace(/&#64;|&#x40;|\s*\[at\]\s*|\s*\(at\)\s*/gi, '@').replace(/&#46;|\s*\[dot\]\s*|\s*\(dot\)\s*/gi, '.');
   const found = new Set<string>();
   for (const m of text.matchAll(/(?:mailto:)?([a-z0-9._%+-]{1,64}@[a-z0-9.-]+\.[a-z]{2,24})/gi)) {
-    const e = acceptableContactEmail(decodeURIComponent(m[1]!).split('?')[0], host);
+    const e = acceptableContactEmail(safeDecode(m[1]!).split('?')[0], host);
     if (e && ROLE.test(e)) found.add(e);
   }
   const rank = (e: string) => { const i = PREFER.findIndex((p) => e.startsWith(p)); return i < 0 ? 99 : i; };
@@ -159,41 +162,74 @@ const WIKIDATA = 'https://query.wikidata.org/sparql';
 // 21 Dec: kept for reference only; Wikidata now takes companies in ANY industry (owner: no fixed products or services).
 export const INDUSTRY_RE = 'packag|container|corrugat|industrial|machinery|engineering|construction|chemical|electronic|semiconductor|electrical|textile|apparel|clothing|garment|retail|furniture|consumer goods|information technology|computer|telecommunication|solar|renewable|energy|wholesale|distribut|logistic|manufactur';
 
-/** One page of Wikidata companies (official website + industry in our categories) for one country. */
-export async function wikidataCompanies(country: string, offset: number, limit = 100): Promise<{ id: string; name: string; website: string; industry: string }[]> {
+/** Wikidata asked us to slow down (HTTP 429/503) or timed out: carries how long to wait before the next query. */
+export class WikidataBusy extends Error { constructor(msg: string, public waitMs: number) { super(msg); } }
+
+/** One page of Wikidata companies (official website + industry) for one country. Follows the query service's usage
+ * rules: one query at a time, a User-Agent naming the bot and its site (no personal details), Retry-After honoured. */
+export async function wikidataCompanies(country: string, offset: number, limit = WIKIDATA_PAGE): Promise<{ id: string; name: string; website: string; industry: string }[]> {
   if (!/^[A-Z]{2}$/.test(country)) return [];
   const q = `SELECT ?item (SAMPLE(?n) AS ?name) (SAMPLE(?w) AS ?website) (SAMPLE(?il) AS ?industry) WHERE {
   ?c wdt:P297 "${country}". ?item wdt:P17 ?c; wdt:P856 ?w; wdt:P452 ?ind. ?ind rdfs:label ?il FILTER(lang(?il)="en")
   ?item rdfs:label ?n FILTER(lang(?n)="en")
   FILTER NOT EXISTS { ?item wdt:P576 ?dissolved }
 } GROUP BY ?item ORDER BY ?item LIMIT ${limit} OFFSET ${Math.max(0, Math.floor(offset))}`;
-  // 21 Dec: the 8-second page timeout always cut this query off ("wikidata unreachable" on every live run, 0 companies);
-  // Wikidata's query service allows up to 60 seconds, and a smaller page answers faster.
-  const r = await crawlerGet(`${WIKIDATA}?format=json&query=${encodeURIComponent(q)}`, 5_000_000, 55_000);
-  if (!r || r.status >= 400) throw new Error(`wikidata ${r?.status ?? 'unreachable or timed out (55 s)'}`);
-  const rows = (JSON.parse(r.text)?.results?.bindings ?? []) as Record<string, { value: string }>[];
-  return rows.map((b) => ({ id: b.item!.value.replace(/^.*\//, ''), name: b.name?.value ?? '', website: b.website?.value ?? '', industry: b.industry?.value ?? '' }))
-    .filter((x) => x.name && /^https?:\/\//.test(x.website));
+  // 21 Dec: the 8-second page timeout always cut this query off; the query service allows up to 60 seconds.
+  // 22 Dec: 50-row pages (was 100) so the query finishes well inside that.
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 55_000);
+  try {
+    const r = await fetchImpl(`${WIKIDATA}?format=json&query=${encodeURIComponent(q)}`, { headers: { 'User-Agent': UA, Accept: 'application/sparql-results+json' }, signal: ctl.signal });
+    if (r.status === 429 || r.status === 503 || r.status === 403) {
+      // 403 = the service refused our client (22 Dec: 5 times from Hostinger): wait an hour rather than retry every run.
+      const ra = Number(r.headers?.get('retry-after') ?? NaN);
+      throw new WikidataBusy(`wikidata ${r.status}`, Math.min(24 * 3600_000, Math.max(r.status === 403 ? 3600_000 : 10 * 60_000, Number.isFinite(ra) ? ra * 1000 : 0)));
+    }
+    if (r.status >= 400) throw new Error(`wikidata ${r.status}`);
+    const rows = (JSON.parse((await r.text()).slice(0, 5_000_000))?.results?.bindings ?? []) as Record<string, { value: string }>[];
+    return rows.map((b) => ({ id: b.item!.value.replace(/^.*\//, ''), name: b.name?.value ?? '', website: b.website?.value ?? '', industry: b.industry?.value ?? '' }))
+      .filter((x) => x.name && /^https?:\/\//.test(x.website));
+  } catch (e) {
+    if (e instanceof WikidataBusy || (e as Error).message?.startsWith('wikidata ')) throw e;
+    throw new WikidataBusy('wikidata unreachable or timed out (55 s)', 15 * 60_000); // a timed-out query used the service's time: wait
+  } finally { clearTimeout(t); }
 }
 
 /** Worldwide country rotation for sources (owner 22 Dec: the whole world except Pakistan and sanctioned countries). Emailable
  * countries first, largest trading economies first; EU/EEA and opt-in-law markets are collected last and never emailed. */
 export const SOURCE_COUNTRIES = OUTREACH_COLLECT_COUNTRIES;
+/** 22 Dec: Wikidata goes round the countries we may email, except the US: SAM.gov already gives 55,000 US companies, and
+ * draining the US first (thousands of Wikidata pages) kept every crawl US-only. Collect-only countries wait for the lawyer. */
+export const WIKIDATA_COUNTRIES = OUTREACH_EMAIL_COUNTRIES.filter((c) => c !== 'US');
+export const WIKIDATA_PAGE = 50;
 
-/** Keep the crawl queue topped up from Wikidata, one country page at a time. */
-export async function refillCandidates(ctx: AgentContext, minQueued = 1500, pages = 3): Promise<{ added: number; country?: string; countries?: string[] }> {
+type WdState = { wdCountry?: number; wdOffsets?: Record<string, number>; wdBackoffUntil?: string };
+
+/** Keep the crawl queue topped up from Wikidata: one page per country, then the next country, so each run reaches several. */
+export async function refillCandidates(ctx: AgentContext, minQueued = 1500, pages = 3): Promise<{ added: number; country?: string; countries?: string[]; waiting?: string }> {
   // Only Wikidata's own queue counts here, so a big monthly SAM.gov import never stops the worldwide refill.
-  // 22 Dec: a deeper queue and several country pages per run, so the crawler always has many countries to take turns over.
   let added = 0; const countries: string[] = [];
+  const st0 = ((await ctx.getState<WdState>()) ?? {}) as WdState;
+  if (st0.wdBackoffUntil && new Date(st0.wdBackoffUntil) > ctx.now) return { added, countries, waiting: st0.wdBackoffUntil };
   for (let i = 0; i < pages; i++) {
     const queued = Number((await ctx.db.query(`SELECT count(*) n FROM company_candidates WHERE status='queued' AND source='wikidata'`)).rows[0].n);
     if (queued >= minQueued) break;
-    const st = (await ctx.getState<{ wdCountry?: number; wdOffset?: number }>()) ?? {};
-    const ci = (st.wdCountry ?? 0) % SOURCE_COUNTRIES.length; const country = SOURCE_COUNTRIES[ci]!; const offset = st.wdOffset ?? 0;
+    const st = ((await ctx.getState<WdState>()) ?? {}) as WdState;
+    const offsets = { ...(st.wdOffsets ?? {}) };
+    // Next country that still has pages (-1 = done); start again from the top when all are done.
+    let ci = (st.wdCountry ?? 0) % WIKIDATA_COUNTRIES.length, tries = 0;
+    while ((offsets[WIKIDATA_COUNTRIES[ci]!] ?? 0) < 0 && tries++ < WIKIDATA_COUNTRIES.length) ci = (ci + 1) % WIKIDATA_COUNTRIES.length;
+    if (tries >= WIKIDATA_COUNTRIES.length) { await ctx.setState({ wdOffsets: {}, wdCountry: 0 }); break; }
+    const country = WIKIDATA_COUNTRIES[ci]!; const offset = offsets[country] ?? 0;
     countries.push(country);
     let rows: Awaited<ReturnType<typeof wikidataCompanies>> = [];
-    try { rows = await wikidataCompanies(country, offset); }
-    catch (e) { if (i === 0) throw e; break; }
+    try {
+      if (i > 0) await new Promise((r) => setTimeout(r, Number(process.env.CRAWL_DELAY_MS ?? 1000))); // one query at a time, spaced
+      rows = await wikidataCompanies(country, offset);
+    } catch (e) {
+      const wait = e instanceof WikidataBusy ? e.waitMs : 15 * 60_000;
+      await ctx.setState({ wdBackoffUntil: new Date(ctx.now.getTime() + wait).toISOString() });
+      if (i === 0) throw e; break;
+    }
     for (const c of rows) {
       if (!canCollectCountry(country)) continue;
       const cls = classifyIndustry(c.industry); if (!cls) continue;
@@ -202,8 +238,9 @@ export async function refillCandidates(ctx: AgentContext, minQueued = 1500, page
         VALUES ('wikidata',$1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING`, [c.id, c.name.slice(0, 160), `https://${host}`, host, country, c.industry.slice(0, 120), cls.role, cls.segment]);
       if (r.rowCount) added++;
     }
-    // Next page of this country, or move on when it ran out.
-    await ctx.setState(rows.length >= 100 ? { wdCountry: ci, wdOffset: offset + 100 } : { wdCountry: ci + 1, wdOffset: 0 });
+    // This country's next page next time round (or done), and the next country now.
+    offsets[country] = rows.length >= WIKIDATA_PAGE ? offset + WIKIDATA_PAGE : -1;
+    await ctx.setState({ wdCountry: (ci + 1) % WIKIDATA_COUNTRIES.length, wdOffsets: offsets });
   }
   return { added, country: countries[0], countries };
 }

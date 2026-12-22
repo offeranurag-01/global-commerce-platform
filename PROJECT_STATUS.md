@@ -1,5 +1,8 @@
 # Project status
 
+## 22 Dec 2026 — 0.12.33 worldwide company search
+- Wikidata refill skips the US, one 50-row page per country, backs off on 429/503/403/timeouts; safe URI decode in the crawler. Estimate only: 150-350 non-US emailable addresses a day once refills succeed from Hostinger.
+
 ## 22 Dec 2026 — 0.12.32 outreach volume fixes
 - Mail limit 300 → 1,000/24 h (Hostinger mailbox); limit-skipped prospects keep their turn (0077); send first, every 15-min run; MX check before first emails; award lookups keep USD 0.25 of A37's AI share. Buyer ramp still held at 201 (bounce 4.2%) until the owner resumes it.
 
