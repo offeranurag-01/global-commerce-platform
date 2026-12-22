@@ -11,18 +11,25 @@ export const TESTING_DAILY = 100;
 
 export interface TestingFamily { id: string; what: string; tests: string }
 export const TESTING_FAMILIES: (TestingFamily & { re: RegExp })[] = [
+  // 22 Dec (MATEST via the owner): main groups are destructive, non-destructive, SEM/TEM/XRD, material characterization,
+  // electrical and mechanical property testing; other tests on request. Tests named only from Matestlab's own listing.
   { id: 'medical', re: /medical (device|equipment|instrument)|surgical|dental|orthop|diagnostic/i, what: 'medical devices',
-    tests: 'medical device materials testing, mechanical testing (tensile, compression, hardness) and failure analysis' },
+    tests: 'material characterization, mechanical property testing (tensile, compression, hardness) and failure analysis' },
   { id: 'coatings', re: /coating|paint|plating|powder coat|varnish/i, what: 'coatings and finishes',
-    tests: 'peel and adhesion testing, surface roughness (optical profilometry) and SEM microscopy' },
+    tests: 'peel and adhesion testing, surface roughness (optical profilometry), SEM microscopy and material characterization' },
   { id: 'plastics', re: /plastic|rubber|polymer|resin|moulded|molded/i, what: 'plastic and rubber parts',
-    tests: 'polymer testing (DSC, TGA, pyrolysis GC-MS), tensile and Charpy/Izod impact testing, and failure analysis' },
+    tests: 'material characterization (DSC, TGA, pyrolysis GC-MS), mechanical property testing (tensile, Charpy/Izod impact) and failure analysis' },
   { id: 'electrical', re: /electric|electronic|computer|semiconductor|circuit|cable|battery/i, what: 'electrical and electronic products',
-    tests: 'electrical insulation and dielectric testing, HALT reliability testing and failure analysis' },
+    tests: 'electrical property testing (insulation and dielectric), SEM/TEM/XRD analysis, HALT reliability testing and failure analysis' },
   { id: 'metals', re: /metal|steel|alumin|casting|forging|foundr|machin(ed|ing) parts|fastener/i, what: 'metal parts',
-    tests: 'metals and alloys testing, trace elements (ICP-MS), tensile, hardness and Charpy impact testing, ultrasonic testing (ASTM A578) and failure analysis' },
+    tests: 'mechanical property testing (tensile, hardness, Charpy impact), non-destructive testing (ultrasonic, radiography), XRD and ICP-MS analysis, and failure analysis' },
   { id: 'chemicals', re: /chemical|adhesive|lubricant|solvent|cosmetic|detergent/i, what: 'chemical products',
-    tests: 'chemical analysis (HPLC/GC, ICP-MS for trace metals) and thermal analysis (DSC, TGA)' },
+    tests: 'chemical analysis (HPLC/GC, ICP-MS for trace metals), XRD and thermal analysis (DSC, TGA)' },
+  { id: 'ceramics', re: /ceramic|glass|composite|concrete|cement|refractor/i, what: 'ceramic, glass and composite materials',
+    tests: 'material characterization, SEM/TEM/XRD analysis and mechanical property testing (hardness, bend and fracture)' },
+  // Coordinator 22 Dec: any manufacturer that may need testing, not only the six industries above.
+  { id: 'manufacturing', re: /manufactur|fabricat|factory|\bmills?\b|assembl|machinery|automotive parts|aerospace/i, what: 'products and materials',
+    tests: 'destructive and non-destructive testing, mechanical and electrical property testing, material characterization and SEM/TEM/XRD analysis' },
 ];
 /** One regular expression for SQL (Postgres ~*): any family. */
 export const TESTING_SQL_RE = TESTING_FAMILIES.map((f) => f.re.source).join('|');
@@ -39,5 +46,5 @@ export function testingEmail(name: string, f: TestingFamily, step: number, parts
   if (step > 0) return { subject: `Re: ${subject}`,
     text: `Hello ${name} team,\n\nA short, last follow-up. If you need any of your ${f.what} tested, **reply with the part or material and the standard** and we'll come back with a quote from our testing partner Matestlab.\n\n${quote}\n\nWe won't email again unless you reply.${parts.footer}` };
   return { subject,
-    text: `Hello ${name} team,\n\nCompanies making **${f.what}** often need tests such as ${f.tests}.\n\n**BuySense** works with **Matestlab Inc. (USA)**, our testing partner for materials testing, product testing and failure analysis to ASTM, ISO, MIL, DIN and OECD standards.\n\n**One question:** is there a part or material you need tested? **Reply with what it is and the standard or customer requirement**, and we'll come back with a quote. No cost to ask.\n\n${quote}\n\nOr simply **reply to this email**.\n\n${parts.intro}${parts.footer}` };
+    text: `Hello ${name} team,\n\nCompanies making **${f.what}** often need tests such as ${f.tests}.\n\n**BuySense** works with **Matestlab Inc. (USA)**, our testing partner for materials testing, product testing and failure analysis. **Other tests are available on request.**\n\n**One question:** is there a part or material you need tested? **Reply with what it is and the standard or customer requirement**, and we'll come back with a quote. No cost to ask.\n\n${quote}\n\nOr simply **reply to this email**.\n\n${parts.intro}${parts.footer}` };
 }

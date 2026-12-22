@@ -40,6 +40,7 @@ export const PARTNERS: Partner[] = [
 export const MATEST_TECHNIQUES: [string, string][] = [
   ['SEM', 'Scanning electron microscopy: surface morphology, microstructure, elemental mapping'],
   ['TEM', 'Transmission electron microscopy: nano-scale internal structure'],
+  ['XRD', 'X-ray diffraction: crystal structure and phase identification'],
   ['DSC', 'Differential scanning calorimetry: Tg, melting, crystallisation'],
   ['TGA', 'Thermogravimetric analysis: thermal stability, decomposition, composition'],
   ['TMA', 'Thermomechanical analysis: dimensional change with temperature'],
@@ -50,6 +51,8 @@ export const MATEST_TECHNIQUES: [string, string][] = [
   ['Optical profilometry', 'Non-contact 3D surface roughness and topography'],
 ];
 
+/** MATEST's main test groups, as MATEST gave them to the owner on 22 Dec 2026; other tests are available on request. */
+export const MATEST_GROUPS = ['Destructive testing', 'Non-destructive testing', 'SEM / TEM / XRD', 'Material characterization', 'Electrical property testing', 'Mechanical property testing'];
 export const MATEST_DT = ['Tensile and compression', 'Charpy / Izod impact', 'Bend and fracture', 'Peel and adhesion', 'Crush and drop weight', 'Hardness by indentation (Brinell, Rockwell, Vickers)'];
 export const MATEST_NDT = ['Rebound hardness', 'Static and dynamic friction', 'Optical profilometry (surface roughness)', 'Ultrasonic testing (ASTM A578)', 'Radiography and visual inspection', 'Electrical / dielectric properties'];
 export const MATEST_INDUSTRIES: [string, string][] = [
