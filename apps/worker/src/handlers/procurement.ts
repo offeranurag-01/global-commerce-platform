@@ -212,6 +212,9 @@ export async function procurementReport(db: pg.Pool, p: { from: Date; to: Date }
   const buyerSent = Number((await db.query(`SELECT count(*) n FROM outreach_log WHERE direction='out' AND status='sent' AND buyer_prospect_id IS NOT NULL AND sent_at >= $1 AND sent_at < $2`, [p.from, p.to])).rows[0].n);
   const buyerWaiting = Number((await db.query(`SELECT count(*) n FROM buyer_prospects WHERE status='prospect' AND contact_email IS NOT NULL`)).rows[0].n);
   const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 1000) / 10}%` : 'n/a');
+  // Owner 22 Dec: companies that just won public contracts (their replies show under campaign "award" in item 10).
+  const aw = (await db.query(`SELECT count(*) FILTER (WHERE created_at >= $1 AND created_at < $2)::int collected, count(*) FILTER (WHERE checked_at >= $1 AND checked_at < $2)::int looked,
+      count(*) FILTER (WHERE checked_at >= $1 AND checked_at < $2 AND status='prospect')::int emails, count(*) FILTER (WHERE status='new')::int waiting FROM contract_awards`, [p.from, p.to])).rows[0];
   // Owner 21 Dec 12:42 UTC: every trade and item. Show how wide the agents searched yesterday (industries and items).
   const breadth = (await db.query(`SELECT
       (SELECT count(DISTINCT lower(coalesce(sells[1], segment)))::int FROM buyer_prospects WHERE created_at >= $1 AND created_at < $2) buyer_industries,
@@ -233,7 +236,7 @@ export async function procurementReport(db: pg.Pool, p: { from: Date; to: Date }
     `  10. Experiments: ${experiments.length ? experiments.map((e) => `${e.name} (${e.metric.replace(/_/g, ' ')} ${e.result ?? 0}${e.target != null ? `/${e.target}` : ''}, ${e.decision})`).join('; ') : 'none running'}.${campaignText}`,
     gmvLine(gmvDay, gmvYear),
     gmvCheckpointLine(monthStart.toISOString().slice(0, 7), gmvMonth),
-    `  11. Contact pipeline: crawled ${crawl.crawled} companies yesterday, published email found for ${crawl.found} (${pct(crawl.found, crawl.crawled)}); all time ${crawl.found_all} of ${crawl.crawled_all} (${pct(crawl.found_all, crawl.crawled_all)}), ${crawl.queued} still queued. Buyers contacted yesterday ${buyerSent}; ${buyerWaiting} buyer addresses waiting${buyerWaiting < 75 ? ' (STARVED: fewer addresses than one day of the ramp)' : ''}.`,
+    `  11. Contact pipeline: crawled ${crawl.crawled} companies yesterday, published email found for ${crawl.found} (${pct(crawl.found, crawl.crawled)}); all time ${crawl.found_all} of ${crawl.crawled_all} (${pct(crawl.found_all, crawl.crawled_all)}), ${crawl.queued} still queued. Buyers contacted yesterday ${buyerSent}; ${buyerWaiting} buyer addresses waiting${buyerWaiting < 75 ? ' (STARVED: fewer addresses than one day of the ramp)' : ''}. Contract winners: ${aw.collected} new goods/works awards collected, ${aw.looked} winners looked up, ${aw.emails} published emails found, ${aw.waiting} awards waiting.`,
     `  12. Search breadth (all trades): new buyers yesterday came from ${breadth.buyer_industries} industries and named ${breadth.buyer_items} different items; new suppliers named ${breadth.supplier_items} different items. Fresh published addresses found: ${breadth.fresh_addresses} (owner floor: at least 1,000 a day${breadth.fresh_addresses < 1000 ? ', BELOW FLOOR' : ''}).`,
   ];
   return { lines, data: { ...data, orders, aiUsd, experiments, blockers, gmvDay, gmvYear, contactPipeline: { ...crawl, buyerSent, buyerWaiting }, searchBreadth: breadth } };
