@@ -1,5 +1,8 @@
 # Project status
 
+## 22 Dec 2026 — 0.12.29 testing stream (Matestlab)
+- apps/worker/src/handlers/testing-stream.ts; TESTING_DAILY 100. Next candidate source: CPSC recalls (terms not yet checked).
+
 ## 22 Dec 2026 — 0.12.28 contract-award winners as buyers
 - contract_awards table (0075), apps/worker/src/handlers/contract-awards.ts, called from buyer-outreach each run (collect once a day per source).
 
