@@ -13,7 +13,7 @@
  */
 import { plainCategories } from './naics.js';
 import { llmComplete, llmConfigured, outreachStopToken, parseJsonFromText, sendMail, smtpConfig } from '@gacp/db';
-import { TRADE_SECTORS, OUTREACH_EMAIL_COUNTRIES, OUTREACH_MAJOR_MARKETS, canEmailCountry, outreachSubject } from '@gacp/core';
+import { TRADE_SECTORS, tradeSectorBuyers, OUTREACH_EMAIL_COUNTRIES, OUTREACH_MAJOR_MARKETS, canEmailCountry, outreachSubject } from '@gacp/core';
 import type { AgentContext } from '../context.js';
 import { a37AiShare } from './ai-share.js';
 import { demandTopics, EXPLORE } from './demand-topics.js';
@@ -148,8 +148,11 @@ export function buyerFocus(now: Date, countries: string[]) {
   const c = pool[turn % Math.max(1, pool.length)] ?? countries[0] ?? 'US';
   const day = Math.floor(now.getTime() / 86_400_000);
   const partner = now.getUTCHours() % 4 === 3;
-  // every trade sector in turn, a different one each hour
-  const segment = partner ? PARTNER_SEGMENTS[(day * 6 + Math.floor(now.getUTCHours() / 4)) % PARTNER_SEGMENTS.length]! : BUYER_SEGMENTS[hour % BUYER_SEGMENTS.length]!;
+  // Every trade sector in turn. Only hours 0, 6 and 9 of each 12 search a sector (see openFocus: hour % 3 = 0, and hour % 4 = 3
+  // is a partner hour), so the sector counts those turns. Indexing by the clock hour skipped every sector whose index is
+  // 3 mod 4 (22 Dec fix: 14 of 56 sectors, paper and herbal among them, were never searched).
+  const sectorTurn = Math.floor(hour / 12) * 3 + Math.max(0, [0, 6, 9].indexOf(hour % 12));
+  const segment = partner ? PARTNER_SEGMENTS[(day * 6 + Math.floor(now.getUTCHours() / 4)) % PARTNER_SEGMENTS.length]! : BUYER_SEGMENTS[sectorTurn % BUYER_SEGMENTS.length]!;
   return { country: c, segment, audience: partner ? 'channel_partner' as const : 'buyer' as const };
 }
 
@@ -177,7 +180,7 @@ async function discoverBuyers(ctx: AgentContext, s: BuyerOutreachSettings, campa
       : f.audience === 'channel_partner'
       ? `Find up to 20 ${f.segment} based in country code ${f.country} that serve business clients who buy or import, and publish a general, partnerships or sales email on their own website. needs = 1-3 product categories their clients buy.`
       : camp ? `Find up to 15 businesses in country code ${f.country} that fit "${f.segment}": companies that buy this regularly (importers, distributors, wholesalers, manufacturers using it as an input, or retailers), not government bodies, and that publish a general, purchasing, sourcing or sales email on their own website. needs = 1-3 products they buy.`
-      : `Find up to 20 ${f.segment} in country code ${f.country}: private companies of any size that regularly buy these (larger buyers first; importers, distributors, manufacturers using them as inputs, retailers or service users; not government bodies) and publish a general, procurement, purchasing, sourcing or sales email on their own website. needs = 1-3 specific items they buy.` });
+      : `Find up to 20 ${f.segment} in country code ${f.country}: private companies of any size that regularly buy these (larger buyers first; ${tradeSectorBuyers(f.segment)}; not government bodies) and publish a general, procurement, purchasing, sourcing or sales email on their own website. needs = 1-3 specific items they buy.` });
   type Item = { name?: string; url?: string; country?: string; email?: string; emailPage?: string; needs?: string[]; sells?: string[] };
   const items = parseJsonFromText<{ items?: Item[] }>(res.text)?.items ?? [];
   const seen = res.sources.map((x) => { try { return new URL(x.url).hostname.replace(/^www\./, ''); } catch { return ''; } }).filter(Boolean);
