@@ -1,5 +1,8 @@
 # Project status
 
+## 22 Dec 2026 — 0.12.36 country agents (migration 0081)
+- One agent per country: Wikidata refill every 15 min across all countries (oldest turn first), A20 paid search 5 countries per search (no-free-source countries first), Admin table by country. Live speed not measured yet (Chrome off).
+
 ## 22 Dec 2026 — 0.12.35 one search scope
 - Buyer outreach countries always from OUTREACH_EMAIL_COUNTRIES; A20 rotates every emailable country; excludedTrade() enforced at crawl, import and send; report item 13 country/trade spread with >50% warning.
 

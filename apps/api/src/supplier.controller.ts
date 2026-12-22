@@ -480,6 +480,20 @@ export class SupplierAdminController {
   }
 
   /** Supplier outreach (A37): today's numbers and the on/off switch for the owner. */
+  /** Country agents (owner 22 Dec 16:10 UTC: one agent per country): last run, sectors covered, companies found, free source. */
+  @Get('procurement/country-agents')
+  async countryAgents() {
+    return (await this.db.query(`SELECT a.country_code, a.free_source, a.last_run_at, a.last_added, a.companies_added, a.last_error, a.wd_done_at,
+        a.last_paid_at, a.last_paid_sector, a.paid_searches, a.paid_added,
+        coalesce(c.sectors, 0)::int sectors_covered, coalesce(c.found, 0)::int companies_found, coalesce(c.queued, 0)::int queued,
+        coalesce(c.found_today, 0)::int found_today
+      FROM country_agents a LEFT JOIN (SELECT country_code, count(DISTINCT lower(coalesce(segment, industry))) sectors,
+          count(*) FILTER (WHERE status='found') found, count(*) FILTER (WHERE status='queued') queued,
+          count(*) FILTER (WHERE status='found' AND checked_at >= date_trunc('day', now())) found_today
+        FROM company_candidates GROUP BY country_code) c ON c.country_code = a.country_code
+      ORDER BY coalesce(c.found, 0) DESC, a.country_code`)).rows;
+  }
+
   @Get('procurement/outreach')
   async outreach() {
     const settings = (await this.db.query(`SELECT value FROM system_settings WHERE key='supplier_outreach'`)).rows[0]?.value ?? null;

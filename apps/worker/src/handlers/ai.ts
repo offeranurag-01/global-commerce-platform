@@ -8,7 +8,7 @@
  *   matches under the shopper's budget. It never buys or pays; the shopper opens the product and decides.
  * Model output is treated as untrusted text: it is checked (A26) or only shown to the owner with its sources.
  */
-import { crawlCandidates } from './company-crawler.js';
+import { refillCandidates, WIKIDATA_MIN_QUEUED, crawlCandidates, ensureCountryAgents } from './company-crawler.js';
 import { rfqFirstAnswers } from './rfq-first-answer.js';
 import { llmComplete, llmConfigured, parseJsonFromText, sendMail, smtpConfig } from '@gacp/db';
 import type { AgentContext, AgentHandler } from '../context.js';
@@ -20,7 +20,7 @@ import { buyerOutreach } from './buyer-outreach.js';
 import { a37AiShare, awardsWaiting } from './ai-share.js';
 import { demandTopics } from './demand-topics.js';
 import { matchSellersToRfqs } from './seller-match.js';
-import { tradeSectorFor, TRADE_SECTORS, OUTREACH_EMAIL_COUNTRIES, countryName } from '@gacp/core';
+import { tradeSectorFor, TRADE_SECTORS, OUTREACH_EMAIL_COUNTRIES, countryName, parseCountry } from '@gacp/core';
 import { respondingSectors } from './reply-supplier-search.js';
 
 const day = (d: Date) => d.toISOString().slice(0, 10);
@@ -107,6 +107,12 @@ Answer with JSON only: {"items":[{"name":"...","url":"https://official-site","ki
 // Owner 22 Dec 13:46 UTC (repeated): never 2-3 countries. The supplier search goes round every country we may email (the shared
 // rule in @gacp/core: the whole world except Pakistan, sanctioned, EU/EEA and opt-in-law markets), one a day, instead of 12 fixed regions.
 export const REGIONS: string[] = OUTREACH_EMAIL_COUNTRIES.map((c) => countryName(c));
+/** Owner 22 Dec 16:09 UTC: "all countries, not one country per day". One paid search now covers 5 neighbouring countries in the
+ * list (same cost per search), so a round of every country takes 39 searches instead of 195. The free Wikidata refill covers
+ * every country every day on top (company-crawler.ts). */
+export const A20_COUNTRIES_PER_SEARCH = 5;
+export const REGION_GROUPS: string[] = Array.from({ length: Math.ceil(REGIONS.length / A20_COUNTRIES_PER_SEARCH) },
+  (_, k) => REGIONS.slice(k * A20_COUNTRIES_PER_SEARCH, (k + 1) * A20_COUNTRIES_PER_SEARCH).join(', '));
 // OWNER STANDING RULE 21 Dec 12:42 UTC: suppliers of EVERY trade and item; A20 takes a different trade sector each day (TRADE_SECTORS).
 const FOCUS: { kind: ProspectKind; ask: (region: string, sector: string) => string }[] = [
   { kind: 'dropship', ask: () => 'US-based dropshipping suppliers or wholesale platforms with a reseller API or product feed that ship to US customers from US warehouses within about 7 days' },
@@ -124,10 +130,28 @@ const FOCUS: { kind: ProspectKind; ask: (region: string, sector: string) => stri
  * counter (cycle k, offset by focus), so e.g. Indian exporters reach every sector; the old d + d/8 skipped sectors when the
  * sector count shared a factor with 9.
  */
-export function discoveryFocus(now: Date, turn = Math.floor(now.getTime() / 86_400_000)) {
+export function discoveryFocus(now: Date, turn = Math.floor(now.getTime() / 86_400_000), agents?: { region: string; sector: string } | null) {
   const i = turn % FOCUS.length; const cycle = Math.floor(turn / FOCUS.length);
-  const focus = FOCUS[i]!; const region = focus.kind === 'dropship' ? countryName('US') : /^export-oriented manufacturers in India/.test(focus.ask('', '')) ? countryName('IN') : REGIONS[turn % REGIONS.length]!;
-  return { kind: focus.kind, region, ask: focus.ask(region, tradeSectorFor(cycle + i * Math.floor(TRADE_SECTORS.length / FOCUS.length))) };
+  const focus = FOCUS[i]!; const fixed = focus.kind === 'dropship' ? countryName('US') : /^export-oriented manufacturers in India/.test(focus.ask('', '')) ? countryName('IN') : null;
+  // 22 Dec (owner: one agent per country): when the country agents give their countries and sector, they decide the turn.
+  const region = fixed ?? agents?.region ?? REGION_GROUPS[turn % REGION_GROUPS.length]!;
+  const sector = !fixed && agents ? agents.sector : tradeSectorFor(cycle + i * Math.floor(TRADE_SECTORS.length / FOCUS.length));
+  return { kind: focus.kind, region, countryAgents: !fixed && !!agents, ask: focus.ask(region, sector) };
+}
+
+/**
+ * The country agents for the next paid search (owner 22 Dec 16:10 UTC: one agent per country, so we spend less): free sources
+ * come first, so the paid search goes to the countries the free source can't cover (no Wikidata companies) and then to the
+ * ones whose paid turn is oldest; 5 countries per search, each with its own trade-sector turn (the first one's sector is used).
+ */
+export async function paidCountryAgents(db: AgentContext['db']) {
+  await ensureCountryAgents(db);
+  const rows = (await db.query(`SELECT country_code, paid_sector_turn FROM country_agents WHERE country_code = ANY($1) AND country_code <> 'US'
+     ORDER BY (coalesce(free_source, '') = 'none') DESC, last_paid_at NULLS FIRST, (free_source IS NULL) DESC, array_position($1::text[], country_code) LIMIT $2`,
+    [OUTREACH_EMAIL_COUNTRIES, A20_COUNTRIES_PER_SEARCH])).rows as { country_code: string; paid_sector_turn: number }[];
+  if (!rows.length) return null;
+  const sector = tradeSectorFor(Number(rows[0]!.paid_sector_turn) + OUTREACH_EMAIL_COUNTRIES.indexOf(rows[0]!.country_code));
+  return { codes: rows.map((r) => r.country_code), region: rows.map((r) => countryName(r.country_code)).join(', '), sector };
 }
 
 export const supplierDiscovery: AgentHandler = async (ctx) => {
@@ -141,16 +165,18 @@ export const supplierDiscovery: AgentHandler = async (ctx) => {
   // 22 Dec fix, distributors, Indian exporters, software and digital never ran while demand topics existed).
   // 22 Dec (demand first): the sweep takes the sectors where buyers genuinely reply first, each at most once a week, then the rotation.
   const swept = (await ctx.getState<{ sweptSectors?: Record<string, string> }>()).sweptSectors ?? {};
+  let paid: Awaited<ReturnType<typeof paidCountryAgents>> = null;
   const weekAgo = new Date(ctx.now.getTime() - 7 * 86_400_000).toISOString().slice(0, 10);
   const hot = topic ? null : (await respondingSectors(ctx.db, TRADE_SECTORS).catch(() => [] as string[])).find((x) => !swept[x] || swept[x]! < weekAgo) ?? null;
   const base = hot ? { kind: 'manufacturer' as ProspectKind, region: 'worldwide', sector: hot,
       ask: `manufacturers, exporters, wholesalers or distributors of ${hot} (any country, India included) that supply business buyers internationally, with published contact details` }
-    : discoveryFocus(ctx.now, topics.length ? Math.floor(d / 2) : d);
-  const focus = topic ? { kind: 'manufacturer' as ProspectKind, region: REGIONS[d % REGIONS.length]!, topic,
-    ask: `suppliers of "${topic}" (manufacturers, distributors, wholesalers, exporters, or service providers if it is a service) based in ${REGIONS[d % REGIONS.length]!} or India that sell to business buyers` } : base;
+    : discoveryFocus(ctx.now, topics.length ? Math.floor(d / 2) : d, (paid = await paidCountryAgents(ctx.db).catch(() => null)));
+  const group = REGION_GROUPS[d % REGION_GROUPS.length]!;
+  const focus = topic ? { kind: 'manufacturer' as ProspectKind, region: group, topic,
+    ask: `suppliers of "${topic}" (manufacturers, distributors, wholesalers, exporters, or service providers if it is a service) based in any of ${group}, or India, that sell to business buyers` } : base;
   const known = (await ctx.db.query(`SELECT host FROM partner_prospects ORDER BY created_at DESC LIMIT 60`)).rows.map((r) => r.host).join(', ');
   const res = await llmComplete(ctx.db, ctx.env, 'A20', { runId: ctx.runId, effort: 'medium', maxTokens: 6000, system: SUPPLIER_SYSTEM, webSearch: { maxUses: 5 },
-    prompt: `Find up to 8 ${focus.ask}. Prefer these categories where our store is thin: ${cats.join(', ')}. Exclude CJdropshipping, Printful, Printify${known ? ` and these sites we already know: ${known}` : ''}.` });
+    prompt: `Find up to 8 ${focus.ask}.${focus.region.includes(',') ? ' Spread them across these countries where you can.' : ''} Prefer these categories where our store is thin: ${cats.join(', ')}. Exclude CJdropshipping, Printful, Printify${known ? ` and these sites we already know: ${known}` : ''}.` });
   type Item = { name?: string; url?: string; kind?: string; country?: string; categories?: string[]; api?: string; feed?: string; commission?: string; requirements?: string; fulfilment?: string; howToJoin?: string; email?: string; emailPage?: string; what?: string };
   const parsed = parseJsonFromText<{ items?: Item[] }>(res.text);
   const seen = new Set(res.sources.map((x) => { try { return new URL(x.url).hostname.replace(/^www\./, ''); } catch { return ''; } }));
@@ -158,6 +184,14 @@ export const supplierDiscovery: AgentHandler = async (ctx) => {
   const items = (parsed?.items ?? []).filter((i) => { try { const h = new URL(String(i.url)).hostname.replace(/^www\./, ''); return /^https:/.test(String(i.url)) && [...seen].some((x) => x && (h === x || h.endsWith(`.${x}`) || x.endsWith(`.${h}`))); } catch { return false; } }).slice(0, 10);
   const added = await saveProspects(ctx.db, 'A20', items.map((i) => ({ kind: (i.kind as ProspectKind) ?? focus.kind, name: String(i.name ?? ''), website: String(i.url ?? ''), country: i.country,
     categories: Array.isArray(i.categories) ? i.categories : [], apiUrl: i.api, feedUrl: i.feed, commission: i.commission, requirements: i.requirements, fulfilment: i.fulfilment, howToJoin: i.howToJoin, sourceUrl: i.url, contactEmail: i.email, contactSource: i.emailPage })));
+  // The country agents that took this search: their turn, sector and results (companies credited by the country they named).
+  if (paid && 'countryAgents' in focus && focus.countryAgents) {
+    for (const code of paid.codes) {
+      const mine = items.filter((it) => parseCountry(String(it.country ?? '')) === code).length;
+      await ctx.db.query(`UPDATE country_agents SET last_paid_at=$2, last_paid_sector=$3, paid_searches=paid_searches+1, paid_sector_turn=paid_sector_turn+1,
+          paid_added=paid_added+$4, updated_at=now() WHERE country_code=$1`, [code, ctx.now, paid.sector, mine]);
+    }
+  }
   const sweptSectors = Object.fromEntries(Object.entries({ ...swept, ...(hot ? { [hot]: ctx.now.toISOString().slice(0, 10) } : {}) }).filter(([, v]) => v >= weekAgo));
   await ctx.setState({ focus: focus.kind, region: focus.region, topic: topic ?? undefined, ...(hot ? { respondingSector: hot } : {}), sweptSectors, items, at: ctx.now.toISOString(), costUsd: res.costUsd });
   if (added) await ctx.ownerAction({ kind: 'other', service: 'suppliers', title: `${added} new ${focus.kind} prospects in ${focus.region} found (not partners yet)`,
@@ -214,7 +248,10 @@ export const partnershipMarketing: AgentHandler = async (ctx) => {
     const outreach = sendNow ? await supplierOutreach(ctx, { lookUp: false }).catch(async (e) => { await ctx.log('warn', 'supplier outreach failed', { error: (e as Error).message }); return { error: (e as Error).message }; }) : null;
     const buyers = sendNow ? await buyerOutreach(ctx, { send: true, discover: false }).catch(async (e) => { await ctx.log('warn', 'buyer outreach failed', { error: (e as Error).message }); return { error: (e as Error).message }; }) : null;
     const crawl = await crawlCandidates(ctx).catch(async (e) => { await ctx.log('warn', 'company crawl failed', { error: (e as Error).message }); return null; });
-    return { crawlOnly: true, outreach, buyers, crawl };
+    // Owner 22 Dec 16:09 UTC: every country every day, free. These runs also take 2 Wikidata pages (two more countries), so with
+    // the :20 run's 3 pages A37 reaches ~216 country pages a day, more than the 194 countries in the rotation.
+    const sourced = await refillCandidates(ctx, WIKIDATA_MIN_QUEUED, 2).catch(async (e) => { await ctx.log('warn', 'company source refill failed', { error: (e as Error).message }); return null; });
+    return { crawlOnly: true, outreach, buyers, crawl, sourced };
   }
   // Supplier outreach every run (hourly, US business hours); the weekly creator/blog research once a week (Tuesday from 21:00 UTC).
   // 21 Dec: A37 runs every hour, every day (owner: all agents 24/7). Emails go out only in the business-hours window; outside it

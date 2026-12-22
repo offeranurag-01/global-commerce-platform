@@ -15,6 +15,7 @@ async function call(path: string, init?: RequestInit): Promise<{ ok: boolean; st
 export function Procurement() {
   const [quotes, setQuotes] = useState<Json[]>([]); const [prospects, setProspects] = useState<Json[]>([]); const [exps, setExps] = useState<Json[]>([]);
   const [demand, setDemand] = useState<Json>(null); const [suppliers, setSuppliers] = useState<Json[]>([]); const [apiUse, setApiUse] = useState<Json>(null); const [outreach, setOutreach] = useState<Json>(null); const [orders, setOrders] = useState<Json[]>([]); const [rfqs, setRfqs] = useState<Json[]>([]); const [revenue, setRevenue] = useState<Json[]>([]); const [files, setFiles] = useState<Json[]>([]); const [pStatus, setPStatus] = useState(''); const [msg, setMsg] = useState(''); const [consultants, setConsultants] = useState<Json[]>([]);
+  const [agents, setAgents] = useState<Json[]>([]);
   const load = useCallback(() => {
     void call('/admin/procurement/quotes').then((r) => r.ok && setQuotes(r.data));
     void call(`/admin/procurement/prospects${pStatus ? `?status=${pStatus}` : ''}`).then((r) => r.ok && setProspects(r.data));
@@ -22,6 +23,7 @@ export function Procurement() {
     void call('/admin/procurement/suppliers').then((r) => r.ok && setSuppliers(r.data));
     void call('/admin/consultants').then((r) => r.ok && setConsultants(r.data));
     void call('/admin/procurement/outreach').then((r) => r.ok && setOutreach(r.data));
+    void call('/admin/procurement/country-agents').then((r) => r.ok && setAgents(r.data));
     void call('/admin/procurement/rfq-orders').then((r) => r.ok && setOrders(r.data));
     void call('/admin/procurement/rfqs').then((r) => r.ok && setRfqs(r.data));
     void call('/admin/procurement/catalog-files').then((r) => r.ok && setFiles(r.data));
@@ -181,6 +183,16 @@ export function Procurement() {
       {!apiUse?.keys?.length ? <p className="mt-3 text-ink-600">No API keys yet.</p> : <ul className="mt-3 space-y-1">{apiUse.keys.map((k: Json) => (
         <li key={k.prefix}>{k.prefix}… “{k.name}” · {k.email} · {k.status} · today {k.today} · 30 days {k.last30}</li>))}</ul>}
       {apiUse?.endpoints?.length > 0 && <p className="mt-2 text-xs text-ink-600">Last 30 days: {apiUse.endpoints.map((e: Json) => `${e.endpoint} ${e.calls}${e.errors ? ` (${e.errors} errors)` : ''}`).join(' · ')}</p>}
+    </section>
+    <section className="card">
+      <h3 className="text-base">Country agents (search for buyers and suppliers)</h3>
+      <p className="mt-1 text-xs text-ink-500">One agent per country we may email. Free source first (Wikidata; SAM.gov for the US), then a paid AI search shared by 5 countries at a time. {agents.length} countries; {agents.filter((a) => a.free_source === 'wikidata' || a.free_source === 'sam').length} with a working free source; {agents.filter((a) => a.free_source === 'none').length} with none (paid search only); {agents.filter((a) => a.last_run_at && Date.now() - new Date(a.last_run_at).getTime() < 86_400_000).length} searched in the last 24 hours.</p>
+      {!agents.length ? <p className="mt-3 text-ink-600">Not started yet (the first runs create them).</p> : <details className="mt-3"><summary className="cursor-pointer">Show all {agents.length} countries</summary>
+        <table className="mt-2 w-full text-xs"><thead><tr className="text-left text-ink-500"><th>Country</th><th>Free source</th><th>Last free run</th><th>Added (last / total)</th><th>Sectors covered</th><th>Companies with email (today / all)</th><th>Paid searches</th><th>Last paid sector</th></tr></thead>
+          <tbody>{agents.map((a) => <tr key={a.country_code} className="border-t border-ink-100"><td>{a.country_code}</td>
+            <td>{a.free_source === 'none' ? <span className="text-amber-700">none</span> : a.free_source ?? 'not run yet'}{a.last_error ? <span className="text-amber-700"> ({a.last_error})</span> : ''}</td>
+            <td>{a.last_run_at ? new Date(a.last_run_at).toLocaleString() : '-'}</td><td>{a.last_added} / {a.companies_added}</td><td>{a.sectors_covered}</td>
+            <td>{a.found_today} / {a.companies_found}</td><td>{a.paid_searches} ({a.paid_added} found)</td><td>{a.last_paid_sector ?? '-'}</td></tr>)}</tbody></table></details>}
     </section>
     <section className="card">
       <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-base">Partner prospects</h3>
