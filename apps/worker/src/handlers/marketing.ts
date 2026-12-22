@@ -11,7 +11,7 @@ import { randomUUID } from 'node:crypto';
 import {
   socialConfig, adsConfigured, publishFacebook, publishInstagram, publishPinterest, publishFacebookVideo, startInstagramReel, finishInstagramReel, adAccountInfo, adInsightsToday, setAdStatus, createTrafficAd, sendMail, sendOwnerOutbox,
 } from '@gacp/db';
-import { allowedAdSpend, screenProduct, selectPaymentProvider } from '@gacp/core';
+import { allowedAdSpend, screenProduct, selectPaymentProvider, SCOPE_EXCLUDED_COUNTRIES } from '@gacp/core';
 import type { AgentContext, AgentHandler } from '../context.js';
 import { readSignals } from './signals.js';
 
@@ -63,6 +63,13 @@ async function promotable(ctx: AgentContext, limit: number, country?: string) {
   const recent = new Map<string, number>((await ctx.db.query(`SELECT p.category_id::text c, count(*)::int n FROM social_posts s JOIN products p ON p.id=s.product_id
       WHERE s.created_at > now() - interval '7 days' AND p.category_id IS NOT NULL GROUP BY 1`)).rows.map((r) => [r.c, r.n]));
   return spreadByCategory(rows, recent, limit);
+}
+/** Today's market for A30's product posts: the countries with active in-stock offers, excluded countries left out, rotating by day. */
+export async function marketOfTheDay(ctx: Pick<AgentContext, 'db' | 'env' | 'now'>): Promise<string> {
+  const rows = (await ctx.db.query(`SELECT country_code c FROM offers WHERE status='active' AND availability='in_stock' AND price > 0 AND country_code IS NOT NULL
+      AND NOT (country_code = ANY($1::text[])) GROUP BY 1 ORDER BY 1`, [SCOPE_EXCLUDED_COUNTRIES])).rows.map((r) => String(r.c).trim().toUpperCase());
+  if (!rows.length) return (ctx.env.DEFAULT_MARKET ?? 'US').toUpperCase();
+  return rows[Math.floor(ctx.now.getTime() / 86400_000) % rows.length]!;
 }
 /** One item per category in turn (least-posted categories first), keeping each category's own order. Exported for tests. */
 export function spreadByCategory<T extends { category_id?: string | null }>(rows: T[], recentPosts: Map<string, number>, limit: number): T[] {
@@ -244,9 +251,13 @@ export const socialManager: AgentHandler = async (ctx) => {
     // Market first (owner: first sale in the US): products with an offer in DEFAULT_MARKET; other markets only if none are left.
     : await (async () => {
       const ok = (rows: Awaited<ReturnType<typeof promotable>>) => rows.filter((p) => p.legal_ok && !screenProduct(p.title).flagged);
-      // US channel: US offers only (no EUR prices to a US audience, 16 Dec); products with a photo first so Instagram/Pinterest get them too.
-      const local = ok(await promotable(ctx, perDay * 4, (ctx.env.DEFAULT_MARKET ?? 'US').toUpperCase()));
-      return [...local.filter((p) => p.image), ...local.filter((p) => !p.image)].slice(0, perDay);
+      // Owner 22 Dec 13:46 UTC: no 2-3 country focus. Each day's posts come from one market, rotating through every country
+      // that has purchase-ready offers (never an excluded one), so prices are never mixed; the default market fills any gap.
+      const market = await marketOfTheDay(ctx);
+      const local = ok(await promotable(ctx, perDay * 4, market));
+      const fill = local.length >= perDay ? [] : ok(await promotable(ctx, perDay * 4, (ctx.env.DEFAULT_MARKET ?? 'US').toUpperCase())).filter((p) => !local.some((l) => l.id === p.id));
+      const all = [...local, ...fill];
+      return [...all.filter((p) => p.image), ...all.filter((p) => !p.image)].slice(0, perDay);
     })();
   let drafted = 0, autoApproved = 0, collectionPosts = 0;
   // One collection post a day while the Christmas push runs: links to the /christmas page, image from its top pick.

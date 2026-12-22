@@ -5,6 +5,7 @@
  * price drops in the partner feeds. No external "trend" claim is invented; the record lists its sources.
  */
 import type pg from 'pg';
+import { agentScope, type AgentScope } from '@gacp/core';
 
 export interface TeamSignals {
   at: string;
@@ -17,6 +18,8 @@ export interface TeamSignals {
   target?: { month: string; targetUsd: number; actualUsd: number; neededPerDayUsd: number; daysLeft: number } | null;
   /** Owner's long-term goal (17 Dec 2026), shared with every agent. It never changes spend caps or approval rules. */
   northStar?: { goal: string; valuationUsd: number; by: string; note: string | null } | null;
+  /** Owner's standing rule (22 Dec 2026): every country except the excluded ones, every legal trade except hazardous goods. */
+  scope?: AgentScope;
 }
 
 /** Signals younger than 48 hours, or an empty set. */
@@ -54,7 +57,7 @@ export async function computeSignals(db: pg.Pool | pg.PoolClient, market: string
     neededPerDayUsd: Number(t.detail?.neededPerDay ?? 0), daysLeft: Number(t.detail?.daysLeft ?? 0) } : null;
   const ns = (await db.query(`SELECT value::float v, note FROM business_targets WHERE key='north_star_valuation_usd'`).catch(() => ({ rows: [] }))).rows[0];
   const northStar = ns ? { goal: `Build BuySense into a $${(ns.v / 1e9).toFixed(0)} billion company`, valuationUsd: ns.v, by: '2027-12-31', note: ns.note ?? null } : null;
-  return { at: now.toISOString(), market, target, northStar, hotCategories, hotKeywords, gaps,
+  return { at: now.toISOString(), market, target, northStar, scope: agentScope(), hotCategories, hotKeywords, gaps,
     sources: ['clicks to shops', 'product page views', 'partner feed price drops', 'new feed products', 'site search', 'Search Console (when connected)'] };
 }
 
