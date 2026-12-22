@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.12.37 — 22 Dec 2026 — Free sources first; paid search only as a fallback
+No migration.
+- D21y Owner 22 Dec 16:18 UTC: "No paid searched / I need details and agents to work without using credit"; 16:26 UTC: all spending, searches included, at most USD 2 a day until the first order. One switch, env PAID_AI_SEARCH (llm.ts `paidSearchMode`):
+  - `fallback` (default): free sources do the work; a paid web search runs only where they found nothing (a buyer reply or RFQ that no collected company fits; A20 only for countries whose free company source is empty). Everything stays inside the daily AI cap.
+  - `off`: llmComplete refuses every web search (PaidSearchOffError) except A63 Growth Research (owner's USD 7 a month).
+  - `on`: the old routine paid searches (only with the owner's written OK).
+- Off unless `on`: A37 buyer, partner and consultant AI discovery; A37 daily growth ideas and weekly creator research; the AI contact lookup and the AI award-winner lookup.
+- Free replacements: supplier contact lookup reads the company's own site with the crawler; contract winners get their website from Wikidata (exact name, one official website, no guessing), then the crawler for the email.
+- Buyer replies (A18): product words taken by rules; matched against supplier prospects and the open-data companies (Wikidata/SAM/crawler); the owner is emailed the matches or "Nothing we have collected fits". In fallback mode a paid search runs only for a reply nothing fits (max 10 a day). The buyer-search reserve inside the cap applies only while paid search is possible.
+- A40 RFQ first answer: verified catalogues and collected suppliers first; a paid web search only when they have nothing (fallback) or first (on).
+- A20: reports the free country agents' last 24 hours (countries run, companies found) instead of a daily paid search; in fallback, one paid search a day for countries with no free source.
+- Not changed: A25 writing, A63, and the customer-triggered A40 site features (quote analysis, price check, shopping assistant, seller listing writer; owner decides).
+- Tests: reply-supplier-search (free match, fallback, off/A63 guard), contract-awards (Wikidata winner site), ai (A20 fallback/off).
+
 ## 0.12.36 — 22 Dec 2026 — Country agents
 Migration 0081_country_agents.
 - D21x Owner 22 Dec 16:09-16:10 UTC: "all countries search all products, not one country per day"; "make each agent for each country, then you don't have to spend so much". One country agent per emailable country (195; table country_agents), sharing A37/A20's code and scheduler:

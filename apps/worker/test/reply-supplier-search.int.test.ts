@@ -1,12 +1,12 @@
 /** Demand first (22 Dec 2026): a genuine buyer reply naming a product gets one supplier search, max 10 a day, inside the AI cap. Requires TEST_DATABASE_URL. */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import pg from 'pg';
-import { migrate, seed, setMailTransportForTests, setLlmClientForTests, llmComplete, llmSpentToday, LlmBudgetError } from '@gacp/db';
+import { migrate, seed, setMailTransportForTests, setLlmClientForTests, llmComplete, llmSpentToday, LlmBudgetError, PaidSearchOffError } from '@gacp/db';
 import { TRADE_SECTORS } from '@gacp/core';
-import { replySkipReason, queueReplySearches, runReplySearches, respondingSectors } from '../src/handlers/reply-supplier-search.js';
+import { replySkipReason, queueReplySearches, runReplySearches, respondingSectors, productWords } from '../src/handlers/reply-supplier-search.js';
 
 const DB = process.env.TEST_DATABASE_URL!;
-const env = { DATABASE_URL: DB, SMTP_HOST: 'smtp.example.test', SMTP_USER: 'info@buysense.test', SMTP_PASSWORD: 'x', APP_ENCRYPTION_KEY: 'k', SITE_URL: 'https://buysense.online', LLM_API_KEY: 'test', OWNER_REPORT_EMAIL: 'owner@example.test' };
+const env = { DATABASE_URL: DB, SMTP_HOST: 'smtp.example.test', SMTP_USER: 'info@buysense.test', SMTP_PASSWORD: 'x', APP_ENCRYPTION_KEY: 'k', SITE_URL: 'https://buysense.online', LLM_API_KEY: 'test', OWNER_REPORT_EMAIL: 'owner@example.test', PAID_AI_SEARCH: 'on' };
 const RUN = '00000000-0000-4000-8000-000000000002';
 let db: pg.Pool;
 const sent: any[] = []; let calls = 0;
@@ -94,5 +94,64 @@ describe('buyer reply supplier search (demand first, 22 Dec)', () => {
     expect((await runReplySearches(ctx())).searched).toBe(1);
     await db.query(`INSERT INTO agent_costs (agent_code, provider, model, input_tokens, output_tokens, cost_usd) VALUES ('A37','anthropic','claude-opus-5-5',0,0,0.50)`);
     await expect(llmComplete(db, env, 'A18', { system: 's', prompt: 'p', priority: true })).rejects.toBeInstanceOf(LlmBudgetError);
+  });
+});
+
+describe('buyer reply supplier match, free first (owner 22 Dec 16:18 UTC: "No paid searched")', () => {
+  const freeEnv = { ...env, PAID_AI_SEARCH: 'off' };
+  const fctx = () => ({ db, env: freeEnv, now: new Date(), runId: RUN, agent: { code: 'A18' }, flags: {}, log: async () => {}, recordCost: async () => {}, ownerAction: async () => true,
+    enqueueTask: async () => {}, getState: async () => ({}), setState: async () => {} }) as never;
+
+  it('takes the product words from the reply by rules (no AI)', () => {
+    expect(productWords('Re: your offer', 'Hello, we import fresh okra and green chilli, about 20 tonnes a month to Dubai. Can you quote?')).toEqual(['import', 'fresh', 'okra', 'green', 'chilli']);
+    expect(productWords('Re: your offer', 'Sounds interesting, please send more details about your company.')).toEqual([]);
+  });
+
+  it('matches collected suppliers and open-data companies, emails the owner, and says so when nothing fits; never calls the AI', async () => {
+    let aiCalls = 0;
+    setLlmClientForTests(() => ({ beta: { messages: { create: async () => { aiCalls++; throw new Error('no AI expected'); } } } }) as never);
+    await db.query(`INSERT INTO partner_prospects (kind, name, website, host, country_code, categories, contact_email, contact_source, discovered_by)
+      VALUES ('manufacturer','Okra Growers Co','https://okragrowers.example','okragrowers.example','IN',ARRAY['fresh okra','green chilli'],'export@okragrowers.example','https://okragrowers.example/contact','test')`);
+    await db.query(`INSERT INTO company_candidates (source, external_id, name, website, host, country_code, industry, role, status)
+      VALUES ('wikidata','Q1','Spice Fields','https://spicefields.example','spicefields.example','LK','chilli and spice exporter','supplier','found')`);
+    sent.length = 0;
+    await reply('okrabuyer.example', 'buying@okrabuyer.example', 'Re: your offer', 'We need fresh okra and green chilli, 20 tonnes a month to Dubai. Can you quote?');
+    await reply('pumpbuyer.example', 'buying@pumpbuyer.example', 'Re: your offer', 'We are looking for submersible borewell pumps, 40 units.');
+    await reply('vague2.example', 'info@vague2.example', 'Re: your offer', 'Sounds interesting, please send more details about your company.');
+    await queueReplySearches(fctx());
+    expect((await llmSpentToday(db)).reserve).toBeGreaterThan(0); // the reserve is still counted, but routine AI no longer stops at it while search is free
+    expect(await runReplySearches(fctx())).toEqual({ searched: 2, noProduct: 1, failed: 0, paid: 0 });
+    expect(aiCalls).toBe(0);
+    const okra = (await db.query(`SELECT s.status, s.suppliers, s.cost_usd::float cost FROM reply_supplier_searches s JOIN outreach_log l ON l.id=s.outreach_log_id WHERE l.to_email='buying@okrabuyer.example'`)).rows[0];
+    expect(okra.cost).toBe(0);
+    expect(okra.suppliers.map((x: any) => x.name)).toEqual(expect.arrayContaining(['Okra Growers Co', 'AgroFresh Exports', 'Spice Fields'])); // AgroFresh was saved by the paid test above
+    const pump = (await db.query(`SELECT s.status, s.suppliers, s.reason FROM reply_supplier_searches s JOIN outreach_log l ON l.id=s.outreach_log_id WHERE l.to_email='buying@pumpbuyer.example'`)).rows[0];
+    expect(pump).toMatchObject({ status: 'searched', suppliers: [], reason: 'no collected company fits (free)' });
+    expect(sent.find((m) => /Suppliers for okrabuyer/.test(m.subject))?.text).toContain('Okra Growers Co');
+    const none = sent.find((m) => /No collected supplier fits pumpbuyer/.test(m.subject));
+    expect(none?.text).toMatch(/Nothing we have collected fits\./);
+    expect(sent.some((m) => /vague2/.test(m.subject))).toBe(false);
+    expect(sent.every((m) => m.to === 'owner@example.test')).toBe(true);
+  });
+
+  it("'fallback' (default): a paid search runs only for a reply nothing collected fits; 'off' blocks web search for every agent but A63", async () => {
+    await db.query(`UPDATE reply_supplier_searches SET searched_at = now() - interval '2 days' WHERE status <> 'pending'`); // a new day for the limit
+    await db.query(`UPDATE budgets SET amount = 5 WHERE key='ai_daily_usd'`);
+    const before = calls;
+    llm('{"product":"industrial chain hoists","items":[{"name":"AgroFresh Exports","url":"https://agrofresh.example","country":"IN","kind":"manufacturer","what":"hoists"}]}');
+    await reply('hoistbuyer.example', 'buying@hoistbuyer.example', 'Re: your offer', 'We need industrial chain hoists, 12 units, delivered to Nairobi.');
+    await reply('okra2.example', 'buying@okra2.example', 'Re: your offer', 'We need fresh okra, 5 tonnes weekly.');
+    await queueReplySearches(fctx());
+    const fb = () => ({ ...(fctx() as any), env: { ...env, PAID_AI_SEARCH: '' } }) as never;
+    const r = await runReplySearches(fb());
+    expect(r).toMatchObject({ searched: 2, paid: 1 });
+    expect(calls - before).toBe(1); // only the hoist reply paid; okra matched a collected supplier for free
+    const hoist = (await db.query(`SELECT s.status, s.product, s.cost_usd::float cost FROM reply_supplier_searches s JOIN outreach_log l ON l.id=s.outreach_log_id WHERE l.to_email='buying@hoistbuyer.example'`)).rows[0];
+    expect(hoist.product).toBe('industrial chain hoists');
+    expect(hoist.cost).toBeGreaterThan(0);
+    await expect(llmComplete(db, { ...env, PAID_AI_SEARCH: 'off' }, 'A37', { system: 's', prompt: 'p', webSearch: { maxUses: 1 } })).rejects.toBeInstanceOf(PaidSearchOffError);
+    expect(calls - before).toBe(1);
+    await llmComplete(db, { ...env, PAID_AI_SEARCH: 'off' }, 'A63', { system: 's', prompt: 'p', webSearch: { maxUses: 1 } }); // the owner's own USD 7 a month
+    expect(calls - before).toBe(2);
   });
 });

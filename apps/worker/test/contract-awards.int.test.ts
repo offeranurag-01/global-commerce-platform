@@ -2,12 +2,12 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import pg from 'pg';
 import { migrate, seed, setMailTransportForTests, setLlmClientForTests, buyerCampaignStats } from '@gacp/db';
-import { parseContractsFinder, parseWorldBank, parseAusTender, collectAwards, resolveAwardWinners, SKIP_WINNER } from '../src/handlers/contract-awards.js';
+import { parseContractsFinder, parseWorldBank, parseAusTender, collectAwards, resolveAwardWinners, wikidataWebsite, SKIP_WINNER } from '../src/handlers/contract-awards.js';
 import { buyerOutreach } from '../src/handlers/buyer-outreach.js';
 import { setCrawlerFetchForTests } from '../src/handlers/company-crawler.js';
 
 const DB = process.env.TEST_DATABASE_URL!;
-const env = { DATABASE_URL: DB, SMTP_HOST: 'smtp.example.test', SMTP_USER: 'info@buysense.test', SMTP_PASSWORD: 'x', APP_ENCRYPTION_KEY: 'k', SITE_URL: 'https://buysense.online', LLM_API_KEY: 'test' };
+const env = { DATABASE_URL: DB, SMTP_HOST: 'smtp.example.test', SMTP_USER: 'info@buysense.test', SMTP_PASSWORD: 'x', APP_ENCRYPTION_KEY: 'k', SITE_URL: 'https://buysense.online', LLM_API_KEY: 'test', PAID_AI_SEARCH: 'on' };
 let db: pg.Pool;
 const sent: any[] = [];
 let state: Record<string, unknown> = {};
@@ -97,5 +97,30 @@ describe('contract-award winners (owner 22 Dec)', () => {
     expect(sent[0].text).not.toMatch(/20 minutes|48 hours/);
     const stats = await buyerCampaignStats(db);
     expect(stats.find((s) => s.campaign === 'award')).toMatchObject({ prospects: 1, sent: 1 });
+  });
+
+  it('with paid search off (owner 22 Dec), the winner\'s site comes from Wikidata and the email from its own site; no AI call; unknown winners stay without a site', async () => {
+    let aiCalls = 0;
+    setLlmClientForTests(() => ({ beta: { messages: { create: async () => { aiCalls++; throw new Error('no AI expected'); } } } }) as never);
+    const urls: string[] = [];
+    setCrawlerFetchForTests(async (u: string) => {
+      urls.push(u);
+      const json = (o: unknown) => ({ ok: true, status: 200, headers: { get: () => 'application/json' }, url: u, text: async () => JSON.stringify(o) });
+      if (u.includes('wbsearchentities') && u.includes('Pumpco')) return json({ search: [{ id: 'Q123', label: 'Pumpco' }, { id: 'Q999', label: 'Pumpco Holdings Group' }] }) as never;
+      if (u.includes('wbsearchentities')) return json({ search: [] }) as never;
+      if (u.includes('wbgetentities')) return json({ entities: { Q123: { claims: { P856: [{ mainsnak: { datavalue: { value: 'https://www.pumpco.example/' } } }] } } } }) as never;
+      if (u === 'https://pumpco.example/') return { ok: true, status: 200, headers: { get: () => 'text/html' }, url: u, text: async () => '<html><body>Pumps. <a href="mailto:sales@pumpco.example">sales@pumpco.example</a></body></html>' } as never;
+      return { ok: false, status: 404, headers: { get: () => 'text/html' }, url: u, text: async () => '' } as never;
+    }, async () => true);
+    expect(await wikidataWebsite('Pumpco Ltd')).toBe('https://pumpco.example'); // legal suffix ignored, the longer name is a different company
+    await db.query(`INSERT INTO contract_awards (source, external_id, winner_name, winner_country, title, category, awarded_on) VALUES
+      ('world_bank','free-1','Pumpco Ltd','KE','Water pumps, lot 2','goods','2026-12-20'), ('world_bank','free-2','Tiny Local Traders','KE','Pipes','goods','2026-12-19')`);
+    const r = await resolveAwardWinners(ctx(new Date('2026-12-22T10:20:00Z'), { ...env, PAID_AI_SEARCH: '' }));
+    expect(r).toEqual({ looked: 2, prospects: 1, free: true });
+    expect(aiCalls).toBe(0);
+    const rows = (await db.query(`SELECT winner_name, status, note FROM contract_awards WHERE external_id LIKE 'free-%' ORDER BY external_id`)).rows;
+    expect(rows).toEqual([{ winner_name: 'Pumpco Ltd', status: 'prospect', note: null }, { winner_name: 'Tiny Local Traders', status: 'no_website', note: 'not found in free sources (Wikidata)' }]);
+    expect((await db.query(`SELECT contact_email FROM buyer_prospects WHERE host='pumpco.example'`)).rows[0].contact_email).toBe('sales@pumpco.example');
+    expect(urls.every((u) => !/anthropic/.test(u))).toBe(true);
   });
 });

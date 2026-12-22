@@ -13,9 +13,10 @@
 import { plainCategories } from './naics.js';
 import { a37AiShare, awardsWaiting } from './ai-share.js';
 import { domainAcceptsMail, sendRunsLeft, holdRamp, linearCap, mailboxRoom, rampHealthProblem, sentYesterday, streamHealth, THROTTLE, type LinearRamp, type RampHealth, type RampHold } from './ramp.js';
-import { llmComplete, llmConfigured, outreachStopToken, parseJsonFromText, sendMail, smtpConfig, syncDueCatalogFeeds } from '@gacp/db';
+import { llmComplete, llmConfigured, routinePaidSearch, outreachStopToken, parseJsonFromText, sendMail, smtpConfig, syncDueCatalogFeeds } from '@gacp/db';
 import { OUTREACH_BLOCKED_TLDS, OUTREACH_EMAIL_COUNTRIES, excludedTrade, outreachSubject } from '@gacp/core';
 import type { AgentContext } from '../context.js';
+import { crawlCompany } from './company-crawler.js';
 
 export interface OutreachSettings { enabled: boolean; startDate: string; ramp: number[]; rampStepDays: number; followUpDays: number[]; postalAddress: string; signature: string; linear?: LinearRamp; health?: RampHealth; rampHeld?: RampHold | null }
 const FREE_MAIL = /(^|\.)(gmail|googlemail|yahoo|hotmail|outlook|live|aol|icloud|me|proton|protonmail|gmx|yandex|mail|zoho)\.[a-z.]+$/i;
@@ -111,8 +112,13 @@ async function settings(ctx: AgentContext): Promise<OutreachSettings | null> {
   return v ? { ...v, ramp: v.ramp ?? [25], followUpDays: v.followUpDays ?? [5, 12], rampStepDays: Number(v.rampStepDays ?? 2) } as OutreachSettings : null;
 }
 
-/** Finds published business contact emails for up to 8 prospects that have none (one web-search call). */
+/**
+ * Finds published business contact emails for up to 8 prospects that have none. Owner 22 Dec 16:18 UTC ("no paid searched"):
+ * the free crawler reads each company's own site (home, contact and about pages, robots.txt respected); the old AI web
+ * search runs only if PAID_AI_SEARCH is ever turned on with the owner's OK.
+ */
 async function lookUpContacts(ctx: AgentContext, limit: number): Promise<number> {
+  if (!routinePaidSearch(ctx.env)) return freeContactLookup(ctx, limit);
   if (!llmConfigured(ctx.env)) return 0;
   const rows = (await ctx.db.query(`SELECT id, name, website, host FROM partner_prospects
     WHERE contact_email IS NULL AND contact_lookup_at IS NULL AND status='prospect' AND kind NOT IN ('affiliate_network','affiliate_programme')
@@ -130,6 +136,22 @@ async function lookUpContacts(ctx: AgentContext, limit: number): Promise<number>
     const email = acceptableContactEmail(it?.email, r.host);
     let page: string | null = null; try { const u = new URL(String(it?.page)); if (u.protocol === 'https:' && (u.hostname.replace(/^www\./, '') === r.host || u.hostname.endsWith(`.${r.host}`))) page = u.toString(); } catch { /* none */ }
     if (email && page) { await ctx.db.query(`UPDATE partner_prospects SET contact_email=$2, contact_source=$3, updated_at=now() WHERE id=$1`, [r.id, email, page]); found++; }
+  }
+  return found;
+}
+
+/** Free contact lookup: the company's own site through the crawler. Only addresses published on that site are kept. */
+export async function freeContactLookup(ctx: Pick<AgentContext, 'db'>, limit: number): Promise<number> {
+  const rows = (await ctx.db.query(`SELECT id, website, host FROM partner_prospects
+    WHERE contact_email IS NULL AND contact_lookup_at IS NULL AND status='prospect' AND kind NOT IN ('affiliate_network','affiliate_programme') AND website IS NOT NULL
+    ORDER BY created_at LIMIT $1`, [limit])).rows;
+  if (!rows.length) return 0;
+  await ctx.db.query(`UPDATE partner_prospects SET contact_lookup_at=now() WHERE id = ANY($1)`, [rows.map((r) => r.id)]);
+  let found = 0;
+  for (const r of rows) {
+    const c = await crawlCompany(String(r.website)).catch(() => null);
+    const email = c?.status === 'found' ? acceptableContactEmail(c.email, r.host) : null;
+    if (email && c?.page) { await ctx.db.query(`UPDATE partner_prospects SET contact_email=$2, contact_source=$3, updated_at=now() WHERE id=$1`, [r.id, email, c.page]); found++; }
   }
   return found;
 }
@@ -173,7 +195,8 @@ export async function supplierOutreach(ctx: AgentContext, opts: { lookUp?: boole
        AND NOT EXISTS (SELECT 1 FROM owner_outbox o WHERE lower(split_part(o.to_email, '@', 2)) = p.host)) q
      ORDER BY (discovered_by = 'A37-rfq-match') DESC, turn, created_at LIMIT $1`, [Math.max(0, quota - follow.length), OUTREACH_EMAIL_COUNTRIES, OUTREACH_BLOCKED_TLDS])).rows; // sellers matched to a real RFQ first
   let looked = 0;
-  if (opts.lookUp !== false && follow.length + fresh.length < quota && (await a37AiShare(ctx, await awardsWaiting(ctx.db))).room) {
+  // The free lookup (crawler) needs no AI share; the paid one stays inside A37's share.
+  if (opts.lookUp !== false && follow.length + fresh.length < quota && (!routinePaidSearch(ctx.env) || (await a37AiShare(ctx, await awardsWaiting(ctx.db))).room)) {
     looked = await lookUpContacts(ctx, 8).catch(async (e) => { await ctx.log('warn', 'contact lookup failed', { error: (e as Error).message }); return 0; });
     if (looked) fresh = fresh.concat((await ctx.db.query(`SELECT p.id, p.name, p.host, p.kind, p.categories, p.country_code, p.contact_email, 0 next_step FROM partner_prospects p
       WHERE p.status='prospect' AND p.contact_email IS NOT NULL AND NOT (p.id = ANY($2)) AND p.kind NOT IN ('affiliate_network','affiliate_programme') AND (p.country_code = ANY($3) OR (p.country_code IS NULL AND coalesce(substring(lower(p.host) from '\\.([a-z]{2})$'), '') <> ALL($4)))

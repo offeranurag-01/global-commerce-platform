@@ -13,7 +13,7 @@
  * appeared in the search results are kept, so invented entries are dropped.
  */
 import { plainCategories } from './naics.js';
-import { llmComplete, llmConfigured, outreachStopToken, parseJsonFromText, sendMail, smtpConfig } from '@gacp/db';
+import { llmComplete, llmConfigured, routinePaidSearch, outreachStopToken, parseJsonFromText, sendMail, smtpConfig } from '@gacp/db';
 import { TRADE_SECTORS, tradeSectorBuyers, OUTREACH_EMAIL_COUNTRIES, OUTREACH_MAJOR_MARKETS, canEmailCountry, excludedTrade, outreachSubject } from '@gacp/core';
 import type { AgentContext } from '../context.js';
 import { a37AiShare, awardsWaiting } from './ai-share.js';
@@ -317,10 +317,14 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean; d
     // (paper, testing, packaging): a live campaign short of prospects now gets its own search every run.
     // A37's AI calls stay inside its own daily share (ai-share.ts); the free crawler and the emails never stop for it.
     const ai = await a37AiShare(ctx, await awardsWaiting(ctx.db)); // winners waiting keep part of the share for their lookup
-    if (!ai.room) discoveryError = `A37 AI share for today used (USD ${ai.spent.toFixed(2)} of ${ai.share.toFixed(2)})`;
+    // Owner 22 Dec 16:18 UTC: no paid searching. Buyers and partners now come only from the free sources (country agents:
+    // Wikidata/SAM import plus the crawler, and open contract-award data); this AI web search waits for PAID_AI_SEARCH=on.
+    const paid = routinePaidSearch(ctx.env);
+    if (!paid) discoveryError = 'routine paid AI search off (owner 22 Dec): free sources only';
+    else if (!ai.room) discoveryError = `A37 AI share for today used (USD ${ai.spent.toFixed(2)} of ${ai.share.toFixed(2)})`;
     // 21 Dec (owner: "don't stop on any fixed products and services"): the hourly AI search takes turns between
     // a short campaign, a real demand topic (searches/requests/gaps we couldn't fill) and open exploration of any product or service.
-    if (ai.room) {
+    if (paid && ai.room) {
       const focus = await openFocus(ctx, s, campaigns);
       discovered += await discoverBuyers(ctx, s, campaigns, focus ?? undefined).catch(failed);
     }

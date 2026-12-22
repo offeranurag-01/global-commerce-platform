@@ -666,6 +666,7 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 - [x] D21u Worldwide company search: Wikidata skips US, page per country, back-off; safe URI decode — 0.12.33, apps/worker/test/wikidata-worldwide.int.test.ts
 - [x] D21v MATEST test groups on partner page and testing emails; any manufacturer — 0.12.34, apps/worker/test/testing-stream.int.test.ts
 - [x] D21w One search scope (all emailable countries, all trades except excluded) + report item 13 spread warning — 0.12.35, apps/worker/test/search-scope.int.test.ts
+- [x] D21y Free sources first: PAID_AI_SEARCH fallback/off/on, routine paid search off, free contact and winner lookups, buyer replies matched to collected companies, paid only as fallback — 0.12.37, apps/worker/test/reply-supplier-search.int.test.ts, contract-awards.int.test.ts, ai.int.test.ts
 - [x] D21x Country agents: free Wikidata search of every country daily, A20 5 countries per search, Admin by country — 0.12.36, migration 0081, apps/worker/test/wikidata-worldwide.int.test.ts
 - [x] D21p Contract-award winners (UK CF, World Bank, AusTender) as buyers, emailed first about their contract, campaign 'award' — 0.12.28, apps/worker/test/contract-awards.int.test.ts
 - [x] D21o Outreach worldwide except Pakistan, sanctioned, EU/EEA+CH (lawyer) and opt-in-law markets; countries take turns — 0.12.27, packages/core/test/outreach-countries.test.ts, apps/worker/test/outreach.int.test.ts

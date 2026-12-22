@@ -10,7 +10,7 @@ import { supplierOutreach } from '../src/handlers/outreach.js';
 import { setCrawlerFetchForTests, pageShowsEmail } from '../src/handlers/company-crawler.js';
 
 const DB = process.env.TEST_DATABASE_URL!;
-const env = { DATABASE_URL: DB, SMTP_HOST: 'smtp.example.test', SMTP_USER: 'info@buysense.test', SMTP_PASSWORD: 'x', APP_ENCRYPTION_KEY: 'k', SITE_URL: 'https://buysense.online' };
+const env = { DATABASE_URL: DB, SMTP_HOST: 'smtp.example.test', SMTP_USER: 'info@buysense.test', SMTP_PASSWORD: 'x', APP_ENCRYPTION_KEY: 'k', SITE_URL: 'https://buysense.online', PAID_AI_SEARCH: 'on' };
 let db: pg.Pool;
 const sent: any[] = [];
 const ctx = (now: Date) => {

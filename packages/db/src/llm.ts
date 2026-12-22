@@ -20,6 +20,25 @@ export class LlmBudgetError extends Error {}
 export class LlmUnavailableError extends Error {}
 
 export const llmConfigured = (env: Env) => !!env.LLM_API_KEY && (env.LLM_PROVIDER ?? 'anthropic').toLowerCase() === 'anthropic';
+/**
+ * Paid AI web search (owner 22 Dec 2026). 16:18 UTC: "No paid searched / agents to work without using credit"; 16:26 UTC:
+ * "all searches and rest all spending not more than 2 dollar every day" until the first order (the total cap is
+ * budgets.ai_daily_usd, owned by the build thread). Env PAID_AI_SEARCH:
+ * - 'fallback' (default): free sources do the work. A paid search runs only where the free ones found nothing: a buyer reply
+ *   or RFQ that no collected company fits, and A20 for countries with no free company source. Routine searches stay off.
+ * - 'off': no paid search at all, for any agent except A63 (the owner's own USD 7 a month).
+ * - 'on': the old routine paid searches as well (only with the owner's written OK).
+ */
+export type PaidSearchMode = 'off' | 'fallback' | 'on';
+export const paidSearchMode = (env: Env): PaidSearchMode => { const v = (env.PAID_AI_SEARCH ?? '').trim().toLowerCase(); return v === 'off' || v === 'on' ? v : 'fallback'; };
+export const PAID_SEARCH_EXEMPT_AGENTS: readonly string[] = ['A63'];
+/** May this agent's call use web search at all? */
+export const paidSearchAllowed = (env: Env, agentCode?: string) => (!!agentCode && PAID_SEARCH_EXEMPT_AGENTS.includes(agentCode)) || paidSearchMode(env) !== 'off';
+/** Routine paid searches (not a fallback): only in 'on' mode. */
+export const routinePaidSearch = (env: Env) => paidSearchMode(env) === 'on';
+export class PaidSearchOffError extends LlmUnavailableError {}
+export const PAID_SEARCH_OFF = 'routine paid AI search is off (owner 22 Dec): free sources first, paid only as a fallback within the daily cap';
+
 export const llmModel = (env: Env) => env.LLM_MODEL ?? 'claude-opus-5-5';
 
 let clientFactory: (env: Env) => Anthropic = (env) => new Anthropic({ apiKey: env.LLM_API_KEY, maxRetries: 2, timeout: 120_000 });
@@ -46,9 +65,12 @@ export async function llmComplete(db: pg.Pool, env: Env, agentCode: string, req:
   priority?: boolean;
 }): Promise<LlmResult> {
   if (!llmConfigured(env)) throw new LlmUnavailableError('LLM_API_KEY (Anthropic) is not set');
+  // Deterministic stop for every caller, whatever it forgot to check: no web search is billed while the owner's rule stands.
+  if (req.webSearch && !paidSearchAllowed(env, agentCode)) throw new PaidSearchOffError(PAID_SEARCH_OFF);
   const { spent, cap, reserve } = await llmSpentToday(db);
   if (spent >= cap) throw new LlmBudgetError(`daily AI budget reached (USD ${spent.toFixed(2)} of ${cap.toFixed(2)})`);
-  if (!req.priority && spent >= cap - reserve) throw new LlmBudgetError(`daily AI budget reached for routine work (USD ${spent.toFixed(2)} of ${cap.toFixed(2)}; USD ${reserve.toFixed(2)} kept for buyers waiting on supplier searches)`);
+  // The buyer-search reserve only matters while those searches may be paid (fallback or on); with 'off' they cost nothing.
+  if (!req.priority && paidSearchMode(env) !== 'off' && spent >= cap - reserve) throw new LlmBudgetError(`daily AI budget reached for routine work (USD ${spent.toFixed(2)} of ${cap.toFixed(2)}; USD ${reserve.toFixed(2)} kept for buyers waiting on supplier searches)`);
   const client = clientFactory(env);
   const res = await client.beta.messages.create({
     model: llmModel(env),
