@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.35 — 22 Dec 2026 — One search scope for every agent search
+- D21w Owner 22 Dec 13:46 UTC (repeated): never a 2-3 country search; all products and trades except hazardous ones. Audit of the buyer, supplier and consultant searches:
+  - Buyer outreach and A37's buyer/partner/consultant search used a country list stored in settings (a copy made by migration 0073). It now always uses the shared rule OUTREACH_EMAIL_COUNTRIES from @gacp/core; a stored list is ignored.
+  - A20 supplier search went round 12 fixed regions (EU and China among them, which we can't email). It now goes round every emailable country, one a day. Kept on purpose: the US dropshipping turn (US shop delivery) and the India exporters turn (India sourcing desk, GMV strategy).
+  - The excluded trades (PR 86) were not enforced anywhere. New excludedTrade() in @gacp/core (words and NAICS codes): such companies never become prospects (crawler, Wikidata refill, SAM import) and are never emailed (buyer and supplier streams). Banks stay possible buyers: financial products are excluded as something we source.
+- Daily report item 13: countries and trades searched and emailed yesterday, the top country's share, and a WARNING when one country is over half.
+- Tests: apps/worker/test/search-scope.int.test.ts.
 ## 0.12.34 — 22 Dec 2026 — MATEST test groups
 - D21v MATEST's main test groups (MATEST via the owner, 22 Dec): destructive, non-destructive, SEM/TEM/XRD, material characterization, electrical and mechanical property testing; other tests on request. /partners/matestlab shows the groups and XRD. Testing emails name the groups that suit each industry, add "Other tests are available on request", and no longer name standards (ASTM/ISO/...). Two new families: ceramics/glass/composites and any manufacturer (general groups). 100 a day, no price or turnaround, unchanged.
 

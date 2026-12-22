@@ -20,7 +20,7 @@ import { buyerOutreach } from './buyer-outreach.js';
 import { a37AiShare, awardsWaiting } from './ai-share.js';
 import { demandTopics } from './demand-topics.js';
 import { matchSellersToRfqs } from './seller-match.js';
-import { tradeSectorFor, TRADE_SECTORS } from '@gacp/core';
+import { tradeSectorFor, TRADE_SECTORS, OUTREACH_EMAIL_COUNTRIES, countryName } from '@gacp/core';
 import { respondingSectors } from './reply-supplier-search.js';
 
 const day = (d: Date) => d.toISOString().slice(0, 10);
@@ -103,8 +103,9 @@ Answer with JSON only: {"items":[{"name":"...","url":"https://official-site","ki
 
 // Owner mandate 17 Dec 2026: discover partners continuously. Owner 17 Dec 10:57 UTC: target buyers and suppliers all over the world.
 // One focus and one region per day so the list stays varied. Dropship stays US-based (US shop delivery, owner item 10).
-export const REGIONS = ['the United States', 'the United Kingdom and Ireland', 'the European Union', 'India', 'China, Hong Kong and Taiwan', 'Southeast Asia',
-  'Canada', 'Australia and New Zealand', 'the Middle East (UAE, Saudi Arabia, Turkey)', 'Latin America (Mexico, Brazil and others)', 'Japan and South Korea', 'Africa'];
+// Owner 22 Dec 13:46 UTC (repeated): never 2-3 countries. The supplier search goes round every country we may email (the shared
+// rule in @gacp/core: the whole world except Pakistan, sanctioned, EU/EEA and opt-in-law markets), one a day, instead of 12 fixed regions.
+export const REGIONS: string[] = OUTREACH_EMAIL_COUNTRIES.map((c) => countryName(c));
 // OWNER STANDING RULE 21 Dec 12:42 UTC: suppliers of EVERY trade and item; A20 takes a different trade sector each day (TRADE_SECTORS).
 const FOCUS: { kind: ProspectKind; ask: (region: string, sector: string) => string }[] = [
   { kind: 'dropship', ask: () => 'US-based dropshipping suppliers or wholesale platforms with a reseller API or product feed that ship to US customers from US warehouses within about 7 days' },
@@ -124,7 +125,7 @@ const FOCUS: { kind: ProspectKind; ask: (region: string, sector: string) => stri
  */
 export function discoveryFocus(now: Date, turn = Math.floor(now.getTime() / 86_400_000)) {
   const i = turn % FOCUS.length; const cycle = Math.floor(turn / FOCUS.length);
-  const focus = FOCUS[i]!; const region = focus.kind === 'dropship' ? 'the United States' : /^export-oriented manufacturers in India/.test(focus.ask('', '')) ? 'India' : REGIONS[turn % REGIONS.length]!;
+  const focus = FOCUS[i]!; const region = focus.kind === 'dropship' ? countryName('US') : /^export-oriented manufacturers in India/.test(focus.ask('', '')) ? countryName('IN') : REGIONS[turn % REGIONS.length]!;
   return { kind: focus.kind, region, ask: focus.ask(region, tradeSectorFor(cycle + i * Math.floor(TRADE_SECTORS.length / FOCUS.length))) };
 }
 

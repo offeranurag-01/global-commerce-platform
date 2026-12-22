@@ -90,7 +90,7 @@ describe('supplier outreach rules', () => {
   });
   it('A20 discovery rotates through every region and every focus; dropship stays US (US delivery)', () => {
     const seen = new Set<string>(); const day = 86_400_000;
-    for (let d = 0; d < 8 * REGIONS.length; d++) { const f = discoveryFocus(new Date(d * day)); seen.add(`${f.kind}|${f.region}`); if (f.kind === 'dropship') expect(f.region).toBe('the United States'); }
+    for (let d = 0; d < 8 * REGIONS.length; d++) { const f = discoveryFocus(new Date(d * day)); seen.add(`${f.kind}|${f.region}`); if (f.kind === 'dropship') expect(f.region).toBe('United States'); }
     expect(new Set([...seen].map((x) => x.split('|')[1])).size).toBe(REGIONS.length);
     expect(seen.has('manufacturer|India')).toBe(true); // India sourcing desk gets its own supplier turn (GMV strategy)
     // 22 Dec: Indian exporters reach every trade sector (fresh fruit and vegetables included), on topic days too.

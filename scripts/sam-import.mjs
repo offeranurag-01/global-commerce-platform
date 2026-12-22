@@ -21,6 +21,8 @@ import { createRequire } from 'node:module';
 export function classifyNaics(code) {
   const n = String(code ?? '').trim();
   if (!/^\d{6}$/.test(n)) return null;
+  // Owner 22 Dec 13:46 UTC: all trades except hazardous ones (same codes as EXCLUDED_NAICS in packages/core/src/trade-sectors.ts).
+  if (/^(332992|332993|332994|336992|325920|3122|424940|459991)/.test(n)) return null;
   if (/^(3221|3222|32611|32616)/.test(n)) return { role: 'supplier', segment: 'packaging buyers' };
   if (/^(313|314|315|316)/.test(n)) return { role: 'supplier', segment: 'textiles and apparel brands' };
   if (/^(3341|3342|3344|3346|4234)/.test(n)) return { role: 'supplier', segment: 'electronics components buyers' };
@@ -60,6 +62,7 @@ export function parseSamLine(line) {
   try { host = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`).hostname.replace(/^www\./, '').toLowerCase(); } catch { return null; }
   if (!host.includes('.') || /\.(gov|mil|edu)$/.test(host) || /(^|\.)(facebook|linkedin|instagram|twitter|x|yelp|google|wixsite|godaddysites)\.com$/.test(host)) return null;
   const codes = [primary, ...String(naicsString ?? '').split('~').map((x) => x.replace(/[^0-9].*$/, ''))].filter(Boolean);
+  if (/^(332992|332993|332994|336992|325920|3122|424940|459991)/.test(String(primary ?? '').trim())) return null; // excluded trade
   const cls = codes.map(classifyNaics).find(Boolean);
   if (!cls) return null;
   const name = (String(dba ?? '').trim() || String(legal ?? '').trim()).slice(0, 160);

@@ -14,7 +14,7 @@ import { plainCategories } from './naics.js';
 import { a37AiShare, awardsWaiting } from './ai-share.js';
 import { domainAcceptsMail, sendRunsLeft, holdRamp, linearCap, mailboxRoom, rampHealthProblem, sentYesterday, streamHealth, THROTTLE, type LinearRamp, type RampHealth, type RampHold } from './ramp.js';
 import { llmComplete, llmConfigured, outreachStopToken, parseJsonFromText, sendMail, smtpConfig, syncDueCatalogFeeds } from '@gacp/db';
-import { OUTREACH_BLOCKED_TLDS, OUTREACH_EMAIL_COUNTRIES, outreachSubject } from '@gacp/core';
+import { OUTREACH_BLOCKED_TLDS, OUTREACH_EMAIL_COUNTRIES, excludedTrade, outreachSubject } from '@gacp/core';
 import type { AgentContext } from '../context.js';
 
 export interface OutreachSettings { enabled: boolean; startDate: string; ramp: number[]; rampStepDays: number; followUpDays: number[]; postalAddress: string; signature: string; linear?: LinearRamp; health?: RampHealth; rampHeld?: RampHold | null }
@@ -182,9 +182,10 @@ export async function supplierOutreach(ctx: AgentContext, opts: { lookUp?: boole
       ORDER BY p.created_at LIMIT $1`, [quota - follow.length - fresh.length, fresh.map((f) => f.id), OUTREACH_EMAIL_COUNTRIES, OUTREACH_BLOCKED_TLDS])).rows);
   }
 
-  let sent = 0, failed = 0, noMx = 0;
+  let sent = 0, failed = 0, noMx = 0, excluded = 0;
   for (const p of [...follow, ...fresh].slice(0, quota)) {
     const to = String(p.contact_email);
+    if (Number(p.next_step) === 0 && excludedTrade([p.name, ...(p.categories ?? [])].join(' '))) { excluded++; await ctx.db.query(`UPDATE partner_prospects SET status='not_suitable', updated_at=now() WHERE id=$1 AND status='prospect'`, [p.id]); continue; }
     if (Number(p.next_step) === 0 && !(await domainAcceptsMail(to))) { noMx++; await ctx.db.query(`UPDATE partner_prospects SET status='not_suitable', updated_at=now() WHERE id=$1 AND status='prospect'`, [p.id]); continue; }
     const m = composeOutreach({ name: p.name, host: p.host, kind: p.kind, categories: p.categories ?? [], country_code: p.country_code, discovered_by: p.discovered_by }, Number(p.next_step), s, ctx.env, to);
     const log = (await ctx.db.query(`INSERT INTO outreach_log (prospect_id, direction, subject, body, status, created_by, to_email, step) VALUES ($1,'out',$2,$3,'draft','A37',$4,$5) RETURNING id`,
@@ -209,7 +210,7 @@ export async function supplierOutreach(ctx: AgentContext, opts: { lookUp?: boole
     }
   }
   await ctx.setState({ lastOutreachAt: ctx.now.toISOString(), cap, sentToday: sentToday + sent });
-  return { cap, sentToday: sentToday + sent, sent, failed, followUps: follow.length, newProspects: fresh.length, contactsFound: looked, skippedNoMailDomain: noMx };
+  return { cap, sentToday: sentToday + sent, sent, failed, followUps: follow.length, newProspects: fresh.length, contactsFound: looked, skippedNoMailDomain: noMx, skippedExcludedTrade: excluded };
 }
 
 /** Called by A18 for each inbound email: a reply from a contacted supplier is logged, marks it "replied" and stops follow-ups. */

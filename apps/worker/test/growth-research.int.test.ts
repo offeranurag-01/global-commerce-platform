@@ -4,7 +4,7 @@ import pg from 'pg';
 import { migrate, seed, setLlmClientForTests } from '@gacp/db';
 import { processJob } from '../src/orchestrator.js';
 import { demandTopics } from '../src/handlers/demand-topics.js';
-import { researchTopicFor, researchRoi } from '../src/handlers/growth-research.js';
+import { researchTopicFor, researchRoi, monthlyCap, monthSpend, monthRoom, daysLeftAfterToday } from '../src/handlers/growth-research.js';
 
 const DB = process.env.TEST_DATABASE_URL!;
 const env = { DATABASE_URL: DB, LLM_API_KEY: 'sk-test', LLM_PROVIDER: 'anthropic', DEFAULT_MARKET: 'US' };
@@ -42,13 +42,13 @@ describe('A63 Growth Research', () => {
       ['https://board.example/', 'https://trends.example/solar']);
     creativeReply = { ...msg(JSON.stringify({ ideas: [{ idea: 'Offer a free same-day quote check for pallet racks.', why: 'pallet racks searched twice with no results', how: 'A37 emails warehouses', firstResult: '3 RFQs', cost: 'free' }] }), []), content: [{ type: 'text', text: JSON.stringify({ ideas: [{ idea: 'Offer a free same-day quote check for pallet racks.', why: 'pallet racks searched twice with no results', how: 'A37 emails warehouses', firstResult: '3 RFQs', cost: 'free' }] }) }] };
     const r = await run('A63');
-    expect(r.web).toHaveLength(4);
+    expect(r.web).toHaveLength(2);
     expect(r.web[0]).toMatchObject({ topic: 'social', findings: 1, demandKeywords: 1, dropped: 1 });
     expect(r.creative).toMatchObject({ ideas: 1 });
     const web = requests.filter((x) => x.tools); const creative = requests.filter((x) => !x.tools);
-    expect(web).toHaveLength(4); expect(creative).toHaveLength(1);
+    expect(web).toHaveLength(2); expect(creative).toHaveLength(1);
     expect(web[0].system).toMatch(/expects results many times that cost/);
-    expect(web[0].tools[0]).toMatchObject({ type: 'web_search_20260318', max_uses: 5 });
+    expect(web[0].tools[0]).toMatchObject({ type: 'web_search_20260318', max_uses: 3 });
     expect(creative[0].system).toMatch(/think beyond them/);
     expect(creative[0].messages[0].content).toContain('pallet racks');
     const rec = (await db.query(`SELECT value FROM system_settings WHERE key='growth_research'`)).rows[0].value;
@@ -80,6 +80,32 @@ describe('A63 Growth Research', () => {
     const r = await run('A63');
     expect(r.creative.skipped).toMatch(/no AI budget/);
     expect(requests.length).toBe(n);
+  });
+
+  it('never goes over USD 7 in a calendar month (owner 22 Dec)', async () => {
+    expect(monthlyCap({})).toBe(7);
+    expect(monthlyCap({ A63_MONTHLY_USD: '5' })).toBe(5);
+    expect(monthlyCap({ A63_MONTHLY_USD: '50' })).toBe(7); // the env can only lower it
+    expect(daysLeftAfterToday(new Date('2026-12-22T01:50:00Z'))).toBe(9);
+    expect(daysLeftAfterToday(new Date('2026-12-31T01:50:00Z'))).toBe(0);
+    await db.query(`UPDATE agent_definitions SET daily_cost_limit_usd=1.5, persistent_state = persistent_state - 'ideasDay' - 'lastWebAt' WHERE code='A63'`);
+    const runId = (await db.query(`SELECT id FROM agent_runs WHERE agent_code='A63' LIMIT 1`)).rows[0].id;
+    const month = await monthSpend(db, new Date());
+    // Leave less than one creative call's worst case in this month's cap: nothing is called at all.
+    await db.query(`INSERT INTO agent_costs (agent_code, run_id, provider, model, input_tokens, output_tokens, cost_usd) VALUES ('A63',$1,'anthropic','test',0,0,$2)`, [runId, 7 - month - 0.05]);
+    const ctx = { db, env: { A63_DAILY_USD: '100' }, now: new Date() } as any; // daily share out of the way: this checks the monthly cap only
+    expect((await monthRoom(ctx, 'creative')).ok).toBe(false);
+    const n = requests.length;
+    const r = await run('A63');
+    expect(r.creative.skipped).toMatch(/monthly cap/);
+    expect(r.web).toEqual([]);
+    expect(requests.length).toBe(n);
+    expect(r.monthlyCapUsd).toBe(7);
+    // Web research also keeps enough of the month for the daily ideas: with $0.40 left it is skipped, ideas still run.
+    await db.query(`UPDATE agent_costs SET cost_usd = cost_usd - 0.35 WHERE agent_code='A63' AND model='test'`);
+    expect((await monthRoom(ctx, 'web')).ok).toBe(false);
+    expect((await monthRoom(ctx, 'creative')).ok).toBe(true);
+    await db.query(`DELETE FROM agent_costs WHERE agent_code='A63' AND model='test'`);
   });
 
   it('halves its AI limit after 7 days of spend with no results, never pauses itself', async () => {

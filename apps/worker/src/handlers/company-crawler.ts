@@ -11,7 +11,7 @@
  */
 import { naicsTitle, plainCategories } from './naics.js';
 import { promises as dns } from 'node:dns';
-import { OUTREACH_COLLECT_COUNTRIES, OUTREACH_EMAIL_COUNTRIES, OUTREACH_NEVER, canCollectCountry } from '@gacp/core';
+import { OUTREACH_COLLECT_COUNTRIES, OUTREACH_EMAIL_COUNTRIES, OUTREACH_NEVER, canCollectCountry, excludedTrade } from '@gacp/core';
 import type { AgentContext } from '../context.js';
 import { acceptableContactEmail } from './outreach.js';
 
@@ -232,7 +232,7 @@ export async function refillCandidates(ctx: AgentContext, minQueued = 1500, page
     }
     for (const c of rows) {
       if (!canCollectCountry(country)) continue;
-      const cls = classifyIndustry(c.industry); if (!cls) continue;
+      const cls = classifyIndustry(c.industry); if (!cls || excludedTrade(`${c.name} ${c.industry}`)) continue;
       let host: string; try { host = new URL(c.website).hostname.replace(/^www\./, '').toLowerCase(); } catch { continue; }
       const r = await ctx.db.query(`INSERT INTO company_candidates (source, external_id, name, website, host, country_code, industry, role, segment)
         VALUES ('wikidata',$1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING`, [c.id, c.name.slice(0, 160), `https://${host}`, host, country, c.industry.slice(0, 120), cls.role, cls.segment]);
@@ -254,6 +254,9 @@ export function sourceUrl(c: { source: string; external_id: string }): string {
 
 /** Store one crawl result: the candidate's status, and a buyer or supplier prospect when a published email was found. */
 export async function saveCrawlResult(db: AgentContext['db'], c: Record<string, any>, r: CrawlResult): Promise<'buyer' | 'supplier' | null> {
+  // Owner 22 Dec 13:46 UTC: every trade except the excluded (hazardous) ones; such companies never become prospects.
+  const banned = excludedTrade([c.name, c.industry, c.segment].join(' '));
+  if (banned) { await db.query(`UPDATE company_candidates SET status='skipped', note=$2, checked_at=now() WHERE id=$1`, [c.id, `excluded trade: ${banned}`]); return null; }
   await db.query(`UPDATE company_candidates SET status=$2, contact_email=$3, contact_source=$4, note=$5, checked_at=now() WHERE id=$1`, [c.id, r.status, r.email ?? null, r.page ?? null, r.note ?? null]);
   if (r.status !== 'found') return null;
   // 22 Dec: name the real line of business (NAICS subsector words), never "NAICS 332710, CA".
