@@ -1,5 +1,8 @@
 # Project status
 
+## 22 Dec 2026 — 0.12.26 A18 bounce suppression
+- PR 79 merged (ca01037). A18 (after PR 80's loader fix) now passes mailer-daemon reports to recordBounceReport; permanent failures suppress the address.
+
 ## 22 Dec 2026 — 0.12.25 more crawling, NAICS words, bounces, overpaying check
 A37 crawl-only runs at :05/:35/:50 (own server). NAICS codes shown as industry words. "Are you overpaying?" checker on /rfq/analyse#check. recordBounceReport ready for A18. Reply tracking depends on A18 imapflow fix (build thread).
 
