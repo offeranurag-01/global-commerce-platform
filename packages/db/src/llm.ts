@@ -71,7 +71,9 @@ export async function llmSpentToday(db: Pick<pg.Pool, 'query'>, env: Env = proce
       coalesce((SELECT count(*) FROM reply_supplier_searches WHERE status='pending'), 0)::int pending,
       coalesce((SELECT count(*) FROM reply_supplier_searches WHERE status IN ('searched','no_product','failed') AND searched_at >= date_trunc('day', now())), 0)::int done`)).rows[0];
   const waiting = Math.max(0, Math.min(r.pending, REPLY_SEARCHES_PER_DAY - r.done));
-  return { spent: r.spent, cap: Math.min(r.cap, hardCap(env)), reserve: waiting * PRIORITY_RESERVE_PER_SEARCH_USD };
+  const cap = Math.min(r.cap, hardCap(env));
+  // At most half the cap is held for waiting buyer searches, so routine work (A63, A25, site features) is never fully starved.
+  return { spent: r.spent, cap, reserve: Math.min(waiting * PRIORITY_RESERVE_PER_SEARCH_USD, cap / 2) };
 }
 
 export interface LlmResult { text: string; model: string; inputTokens: number; outputTokens: number; costUsd: number; webSearches: number; sources: { url: string; title: string }[]; stopReason: string | null }
