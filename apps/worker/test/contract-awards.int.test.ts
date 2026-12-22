@@ -87,7 +87,7 @@ describe('contract-award winners (owner 22 Dec)', () => {
     await db.query(`UPDATE buyer_prospects SET created_at = now() - interval '5 days' WHERE host='older.example'`);
     await db.query(`UPDATE system_settings SET value = value || '{"ramp":[1]}'::jsonb WHERE key='buyer_outreach'`);
     sent.length = 0;
-    const r = await buyerOutreach(ctx(new Date('2026-12-22T22:30:00Z'), { ...env, LLM_API_KEY: '' })) as any;
+    const r = await buyerOutreach(ctx(new Date('2026-12-22T22:50:00Z'), { ...env, LLM_API_KEY: '' })) as any;
     expect(r.sent).toBe(1);
     expect(sent[0].to).toBe('sales@saltworks.example');
     expect(sent[0].subject).toBe('Your contract: Road gritting salt 2027');

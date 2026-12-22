@@ -17,7 +17,7 @@ import { saveProspects, draftBusinessQuotes, type ProspectKind } from './procure
 import { rfqSupplierAlerts } from './rfq-alerts.js';
 import { supplierOutreach, acceptableContactEmail } from './outreach.js';
 import { buyerOutreach } from './buyer-outreach.js';
-import { a37AiShare } from './ai-share.js';
+import { a37AiShare, awardsWaiting } from './ai-share.js';
 import { demandTopics } from './demand-topics.js';
 import { matchSellersToRfqs } from './seller-match.js';
 import { tradeSectorFor, TRADE_SECTORS } from '@gacp/core';
@@ -207,8 +207,12 @@ export const partnershipMarketing: AgentHandler = async (ctx) => {
   // addresses (free, no AI, no emails). The :20 run does everything below, as before.
   const m = ctx.now.getUTCMinutes();
   if (ctx.trigger === 'schedule' && (m < 15 || m >= 30)) {
+    // 22 Dec: these runs also send (no AI, no discovery), so one cut or slow run no longer loses an hour of emails.
+    const sendNow = sendWindow(ctx.now);
+    const outreach = sendNow ? await supplierOutreach(ctx, { lookUp: false }).catch(async (e) => { await ctx.log('warn', 'supplier outreach failed', { error: (e as Error).message }); return { error: (e as Error).message }; }) : null;
+    const buyers = sendNow ? await buyerOutreach(ctx, { send: true, discover: false }).catch(async (e) => { await ctx.log('warn', 'buyer outreach failed', { error: (e as Error).message }); return { error: (e as Error).message }; }) : null;
     const crawl = await crawlCandidates(ctx).catch(async (e) => { await ctx.log('warn', 'company crawl failed', { error: (e as Error).message }); return null; });
-    return { crawlOnly: true, crawl };
+    return { crawlOnly: true, outreach, buyers, crawl };
   }
   // Supplier outreach every run (hourly, US business hours); the weekly creator/blog research once a week (Tuesday from 21:00 UTC).
   // 21 Dec: A37 runs every hour, every day (owner: all agents 24/7). Emails go out only in the business-hours window; outside it
@@ -216,7 +220,8 @@ export const partnershipMarketing: AgentHandler = async (ctx) => {
   const window = sendWindow(ctx.now);
   // Owner 21 Dec 12:58 UTC: buyers that sell what a real RFQ asks for become supplier prospects (matched sellers are emailed first).
   const sellerMatch = await matchSellersToRfqs(ctx).catch(async (e) => { await ctx.log('warn', 'RFQ seller match failed', { error: (e as Error).message }); return null; });
-  const outreach = window ? await supplierOutreach(ctx) : { skipped: 'outside the sending window (06-22 UTC)' };
+  // 22 Dec: a supplier-stream error no longer stops the buyer stream.
+  const outreach = window ? await supplierOutreach(ctx).catch(async (e) => { await ctx.log('warn', 'supplier outreach failed', { error: (e as Error).message }); return { error: (e as Error).message }; }) : { skipped: 'outside the sending window (06-22 UTC)' };
   // Buyer outreach (owner item 6, approved 17 Dec 2026: 25 a day worldwide, no EU). A failure here never stops supplier outreach.
   const buyers = await buyerOutreach(ctx, { send: window }).catch(async (e) => { await ctx.log('warn', 'buyer outreach failed', { error: (e as Error).message }); return { error: (e as Error).message }; });
   const st = await ctx.getState<{ lastResearchAt?: string; ideasTried?: string; ideasTries?: number; ideasDone?: string }>();
@@ -224,7 +229,8 @@ export const partnershipMarketing: AgentHandler = async (ctx) => {
   // A failed attempt (e.g. AI credit ran out) is retried next hour; at most 3 tries a day.
   const tries = st.ideasTried === day(ctx.now) ? (st.ideasTries ?? 1) : 0;
   // A37 is never budget-paused (its free crawler and emails keep going), so every AI step checks A37's own share first.
-  const aiRoom = async () => llmConfigured(ctx.env) && (await a37AiShare(ctx)).room;
+  // 22 Dec: contract winners waiting for a lookup keep USD 0.25 of A37's AI share; the daily ideas and creator research use the rest.
+  const aiRoom = async () => llmConfigured(ctx.env) && (await a37AiShare(ctx, await awardsWaiting(ctx.db))).room;
   const ideas = st.ideasDone === day(ctx.now) || tries >= 3 || !(await aiRoom()) ? undefined
     : await ctx.setState({ ideasTried: day(ctx.now), ideasTries: tries + 1 }).then(() => growthIdeas(ctx)).then(async (r) => { await ctx.setState({ ideasDone: day(ctx.now) }); return r; }).catch(async (e) => { await ctx.log('warn', 'growth ideas failed', { error: (e as Error).message }); return { error: (e as Error).message }; });
   const due = ctx.now.getUTCDay() === 2 && ctx.now.getUTCHours() >= 21 && (!st.lastResearchAt || ctx.now.getTime() - new Date(st.lastResearchAt).getTime() > 6 * 86_400_000);

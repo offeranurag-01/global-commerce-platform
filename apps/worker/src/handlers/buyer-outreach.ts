@@ -15,12 +15,12 @@ import { plainCategories } from './naics.js';
 import { llmComplete, llmConfigured, outreachStopToken, parseJsonFromText, sendMail, smtpConfig } from '@gacp/db';
 import { TRADE_SECTORS, tradeSectorBuyers, OUTREACH_EMAIL_COUNTRIES, OUTREACH_MAJOR_MARKETS, canEmailCountry, outreachSubject } from '@gacp/core';
 import type { AgentContext } from '../context.js';
-import { a37AiShare } from './ai-share.js';
+import { a37AiShare, awardsWaiting } from './ai-share.js';
 import { demandTopics, EXPLORE } from './demand-topics.js';
 import { crawlCandidates, pageShowsEmail, refillCandidates } from './company-crawler.js';
 import { awardEmail, collectAwards, resolveAwardWinners, type AwardInfo } from './contract-awards.js';
 import { TESTING_DAILY, TESTING_SQL_RE, testingEmail, testingFamily, type TestingFamily } from './testing-stream.js';
-import { holdRamp, linearCap, mailboxRoom, rampHealthProblem, sentYesterday, streamHealth, THROTTLE, type LinearRamp, type RampHealth, type RampHold } from './ramp.js';
+import { domainAcceptsMail, sendRunsLeft, holdRamp, linearCap, mailboxRoom, rampHealthProblem, sentYesterday, streamHealth, THROTTLE, type LinearRamp, type RampHealth, type RampHold } from './ramp.js';
 import { acceptableContactEmail, dailyCap, type OutreachSettings } from './outreach.js';
 
 export interface BuyerOutreachSettings extends OutreachSettings {
@@ -209,8 +209,8 @@ async function discoverBuyers(ctx: AgentContext, s: BuyerOutreachSettings, campa
   return added;
 }
 
-export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean } = {}): Promise<Record<string, unknown>> {
-  const send = opts.send !== false;
+export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean; discover?: boolean } = {}): Promise<Record<string, unknown>> {
+  const send = opts.send !== false; const discover = opts.discover !== false;
   const s = await settings(ctx);
   if (!s?.enabled) return { skipped: 'buyer outreach disabled in system_settings.buyer_outreach' };
   if (!s.postalAddress) return { skipped: 'no postal address set (required in every email)' };
@@ -224,9 +224,9 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean } 
     if (send && await mailboxRoom(ctx, s.health) <= 0) return { cap, sent: 0, skipped: 'mailbox 24-hour limit reached (250 kept for replies)' };
   }
   const sentToday = Number((await ctx.db.query(`SELECT count(*) n FROM outreach_log WHERE direction='out' AND status='sent' AND buyer_prospect_id IS NOT NULL AND sent_at >= date_trunc('day', now())`)).rows[0].n);
-  const hour = ctx.now.getUTCHours(); const runsLeft = Math.max(1, 22 - Math.max(6, hour) + 1);
+  const runsLeft = sendRunsLeft(ctx.now);
   const quota = send ? Math.max(0, Math.min(cap - sentToday, Math.ceil((cap - sentToday) / runsLeft))) : 0;
-  if (send && quota <= 0) return { cap, sentToday, sent: 0 };
+  if (send && quota <= 0 && !discover) return { cap, sentToday, sent: 0 };
 
   const follow = (await ctx.db.query(`
     SELECT p.id, p.name, p.audience, p.needs, p.sells, p.segment, p.contact_email, p.country_code, p.award_id, last.step + 1 next_step, last.campaign FROM buyer_prospects p
@@ -254,39 +254,10 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean } 
   const testingSent = Number((await ctx.db.query(`SELECT count(*) n FROM outreach_log WHERE campaign='testing' AND direction='out' AND status='sent' AND step=0 AND sent_at > now() - interval '24 hours'`)).rows[0].n);
   let testingRoom = testingSent < TESTING_DAILY;
   let fresh = (await ctx.db.query(freshSql, [Math.max(0, quota - follow.length), s.countries, campaignKeys, partnerRoom, testingRoom, TESTING_SQL_RE])).rows;
-  let discovered = 0; let crawlStats: Record<string, number> | null = null; let discoveryError: string | null = null;
-  // Free first (owner 17 Dec 17:49 UTC): open company data + each company's own contact page, no AI cost. 21 Dec: the crawler
-  // runs on EVERY run (it used to wait for the AI discovery gate, so 30,000 queued companies got ~40 crawls in 3 days).
-  // Owner 22 Dec: companies that just won a public goods or works contract (known, current need) come before registry companies.
-  const awards = await collectAwards(ctx).catch(async (e) => { await ctx.log('warn', 'contract awards failed', { error: (e as Error).message }); return null; });
-  const winners = await resolveAwardWinners(ctx).catch(async (e) => { await ctx.log('warn', 'award winner lookup failed', { error: (e as Error).message }); return null; });
-  if (winners?.prospects) fresh = (await ctx.db.query(freshSql, [Math.max(0, quota - follow.length), s.countries, campaignKeys, partnerRoom, testingRoom, TESTING_SQL_RE])).rows;
-  const refill = await refillCandidates(ctx).catch(async (e) => { await ctx.log('warn', 'company source refill failed', { error: (e as Error).message }); return { added: 0 }; });
-  const crawl = await crawlCandidates(ctx).catch(async (e) => { await ctx.log('warn', 'company crawl failed', { error: (e as Error).message }); return { crawled: 0, found: 0, buyers: 0, suppliers: 0 }; });
-  discovered = crawl.buyers;
-  crawlStats = { ...crawl, sourced: refill.added };
-  const st = await ctx.getState<{ lastBuyerDiscoveryAt?: string }>();
-  // Owner 21 Dec 12:59 UTC: discovery never stops at a number (1,000 fresh addresses a day is a floor); only sending is capped.
-  if (!st.lastBuyerDiscoveryAt || ctx.now.getTime() - new Date(st.lastBuyerDiscoveryAt).getTime() > 50 * 60_000) {
-    await ctx.setState({ lastBuyerDiscoveryAt: ctx.now.toISOString() });
-    const failed = async (e: unknown) => { discoveryError = (e as Error).message.slice(0, 160); await ctx.log('warn', 'buyer discovery failed', { error: discoveryError }); return 0; };
-    // 21 Dec: the crawler only finds US companies (SAM data) in our seven categories, so it starved the campaigns
-    // (paper, testing, packaging): a live campaign short of prospects now gets its own search every run.
-    // A37's AI calls stay inside its own daily share (ai-share.ts); the free crawler and the emails never stop for it.
-    const ai = await a37AiShare(ctx);
-    if (!ai.room) discoveryError = `A37 AI share for today used (USD ${ai.spent.toFixed(2)} of ${ai.share.toFixed(2)})`;
-    // 21 Dec (owner: "don't stop on any fixed products and services"): the hourly AI search takes turns between
-    // a short campaign, a real demand topic (searches/requests/gaps we couldn't fill) and open exploration of any product or service.
-    if (ai.room) {
-      const focus = await openFocus(ctx, s, campaigns);
-      discovered += await discoverBuyers(ctx, s, campaigns, focus ?? undefined).catch(failed);
-    }
-  }
-  if (discovered && follow.length + fresh.length < quota) fresh = (await ctx.db.query(freshSql, [Math.max(0, quota - follow.length), s.countries, campaignKeys, partnerRoom, testingRoom, TESTING_SQL_RE])).rows;
-
-  let sent = 0, failed = 0;
+  let sent = 0, failed = 0, noMx = 0;
   for (const p of [...follow, ...fresh].slice(0, quota)) {
     const to = String(p.contact_email);
+    if (Number(p.next_step) === 0 && !(await domainAcceptsMail(to))) { noMx++; await ctx.db.query(`UPDATE buyer_prospects SET status='not_suitable', updated_at=now() WHERE id=$1 AND status='prospect'`, [p.id]); continue; }
     // A follow-up stays in the campaign of the first email; a first email joins a live campaign that matches the prospect.
     const camp = Number(p.next_step) > 0 ? (p.campaign ? allCampaigns.find((c) => c.id === p.campaign) ?? null : null) : campaignFor(campaigns, p);
     const award = p.award_id ? (await ctx.db.query(`SELECT source, title, buyer_name, awarded_on, notice_url, category FROM contract_awards WHERE id=$1`, [p.award_id])).rows[0] as AwardInfo | undefined : undefined;
@@ -302,6 +273,10 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean } 
       sent++;
       await ctx.db.query(`UPDATE outreach_log SET status='sent', sent_at=now() WHERE id=$1`, [log]);
       await ctx.db.query(`UPDATE buyer_prospects SET status='contacted', last_contacted_at=now(), updated_at=now() WHERE id=$1 AND status IN ('prospect','contacted')`, [p.id]);
+    } else if (r.status === 'skipped') {
+      // The mailbox's 24-hour limit (or no SMTP): nothing was sent, so the prospect keeps its turn for the next run.
+      await ctx.db.query(`DELETE FROM outreach_log WHERE id=$1`, [log]);
+      break;
     } else {
       failed++;
       await ctx.db.query(`UPDATE outreach_log SET status='failed' WHERE id=$1`, [log]);
@@ -311,7 +286,38 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean } 
       else break;
     }
   }
-  return { cap, sentToday: sentToday + sent, sent, failed, partnerFirstEmails24h: partnerSent, followUps: follow.length, newProspects: fresh.length, discovered, crawl: crawlStats, awards, winners, ...(discoveryError ? { discoveryError } : {}) };
+  // 22 Dec: emails go out FIRST, from prospects already found; the slow work (contract awards, company sources, the crawler,
+  // the AI search) runs after, for the next run. A restart or a long crawl used to cut runs before a single email went out.
+  let discovered = 0; let crawlStats: Record<string, number> | null = null; let discoveryError: string | null = null;
+  // Free first (owner 17 Dec 17:49 UTC): open company data + each company's own contact page, no AI cost. 21 Dec: the crawler
+  // runs on EVERY run (it used to wait for the AI discovery gate, so 30,000 queued companies got ~40 crawls in 3 days).
+  // Owner 22 Dec: companies that just won a public goods or works contract (known, current need) come before registry companies.
+  if (!discover) return { cap, sentToday: sentToday + sent, sent, failed, followUps: follow.length, newProspects: fresh.length, skippedNoMailDomain: noMx };
+  const awards = await collectAwards(ctx).catch(async (e) => { await ctx.log('warn', 'contract awards failed', { error: (e as Error).message }); return null; });
+  const winners = await resolveAwardWinners(ctx).catch(async (e) => { await ctx.log('warn', 'award winner lookup failed', { error: (e as Error).message }); return null; });
+  const refill = await refillCandidates(ctx).catch(async (e) => { await ctx.log('warn', 'company source refill failed', { error: (e as Error).message }); return { added: 0 }; });
+  const crawl = await crawlCandidates(ctx).catch(async (e) => { await ctx.log('warn', 'company crawl failed', { error: (e as Error).message }); return { crawled: 0, found: 0, buyers: 0, suppliers: 0 }; });
+  discovered = crawl.buyers;
+  crawlStats = { ...crawl, sourced: refill.added };
+  const st = await ctx.getState<{ lastBuyerDiscoveryAt?: string }>();
+  // Owner 21 Dec 12:59 UTC: discovery never stops at a number (1,000 fresh addresses a day is a floor); only sending is capped.
+  if (!st.lastBuyerDiscoveryAt || ctx.now.getTime() - new Date(st.lastBuyerDiscoveryAt).getTime() > 50 * 60_000) {
+    await ctx.setState({ lastBuyerDiscoveryAt: ctx.now.toISOString() });
+    const failed = async (e: unknown) => { discoveryError = (e as Error).message.slice(0, 160); await ctx.log('warn', 'buyer discovery failed', { error: discoveryError }); return 0; };
+    // 21 Dec: the crawler only finds US companies (SAM data) in our seven categories, so it starved the campaigns
+    // (paper, testing, packaging): a live campaign short of prospects now gets its own search every run.
+    // A37's AI calls stay inside its own daily share (ai-share.ts); the free crawler and the emails never stop for it.
+    const ai = await a37AiShare(ctx, await awardsWaiting(ctx.db)); // winners waiting keep part of the share for their lookup
+    if (!ai.room) discoveryError = `A37 AI share for today used (USD ${ai.spent.toFixed(2)} of ${ai.share.toFixed(2)})`;
+    // 21 Dec (owner: "don't stop on any fixed products and services"): the hourly AI search takes turns between
+    // a short campaign, a real demand topic (searches/requests/gaps we couldn't fill) and open exploration of any product or service.
+    if (ai.room) {
+      const focus = await openFocus(ctx, s, campaigns);
+      discovered += await discoverBuyers(ctx, s, campaigns, focus ?? undefined).catch(failed);
+    }
+  }
+
+  return { cap, sentToday: sentToday + sent, sent, failed, partnerFirstEmails24h: partnerSent, followUps: follow.length, newProspects: fresh.length, skippedNoMailDomain: noMx, discovered, crawl: crawlStats, awards, winners, ...(discoveryError ? { discoveryError } : {}) };
 }
 
 /**
