@@ -5,7 +5,7 @@ import { migrate, seed, setMailTransportForTests, outreachStopToken, emailPlainT
 import { linearCap } from '../src/handlers/ramp.js';
 import { supplierOutreach, recordOutreachReply, acceptableContactEmail, dailyCap, composeOutreach, inputsLine, recordBounceReport } from '../src/handlers/outreach.js';
 import { saveProspects } from '../src/handlers/procurement.js';
-import { discoveryFocus, REGIONS } from '../src/handlers/ai.js';
+import { discoveryFocus, REGIONS, REGION_GROUPS } from '../src/handlers/ai.js';
 import { TRADE_SECTORS } from '@gacp/core';
 
 const DB = process.env.TEST_DATABASE_URL!;
@@ -90,8 +90,9 @@ describe('supplier outreach rules', () => {
   });
   it('A20 discovery rotates through every region and every focus; dropship stays US (US delivery)', () => {
     const seen = new Set<string>(); const day = 86_400_000;
-    for (let d = 0; d < 8 * REGIONS.length; d++) { const f = discoveryFocus(new Date(d * day)); seen.add(`${f.kind}|${f.region}`); if (f.kind === 'dropship') expect(f.region).toBe('United States'); }
-    expect(new Set([...seen].map((x) => x.split('|')[1])).size).toBe(REGIONS.length);
+    for (let d = 0; d < 8 * REGION_GROUPS.length; d++) { const f = discoveryFocus(new Date(d * day)); seen.add(`${f.kind}|${f.region}`); if (f.kind === 'dropship') expect(f.region).toBe('United States'); }
+    expect(new Set([...seen].map((x) => x.split('|')[1])).size).toBe(REGION_GROUPS.length + 2); // groups of 5 countries, plus the US (dropship) and India (exporters)
+    expect(new Set(REGION_GROUPS.flatMap((g) => g.split(', '))).size).toBe(REGIONS.length); // every country is in a group
     expect(seen.has('manufacturer|India')).toBe(true); // India sourcing desk gets its own supplier turn (GMV strategy)
     // 22 Dec: Indian exporters reach every trade sector (fresh fruit and vegetables included), on topic days too.
     const india = new Set<string>();

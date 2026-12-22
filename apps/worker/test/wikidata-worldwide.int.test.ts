@@ -44,7 +44,7 @@ describe('Wikidata refill goes round the world (22 Dec: 97 companies ever, all U
     expect(asked.every((a) => /LIMIT 50 /.test(decodeURIComponent(a.url)) && a.ua === 'BuySenseBot/1.0 (+https://buysense.online; info@buysense.online)')).toBe(true);
     const next = await refillCandidates(ctx());
     expect(next.countries).toEqual(WIKIDATA_COUNTRIES.slice(3, 6));
-    expect((state.wdOffsets as Record<string, number>)[WIKIDATA_COUNTRIES[0]!]).toBe(-1); // a short page means that country is done
+    expect((await db.query(`SELECT wd_done_at IS NOT NULL done, free_source, last_added FROM country_agents WHERE country_code=$1`, [WIKIDATA_COUNTRIES[0]])).rows[0]).toEqual({ done: true, free_source: 'wikidata', last_added: 1 }); // a short page: that country is done for now
     expect((await db.query(`SELECT count(DISTINCT country_code)::int n FROM company_candidates WHERE source='wikidata'`)).rows[0].n).toBe(6);
   });
 
@@ -80,4 +80,37 @@ describe('send queue: other countries get their turn while buyers are held (coor
     // Sends go in queue order: one per country in turn, so India is second, not 41st.
     expect(sent.map((m) => String(m.to)).indexOf('info@in1.example')).toBe(1);
   });
+});
+
+describe('one agent per country (owner 22 Dec 16:10 UTC)', () => {
+  it('every emailable country has its own agent; the US uses SAM.gov; a country with no free companies is marked for the paid search', async () => {
+    const { ensureCountryAgents } = await import('../src/handlers/company-crawler.js');
+    const { paidCountryAgents } = await import('../src/handlers/ai.js');
+    const { OUTREACH_EMAIL_COUNTRIES } = await import('@gacp/core');
+    await ensureCountryAgents(db);
+    expect((await db.query(`SELECT count(*)::int n FROM country_agents`)).rows[0].n).toBe(OUTREACH_EMAIL_COUNTRIES.length);
+    expect((await db.query(`SELECT free_source FROM country_agents WHERE country_code='US'`)).rows[0].free_source).toBe('sam');
+    // A country whose first Wikidata page is empty: no free source there.
+    await db.query(`UPDATE country_agents SET free_source='none', wd_done_at=now() WHERE country_code='TV'`);
+    const paid = await paidCountryAgents(db);
+    expect(paid!.codes).toHaveLength(5);
+    expect(paid!.codes[0]).toBe('TV'); // countries without a free source get the paid search first
+    expect(paid!.codes).not.toContain('US');
+    expect(paid!.sector.length).toBeGreaterThan(3);
+  });
+
+  it('each run takes the countries whose turn is oldest, so all 194 Wikidata countries are reached in a day', async () => {
+    const { WIKIDATA_COUNTRIES } = await import('../src/handlers/company-crawler.js');
+    await db.query(`UPDATE country_agents SET last_run_at=NULL, wd_done_at=NULL, wd_offset=0`);
+    await db.query(`DELETE FROM company_candidates WHERE source='wikidata'`);
+    state = {}; reply = { status: 200 };
+    const seen = new Set<string>();
+    // 24 h: 24 runs x 3 pages at :20 plus 72 runs x 2 pages = 216 turns.
+    for (let h = 0; h < 24; h++) for (const [m, pages] of [[5, 2], [20, 3], [35, 2], [50, 2]] as const) {
+      const r = await refillCandidates(ctx(new Date(Date.UTC(2026, 11, 23, h, m))), 100_000, pages);
+      for (const c of r.countries ?? []) seen.add(c);
+      await db.query(`UPDATE country_agents SET wd_done_at=NULL`); // keep every country searchable in the test
+    }
+    expect(seen.size).toBe(WIKIDATA_COUNTRIES.length);
+  }, 120_000);
 });

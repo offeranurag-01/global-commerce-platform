@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.12.36 — 22 Dec 2026 — Country agents
+Migration 0081_country_agents.
+- D21x Owner 22 Dec 16:09-16:10 UTC: "all countries search all products, not one country per day"; "make each agent for each country, then you don't have to spend so much". One country agent per emailable country (195; table country_agents), sharing A37/A20's code and scheduler:
+  - Free first: the Wikidata refill now runs in every 15-minute A37 run (2 pages at :05/:35/:50, 3 at :20; ~216 country turns a day for 194 Wikidata countries; the US uses SAM.gov). Each run takes the countries whose turn is oldest; a country whose first page is empty is marked "none" (no free source). Queue limit 1,500 → 6,000.
+  - Paid (inside the existing AI cap): one A20 search now covers 5 countries (same cost), countries without a free source first, each with its own trade-sector turn; a full round of every country is 39 searches instead of 195.
+  - Admin → Procurement → Country agents: per country the free source, last run, companies added, sectors covered, companies with email, paid searches and last paid sector.
+- Tests: wikidata-worldwide (country agents, 24-hour coverage), outreach (A20 groups).
+
 ## 0.12.35 — 22 Dec 2026 — One search scope for every agent search
 - D21w Owner 22 Dec 13:46 UTC (repeated): never a 2-3 country search; all products and trades except hazardous ones. Audit of the buyer, supplier and consultant searches:
   - Buyer outreach and A37's buyer/partner/consultant search used a country list stored in settings (a copy made by migration 0073). It now always uses the shared rule OUTREACH_EMAIL_COUNTRIES from @gacp/core; a stored list is ignored.

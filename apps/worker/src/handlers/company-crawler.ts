@@ -201,25 +201,38 @@ export const SOURCE_COUNTRIES = OUTREACH_COLLECT_COUNTRIES;
  * draining the US first (thousands of Wikidata pages) kept every crawl US-only. Collect-only countries wait for the lawyer. */
 export const WIKIDATA_COUNTRIES = OUTREACH_EMAIL_COUNTRIES.filter((c) => c !== 'US');
 export const WIKIDATA_PAGE = 50;
+/** 22 Dec: refill keeps going until this many Wikidata companies wait (was 1,500), so every country gets its page each day; the
+ * crawler takes countries in turn, so a deep queue never makes one country wait behind another. */
+export const WIKIDATA_MIN_QUEUED = 6000;
 
-type WdState = { wdCountry?: number; wdOffsets?: Record<string, number>; wdBackoffUntil?: string };
+type WdState = { wdBackoffUntil?: string };
 
-/** Keep the crawl queue topped up from Wikidata: one page per country, then the next country, so each run reaches several. */
-export async function refillCandidates(ctx: AgentContext, minQueued = 1500, pages = 3): Promise<{ added: number; country?: string; countries?: string[]; waiting?: string }> {
+/** One country agent per country we may email (owner 22 Dec 16:10 UTC); created on first use from the shared country rule. */
+export async function ensureCountryAgents(db: AgentContext['db']): Promise<void> {
+  await db.query(`INSERT INTO country_agents (country_code, free_source) SELECT c, CASE WHEN c = 'US' THEN 'sam' END FROM unnest($1::text[]) c
+    ON CONFLICT (country_code) DO NOTHING`, [OUTREACH_EMAIL_COUNTRIES]);
+}
+
+/**
+ * Free supplier and buyer search, run by the country agents: each run takes the countries whose turn is oldest and reads their
+ * next Wikidata page (owner 22 Dec 16:09 UTC: every country every day). With 3 pages at :20 and 2 at :05/:35/:50 that is ~216
+ * country turns a day for 194 Wikidata countries. Wikidata rules: one query at a time, spaced, Retry-After honoured.
+ */
+export async function refillCandidates(ctx: AgentContext, minQueued = WIKIDATA_MIN_QUEUED, pages = 3): Promise<{ added: number; country?: string; countries?: string[]; waiting?: string }> {
   // Only Wikidata's own queue counts here, so a big monthly SAM.gov import never stops the worldwide refill.
   let added = 0; const countries: string[] = [];
   const st0 = ((await ctx.getState<WdState>()) ?? {}) as WdState;
   if (st0.wdBackoffUntil && new Date(st0.wdBackoffUntil) > ctx.now) return { added, countries, waiting: st0.wdBackoffUntil };
+  await ensureCountryAgents(ctx.db);
+  // A country whose pages are all read starts again after 30 days (new companies appear).
+  await ctx.db.query(`UPDATE country_agents SET wd_offset=0, wd_done_at=NULL WHERE wd_done_at < $1::timestamptz - interval '30 days'`, [ctx.now]);
   for (let i = 0; i < pages; i++) {
     const queued = Number((await ctx.db.query(`SELECT count(*) n FROM company_candidates WHERE status='queued' AND source='wikidata'`)).rows[0].n);
     if (queued >= minQueued) break;
-    const st = ((await ctx.getState<WdState>()) ?? {}) as WdState;
-    const offsets = { ...(st.wdOffsets ?? {}) };
-    // Next country that still has pages (-1 = done); start again from the top when all are done.
-    let ci = (st.wdCountry ?? 0) % WIKIDATA_COUNTRIES.length, tries = 0;
-    while ((offsets[WIKIDATA_COUNTRIES[ci]!] ?? 0) < 0 && tries++ < WIKIDATA_COUNTRIES.length) ci = (ci + 1) % WIKIDATA_COUNTRIES.length;
-    if (tries >= WIKIDATA_COUNTRIES.length) { await ctx.setState({ wdOffsets: {}, wdCountry: 0 }); break; }
-    const country = WIKIDATA_COUNTRIES[ci]!; const offset = offsets[country] ?? 0;
+    const agent = (await ctx.db.query(`SELECT country_code, wd_offset FROM country_agents WHERE country_code = ANY($1) AND wd_done_at IS NULL
+      ORDER BY last_run_at NULLS FIRST, array_position($1::text[], country_code) LIMIT 1`, [WIKIDATA_COUNTRIES])).rows[0] as { country_code: string; wd_offset: number } | undefined;
+    if (!agent) break;
+    const country = agent.country_code; const offset = Number(agent.wd_offset);
     countries.push(country);
     let rows: Awaited<ReturnType<typeof wikidataCompanies>> = [];
     try {
@@ -228,19 +241,23 @@ export async function refillCandidates(ctx: AgentContext, minQueued = 1500, page
     } catch (e) {
       const wait = e instanceof WikidataBusy ? e.waitMs : 15 * 60_000;
       await ctx.setState({ wdBackoffUntil: new Date(ctx.now.getTime() + wait).toISOString() });
+      await ctx.db.query(`UPDATE country_agents SET last_error=$2, updated_at=now() WHERE country_code=$1`, [country, (e as Error).message.slice(0, 200)]);
       if (i === 0) throw e; break;
     }
+    let mine = 0;
     for (const c of rows) {
       if (!canCollectCountry(country)) continue;
       const cls = classifyIndustry(c.industry); if (!cls || excludedTrade(`${c.name} ${c.industry}`)) continue;
       let host: string; try { host = new URL(c.website).hostname.replace(/^www\./, '').toLowerCase(); } catch { continue; }
       const r = await ctx.db.query(`INSERT INTO company_candidates (source, external_id, name, website, host, country_code, industry, role, segment)
         VALUES ('wikidata',$1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING`, [c.id, c.name.slice(0, 160), `https://${host}`, host, country, c.industry.slice(0, 120), cls.role, cls.segment]);
-      if (r.rowCount) added++;
+      if (r.rowCount) { added++; mine++; }
     }
-    // This country's next page next time round (or done), and the next country now.
-    offsets[country] = rows.length >= WIKIDATA_PAGE ? offset + WIKIDATA_PAGE : -1;
-    await ctx.setState({ wdCountry: (ci + 1) % WIKIDATA_COUNTRIES.length, wdOffsets: offsets });
+    // This country's next page next time round (or done until next month); a first page with nothing = no free source there.
+    const done = rows.length < WIKIDATA_PAGE;
+    await ctx.db.query(`UPDATE country_agents SET last_run_at=$2, last_added=$3, companies_added=companies_added+$3, last_error=NULL,
+        wd_offset=$4, wd_done_at=$5, free_source = CASE WHEN $6::boolean THEN 'none' ELSE 'wikidata' END, updated_at=now() WHERE country_code=$1`,
+      [country, ctx.now, mine, done ? 0 : offset + WIKIDATA_PAGE, done ? ctx.now : null, offset === 0 && rows.length === 0]);
   }
   return { added, country: countries[0], countries };
 }
