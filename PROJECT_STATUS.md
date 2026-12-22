@@ -1,5 +1,8 @@
 # Project status
 
+## 22 Dec 2026 — 0.12.35 one search scope
+- Buyer outreach countries always from OUTREACH_EMAIL_COUNTRIES; A20 rotates every emailable country; excludedTrade() enforced at crawl, import and send; report item 13 country/trade spread with >50% warning.
+
 ## 22 Dec 2026 — 0.12.33 worldwide company search
 - Wikidata refill skips the US, one 50-row page per country, backs off on 429/503/403/timeouts; safe URI decode in the crawler. Estimate only: 150-350 non-US emailable addresses a day once refills succeed from Hostinger.
 
