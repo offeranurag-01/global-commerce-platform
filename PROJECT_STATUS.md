@@ -1,5 +1,8 @@
 # Project status
 
+## 22 Dec 2026 — 0.12.28 contract-award winners as buyers
+- contract_awards table (0075), apps/worker/src/handlers/contract-awards.ts, called from buyer-outreach each run (collect once a day per source).
+
 ## 22 Dec 2026 — 0.12.27 outreach worldwide except Pakistan
 - Owner 22 Dec: whole world except Pakistan. Policy in packages/core/src/outreach-countries.ts (195 emailable countries). Party-level sanctions screening before any deal is not built (owner action).
 

@@ -44,7 +44,7 @@ let fetchImpl: Fetch = (u, i) => fetch(u, i as RequestInit) as never;
 let mxImpl: (domain: string) => Promise<boolean> = async (d) => { try { return (await dns.resolveMx(d)).length > 0; } catch { return false; } };
 export function setCrawlerFetchForTests(f: Fetch | null, mx?: (domain: string) => Promise<boolean>) { fetchImpl = f ?? ((u, i) => fetch(u, i as RequestInit) as never); if (mx) mxImpl = mx; }
 
-async function get(url: string, maxBytes = 1_500_000, timeoutMs = 8000): Promise<{ status: number; text: string; finalUrl: string } | null> {
+export async function crawlerGet(url: string, maxBytes = 1_500_000, timeoutMs = 8000): Promise<{ status: number; text: string; finalUrl: string } | null> {
   const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), timeoutMs);
   try {
     const r = await fetchImpl(url, { headers: { 'User-Agent': UA, Accept: 'text/html,text/plain' }, signal: ctl.signal });
@@ -57,7 +57,7 @@ async function get(url: string, maxBytes = 1_500_000, timeoutMs = 8000): Promise
 /** True when the https page really shows this address (checks an AI-reported contact before we ever email it). */
 export async function pageShowsEmail(url: string, email: string): Promise<boolean> {
   try { if (new URL(url).protocol !== 'https:') return false; } catch { return false; }
-  const r = await get(url);
+  const r = await crawlerGet(url);
   if (!r || r.status >= 400) return false;
   const text = r.text.toLowerCase().replace(/&#64;|&#x40;|\[at\]|\(at\)/g, '@');
   return text.includes(email.toLowerCase());
@@ -128,7 +128,7 @@ export function contactLinks(html: string, origin: string, max = 3): string[] {
 export async function crawlCompany(website: string): Promise<CrawlResult> {
   let base: URL; try { base = new URL(website); if (!/^https?:$/.test(base.protocol)) return { status: 'error', note: 'bad url' }; } catch { return { status: 'error', note: 'bad url' }; }
   const origin = `https://${base.hostname}`; const host = base.hostname.replace(/^www\./, '').toLowerCase();
-  const robots = await get(`${origin}/robots.txt`, 200_000);
+  const robots = await crawlerGet(`${origin}/robots.txt`, 200_000);
   const robotsTxt = robots && robots.status < 400 ? robots.text : '';
   if (robotsTxt && !robotsAllows(robotsTxt, '/')) return { status: 'blocked', note: 'robots.txt disallows' };
   let reached = false; let catalogue: string | null = null;
@@ -139,7 +139,7 @@ export async function crawlCompany(website: string): Promise<CrawlResult> {
     const path = paths[i]!;
     if (robotsTxt && !robotsAllows(robotsTxt, path.split('?')[0]!)) continue;
     tried++;
-    const page = await get(`${origin}${path}`);
+    const page = await crawlerGet(`${origin}${path}`);
     if (!page || page.status >= 400) continue;
     reached = true;
     if (NO_HARVEST.test(page.text)) return { status: 'blocked', note: 'site asks not to collect or use its addresses' };
@@ -169,7 +169,7 @@ export async function wikidataCompanies(country: string, offset: number, limit =
 } GROUP BY ?item ORDER BY ?item LIMIT ${limit} OFFSET ${Math.max(0, Math.floor(offset))}`;
   // 21 Dec: the 8-second page timeout always cut this query off ("wikidata unreachable" on every live run, 0 companies);
   // Wikidata's query service allows up to 60 seconds, and a smaller page answers faster.
-  const r = await get(`${WIKIDATA}?format=json&query=${encodeURIComponent(q)}`, 5_000_000, 55_000);
+  const r = await crawlerGet(`${WIKIDATA}?format=json&query=${encodeURIComponent(q)}`, 5_000_000, 55_000);
   if (!r || r.status >= 400) throw new Error(`wikidata ${r?.status ?? 'unreachable or timed out (55 s)'}`);
   const rows = (JSON.parse(r.text)?.results?.bindings ?? []) as Record<string, { value: string }>[];
   return rows.map((b) => ({ id: b.item!.value.replace(/^.*\//, ''), name: b.name?.value ?? '', website: b.website?.value ?? '', industry: b.industry?.value ?? '' }))
