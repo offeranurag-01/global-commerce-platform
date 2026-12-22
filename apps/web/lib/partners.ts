@@ -62,3 +62,11 @@ export const MATEST_INDUSTRIES: [string, string][] = [
 export const MATEST_TURNAROUND: [string, string][] = [['5–7 days', 'Routine analyses'], ['10–12 days', 'Research-oriented projects'], ['2–3 weeks', 'Failure analysis']];
 
 export const partnerBySlug = (slug: string) => PARTNERS.find((p) => p.slug === slug);
+
+/** Partners a site search should point to (22 Dec: "matestlab" and "matest" searches found nothing though /partners/matestlab exists). */
+const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, '');
+export function partnersForQuery(q: string): Partner[] {
+  const n = norm(q);
+  if (n.length < 4) return [];
+  return PARTNERS.filter((p) => [p.slug, p.name, p.short, p.website.replace(/^https?:\/\/(www\.)?/, '')].some((x) => { const k = norm(x); return k.includes(n) || n.includes(k.slice(0, 6)); }));
+}

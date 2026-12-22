@@ -89,6 +89,16 @@ export const costControl: AgentHandler = async (ctx) => {
     : over.filter((c) => !essential.has(c));
   await ctx.db.query(`UPDATE system_settings SET value = $1::jsonb, updated_at=now() WHERE key='budget_paused_agents'`, [JSON.stringify(toPause)]);
   await ctx.db.query(`INSERT INTO system_settings (key, value) VALUES ('budget_paused_agents', $1::jsonb) ON CONFLICT (key) DO NOTHING`, [JSON.stringify(toPause)]);
+  // 22 Dec: keep a 7-day log of which agents the cap stopped and when, so the 08:30 IST report can name yesterday's.
+  if (toPause.length) {
+    const today = ctx.now.toISOString().slice(0, 10);
+    const log = ((await ctx.db.query(`SELECT value FROM system_settings WHERE key='budget_paused_log'`)).rows[0]?.value ?? {}) as Record<string, Record<string, string>>;
+    const day = log[today] ?? {};
+    for (const c of toPause) day[c] ??= ctx.now.toISOString();
+    log[today] = day;
+    for (const d of Object.keys(log)) if (d < new Date(ctx.now.getTime() - 7 * 86400_000).toISOString().slice(0, 10)) delete log[d];
+    await ctx.db.query(`INSERT INTO system_settings (key, value) VALUES ('budget_paused_log', $1::jsonb) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now()`, [JSON.stringify(log)]);
+  }
   if (globalOver)
     await ctx.ownerAction({ kind: 'financial_limit', urgency: 'urgent', title: 'Daily AI budget reached', reason: `AI spend today $${total.toFixed(2)} ≥ budget $${dailyBudget}`, service: 'cost control', recommendedResponse: 'Raise ai_daily_usd in System settings or leave paused until tomorrow', dedupeKey: `ai-budget:${ctx.now.toISOString().slice(0, 10)}` });
   return { aiSpendTodayUsd: total, dailyBudgetUsd: dailyBudget, budgetPaused: toPause };
@@ -407,14 +417,16 @@ export const productCategorisation: AgentHandler = async (ctx) => {
 
 // ─── A11 Duplicate detection ───
 export const duplicateDetection: AgentHandler = async (ctx) => {
+  // 22 Dec: the old self-join of all products timed out once 1,350 products were published in a day. Now each run takes at
+  // most 300 recently changed products and looks each one up through the title trigram index.
   const r = await ctx.db.query(
-    `INSERT INTO duplicate_candidates (product_a, product_b, similarity)
-     SELECT a.id, b.id, similarity(a.title, b.title)
-       FROM products a JOIN products b
-         ON a.id < b.id AND a.brand_id IS NOT DISTINCT FROM b.brand_id AND a.title % b.title
-      WHERE a.merged_into IS NULL AND b.merged_into IS NULL
-        AND (a.updated_at > now() - interval '2 hours' OR b.updated_at > now() - interval '2 hours')
-        AND similarity(a.title, b.title) >= 0.8
+    `WITH recent AS (SELECT id, title, brand_id FROM products WHERE merged_into IS NULL AND updated_at > now() - interval '2 hours' ORDER BY updated_at DESC LIMIT 300)
+     INSERT INTO duplicate_candidates (product_a, product_b, similarity)
+     SELECT least(a.id, b.id), greatest(a.id, b.id), max(similarity(a.title, b.title))
+       FROM recent a JOIN LATERAL (SELECT p.id, p.title FROM products p WHERE p.title % a.title AND p.id <> a.id AND p.merged_into IS NULL
+                                     AND p.brand_id IS NOT DISTINCT FROM a.brand_id ORDER BY similarity(p.title, a.title) DESC LIMIT 5) b ON true
+      WHERE similarity(a.title, b.title) >= 0.8
+      GROUP BY 1, 2
      ON CONFLICT DO NOTHING RETURNING id`,
   );
   const open = Number((await ctx.db.query(`SELECT count(*) n FROM duplicate_candidates WHERE status='open'`)).rows[0].n);

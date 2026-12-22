@@ -1,3 +1,4 @@
+import { CronExpressionParser } from 'cron-parser';
 import { gapKeyword } from './finder.js';
 import { readGrowthResearch } from './growth-research.js';
 import { financeSummary, catalogueCounts, trafficSummary, agentSummary, ownerActionSummary, sendMail, smtpConfig } from '@gacp/db';
@@ -102,7 +103,8 @@ export const ownerReporting: AgentHandler = async (ctx) => {
 
   // Agent watchdog (owner 16 Dec: "handle all agents to do their work and report"): every enabled agent whose latest run
   // failed is queued once more today (the tick's own retries were already used), and listed in the email.
-  const status = (await ctx.db.query(`SELECT d.code, d.name, d.state, d.paused, d.enabled, d.unmet_requirements,
+  const status = (await ctx.db.query(`SELECT d.code, d.name, d.state, d.paused, d.enabled, d.unmet_requirements, d.schedule, d.timezone,
+        (SELECT max(r.started_at) FROM agent_runs r WHERE r.agent_code=d.code) last_started,
         (SELECT r.status FROM agent_runs r WHERE r.agent_code=d.code ORDER BY r.started_at DESC LIMIT 1) last_status,
         (SELECT left(r.error, 160) FROM agent_runs r WHERE r.agent_code=d.code ORDER BY r.started_at DESC LIMIT 1) last_error,
         (SELECT count(*)::int FROM agent_runs r WHERE r.agent_code=d.code AND r.started_at > now() - interval '24 hours') runs24,
@@ -147,7 +149,8 @@ export const ownerReporting: AgentHandler = async (ctx) => {
     });
     const fmt = (o: Record<string, number>) => Object.entries(o ?? {}).map(([c, v]) => `${c} ${Number(v).toFixed(2)}`).join(', ') || '0';
     const t = traffic as Record<string, any>;
-    const idle = status.filter((a) => active(a) && a.runs24 === 0).map((a) => a.code);
+    // 22 Dec: event-driven agents (orders, tickets, refunds) and weekly agents not due in the last 24 h are not "idle".
+    const { idle, onDemand } = agentsNotRun(status.filter(active), ctx.now);
     const gaps = ((await ctx.db.query(`SELECT value FROM system_settings WHERE key='tick_gaps'`)).rows[0]?.value ?? [] as { from: string; to: string; minutes: number }[])
       .filter((g: { to: string }) => new Date(g.to).getTime() > ctx.now.getTime() - 86_400_000);
     const metaBlock = (await ctx.db.query(`SELECT value FROM system_settings WHERE key='meta_blocked'`)).rows[0]?.value as { since?: string; error?: string } | undefined;
@@ -176,6 +179,13 @@ export const ownerReporting: AgentHandler = async (ctx) => {
         FROM offers WHERE status='active' AND availability='in_stock' AND NOT is_synthetic`, []);
     const ord = await one(`SELECT count(*)::int started, count(*) FILTER (WHERE paid_at IS NOT NULL)::int paid FROM orders WHERE NOT is_synthetic AND created_at >= $1 AND created_at < $2`);
     const aiUsd = Number((await one(`SELECT coalesce(sum(cost_usd),0)::float usd FROM agent_costs WHERE incurred_at >= $1 AND incurred_at < $2`)).usd ?? 0);
+    // 22 Dec: which agents spent the AI budget, the approved daily cap, and which agents the cap stopped.
+    const aiByAgent = (await ctx.db.query(`SELECT agent_code, sum(cost_usd)::float usd FROM agent_costs WHERE incurred_at >= $1 AND incurred_at < $2 GROUP BY 1 ORDER BY 2 DESC LIMIT 8`, [p.from, p.to])).rows as { agent_code: string; usd: number }[];
+    const aiCap = Number((await ctx.db.query(`SELECT amount::float a FROM budgets WHERE key='ai_daily_usd'`)).rows[0]?.a ?? 0);
+    const pausedLog = ((await ctx.db.query(`SELECT value FROM system_settings WHERE key='budget_paused_log'`)).rows[0]?.value ?? {}) as Record<string, Record<string, string>>;
+    const stopped = new Map<string, string>();
+    for (const day of Object.values(pausedLog)) for (const [c, at] of Object.entries(day)) if (at >= new Date(p.from).toISOString() && at < new Date(p.to).toISOString() && !stopped.has(c)) stopped.set(c, at);
+    const budgetPaused = [...stopped].map(([c, at]) => `${c} from ${new Date(at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })} IST`);
     const adInr = Number(ads.find((a) => a.d === p.label)?.spend ?? 0);
     const conv = Number(t.affiliateConversions ?? 0);
     const done = (await ctx.db.query(`SELECT agent_code, count(*)::int n FROM agent_runs WHERE status='succeeded' AND started_at >= $1 AND started_at < $2 GROUP BY 1 ORDER BY 2 DESC LIMIT 12`, [p.from, p.to])).rows;
@@ -190,6 +200,7 @@ export const ownerReporting: AgentHandler = async (ctx) => {
       `  Affiliate clicks ${t.affiliateClicks ?? 0}; affiliate conversions ${conv}; approved commissions ${fmt(fin.commissionsApproved)}.`,
       `  Direct sales ${paidOrders} (${fmt(fin.directRevenue)}).`,
       `  Ad spend Rs ${adInr.toFixed(2)}; AI cost $${aiUsd.toFixed(2)}; CAC ${paidOrders + conv ? `Rs ${(adInr / (paidOrders + conv)).toFixed(2)} per sale` : na}.`,
+      `  AI cost by agent: ${aiByAgent.map((a) => `${a.agent_code} $${a.usd.toFixed(2)}`).join(', ') || 'none'}. Approved daily AI cap $${aiCap.toFixed(2)}.${budgetPaused.length ? ` Stopped by the cap (until 5:30 AM IST): ${budgetPaused.join(', ')}. Customer, order and outreach agents are never stopped by it.` : ''}`,
       `  Operating profit (recorded income minus recorded costs) ${fmt(fin.operatingProfit)}; contribution margin per order below.`,
       `  ORDERS yesterday: ${marginSum(dayOrders)}. Month to date: ${marginSum(mtdOrders)}.`,
       ...orderLines,
@@ -241,14 +252,15 @@ export const ownerReporting: AgentHandler = async (ctx) => {
       `AGENTS (last 24 h): ${status.filter((a) => a.runs24 > 0).length} ran, ${status.filter((a) => a.fails24 > 0).length} had failures, ${status.filter((a) => a.state === 'waiting_dependency').length} wait on you, ${status.filter((a) => a.paused).length} paused.`,
       ...(rerun.length ? [`Re-run now because their last run failed: ${rerun.join(', ')}.`] : []),
       ...status.filter((a) => active(a) && a.last_status === 'failed').map((a) => `  ${a.code} ${a.name}: ${a.last_error ?? 'failed'}`),
-      ...(idle.length ? [`Did not run in 24 h: ${idle.join(', ')}.`] : []),
+      ...(idle.length ? [`Due but did not run: ${idle.join(', ')}.`] : []),
+      ...(onDemand.length ? [`Run only when there is work (an order, support ticket or refund), none yesterday: ${onDemand.join(', ')}.`] : []),
       // Owner 16 Dec: "No sleep for anyone without asking me" - every agent that is not running is listed with its reason.
       ...status.filter((a) => !active(a)).map((a) => `  OFF ${a.code} ${a.name}: ${a.paused ? 'paused: needs owner OK (Admin → Agents → Resume to restart)'
         : a.state === 'waiting_dependency' ? `waiting on ${(a.unmet_requirements ?? []).join(', ') || 'a requirement'}`
         : `disabled: ${(a.unmet_requirements ?? []).includes('handler not implemented yet') ? 'no handler' : 'switched off'}`}`),
       gaps.length ? `AGENT PAUSES over 30 min (host asleep or server down): ${gaps.map((g: { from: string; minutes: number }) => `${g.minutes} min from ${new Date(g.from).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', day: '2-digit', month: 'short' })} IST`).join('; ')}.` : 'Agents ran without any pause over 30 min.',
       '',
-      `YOUR OPEN ACTIONS: ${actions.outstanding}. ${actions.items.slice(0, 8).map((a) => `[${a.urgency}] ${a.title}`).join(' | ')}`,
+      ...groupedActions(actions.items),
       '',
       'Full detail: Admin → Overview and Growth.',
     ];
@@ -276,3 +288,34 @@ export const ceo: AgentHandler = async (ctx) => {
   await ctx.setState({ priorities, at: ctx.now.toISOString() });
   return { priorities };
 };
+
+/** Agents that were due in the last 24 h but did not run, and event-driven agents (listed apart, not as failures). */
+export function agentsNotRun(agents: { code: string; schedule: string; timezone?: string | null; runs24: number; last_started: Date | string | null }[], now: Date) {
+  const idle: string[] = [], onDemand: string[] = [];
+  for (const a of agents) {
+    if (a.runs24 > 0) continue;
+    if (!a.schedule || a.schedule === 'event') { onDemand.push(a.code); continue; }
+    let due: Date | null = null;
+    try { due = CronExpressionParser.parse(a.schedule, { tz: a.timezone ?? 'UTC', currentDate: new Date(now.getTime() - 3_600_000) }).prev().toDate(); } catch { due = null; }
+    // Last due time at least an hour ago (time for a late tick), within the last 24 h, and no run since then.
+    if (!due || due.getTime() < now.getTime() - 86_400_000) continue;
+    if (!a.last_started || new Date(a.last_started).getTime() < due.getTime()) idle.push(a.code);
+  }
+  return { idle, onDemand };
+}
+
+/** Open owner actions, each distinct one once, with how many times it was raised (22 Dec: 99 open with repeats). */
+export function groupedActions(items: { title: string; urgency: string; created_at: Date | string }[]): string[] {
+  const key = (t: string) => t.replace(/\b\d{4}-\d{2}-\d{2}\b/g, '').replace(/\(\d+\)/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const groups = new Map<string, { title: string; urgency: string; n: number; first: Date }>();
+  for (const a of items) {
+    const k = key(a.title); const g = groups.get(k);
+    if (g) { g.n++; if (new Date(a.created_at) < g.first) g.first = new Date(a.created_at); }
+    else groups.set(k, { title: a.title, urgency: a.urgency, n: 1, first: new Date(a.created_at) });
+  }
+  const list = [...groups.values()];
+  const fmt = (d: Date) => d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short' });
+  return [`YOUR OPEN ACTIONS: ${list.length} different things (${items.length} open entries including repeats). Most urgent first:`,
+    ...list.slice(0, 12).map((g) => `  [${g.urgency}] ${g.title}${g.n > 1 ? ` (raised ${g.n} times since ${fmt(g.first)})` : ''}`),
+    ...(list.length > 12 ? [`  ...and ${list.length - 12} more in Admin → Overview.`] : [])];
+}
