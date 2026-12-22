@@ -11,6 +11,7 @@
  */
 import { naicsTitle, plainCategories } from './naics.js';
 import { promises as dns } from 'node:dns';
+import { OUTREACH_COLLECT_COUNTRIES, OUTREACH_EMAIL_COUNTRIES, OUTREACH_NEVER, canCollectCountry } from '@gacp/core';
 import type { AgentContext } from '../context.js';
 import { acceptableContactEmail } from './outreach.js';
 
@@ -175,30 +176,36 @@ export async function wikidataCompanies(country: string, offset: number, limit =
     .filter((x) => x.name && /^https?:\/\//.test(x.website));
 }
 
-/** Worldwide country rotation for sources (EU/EEA excluded): our priority countries first, then the rest of the world. */
-export const SOURCE_COUNTRIES = ['US', 'GB', 'CA', 'AU', 'AE', 'SG', 'IN', 'NZ', 'JP', 'KR', 'CN', 'HK', 'TW', 'MY', 'TH', 'VN', 'ID', 'PH', 'SA', 'QA', 'KW', 'OM', 'BH', 'IL', 'TR',
-  'ZA', 'NG', 'KE', 'EG', 'MA', 'MX', 'BR', 'AR', 'CL', 'CO', 'PE', 'CH', 'PK', 'BD', 'LK'];
+/** Worldwide country rotation for sources (owner 22 Dec: the whole world except Pakistan and sanctioned countries). Emailable
+ * countries first, largest trading economies first; EU/EEA and opt-in-law markets are collected last and never emailed. */
+export const SOURCE_COUNTRIES = OUTREACH_COLLECT_COUNTRIES;
 
 /** Keep the crawl queue topped up from Wikidata, one country page at a time. */
-export async function refillCandidates(ctx: AgentContext, minQueued = 300): Promise<{ added: number; country?: string }> {
+export async function refillCandidates(ctx: AgentContext, minQueued = 1500, pages = 3): Promise<{ added: number; country?: string; countries?: string[] }> {
   // Only Wikidata's own queue counts here, so a big monthly SAM.gov import never stops the worldwide refill.
-  const queued = Number((await ctx.db.query(`SELECT count(*) n FROM company_candidates WHERE status='queued' AND source='wikidata'`)).rows[0].n);
-  if (queued >= minQueued) return { added: 0 };
-  const st = (await ctx.getState<{ wdCountry?: number; wdOffset?: number }>()) ?? {};
-  const ci = (st.wdCountry ?? 0) % SOURCE_COUNTRIES.length; const country = SOURCE_COUNTRIES[ci]!; const offset = st.wdOffset ?? 0;
-  const rows = await wikidataCompanies(country, offset);
-  let added = 0;
-  for (const c of rows) {
-    if (EU.has(country)) continue;
-    const cls = classifyIndustry(c.industry); if (!cls) continue;
-    let host: string; try { host = new URL(c.website).hostname.replace(/^www\./, '').toLowerCase(); } catch { continue; }
-    const r = await ctx.db.query(`INSERT INTO company_candidates (source, external_id, name, website, host, country_code, industry, role, segment)
-      VALUES ('wikidata',$1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING`, [c.id, c.name.slice(0, 160), `https://${host}`, host, country, c.industry.slice(0, 120), cls.role, cls.segment]);
-    if (r.rowCount) added++;
+  // 22 Dec: a deeper queue and several country pages per run, so the crawler always has many countries to take turns over.
+  let added = 0; const countries: string[] = [];
+  for (let i = 0; i < pages; i++) {
+    const queued = Number((await ctx.db.query(`SELECT count(*) n FROM company_candidates WHERE status='queued' AND source='wikidata'`)).rows[0].n);
+    if (queued >= minQueued) break;
+    const st = (await ctx.getState<{ wdCountry?: number; wdOffset?: number }>()) ?? {};
+    const ci = (st.wdCountry ?? 0) % SOURCE_COUNTRIES.length; const country = SOURCE_COUNTRIES[ci]!; const offset = st.wdOffset ?? 0;
+    countries.push(country);
+    let rows: Awaited<ReturnType<typeof wikidataCompanies>> = [];
+    try { rows = await wikidataCompanies(country, offset); }
+    catch (e) { if (i === 0) throw e; break; }
+    for (const c of rows) {
+      if (!canCollectCountry(country)) continue;
+      const cls = classifyIndustry(c.industry); if (!cls) continue;
+      let host: string; try { host = new URL(c.website).hostname.replace(/^www\./, '').toLowerCase(); } catch { continue; }
+      const r = await ctx.db.query(`INSERT INTO company_candidates (source, external_id, name, website, host, country_code, industry, role, segment)
+        VALUES ('wikidata',$1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING`, [c.id, c.name.slice(0, 160), `https://${host}`, host, country, c.industry.slice(0, 120), cls.role, cls.segment]);
+      if (r.rowCount) added++;
+    }
+    // Next page of this country, or move on when it ran out.
+    await ctx.setState(rows.length >= 100 ? { wdCountry: ci, wdOffset: offset + 100 } : { wdCountry: ci + 1, wdOffset: 0 });
   }
-  // Next page of this country, or move on when it ran out.
-  await ctx.setState(rows.length >= 100 ? { wdCountry: ci, wdOffset: offset + 100 } : { wdCountry: ci + 1, wdOffset: 0 });
-  return { added, country };
+  return { added, country: countries[0], countries };
 }
 
 /** Where the company record came from, for the prospect's evidence link. */
@@ -230,12 +237,14 @@ export async function saveCrawlResult(db: AgentContext['db'], c: Record<string, 
 /** Crawl queued companies within a time box; found contacts become buyer or supplier prospects. */
 export async function crawlCandidates(ctx: AgentContext, maxCompanies = Number(process.env.CRAWL_MAX_COMPANIES ?? 300), timeBoxMs = 150_000, concurrency = Number(process.env.CRAWL_CONCURRENCY ?? 16)): Promise<{ crawled: number; found: number; buyers: number; suppliers: number }> {
   const started = Date.now(); let crawled = 0, found = 0, buyers = 0, suppliers = 0;
-  // Sources and roles take turns (Wikidata worldwide, SAM.gov US; buyers and suppliers): within each, priority countries first.
-  const rows = (await ctx.db.query(`SELECT * FROM (SELECT c.*, row_number() OVER (PARTITION BY c.source, c.role
-        ORDER BY (c.role = 'supplier' OR c.country_code = ANY('{US,GB,CA,AU,AE,SG}')) DESC, (coalesce(c.segment, 'general manufacturing') <> 'general manufacturing') DESC, c.created_at) turn
+  // 22 Dec (owner: not 2-3 countries): every country takes turns, buyers and suppliers alike, so the 25,000 queued US
+  // (SAM.gov) companies no longer fill each run. Countries we may email come before collect-only ones (EU, opt-in markets).
+  const rows = (await ctx.db.query(`SELECT * FROM (SELECT c.*, row_number() OVER (PARTITION BY c.country_code, c.role
+        ORDER BY (coalesce(c.segment, 'general manufacturing') <> 'general manufacturing') DESC, c.created_at) turn
       FROM company_candidates c WHERE c.status='queued' AND (c.checked_at IS NULL OR c.checked_at < now() - interval '2 hours')
+      AND NOT (coalesce(c.country_code, '') = ANY($3))
       AND NOT EXISTS (SELECT 1 FROM buyer_prospects b WHERE b.host=c.host) AND NOT EXISTS (SELECT 1 FROM partner_prospects p WHERE p.host=c.host)) q
-    ORDER BY turn, (role = 'buyer') DESC, source LIMIT $1`, [maxCompanies])).rows;
+    ORDER BY (country_code = ANY($2)) DESC, turn, (role = 'buyer') DESC, source LIMIT $1`, [maxCompanies, OUTREACH_EMAIL_COUNTRIES, Object.keys(OUTREACH_NEVER)])).rows;
   // 21 Dec: one site at a time managed ~15 companies a run; several sites in parallel (each still 1 page a second, robots.txt
   // respected) gets through ~100 a run. Each site is still crawled by one worker only.
   let next = 0;

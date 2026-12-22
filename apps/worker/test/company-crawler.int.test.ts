@@ -52,11 +52,12 @@ describe('crawler rules', () => {
     expect(NO_HARVEST.test('Unsolicited commercial email is prohibited.')).toBe(true);
     expect(NO_HARVEST.test('Contact our sales team')).toBe(false);
   });
-  it('maps industries to our categories and buyer/supplier role; never queues EU', () => {
+  it('maps industries to our categories and buyer/supplier role; never Pakistan or sanctioned countries, EU only after emailable countries', () => {
     expect(classifyIndustry('packaging')).toEqual({ segment: 'packaging buyers', role: 'buyer' });
     expect(classifyIndustry('textile manufacturing')).toEqual({ segment: 'textiles and apparel brands', role: 'supplier' });
     expect(classifyIndustry('banking')).toEqual({ segment: 'banking', role: 'buyer' }); // 21 Dec: any industry is a possible buyer
-    expect(SOURCE_COUNTRIES.some((c) => EU.has(c))).toBe(false);
+    expect(SOURCE_COUNTRIES).not.toContain('PK'); expect(SOURCE_COUNTRIES).not.toContain('RU');
+    expect(Math.min(...SOURCE_COUNTRIES.map((c, i) => (EU.has(c) ? i : Infinity)))).toBeGreaterThan(SOURCE_COUNTRIES.indexOf('NG'));
     expect(findCatalogueLink('<a href="/files/price-list.pdf">Download price list</a>', 'https://x.example')).toBe('https://x.example/files/price-list.pdf');
   });
   it('follows the site\'s own contact/procurement links from the home page (21 Dec: contact discovery is the bottleneck)', async () => {

@@ -24,6 +24,8 @@ Legend: 🔴 blocks revenue · 🟠 blocks a module · 🟢 improves operations
 | 2.1 ✅ | Legal business details: **done 13 Dec** (Shashwatek Innovations Private Limited, Lucknow; info@buysense.online; +91-9151554418; grievance officer Anurag Srivastava), shown on Contact, About, Seller information, policies, footer and structured data | Done | — |
 | 2.2 ✅ | GST: registered, GSTIN 09ABQCS6175A1Z0 (Uttar Pradesh), shown on Seller information | Done 13 Dec | — |
 | 2.3 🟠 | Legal review of the 14 policy drafts at `/legal` | They are drafts, not legal advice | A lawyer's review |
+| 2.5 🟠 | Lawyer check before emailing the EU/EEA, Switzerland, South Korea, China, Vietnam, South Africa or Israel (collected, never emailed; list in packages/core/src/outreach-countries.ts) | Their laws need consent even for business email, or the owner asked for a lawyer first (EU) | A lawyer's written OK per market |
+| 2.6 🟠 | Sanctions screening of the named buyer and supplier (e.g. OFAC/UN/EU lists) before any deal | Country-level sanctions are blocked in code; named-party screening is not built | Who screens, and with which tool |
 | 2.4 🟢 | Business email on the domain (e.g. `hello@buysense.online`) | Affiliate programmes reject free-mail applicants more often | Mail provider |
 
 ## 3. Affiliate programmes (critical path to first revenue)

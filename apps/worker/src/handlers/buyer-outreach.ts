@@ -13,7 +13,7 @@
  */
 import { plainCategories } from './naics.js';
 import { llmComplete, llmConfigured, outreachStopToken, parseJsonFromText, sendMail, smtpConfig } from '@gacp/db';
-import { TRADE_SECTORS } from '@gacp/core';
+import { TRADE_SECTORS, OUTREACH_EMAIL_COUNTRIES, OUTREACH_MAJOR_MARKETS, canEmailCountry, outreachSubject } from '@gacp/core';
 import type { AgentContext } from '../context.js';
 import { a37AiShare } from './ai-share.js';
 import { demandTopics, EXPLORE } from './demand-topics.js';
@@ -41,7 +41,8 @@ export const BUYER_SEGMENTS = TRADE_SECTORS.map((t) => `${t} buyers`);
 /** Owner 21 Dec 13:27 UTC ("who is contacting them?"): partners get a steady daily share of the buyer stream: up to this many first emails a day, sent before buyers. */
 export const PARTNER_DAILY = 150;
 export const PARTNER_SEGMENTS = ['sourcing agents', 'import consultants', 'procurement consultancies', 'customs brokers', 'trading houses', 'freight forwarders', 'independent sales agents', 'export-import advisers'] as const;
-export const COUNTRY_ORDER = ['US', 'GB', 'CA', 'AU', 'AE', 'SG'] as const;
+/** Owner 22 Dec 06:16 UTC: the whole world except Pakistan (and sanctioned / opt-in-law markets): see @gacp/core outreach-countries. */
+export const COUNTRY_ORDER = OUTREACH_EMAIL_COUNTRIES;
 
 /**
  * Short campaigns (daily tactics from the GMV strategy thread): for matching prospects, the first email gets the campaign's
@@ -127,18 +128,21 @@ export function composeBuyerOutreach(p: { name: string; audience?: string; needs
 
 async function settings(ctx: AgentContext): Promise<BuyerOutreachSettings | null> {
   const v = (await ctx.db.query(`SELECT value FROM system_settings WHERE key='buyer_outreach'`)).rows[0]?.value;
-  return v ? { ...v, ramp: v.ramp ?? [25], followUpDays: v.followUpDays ?? [7], rampStepDays: Number(v.rampStepDays ?? 14), countries: v.countries ?? [] } as BuyerOutreachSettings : null;
+  return v ? { ...v, ramp: v.ramp ?? [25], followUpDays: v.followUpDays ?? [7], rampStepDays: Number(v.rampStepDays ?? 14), countries: ((v.countries ?? []) as string[]).filter(canEmailCountry) } as BuyerOutreachSettings : null;
 }
 
-/** Country and segment for this run: US on every other hour, the other priority countries take turns; the trade sector changes every hour; every fourth hour (03, 07, 11, 15, 19, 23 UTC) is channel partners, every day. */
+/** Country and segment for this run: the large markets take turns three hours in four, the rest of the world the fourth; the trade sector changes every hour; every fourth hour (03, 07, 11, 15, 19, 23 UTC) is channel partners, every day. */
 export function buyerFocus(now: Date, countries: string[]) {
+  // 22 Dec (owner: not 2-3 countries): three hours in four go round the large markets, the fourth round the rest of the world.
   const allowed = COUNTRY_ORDER.filter((c) => countries.includes(c));
-  const others = allowed.filter((c) => c !== 'US');
-  const h = now.getUTCHours() + now.getUTCDate() * 24;
-  const c = allowed.includes('US') && (h % 2 === 0 || !others.length) ? 'US' : others[Math.floor(h / 2) % Math.max(1, others.length)] ?? countries[0] ?? 'US';
+  const major = allowed.filter((c) => OUTREACH_MAJOR_MARKETS.includes(c)); const rest = allowed.filter((c) => !OUTREACH_MAJOR_MARKETS.includes(c));
+  const hour = Math.floor(now.getTime() / 3_600_000);
+  const pool = rest.length && (hour % 4 === 1 || !major.length) ? rest : major.length ? major : allowed;
+  const turn = pool === rest ? Math.floor(hour / 4) : hour;
+  const c = pool[turn % Math.max(1, pool.length)] ?? countries[0] ?? 'US';
   const day = Math.floor(now.getTime() / 86_400_000);
   const partner = now.getUTCHours() % 4 === 3;
-  const hour = Math.floor(now.getTime() / 3_600_000); // every trade sector in turn, a different one each hour
+  // every trade sector in turn, a different one each hour
   const segment = partner ? PARTNER_SEGMENTS[(day * 6 + Math.floor(now.getUTCHours() / 4)) % PARTNER_SEGMENTS.length]! : BUYER_SEGMENTS[hour % BUYER_SEGMENTS.length]!;
   return { country: c, segment, audience: partner ? 'channel_partner' as const : 'buyer' as const };
 }
@@ -216,13 +220,13 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean } 
   if (send && quota <= 0) return { cap, sentToday, sent: 0 };
 
   const follow = (await ctx.db.query(`
-    SELECT p.id, p.name, p.audience, p.needs, p.sells, p.contact_email, last.step + 1 next_step, last.campaign FROM buyer_prospects p
+    SELECT p.id, p.name, p.audience, p.needs, p.sells, p.contact_email, p.country_code, last.step + 1 next_step, last.campaign FROM buyer_prospects p
       JOIN LATERAL (SELECT step, sent_at, campaign FROM outreach_log l WHERE l.buyer_prospect_id=p.id AND l.direction='out' AND l.status='sent' ORDER BY sent_at DESC LIMIT 1) last ON true
-     WHERE p.status='contacted' AND last.step < $3
+     WHERE p.status='contacted' AND last.step < $3 AND p.country_code = ANY($4)
        AND NOT EXISTS (SELECT 1 FROM outreach_log i WHERE i.buyer_prospect_id=p.id AND i.direction='in')
        AND NOT EXISTS (SELECT 1 FROM outreach_suppressions x WHERE x.email=p.contact_email)
        AND last.sent_at <= now() - make_interval(days => ($2::int[])[last.step + 1])
-     ORDER BY last.sent_at LIMIT $1`, [quota, s.followUpDays, s.followUpDays.length])).rows;
+     ORDER BY last.sent_at LIMIT $1`, [quota, s.followUpDays, s.followUpDays.length, s.countries])).rows;
   const allCampaigns = ((await ctx.db.query(`SELECT value FROM system_settings WHERE key='buyer_campaigns'`)).rows[0]?.value ?? []) as BuyerCampaign[];
   const campaigns = liveCampaigns(allCampaigns, ctx.now);
   const campaignKeys = campaigns.flatMap((c) => c.segments.flatMap((sg) => c.countries.map((cc) => `${cc}|${sg}`)));
@@ -231,7 +235,7 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean } 
       WHERE p.status='prospect' AND p.contact_email IS NOT NULL AND p.country_code = ANY($2)
         AND NOT EXISTS (SELECT 1 FROM outreach_suppressions x WHERE x.email=p.contact_email)
         AND NOT EXISTS (SELECT 1 FROM outreach_log l WHERE l.buyer_prospect_id=p.id AND l.direction='out')) q
-      ORDER BY (audience = 'channel_partner' AND $4::boolean) DESC, (audience <> 'channel_partner' AND (country_code || '|' || segment) = ANY($3::text[])) DESC, (country_code = 'US') DESC, turn, created_at LIMIT $1`; // live campaigns, then US first (GMV strategy)
+      ORDER BY (audience = 'channel_partner' AND $4::boolean) DESC, (audience <> 'channel_partner' AND (country_code || '|' || segment) = ANY($3::text[])) DESC, turn, created_at LIMIT $1`; // live campaigns, then one country at a time in turn (22 Dec: no country first)
   // Owner 21 Dec 13:27 UTC: consultants, brokers, forwarders and sales agents get first emails every day, up to PARTNER_DAILY, ahead of buyers.
   const partnerSent = Number((await ctx.db.query(`SELECT count(*) n FROM outreach_log l JOIN buyer_prospects p ON p.id=l.buyer_prospect_id
      WHERE p.audience='channel_partner' AND l.direction='out' AND l.status='sent' AND l.step=0 AND l.sent_at > now() - interval '24 hours'`)).rows[0].n);
@@ -272,7 +276,7 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean } 
     const m = composeBuyerOutreach({ name: p.name, audience: p.audience, needs: p.needs, sells: p.sells }, Number(p.next_step), s, ctx.env, to, camp, variant);
     const log = (await ctx.db.query(`INSERT INTO outreach_log (buyer_prospect_id, direction, subject, body, status, created_by, to_email, step, campaign) VALUES ($1,'out',$2,$3,'draft','A37',$4,$5,$6) RETURNING id`,
       [p.id, m.subject, m.text, to, p.next_step, camp?.id ?? variant])).rows[0].id;
-    const r = await sendMail(ctx.db, ctx.env, { kind: 'buyer_outreach', to, subject: m.subject, text: m.text, replyTo: ctx.env.SMTP_USER, relatedId: log, listUnsubscribe: m.stop });
+    const r = await sendMail(ctx.db, ctx.env, { kind: 'buyer_outreach', to, subject: outreachSubject(m.subject, p.country_code), text: m.text, replyTo: ctx.env.SMTP_USER, relatedId: log, listUnsubscribe: m.stop });
     if (r.status === 'sent') {
       sent++;
       await ctx.db.query(`UPDATE outreach_log SET status='sent', sent_at=now() WHERE id=$1`, [log]);

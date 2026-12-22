@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.12.27 — 22 Dec 2026 — Outreach to the whole world except Pakistan
+Migration 0073_outreach_worldwide.
+- D21o Owner 22 Dec 06:16 UTC ("don't depend on 2-3 countries; explore all over the world except Pakistan"). One policy in @gacp/core `outreach-countries.ts` for buyer outreach, supplier outreach and the crawler:
+  - Emailed: 195 countries (was 8 for buyers).
+  - Never collected or emailed: Pakistan (owner), and countries under broad trade sanctions (CU, IR, KP, SY, RU, BY, VE, MM, AF).
+  - Collected but never emailed: EU/EEA and Switzerland (lawyer first), and markets whose law needs consent even for business email: South Korea, China, Vietnam, South Africa, Israel.
+  - Supplier outreach had no country check at all: it now uses the same list; a prospect with no country is emailed only when its site's ending isn't a blocked country's (.de, .pk ...).
+  - Spread: A37's search turns go round 51 large markets three hours in four and the rest of the world the fourth (US was every other hour); the send queue no longer puts the US first; the crawler gives every country a turn (the 25,000 SAM.gov US companies filled every run); Wikidata refill keeps 1,500 queued, up to 3 country pages a run.
+  - Singapore: subjects of unsolicited commercial email start with "<ADV> " (Spam Control Act).
+  - Tests: packages/core/test/outreach-countries.test.ts, worker buyer-outreach, outreach, company-crawler.
+
 ## 0.12.26 — 22 Dec 2026 — A18 suppresses bounced outreach addresses
 - D21m A18 now hands mailer-daemon/postmaster messages to `recordBounceReport` (up to 100 a run): a permanent failure for one of our outreach recipients adds the address to outreach_suppressions (reason 'bounce'), so it is never emailed again. Returns `bounces` in the run result. Test: apps/worker/test/idle.int.test.ts.
 
