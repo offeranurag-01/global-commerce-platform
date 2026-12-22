@@ -1,5 +1,8 @@
 # Project status
 
+## 22 Dec 2026 — 0.12.31 supplier search on buyer replies
+- Genuine buyer reply naming a product → one supplier search (max 10/day), owner emailed; reserved inside the AI cap (routine AI stops first). A20 sweeps responding sectors first. Migration 0076.
+
 ## 22 Dec 2026 — 0.12.30 every traded product (HS 1-97 + services)
 - 70 trade sectors (14 added, fresh fruit and vegetables own sector); buyer rotation reaches all (14 were skipped); A20 Indian exporters reach every sector. Excluded: arms, explosives, CITES, furskins, tobacco, narcotics, radioactive, financial.
 

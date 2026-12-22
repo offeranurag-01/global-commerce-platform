@@ -661,6 +661,7 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 - [x] D21m-b A18 reads delivery-failure reports and suppresses bounced outreach addresses — 0.12.26, apps/worker/test/idle.int.test.ts
 - [x] D21q Testing stream for Matestlab, 100/day inside the buyer cap, by industry, campaign 'testing' — 0.12.29, apps/worker/test/testing-stream.int.test.ts
 - [x] D21r Every traded product: 70 sectors vs HS 1-97 + services, sector rotation fixes (buyer + A20 India) — 0.12.30, packages/core/test/trade-sectors.test.ts
+- [x] D21s Supplier search on genuine buyer replies (max 10/day, AI reserve inside cap), A20 sweeps responding sectors first — 0.12.31, apps/worker/test/reply-supplier-search.int.test.ts
 - [x] D21p Contract-award winners (UK CF, World Bank, AusTender) as buyers, emailed first about their contract, campaign 'award' — 0.12.28, apps/worker/test/contract-awards.int.test.ts
 - [x] D21o Outreach worldwide except Pakistan, sanctioned, EU/EEA+CH (lawyer) and opt-in-law markets; countries take turns — 0.12.27, packages/core/test/outreach-countries.test.ts, apps/worker/test/outreach.int.test.ts
 - [x] D21n "Are you overpaying?" one-quote check with real-offer savings only and one-click RFQ — 0.12.25, apps/api/test/divisions.int.test.ts

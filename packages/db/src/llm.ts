@@ -25,20 +25,30 @@ export const llmModel = (env: Env) => env.LLM_MODEL ?? 'claude-opus-5-5';
 let clientFactory: (env: Env) => Anthropic = (env) => new Anthropic({ apiKey: env.LLM_API_KEY, maxRetries: 2, timeout: 120_000 });
 export function setLlmClientForTests(f: ((env: Env) => Anthropic) | null) { clientFactory = f ?? ((env) => new Anthropic({ apiKey: env.LLM_API_KEY, maxRetries: 2, timeout: 120_000 })); }
 
-export async function llmSpentToday(db: pg.Pool): Promise<{ spent: number; cap: number }> {
+/** USD kept free inside the cap for each buyer-driven supplier search that is waiting (22 Dec 2026, migration 0076). */
+export const PRIORITY_RESERVE_PER_SEARCH_USD = 0.25;
+export const REPLY_SEARCHES_PER_DAY = 10;
+
+export async function llmSpentToday(db: pg.Pool): Promise<{ spent: number; cap: number; reserve: number }> {
   const r = (await db.query(`SELECT coalesce((SELECT sum(cost_usd) FROM agent_costs WHERE incurred_at >= date_trunc('day', now())), 0)::float spent,
-      coalesce((SELECT amount FROM budgets WHERE key='ai_daily_usd'), 1.5)::float cap`)).rows[0];
-  return { spent: r.spent, cap: r.cap };
+      coalesce((SELECT amount FROM budgets WHERE key='ai_daily_usd'), 1.5)::float cap,
+      coalesce((SELECT count(*) FROM reply_supplier_searches WHERE status='pending'), 0)::int pending,
+      coalesce((SELECT count(*) FROM reply_supplier_searches WHERE status IN ('searched','no_product','failed') AND searched_at >= date_trunc('day', now())), 0)::int done`)).rows[0];
+  const waiting = Math.max(0, Math.min(r.pending, REPLY_SEARCHES_PER_DAY - r.done));
+  return { spent: r.spent, cap: r.cap, reserve: waiting * PRIORITY_RESERVE_PER_SEARCH_USD };
 }
 
 export interface LlmResult { text: string; model: string; inputTokens: number; outputTokens: number; costUsd: number; webSearches: number; sources: { url: string; title: string }[]; stopReason: string | null }
 
 export async function llmComplete(db: pg.Pool, env: Env, agentCode: string, req: {
   system: string; prompt: string; maxTokens?: number; effort?: 'low' | 'medium' | 'high'; webSearch?: { maxUses: number }; runId?: string | null;
+  /** A buyer is waiting (buyer-driven supplier search): may use the reserve kept free inside the cap. Never raises the cap. */
+  priority?: boolean;
 }): Promise<LlmResult> {
   if (!llmConfigured(env)) throw new LlmUnavailableError('LLM_API_KEY (Anthropic) is not set');
-  const { spent, cap } = await llmSpentToday(db);
+  const { spent, cap, reserve } = await llmSpentToday(db);
   if (spent >= cap) throw new LlmBudgetError(`daily AI budget reached (USD ${spent.toFixed(2)} of ${cap.toFixed(2)})`);
+  if (!req.priority && spent >= cap - reserve) throw new LlmBudgetError(`daily AI budget reached for routine work (USD ${spent.toFixed(2)} of ${cap.toFixed(2)}; USD ${reserve.toFixed(2)} kept for buyers waiting on supplier searches)`);
   const client = clientFactory(env);
   const res = await client.beta.messages.create({
     model: llmModel(env),
