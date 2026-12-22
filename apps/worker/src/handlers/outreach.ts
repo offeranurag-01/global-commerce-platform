@@ -14,6 +14,7 @@ import { plainCategories } from './naics.js';
 import { a37AiShare } from './ai-share.js';
 import { holdRamp, linearCap, mailboxRoom, rampHealthProblem, sentYesterday, streamHealth, THROTTLE, type LinearRamp, type RampHealth, type RampHold } from './ramp.js';
 import { llmComplete, llmConfigured, outreachStopToken, parseJsonFromText, sendMail, smtpConfig, syncDueCatalogFeeds } from '@gacp/db';
+import { OUTREACH_BLOCKED_TLDS, OUTREACH_EMAIL_COUNTRIES, outreachSubject } from '@gacp/core';
 import type { AgentContext } from '../context.js';
 
 export interface OutreachSettings { enabled: boolean; startDate: string; ramp: number[]; rampStepDays: number; followUpDays: number[]; postalAddress: string; signature: string; linear?: LinearRamp; health?: RampHealth; rampHeld?: RampHold | null }
@@ -158,26 +159,26 @@ export async function supplierOutreach(ctx: AgentContext): Promise<Record<string
     SELECT p.id, p.name, p.host, p.kind, p.categories, p.country_code, p.contact_email, p.discovered_by, last.step + 1 next_step
       FROM partner_prospects p
       JOIN LATERAL (SELECT step, sent_at FROM outreach_log l WHERE l.prospect_id=p.id AND l.direction='out' AND l.status='sent' ORDER BY sent_at DESC LIMIT 1) last ON true
-     WHERE p.status='contacted' AND p.contact_email IS NOT NULL AND last.step < 2
+     WHERE p.status='contacted' AND p.contact_email IS NOT NULL AND last.step < 2 AND (p.country_code = ANY($3) OR (p.country_code IS NULL AND coalesce(substring(lower(p.host) from '\\.([a-z]{2})$'), '') <> ALL($4)))
        AND NOT EXISTS (SELECT 1 FROM outreach_log i WHERE i.prospect_id=p.id AND i.direction='in')
        AND NOT EXISTS (SELECT 1 FROM outreach_suppressions x WHERE x.email=p.contact_email)
        AND last.sent_at <= now() - make_interval(days => (($2::int[])[last.step + 1] - coalesce(($2::int[])[last.step], 0)))
-     ORDER BY last.sent_at LIMIT $1`, [quota, s.followUpDays])).rows;
+     ORDER BY last.sent_at LIMIT $1`, [quota, s.followUpDays, OUTREACH_EMAIL_COUNTRIES, OUTREACH_BLOCKED_TLDS])).rows;
   let fresh = (await ctx.db.query(`
     SELECT * FROM (SELECT p.id, p.name, p.host, p.kind, p.categories, p.country_code, p.contact_email, 0 next_step, p.created_at, p.discovered_by,
            row_number() OVER (PARTITION BY coalesce(p.country_code, '--') ORDER BY p.created_at) turn FROM partner_prospects p
-     WHERE p.status='prospect' AND p.contact_email IS NOT NULL AND p.kind NOT IN ('affiliate_network','affiliate_programme')
+     WHERE p.status='prospect' AND p.contact_email IS NOT NULL AND p.kind NOT IN ('affiliate_network','affiliate_programme') AND (p.country_code = ANY($2) OR (p.country_code IS NULL AND coalesce(substring(lower(p.host) from '\\.([a-z]{2})$'), '') <> ALL($3)))
        AND NOT EXISTS (SELECT 1 FROM outreach_suppressions x WHERE x.email=p.contact_email)
        AND NOT EXISTS (SELECT 1 FROM outreach_log l WHERE l.prospect_id=p.id AND l.direction='out')) q
-     ORDER BY (discovered_by = 'A37-rfq-match') DESC, turn, created_at LIMIT $1`, [Math.max(0, quota - follow.length)])).rows; // sellers matched to a real RFQ first
+     ORDER BY (discovered_by = 'A37-rfq-match') DESC, turn, created_at LIMIT $1`, [Math.max(0, quota - follow.length), OUTREACH_EMAIL_COUNTRIES, OUTREACH_BLOCKED_TLDS])).rows; // sellers matched to a real RFQ first
   let looked = 0;
   if (follow.length + fresh.length < quota && (await a37AiShare(ctx)).room) {
     looked = await lookUpContacts(ctx, 8).catch(async (e) => { await ctx.log('warn', 'contact lookup failed', { error: (e as Error).message }); return 0; });
     if (looked) fresh = fresh.concat((await ctx.db.query(`SELECT p.id, p.name, p.host, p.kind, p.categories, p.country_code, p.contact_email, 0 next_step FROM partner_prospects p
-      WHERE p.status='prospect' AND p.contact_email IS NOT NULL AND NOT (p.id = ANY($2)) AND p.kind NOT IN ('affiliate_network','affiliate_programme')
+      WHERE p.status='prospect' AND p.contact_email IS NOT NULL AND NOT (p.id = ANY($2)) AND p.kind NOT IN ('affiliate_network','affiliate_programme') AND (p.country_code = ANY($3) OR (p.country_code IS NULL AND coalesce(substring(lower(p.host) from '\\.([a-z]{2})$'), '') <> ALL($4)))
         AND NOT EXISTS (SELECT 1 FROM outreach_suppressions x WHERE x.email=p.contact_email)
         AND NOT EXISTS (SELECT 1 FROM outreach_log l WHERE l.prospect_id=p.id AND l.direction='out')
-      ORDER BY p.created_at LIMIT $1`, [quota - follow.length - fresh.length, fresh.map((f) => f.id)])).rows);
+      ORDER BY p.created_at LIMIT $1`, [quota - follow.length - fresh.length, fresh.map((f) => f.id), OUTREACH_EMAIL_COUNTRIES, OUTREACH_BLOCKED_TLDS])).rows);
   }
 
   let sent = 0, failed = 0;
@@ -186,7 +187,7 @@ export async function supplierOutreach(ctx: AgentContext): Promise<Record<string
     const m = composeOutreach({ name: p.name, host: p.host, kind: p.kind, categories: p.categories ?? [], country_code: p.country_code, discovered_by: p.discovered_by }, Number(p.next_step), s, ctx.env, to);
     const log = (await ctx.db.query(`INSERT INTO outreach_log (prospect_id, direction, subject, body, status, created_by, to_email, step) VALUES ($1,'out',$2,$3,'draft','A37',$4,$5) RETURNING id`,
       [p.id, m.subject, m.text, to, p.next_step])).rows[0].id;
-    const r = await sendMail(ctx.db, ctx.env, { kind: 'supplier_outreach', to, subject: m.subject, text: m.text, replyTo: ctx.env.SMTP_USER, relatedId: log, listUnsubscribe: m.stop });
+    const r = await sendMail(ctx.db, ctx.env, { kind: 'supplier_outreach', to, subject: outreachSubject(m.subject, p.country_code), text: m.text, replyTo: ctx.env.SMTP_USER, relatedId: log, listUnsubscribe: m.stop });
     if (r.status === 'sent') {
       sent++;
       await ctx.db.query(`UPDATE outreach_log SET status='sent', sent_at=now() WHERE id=$1`, [log]);

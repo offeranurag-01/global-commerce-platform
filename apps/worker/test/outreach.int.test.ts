@@ -187,6 +187,24 @@ describe('formatted emails (owner 19 Dec 2026: plain text gets no replies)', () 
     expect(sent[0].text).toBe('Hi there\n\nOpen: https://buysense.online');
     expect(sent[0].html).toContain('<strong>there</strong>');
   });
+  it('22 Dec: the whole world except Pakistan, sanctioned, EU and opt-in-law countries; Singapore subjects start with <ADV>', async () => {
+    await saveProspects(db, 'A20', [
+      { kind: 'wholesaler', name: 'Karachi Co', website: 'https://karachi-co.com', country: 'PK', contactEmail: 'sales@karachi-co.com', contactSource: 'https://karachi-co.com/contact' },
+      { kind: 'wholesaler', name: 'Berlin Co', website: 'https://berlinware.de', contactEmail: 'info@berlinware.de', contactSource: 'https://berlinware.de/kontakt' },
+      { kind: 'wholesaler', name: 'Shenzhen Co', website: 'https://shenzhen-co.com', country: 'CN', contactEmail: 'sales@shenzhen-co.com', contactSource: 'https://shenzhen-co.com/contact' },
+      { kind: 'wholesaler', name: 'Lion City Co', website: 'https://lioncity-co.com', country: 'SG', contactEmail: 'sales@lioncity-co.com', contactSource: 'https://lioncity-co.com/contact' },
+      { kind: 'wholesaler', name: 'Lagos Co', website: 'https://lagos-co.com', country: 'NG', contactEmail: 'sales@lagos-co.com', contactSource: 'https://lagos-co.com/contact' },
+    ]);
+    await db.query(`UPDATE partner_prospects SET status='not_suitable' WHERE status='prospect' AND host NOT IN ('karachi-co.com','berlinware.de','shenzhen-co.com','lioncity-co.com','lagos-co.com')`);
+    await db.query(`UPDATE system_settings SET value = value || '{"enabled":true,"ramp":[10]}'::jsonb WHERE key='supplier_outreach'`);
+    await db.query(`UPDATE outreach_log SET sent_at = now() - interval '60 days'`);
+    await db.query(`UPDATE partner_prospects SET status='not_suitable' WHERE status IN ('contacted','replied')`);
+    sent.length = 0;
+    await supplierOutreach(ctx(new Date('2026-12-28T22:20:00Z')));
+    expect(sent.map((m) => m.to).sort()).toEqual(['sales@lagos-co.com', 'sales@lioncity-co.com']);
+    expect(sent.find((m) => m.to === 'sales@lioncity-co.com')!.subject).toMatch(/^<ADV> /);
+    expect(sent.find((m) => m.to === 'sales@lagos-co.com')!.subject).not.toMatch(/<ADV>/);
+  });
 });
 
 describe('owner-named supplier: testing lab (owner 18 Dec 2026, MATEST Labs)', () => {

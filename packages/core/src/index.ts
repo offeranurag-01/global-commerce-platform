@@ -21,5 +21,6 @@ export * from './supplier-terms.js';
 export * from './buy-timing.js';
 export * from './purchase-tools.js';
 export * from './world-countries.js';
+export * from './outreach-countries.js';
 export * from './consultants.js';
 export * from './trade-sectors.js';

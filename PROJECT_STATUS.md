@@ -1,5 +1,8 @@
 # Project status
 
+## 22 Dec 2026 — 0.12.27 outreach worldwide except Pakistan
+- Owner 22 Dec: whole world except Pakistan. Policy in packages/core/src/outreach-countries.ts (195 emailable countries). Party-level sanctions screening before any deal is not built (owner action).
+
 ## 22 Dec 2026 — 0.12.26 A18 bounce suppression
 - PR 79 merged (ca01037). A18 (after PR 80's loader fix) now passes mailer-daemon reports to recordBounceReport; permanent failures suppress the address.
 

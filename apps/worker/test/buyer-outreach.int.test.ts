@@ -3,6 +3,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import pg from 'pg';
 import { migrate, seed, setMailTransportForTests, outreachStopToken } from '@gacp/db';
 import { TRADE_SECTORS } from '@gacp/core';
+import { OUTREACH_EMAIL_COUNTRIES } from '@gacp/core';
 import { buyerOutreach, recordBuyerReply, composeBuyerOutreach, abVariant, buyerFocus, buyerDailyCap, rampHealthProblem, liveCampaigns, campaignFor, campaignFocus, topicWords, campaignShortOfProspects, BUYER_SEGMENTS } from '../src/handlers/buyer-outreach.js';
 import { buyerCampaignStats, emailPlainText } from '@gacp/db';
 import { supplierOutreach } from '../src/handlers/outreach.js';
@@ -33,13 +34,15 @@ afterAll(async () => { await db?.end(); });
 describe('buyer outreach (T-item6)', () => {
   const s = { enabled: true, startDate: '2026-12-17', ramp: [25], rampStepDays: 14, followUpDays: [7], countries: ['US', 'GB'], postalAddress: 'Shashwatek Innovations Pvt Ltd, Lucknow', signature: 'BuySense team' };
 
-  it('settings from the migration: 25 a day, one follow-up, 8 countries, no EU', async () => {
+  it('settings from the migrations: one follow-up; 22 Dec the whole world except Pakistan, sanctioned, EU/EEA and opt-in-law countries', async () => {
     const v = (await db.query(`SELECT value FROM system_settings WHERE key='buyer_outreach'`)).rows[0].value;
     expect(v.ramp).toEqual([25]); expect(v.followUpDays).toEqual([7]);
     expect(v.linear).toEqual({ startDate: '2026-12-21', start: 600, perDay: 0, max: 600 }); // owner 21 Dec 12:58 UTC: buyers 600
     expect(v.health.mailboxReserve).toBe(200);
-    expect(v.countries).toEqual(['US', 'CA', 'GB', 'AU', 'NZ', 'IN', 'AE', 'SG']);
-    expect(v.countries.some((c: string) => ['DE', 'FR', 'IT', 'ES', 'NL', 'IE'].includes(c))).toBe(false);
+    expect(v.countries).toEqual(OUTREACH_EMAIL_COUNTRIES);
+    expect(v.countries.length).toBeGreaterThan(150);
+    for (const c of ['US', 'CA', 'GB', 'AU', 'NZ', 'IN', 'AE', 'SG', 'JP', 'BR', 'NG', 'MX']) expect(v.countries).toContain(c);
+    for (const c of ['PK', 'RU', 'IR', 'KP', 'CU', 'SY', 'DE', 'FR', 'IT', 'ES', 'NL', 'IE', 'NO', 'CH', 'KR', 'CN', 'VN', 'ZA', 'IL']) expect(v.countries).not.toContain(c);
   });
 
   it('email is honest, free for buyers, with opt-out and postal address, and no partner claims', () => {
@@ -93,11 +96,13 @@ describe('buyer outreach (T-item6)', () => {
     expect(composeBuyerOutreach({ name: 'Delta', audience: 'channel_partner' }, 1, s, env, 'a@delta.com').subject).toMatch(/^Re: Earn on your clients/);
   });
 
-  it('focus: US every other hour, then GB/CA/AU/AE/SG only, never EU; every trade sector in turn (owner: all trades and items) plus channel partners every 4th hour, every day (owner 21 Dec 13:27 UTC)', () => {
-    const all = ['US', 'CA', 'GB', 'AU', 'NZ', 'IN', 'AE', 'SG', 'DE'];
-    const cs = Array.from({ length: 48 }, (_, h) => buyerFocus(new Date(Date.UTC(2026, 11, 17, h)), all).country);
-    expect(cs.filter((c) => c === 'US')).toHaveLength(24);
-    expect(new Set(cs)).toEqual(new Set(['US', 'GB', 'CA', 'AU', 'AE', 'SG']));
+  it('focus: the whole world in turn (22 Dec), never Pakistan or EU; every trade sector in turn (owner: all trades and items) plus channel partners every 4th hour, every day (owner 21 Dec 13:27 UTC)', () => {
+    const all = [...OUTREACH_EMAIL_COUNTRIES, 'DE', 'PK'];
+    const cs = Array.from({ length: 24 * 14 }, (_, h) => buyerFocus(new Date(Date.UTC(2026, 11, 17, h)), all).country);
+    expect(cs.filter((c) => c === 'US').length).toBeLessThan(15); // no longer every other hour
+    expect(new Set(cs).size).toBeGreaterThan(60);
+    for (const c of ['DE', 'PK']) expect(cs).not.toContain(c);
+    for (const c of ['IN', 'JP', 'BR', 'NG', 'MX', 'AE']) expect(cs).toContain(c);
     for (let d = 1; d <= 7; d++) {
       const day = Array.from({ length: 24 }, (_, h) => buyerFocus(new Date(Date.UTC(2026, 11, d, h)), all));
       expect(day.filter((f) => f.audience === 'channel_partner')).toHaveLength(6);
