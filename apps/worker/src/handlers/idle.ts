@@ -11,7 +11,7 @@
 import { awinConfig, admitadConfig, admitadToken, admitadWebsite } from '@gacp/db';
 import type { AgentHandler } from '../context.js';
 import { saveProspects } from './procurement.js';
-import { recordOutreachReply } from './outreach.js';
+import { recordOutreachReply, recordBounceReport } from './outreach.js';
 import { recordBuyerReply } from './buyer-outreach.js';
 import { alertNewReplies, alertNewRequests, extractPlainText } from './owner-alerts.js';
 import { createRequire } from 'node:module';
@@ -134,7 +134,7 @@ export const approvalMonitor: AgentHandler = async (ctx) => {
   const st = await ctx.getState<{ lastUid?: number }>();
   const client = new ImapFlow({ host: ctx.env.IMAP_HOST ?? 'imap.hostinger.com', port: Number(ctx.env.IMAP_PORT ?? 993), secure: true,
     auth: { user: ctx.env.IMAP_USER ?? ctx.env.SMTP_USER!, pass: ctx.env.IMAP_PASSWORD ?? ctx.env.SMTP_PASSWORD! }, logger: false, socketTimeout: 30_000 });
-  let seen = 0, flagged = 0, outreachReplies = 0, lastUid = st.lastUid ?? 0;
+  let seen = 0, flagged = 0, outreachReplies = 0, bounces = 0, lastUid = st.lastUid ?? 0; const bounceUids: number[] = [];
   const replyUids: { uid: number; addr: string }[] = [];
   // Owner 22 Dec: new RFQs and find-it requests alert the owner within minutes, even if the mailbox cannot be read.
   const requestAlerts = await alertNewRequests(ctx).catch(async (e) => { await ctx.log('warn', 'request alerts failed', { error: (e as Error).message }); return { sent: 0 }; });
@@ -148,6 +148,8 @@ export const approvalMonitor: AgentHandler = async (ctx) => {
         if (m.uid <= lastUid && lastUid) continue;
         seen++; lastUid = Math.max(lastUid, m.uid);
         const from = m.envelope?.from?.[0]; const addr = `${from?.address ?? ''}`; const subject = String(m.envelope?.subject ?? '').slice(0, 200);
+        // 22 Dec: delivery-failure reports are read after this loop (imapflow can't run a second command inside a fetch).
+        if (/mailer-daemon|postmaster/i.test(addr)) { if (bounceUids.length < 100) bounceUids.push(m.uid); continue; }
         // Supplier outreach replies (A37): log them, mark the prospect replied, stop follow-ups.
         if (addr.includes('@') && (await recordOutreachReply(ctx.db, addr, subject) || await recordBuyerReply(ctx.db, addr, subject))) { outreachReplies++; replyUids.push({ uid: m.uid, addr: addr.toLowerCase() }); continue; }
         const net = NETWORKS.find(([re]) => re.test(addr) || re.test(from?.name ?? ''))?.[1];
@@ -160,8 +162,11 @@ export const approvalMonitor: AgentHandler = async (ctx) => {
           recommendedResponse: sig === 'approved?' ? `If ${net} approved us, set the programme to approved in Admin → Programmes (or run its self-test).` : sig === 'declined?' ? `If ${net} declined, set the programme to rejected in Admin → Programmes.` : `Open the email in the info@ mailbox and complete what ${net} asks.`,
           dedupeKey: `a18:${m.envelope?.messageId ?? `${addr}:${subject}`}`.slice(0, 250) });
       }
-      // TODO (divisions thread, 22 Dec): for senders matching /mailer-daemon|postmaster/i, download the message source here and
-      // call recordBounceReport(db, source) from outreach.ts once that function is on main.
+      // Bounces (divisions thread, 22 Dec): a permanent failure for one of our outreach addresses suppresses it.
+      for (const uid of bounceUids) {
+        const msg = await client.fetchOne(String(uid), { source: true }, { uid: true }).catch(() => null) as { source?: Buffer } | null;
+        if (msg?.source && await recordBounceReport(ctx.db, msg.source.toString('utf8'))) bounces++;
+      }
       // The full text of each reply (read after the listing: IMAP cannot fetch inside a running fetch), for the owner's alert.
       for (const r of replyUids.slice(-50)) {
         let msg: { source?: Buffer } | null | false = null;
@@ -173,5 +178,5 @@ export const approvalMonitor: AgentHandler = async (ctx) => {
   } finally { await client.logout().catch(() => {}); }
   await ctx.setState({ lastUid, at: ctx.now.toISOString() });
   const replyAlerts = await alertNewReplies(ctx).catch(async (e) => { await ctx.log('warn', 'reply alerts failed', { error: (e as Error).message }); return { sent: 0, skippedAuto: 0 }; });
-  return { emailsChecked: seen, partnerEmailsFlagged: flagged, outreachReplies, ownerAlerts: { replies: replyAlerts.sent, autoRepliesSkipped: replyAlerts.skippedAuto, requests: requestAlerts.sent } };
+  return { emailsChecked: seen, partnerEmailsFlagged: flagged, outreachReplies, bounces, ownerAlerts: { replies: replyAlerts.sent, autoRepliesSkipped: replyAlerts.skippedAuto, requests: requestAlerts.sent } };
 };
