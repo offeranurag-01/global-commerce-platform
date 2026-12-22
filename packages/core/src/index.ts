@@ -24,3 +24,4 @@ export * from './world-countries.js';
 export * from './outreach-countries.js';
 export * from './consultants.js';
 export * from './trade-sectors.js';
+export * from './agent-scope.js';
