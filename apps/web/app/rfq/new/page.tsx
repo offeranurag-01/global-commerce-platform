@@ -14,9 +14,10 @@ export default function NewRfq() {
         <RfqForm />
         <aside className="space-y-4">
           <div className="panel">
-            <h2 className="text-base">Already have quotes?</h2>
-            <p className="mt-1 text-sm text-ink-600">Paste 2 to 5 supplier quotes and see the best total offer, with the arithmetic shown.</p>
-            <Link href="/rfq/analyse" className="btn-ghost mt-3">Compare quotes<Icon name="arrow" size={16} /></Link>
+            <h2 className="text-base">Are you overpaying?</h2>
+            <p className="mt-1 text-sm text-ink-600">Paste or upload one quote or invoice. We show any cheaper offer we really have, and you can ask suppliers to beat your price in one click.</p>
+            <Link href="/rfq/analyse#check" className="btn-primary mt-3">Check a quote<Icon name="arrow" size={16} /></Link>
+            <Link href="/rfq/analyse" className="mt-2 block text-sm underline">Or compare 2 to 5 quotes</Link>
           </div>
           <div className="panel">
             <h2 className="text-base">Are you a supplier?</h2>

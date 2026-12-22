@@ -95,7 +95,7 @@ export async function processJob(db: pg.Pool, env: Record<string, string | undef
   const run = await db.query(`INSERT INTO agent_runs (agent_code, job_id, trigger, attempt) VALUES ($1,$2,$3,$4) RETURNING id`, [agentCode, job.id, trigger, job.attemptsMade + 1]);
   const runId = run.rows[0].id as string;
   await db.query(`UPDATE agent_definitions SET state='running', last_run_at=now() WHERE code=$1`, [agentCode]);
-  const ctx = makeContext(db, def, runId, env, flags);
+  const ctx = { ...makeContext(db, def, runId, env, flags), trigger: String(trigger) };
   try {
     const summary = await handler(ctx);
     await db.query(`UPDATE agent_runs SET status='succeeded', finished_at=now(), summary=$2 WHERE id=$1`, [runId, JSON.stringify(summary)]);

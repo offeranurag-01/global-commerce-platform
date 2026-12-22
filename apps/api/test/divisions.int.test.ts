@@ -10,7 +10,7 @@ process.env.APP_ENCRYPTION_KEY = randomBytes(32).toString('base64');
 process.env.RATE_LIMIT_PER_MINUTE = '10000';
 process.env.FORM_RATE_LIMIT_PER_MINUTE = '1000';
 
-const { migrate, seed, setMailTransportForTests } = await import('@gacp/db');
+const { migrate, seed, setMailTransportForTests, setLlmClientForTests } = await import('@gacp/db');
 const { createApp } = await import('../dist/main.js');
 const { totp, hashPassword } = await import('../dist/security.js');
 let db: pg.Pool; let app: any; let http: any;
@@ -108,6 +108,23 @@ describe('divisions Phase 1', () => {
     expect(r2.plans.find((p: any) => p.id === 'ai-pro').status).toBe('live');
     expect(r2.plans.find((p: any) => p.id === 'ai-premium').status).toBe('planned');
     await db.query(`DELETE FROM system_settings WHERE key='pricing_live'`);
+  });
+
+  it('"Are you overpaying?": savings only from a real cheaper catalogue offer; every line links to an RFQ with the price to beat (owner 22 Dec)', async () => {
+    await request(http).post('/rfq/overpaying').send({ text: 'x' }).expect(400);
+    const saved = process.env.LLM_API_KEY; process.env.LLM_API_KEY = 'sk-test';
+    const text = JSON.stringify([{ item: 'Laptop 15 inch', quantity: 10, unitPrice: 600, currency: 'USD' }, { item: 'Kraft paper rolls', quantity: 50, unitPrice: 20, currency: 'USD' }, { item: 'Euro Laptop', quantity: 2, unitPrice: 200, currency: 'EUR' }]);
+    setLlmClientForTests(() => ({ beta: { messages: { create: async () => ({ model: 'claude-opus-5-5', stop_reason: 'end_turn', content: [{ type: 'text', text }], usage: { input_tokens: 500, output_tokens: 200, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, server_tool_use: null } }) } } }) as never);
+    try {
+      const r = (await request(http).post('/rfq/overpaying').send({ text: '10 x Laptop 15 inch @ USD 600; 50 kraft paper rolls @ 20; 2 x Euro laptop EUR 200' }).expect(200)).body;
+      const [lap, kraft, eur] = r.lines;
+      expect(lap.cheaper.map((o: any) => o.title)).toContain('Budget Laptop 15 inch'); // 450 < 600, same currency
+      expect(lap.cheaper.map((o: any) => o.title)).not.toContain('Pro Laptop 15 inch'); // dearer, never shown
+      expect(lap.possibleSaving).toBe(1500);
+      expect(lap.rfqUrl).toBe('/rfq/new?product=Laptop+15+inch&qty=10&max=600&cur=USD&from=overpaying');
+      expect(kraft.cheaper).toEqual([]); expect(kraft.possibleSaving).toBeNull(); // no catalogue match: no invented saving
+      expect(eur.cheaper).toEqual([]); // the 300 EUR laptop is dearer than 200
+    } finally { setLlmClientForTests(null); if (saved) process.env.LLM_API_KEY = saved; else delete process.env.LLM_API_KEY; }
   });
 
   it('quote analysis refuses honestly without AI set up', async () => {
