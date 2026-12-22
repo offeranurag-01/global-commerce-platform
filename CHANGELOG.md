@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.12.35 — 22 Dec 2026 — One search scope for every agent search
+- D21w Owner 22 Dec 13:46 UTC (repeated): never a 2-3 country search; all products and trades except hazardous ones. Audit of the buyer, supplier and consultant searches:
+  - Buyer outreach and A37's buyer/partner/consultant search used a country list stored in settings (a copy made by migration 0073). It now always uses the shared rule OUTREACH_EMAIL_COUNTRIES from @gacp/core; a stored list is ignored.
+  - A20 supplier search went round 12 fixed regions (EU and China among them, which we can't email). It now goes round every emailable country, one a day. Kept on purpose: the US dropshipping turn (US shop delivery) and the India exporters turn (India sourcing desk, GMV strategy).
+  - The excluded trades (PR 86) were not enforced anywhere. New excludedTrade() in @gacp/core (words and NAICS codes): such companies never become prospects (crawler, Wikidata refill, SAM import) and are never emailed (buyer and supplier streams). Banks stay possible buyers: financial products are excluded as something we source.
+- Daily report item 13: countries and trades searched and emailed yesterday, the top country's share, and a WARNING when one country is over half.
+- Tests: apps/worker/test/search-scope.int.test.ts.
+
 ## 0.12.33 — 22 Dec 2026 — Worldwide company search
 - D21u Every crawled prospect was in the US (live 22 Dec: 2,063 buyers, 1 country). Wikidata, the only free non-US source, added 97 companies ever, all US: its rotation started with the US and drained one country before the next, and the heavy US query timed out (21 of 27 refills in 3 days) or got 403 (5). Now Wikidata skips the US (SAM.gov covers it), takes one 50-row page per country and moves on (3 countries a run), and backs off when the query service asks (429/503 Retry-After, at least 10 min; 403 an hour; timeout 15 min). Collect-only countries (EU, opt-in markets) wait for the lawyer.
 - A bad %-escape on a company page ("URI malformed") no longer stops a crawl run.

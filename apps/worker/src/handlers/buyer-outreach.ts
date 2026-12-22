@@ -4,7 +4,8 @@
  *
  * Same safeguards as supplier outreach, enforced in code (no AI writes or sends the emails):
  * - Businesses only, at a general/purchasing address published on their OWN website (same domain, never free-mail).
- * - Only countries in system_settings.buyer_outreach.countries (US, CA, GB, AU, NZ, IN, AE, SG; no EU).
+ * - Countries: always the shared rule in @gacp/core (OUTREACH_EMAIL_COUNTRIES: the whole world except Pakistan, sanctioned,
+ *   EU/EEA and opt-in-law markets). A stored settings list is ignored (owner 22 Dec 13:46 UTC: never 2-3 countries).
  * - One email plus at most one follow-up (7 days). Any reply, opt-out or bounce stops it; the suppression list is shared
  *   with supplier outreach. Opt-out link, List-Unsubscribe header and postal address in every email.
  * - Cap 25 a day (separate from the supplier cap), spread over the hourly runs.
@@ -13,7 +14,7 @@
  */
 import { plainCategories } from './naics.js';
 import { llmComplete, llmConfigured, outreachStopToken, parseJsonFromText, sendMail, smtpConfig } from '@gacp/db';
-import { TRADE_SECTORS, tradeSectorBuyers, OUTREACH_EMAIL_COUNTRIES, OUTREACH_MAJOR_MARKETS, canEmailCountry, outreachSubject } from '@gacp/core';
+import { TRADE_SECTORS, tradeSectorBuyers, OUTREACH_EMAIL_COUNTRIES, OUTREACH_MAJOR_MARKETS, canEmailCountry, excludedTrade, outreachSubject } from '@gacp/core';
 import type { AgentContext } from '../context.js';
 import { a37AiShare, awardsWaiting } from './ai-share.js';
 import { demandTopics, EXPLORE } from './demand-topics.js';
@@ -132,9 +133,12 @@ export function composeBuyerOutreach(p: { name: string; audience?: string; needs
     text: `Hello ${p.name} team,\n\nA short, last follow-up: **the free sourcing pilot is still open**${needs.length ? ` for ${list(needs)}` : ''}.\n\n- **Supplier quotes within 72 hours** (we aim for 3 or more).\n\n${rfqButton}\n\nOr reply with what you need. We won't email again unless you reply.${footer}` };
 }
 
+/** The buyer-outreach settings as the agent uses them (countries always from the shared rule). */
+export const loadBuyerSettings = (db: AgentContext['db']) => settings({ db } as AgentContext);
+
 async function settings(ctx: AgentContext): Promise<BuyerOutreachSettings | null> {
   const v = (await ctx.db.query(`SELECT value FROM system_settings WHERE key='buyer_outreach'`)).rows[0]?.value;
-  return v ? { ...v, ramp: v.ramp ?? [25], followUpDays: v.followUpDays ?? [7], rampStepDays: Number(v.rampStepDays ?? 14), countries: ((v.countries ?? []) as string[]).filter(canEmailCountry) } as BuyerOutreachSettings : null;
+  return v ? { ...v, ramp: v.ramp ?? [25], followUpDays: v.followUpDays ?? [7], rampStepDays: Number(v.rampStepDays ?? 14), countries: OUTREACH_EMAIL_COUNTRIES } as BuyerOutreachSettings : null;
 }
 
 /** Country and segment for this run: the large markets take turns three hours in four, the rest of the world the fourth; the trade sector changes every hour; every fourth hour (03, 07, 11, 15, 19, 23 UTC) is channel partners, every day. */
@@ -254,9 +258,11 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean; d
   const testingSent = Number((await ctx.db.query(`SELECT count(*) n FROM outreach_log WHERE campaign='testing' AND direction='out' AND status='sent' AND step=0 AND sent_at > now() - interval '24 hours'`)).rows[0].n);
   let testingRoom = testingSent < TESTING_DAILY;
   let fresh = (await ctx.db.query(freshSql, [Math.max(0, quota - follow.length), s.countries, campaignKeys, partnerRoom, testingRoom, TESTING_SQL_RE])).rows;
-  let sent = 0, failed = 0, noMx = 0;
+  let sent = 0, failed = 0, noMx = 0, excluded = 0;
   for (const p of [...follow, ...fresh].slice(0, quota)) {
     const to = String(p.contact_email);
+    // Owner 22 Dec 13:46 UTC: every trade except the excluded (hazardous) ones.
+    if (Number(p.next_step) === 0 && excludedTrade([p.name, p.segment, ...(p.sells ?? []), ...(p.needs ?? [])].join(' '))) { excluded++; await ctx.db.query(`UPDATE buyer_prospects SET status='not_suitable', updated_at=now() WHERE id=$1 AND status='prospect'`, [p.id]); continue; }
     if (Number(p.next_step) === 0 && !(await domainAcceptsMail(to))) { noMx++; await ctx.db.query(`UPDATE buyer_prospects SET status='not_suitable', updated_at=now() WHERE id=$1 AND status='prospect'`, [p.id]); continue; }
     // A follow-up stays in the campaign of the first email; a first email joins a live campaign that matches the prospect.
     const camp = Number(p.next_step) > 0 ? (p.campaign ? allCampaigns.find((c) => c.id === p.campaign) ?? null : null) : campaignFor(campaigns, p);
@@ -292,7 +298,7 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean; d
   // Free first (owner 17 Dec 17:49 UTC): open company data + each company's own contact page, no AI cost. 21 Dec: the crawler
   // runs on EVERY run (it used to wait for the AI discovery gate, so 30,000 queued companies got ~40 crawls in 3 days).
   // Owner 22 Dec: companies that just won a public goods or works contract (known, current need) come before registry companies.
-  if (!discover) return { cap, sentToday: sentToday + sent, sent, failed, followUps: follow.length, newProspects: fresh.length, skippedNoMailDomain: noMx };
+  if (!discover) return { cap, sentToday: sentToday + sent, sent, failed, followUps: follow.length, newProspects: fresh.length, skippedNoMailDomain: noMx, skippedExcludedTrade: excluded };
   const awards = await collectAwards(ctx).catch(async (e) => { await ctx.log('warn', 'contract awards failed', { error: (e as Error).message }); return null; });
   const winners = await resolveAwardWinners(ctx).catch(async (e) => { await ctx.log('warn', 'award winner lookup failed', { error: (e as Error).message }); return null; });
   const refill = await refillCandidates(ctx).catch(async (e) => { await ctx.log('warn', 'company source refill failed', { error: (e as Error).message }); return { added: 0 }; });
@@ -317,7 +323,7 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean; d
     }
   }
 
-  return { cap, sentToday: sentToday + sent, sent, failed, partnerFirstEmails24h: partnerSent, followUps: follow.length, newProspects: fresh.length, skippedNoMailDomain: noMx, discovered, crawl: crawlStats, awards, winners, ...(discoveryError ? { discoveryError } : {}) };
+  return { cap, sentToday: sentToday + sent, sent, failed, partnerFirstEmails24h: partnerSent, followUps: follow.length, newProspects: fresh.length, skippedNoMailDomain: noMx, skippedExcludedTrade: excluded, discovered, crawl: crawlStats, awards, winners, ...(discoveryError ? { discoveryError } : {}) };
 }
 
 /**

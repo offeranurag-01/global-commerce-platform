@@ -222,6 +222,7 @@ export async function procurementReport(db: pg.Pool, p: { from: Date; to: Date }
       (SELECT count(DISTINCT lower(c))::int FROM partner_prospects q, unnest(coalesce(q.categories, '{}')) c WHERE q.created_at >= $1 AND q.created_at < $2 AND c !~* '^NAICS') supplier_items, -- 22 Dec: registry codes are not items
       ((SELECT count(*) FROM buyer_prospects WHERE contact_email IS NOT NULL AND created_at >= $1 AND created_at < $2)
         + (SELECT count(*) FROM partner_prospects WHERE contact_email IS NOT NULL AND created_at >= $1 AND created_at < $2))::int fresh_addresses`, [p.from, p.to])).rows[0];
+  const spread = await searchSpread(db, p.from, p.to);
   const lines = [
     'PROCUREMENT (your 17 Dec mandate). Real rows only; 0 means none recorded.',
     `  1. New qualified prospects: ${data.suppliersDiscovered} suppliers, ${data.programmesDiscovered} affiliate programmes (prospects, not partners); supplier registrations ${data.supplierRegistrations}, verified by you ${data.suppliersVerified}.`,
@@ -238,8 +239,9 @@ export async function procurementReport(db: pg.Pool, p: { from: Date; to: Date }
     gmvCheckpointLine(monthStart.toISOString().slice(0, 7), gmvMonth),
     `  11. Contact pipeline: crawled ${crawl.crawled} companies yesterday, published email found for ${crawl.found} (${pct(crawl.found, crawl.crawled)}); all time ${crawl.found_all} of ${crawl.crawled_all} (${pct(crawl.found_all, crawl.crawled_all)}), ${crawl.queued} still queued. Buyers contacted yesterday ${buyerSent}; ${buyerWaiting} buyer addresses waiting${buyerWaiting < 75 ? ' (STARVED: fewer addresses than one day of the ramp)' : ''}. Contract winners: ${aw.collected} new goods/works awards collected, ${aw.looked} winners looked up, ${aw.emails} published emails found, ${aw.waiting} awards waiting.`,
     `  12. Search breadth (all trades): new buyers yesterday came from ${breadth.buyer_industries} industries and named ${breadth.buyer_items} different items; new suppliers named ${breadth.supplier_items} different items. Fresh published addresses found: ${breadth.fresh_addresses} (owner floor: at least 1,000 a day${breadth.fresh_addresses < 1000 ? ', BELOW FLOOR' : ''}).`,
+    spread.line,
   ];
-  return { lines, data: { ...data, orders, aiUsd, experiments, blockers, gmvDay, gmvYear, contactPipeline: { ...crawl, buyerSent, buyerWaiting }, searchBreadth: breadth } };
+  return { lines, data: { ...data, orders, aiUsd, experiments, blockers, gmvDay, gmvYear, contactPipeline: { ...crawl, buyerSent, buyerWaiting }, searchBreadth: breadth, searchSpread: spread.data } };
 }
 
 /**
@@ -266,4 +268,35 @@ export async function pricingReview(ctx: AgentContext): Promise<{ due: boolean }
   await ctx.db.query(`INSERT INTO system_settings (key, value) VALUES ('pricing_review', $1) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now()`,
     [JSON.stringify({ lastAt: ctx.now.toISOString() })]);
   return { due: true };
+}
+
+/**
+ * Owner 22 Dec 13:46 UTC (repeated): never a 2-3 country search, every trade. How many countries and trades were searched and
+ * emailed yesterday, with a warning when one country has more than half, so a narrow search is noticed before the owner does.
+ * Searched = companies the crawler checked plus new prospects; emailed = first and follow-up emails to buyers and suppliers.
+ */
+export async function searchSpread(db: AgentContext['db'], from: Date, to: Date) {
+  const top = async (sql: string) => (await db.query(sql, [from, to])).rows as { k: string | null; n: number }[];
+  const searched = await top(`SELECT k, sum(n)::int n FROM (
+      SELECT coalesce(country_code, '--') k, count(*) n FROM company_candidates WHERE checked_at >= $1 AND checked_at < $2 GROUP BY 1
+      UNION ALL SELECT coalesce(country_code, '--'), count(*) FROM buyer_prospects WHERE created_at >= $1 AND created_at < $2 GROUP BY 1
+      UNION ALL SELECT coalesce(country_code, '--'), count(*) FROM partner_prospects WHERE created_at >= $1 AND created_at < $2 GROUP BY 1) x GROUP BY k ORDER BY n DESC`);
+  const emailed = await top(`SELECT coalesce(b.country_code, p.country_code, '--') k, count(*)::int n FROM outreach_log l
+      LEFT JOIN buyer_prospects b ON b.id=l.buyer_prospect_id LEFT JOIN partner_prospects p ON p.id=l.prospect_id
+     WHERE l.direction='out' AND l.status='sent' AND l.sent_at >= $1 AND l.sent_at < $2 GROUP BY 1 ORDER BY 2 DESC`);
+  const trades = (await db.query(`SELECT
+      (SELECT count(DISTINCT lower(t))::int FROM (SELECT coalesce(industry, segment) t FROM company_candidates WHERE checked_at >= $1 AND checked_at < $2
+         UNION ALL SELECT coalesce(sells[1], segment) FROM buyer_prospects WHERE created_at >= $1 AND created_at < $2
+         UNION ALL SELECT categories[1] FROM partner_prospects WHERE created_at >= $1 AND created_at < $2) s WHERE t IS NOT NULL) searched,
+      (SELECT count(DISTINCT lower(coalesce(b.sells[1], b.segment, p.categories[1])))::int FROM outreach_log l
+         LEFT JOIN buyer_prospects b ON b.id=l.buyer_prospect_id LEFT JOIN partner_prospects p ON p.id=l.prospect_id
+        WHERE l.direction='out' AND l.status='sent' AND l.sent_at >= $1 AND l.sent_at < $2) emailed`, [from, to])).rows[0] as { searched: number; emailed: number };
+  const share = (rows: { k: string | null; n: number }[]) => { const total = rows.reduce((a, r) => a + Number(r.n), 0); const t = rows[0];
+    return { countries: rows.filter((r) => r.k !== '--').length, total, top: t?.k ?? null, topShare: total && t ? Math.round((Number(t.n) / total) * 100) : 0 }; };
+  const s = share(searched), e = share(emailed);
+  const warn = [s, e].some((x) => x.total >= 20 && x.topShare > 50);
+  const part = (label: string, x: ReturnType<typeof share>, nTrades: number) => `${label} ${x.countries} countries and ${nTrades} trades${x.top ? ` (top ${x.top} ${x.topShare}%)` : ''}`;
+  const line = `  13. Countries and trades (owner: the whole world, every trade except hazardous ones): ${part('searched', s, trades.searched)}; ${part('emailed', e, trades.emailed)}.`
+    + (warn ? ` WARNING: one country is over half of yesterday's ${s.total >= 20 && s.topShare > 50 ? 'search' : 'emails'}; the search is too narrow.` : '');
+  return { line, data: { searched: s, emailed: e, trades, warning: warn } };
 }
