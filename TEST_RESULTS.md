@@ -1,5 +1,11 @@
 # Test results
 
+## 22 Dec 2026 — 0.12.25 Crawl workflow, NAICS words, bounces
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/worker` | **199 / 199 pass**; root build pass | NAICS code to words, catch-alls dropped; supplier and buyer emails show "fabricated metal products"/"restaurants and food service", never NAICS; bounce report 5.x.x for our recipient suppressed, 4.x.x and strangers ignored |
+| `apps/worker/scripts/crawl-run.mjs` against local Postgres | pass | claims 1 queued company, crawls offline, saves status, logs to agent_logs |
+
 ## 21 Dec 2026 — 0.12.24 Personalised emails
 | Suite | Result | Covers |
 |---|---|---|

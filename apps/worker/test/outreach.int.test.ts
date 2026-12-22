@@ -3,7 +3,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import pg from 'pg';
 import { migrate, seed, setMailTransportForTests, outreachStopToken, emailPlainText, emailHtml, mailBodies } from '@gacp/db';
 import { linearCap } from '../src/handlers/ramp.js';
-import { supplierOutreach, recordOutreachReply, acceptableContactEmail, dailyCap, composeOutreach, inputsLine } from '../src/handlers/outreach.js';
+import { supplierOutreach, recordOutreachReply, acceptableContactEmail, dailyCap, composeOutreach, inputsLine, recordBounceReport } from '../src/handlers/outreach.js';
 import { saveProspects } from '../src/handlers/procurement.js';
 import { discoveryFocus, REGIONS } from '../src/handlers/ai.js';
 
@@ -263,5 +263,16 @@ describe('Send email from info@ (owner 19 Dec 2026: all emails from info@buysens
     expect((await db.query(`SELECT status FROM owner_outbox WHERE to_email='ankit_ait@msn.com'`)).rows[0].status).toBe('sent');
     expect((await db.query(`SELECT kind FROM email_log WHERE to_email='ankit_ait@msn.com'`)).rows[0].kind).toBe('owner_message');
     expect(await sendOwnerOutbox(db as never, env)).toEqual({ sent: 0, failed: 0 });
+  });
+});
+
+describe('bounce reports suppress the failed address', () => {
+  it('a permanent failure for one of our recipients is suppressed; temporary or unknown ones are not', async () => {
+    await db.query(`INSERT INTO outreach_log (direction, subject, status, created_by, to_email) VALUES ('out','Hi','sent','A37','gone@deadco.example'),('out','Hi','sent','A37','slow@busy.example')`);
+    const dsn = (to: string, status: string) => `From: Mail Delivery System <MAILER-DAEMON@mx.hostinger.com>\r\nSubject: Undelivered Mail Returned to Sender\r\n\r\nReporting-MTA: dns; mx\r\nFinal-Recipient: rfc822; ${to}\r\nAction: failed\r\nStatus: ${status}\r\nDiagnostic-Code: smtp; ${status.startsWith('5') ? '550 5.1.1 user unknown' : '451 4.7.1 try later'}\r\n`;
+    expect(await recordBounceReport(db, dsn('Gone@DeadCo.example', '5.1.1'))).toBe('gone@deadco.example');
+    expect((await db.query(`SELECT reason FROM outreach_suppressions WHERE email='gone@deadco.example'`)).rows[0]?.reason).toBe('bounce');
+    expect(await recordBounceReport(db, dsn('slow@busy.example', '4.7.1'))).toBeNull();
+    expect(await recordBounceReport(db, dsn('stranger@else.example', '5.1.1'))).toBeNull();
   });
 });

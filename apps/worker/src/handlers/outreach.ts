@@ -10,6 +10,7 @@
  *   header and the company's postal address (CAN-SPAM). It never calls the prospect a partner.
  * - Daily cap from system_settings.supplier_outreach (ramp); each hourly run sends a share of what is left.
  */
+import { plainCategories } from './naics.js';
 import { a37AiShare } from './ai-share.js';
 import { holdRamp, linearCap, mailboxRoom, rampHealthProblem, sentYesterday, streamHealth, THROTTLE, type LinearRamp, type RampHealth, type RampHold } from './ramp.js';
 import { llmComplete, llmConfigured, outreachStopToken, parseJsonFromText, sendMail, smtpConfig, syncDueCatalogFeeds } from '@gacp/db';
@@ -60,6 +61,8 @@ export function inputsLine(p: { kind: string; categories: string[] }): string {
 /** Service providers buyers need before an order ships (owner 18 Dec: testing labs such as MATEST Labs). They get a services invite, not a wholesale enquiry. */
 export const SERVICE_RE = /\b(testing|inspection|certification|laborator|lab services|quality audit)/i;
 export function composeOutreach(p: { name: string; host: string; kind: string; categories: string[]; country_code?: string | null; discovered_by?: string | null }, step: number, s: OutreachSettings, env: Record<string, string | undefined>, to: string) {
+  // 22 Dec: never "your NAICS 332710, CA": registry codes become words, vague catch-alls are dropped.
+  p = { ...p, categories: plainCategories(p.categories) };
   const what = p.categories.length ? p.categories.slice(0, 3).join(', ') : (KIND_WORD[p.kind] ?? 'products');
   const stop = `${site(env)}/api/outreach/stop?e=${encodeURIComponent(to)}&t=${outreachStopToken(env, to)}`;
   // Owner 19 Dec: formatted HTML (bold highlights, gaps, a button) with plain-text fallback; markup in email-html.ts.
@@ -213,4 +216,23 @@ export async function recordOutreachReply(db: AgentContext['db'], from: string, 
   if (/\b(spam|abuse|reported|report(ing)? you|harass)/i.test(subject)) await db.query(`INSERT INTO outreach_suppressions (email, reason) VALUES ($1,'complaint') ON CONFLICT (email) DO UPDATE SET reason='complaint'`, [addr]);
   else if (/\b(stop|unsubscribe|remove me|opt.?out|not interested)\b/i.test(subject)) await db.query(`INSERT INTO outreach_suppressions (email, reason) VALUES ($1,'replied_stop') ON CONFLICT DO NOTHING`, [addr]);
   return true;
+}
+
+/**
+ * A mailer-daemon / postmaster delivery report (the raw message source): the address that failed is suppressed so no
+ * follow-up goes to it, and counted as a bounce. Called by A18 for messages from mailer-daemon/postmaster. Returns the
+ * suppressed address, or null when the report names none of our outreach recipients.
+ */
+export async function recordBounceReport(db: AgentContext['db'], source: string): Promise<string | null> {
+  const text = String(source ?? '').slice(0, 200_000);
+  const m = /(?:Final|Original)-Recipient:\s*rfc822;\s*<?([^\s<>;]+@[^\s<>;]+)>?/i.exec(text)
+    ?? /(?:could not be delivered|undeliverable|delivery (?:has )?failed|failed permanently)[\s\S]{0,400}?<?([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})>?/i.exec(text);
+  const addr = m?.[1]?.trim().toLowerCase().replace(/[.,;]+$/, '');
+  if (!addr) return null;
+  const permanent = /Status:\s*5\.|\b55[0-4]\b|user unknown|does not exist|no such user|mailbox unavailable|address rejected/i.test(text);
+  if (!permanent) return null; // temporary (4.x.x) delays are retried by the mail server, not suppressed
+  const ours = (await db.query(`SELECT 1 FROM outreach_log WHERE lower(to_email)=$1 AND direction='out' LIMIT 1`, [addr])).rowCount;
+  if (!ours) return null;
+  await db.query(`INSERT INTO outreach_suppressions (email, reason) VALUES ($1,'bounce') ON CONFLICT DO NOTHING`, [addr]);
+  return addr;
 }

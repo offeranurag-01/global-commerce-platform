@@ -11,6 +11,7 @@
  * Discovery runs every hour and never stops at a number (owner 21 Dec: 1,000 fresh addresses a day is a floor); only companies whose site
  * appeared in the search results are kept, so invented entries are dropped.
  */
+import { plainCategories } from './naics.js';
 import { llmComplete, llmConfigured, outreachStopToken, parseJsonFromText, sendMail, smtpConfig } from '@gacp/db';
 import { TRADE_SECTORS } from '@gacp/core';
 import type { AgentContext } from '../context.js';
@@ -101,7 +102,7 @@ export function composeBuyerOutreach(p: { name: string; audience?: string; needs
   // Coordinator/owner 21 Dec 16:28 UTC: generic copy kills replies. Name what this company buys (found on its own site),
   // or else what it does (its own products or registry industry), in the subject and first line.
   const clean = (a?: string[] | null) => (a ?? []).map((x) => String(x).replace(/[\r\n*\[\]|]+/g, ' ').trim()).filter((x) => x.length >= 3 && !/^explored demand$/i.test(x));
-  const needs = clean(p.needs).slice(0, 3); const does = clean(p.sells)[0];
+  const needs = clean(p.needs).slice(0, 3); const does = plainCategories(clean(p.sells))[0];
   const list = (a: string[]) => a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}` : a[0]!;
   const subject0 = needs.length ? `Supplier quotes for ${needs[0]} within 72 hours` : does ? `Cutting purchasing costs for ${does} companies` : 'Free sourcing pilot: supplier quotes within 72 hours';
   const opener = needs.length

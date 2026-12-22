@@ -214,9 +214,9 @@ export async function procurementReport(db: pg.Pool, p: { from: Date; to: Date }
   const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 1000) / 10}%` : 'n/a');
   // Owner 21 Dec 12:42 UTC: every trade and item. Show how wide the agents searched yesterday (industries and items).
   const breadth = (await db.query(`SELECT
-      (SELECT count(DISTINCT segment)::int FROM buyer_prospects WHERE created_at >= $1 AND created_at < $2) buyer_industries,
+      (SELECT count(DISTINCT lower(coalesce(sells[1], segment)))::int FROM buyer_prospects WHERE created_at >= $1 AND created_at < $2) buyer_industries,
       (SELECT count(DISTINCT lower(n))::int FROM buyer_prospects b, unnest(coalesce(b.needs, '{}')) n WHERE b.created_at >= $1 AND b.created_at < $2) buyer_items,
-      (SELECT count(DISTINCT lower(c))::int FROM partner_prospects q, unnest(coalesce(q.categories, '{}')) c WHERE q.created_at >= $1 AND q.created_at < $2) supplier_items,
+      (SELECT count(DISTINCT lower(c))::int FROM partner_prospects q, unnest(coalesce(q.categories, '{}')) c WHERE q.created_at >= $1 AND q.created_at < $2 AND c !~* '^NAICS') supplier_items, -- 22 Dec: registry codes are not items
       ((SELECT count(*) FROM buyer_prospects WHERE contact_email IS NOT NULL AND created_at >= $1 AND created_at < $2)
         + (SELECT count(*) FROM partner_prospects WHERE contact_email IS NOT NULL AND created_at >= $1 AND created_at < $2))::int fresh_addresses`, [p.from, p.to])).rows[0];
   const lines = [

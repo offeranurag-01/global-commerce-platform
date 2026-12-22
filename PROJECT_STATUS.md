@@ -1,5 +1,8 @@
 # Project status
 
+## 22 Dec 2026 — 0.12.25 crawl workflow, NAICS words, bounces
+GitHub Actions "Company crawl" every 2 h (up to 4,000 sites/run). NAICS codes shown as industry words. recordBounceReport ready for A18. Reply tracking depends on A18 imapflow fix (build thread).
+
 ## 21 Dec 2026 — 0.12.24 personalised emails
 Buyer emails name the items the company buys (or its industry); supplier subjects name their products. A/B: ab-items vs ab-invoice (send one invoice, we beat it or confirm fair price) per company, results in report item 10. RFQ-matched sellers get "Buyer enquiry: quote needed for <item>".
 

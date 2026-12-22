@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.25 — 22 Dec 2026 — More addresses a day, real industry names, bounce handling
+No migration.
+- D21m Owner 22 Dec (21 Dec report: 737 fresh addresses, below the 1,000/day floor): new GitHub Actions workflow "Company crawl" every 2 hours crawls up to 4,000 queued companies in 45 minutes (40 sites in parallel, still one page a second per site, robots.txt, own-site role addresses only). Database touched only to claim the batch and save results (Neon compute). Rows are claimed via checked_at so A37 and the workflow never crawl the same site; unfinished rows go back to the queue.
+- D21m Emails and the report name real industries: SAM's "NAICS 332710, CA" becomes "fabricated metal products" (NAICS 2022 subsector words); "general manufacturing" dropped when something specific exists. Report item 12 counts buyer industries from what they do, and no longer counts NAICS codes as supplier items (the 367 was inflated).
+- D21m `recordBounceReport(db, source)`: a mailer-daemon delivery report with a permanent failure suppresses that outreach address (temporary 4.x.x delays ignored). A18 calls it once the build thread's imapflow loader fix is in (A18 is also what reads outreach replies, so "0 responses" in the 21 Dec report is not reliable until then).
+
 ## 0.12.24 — 21 Dec 2026 — Personalised outreach emails
 No migration.
 - D21l Owner 21 Dec 16:28 UTC (no results yet; generic copy kills replies): buyer first emails and follow-ups name what that company buys, found on its own site (subject "Supplier quotes for <item> within 72 hours", opener "We understand <company> buys <items>"). Companies found by the crawler, where we only know what they do, get "Cutting purchasing costs for <their industry> companies". Supplier emails name their own products in the subject ("Wholesale enquiry: your <products>"). Generic wording only when nothing is known.
