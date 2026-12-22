@@ -20,7 +20,7 @@ import { buyerOutreach } from './buyer-outreach.js';
 import { a37AiShare } from './ai-share.js';
 import { demandTopics } from './demand-topics.js';
 import { matchSellersToRfqs } from './seller-match.js';
-import { tradeSectorFor } from '@gacp/core';
+import { tradeSectorFor, TRADE_SECTORS } from '@gacp/core';
 
 const day = (d: Date) => d.toISOString().slice(0, 10);
 const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80);
@@ -116,10 +116,15 @@ const FOCUS: { kind: ProspectKind; ask: (region: string, sector: string) => stri
   { kind: 'print_on_demand', ask: (r) => `print-on-demand or custom merchandise suppliers with an API that fulfil from ${r} (exclude Printful and Printify)` },
   { kind: 'digital', ask: (r) => `digital product providers in ${r} (templates, courses, gift cards, software licences) with an official reseller or affiliate programme and an API or feed` },
 ];
-export function discoveryFocus(now: Date) {
-  const d = Math.floor(now.getTime() / 86_400_000);
-  const focus = FOCUS[d % FOCUS.length]!; const region = focus.kind === 'dropship' ? 'the United States' : /^export-oriented manufacturers in India/.test(focus.ask('', '')) ? 'India' : REGIONS[d % REGIONS.length]!;
-  return { kind: focus.kind, region, ask: focus.ask(region, tradeSectorFor(d + Math.floor(d / FOCUS.length))) };
+/**
+ * The focus for a supplier-search turn (default: one turn a day). 22 Dec fix: each focus walks every trade sector on its own
+ * counter (cycle k, offset by focus), so e.g. Indian exporters reach every sector; the old d + d/8 skipped sectors when the
+ * sector count shared a factor with 9.
+ */
+export function discoveryFocus(now: Date, turn = Math.floor(now.getTime() / 86_400_000)) {
+  const i = turn % FOCUS.length; const cycle = Math.floor(turn / FOCUS.length);
+  const focus = FOCUS[i]!; const region = focus.kind === 'dropship' ? 'the United States' : /^export-oriented manufacturers in India/.test(focus.ask('', '')) ? 'India' : REGIONS[turn % REGIONS.length]!;
+  return { kind: focus.kind, region, ask: focus.ask(region, tradeSectorFor(cycle + i * Math.floor(TRADE_SECTORS.length / FOCUS.length))) };
 }
 
 export const supplierDiscovery: AgentHandler = async (ctx) => {
@@ -129,7 +134,9 @@ export const supplierDiscovery: AgentHandler = async (ctx) => {
   const topics = await demandTopics(ctx.db);
   const d = Math.floor(ctx.now.getTime() / 86_400_000);
   const topic = topics.length && d % 2 === 1 ? topics[Math.floor(d / 2) % topics.length]! : null;
-  const base = discoveryFocus(ctx.now);
+  // On demand-topic days (odd days) the base focus waits; counting only the other days keeps every focus in turn (before the
+  // 22 Dec fix, distributors, Indian exporters, software and digital never ran while demand topics existed).
+  const base = discoveryFocus(ctx.now, topics.length ? Math.floor(d / 2) : d);
   const focus = topic ? { kind: 'manufacturer' as ProspectKind, region: REGIONS[d % REGIONS.length]!, topic,
     ask: `suppliers of "${topic}" (manufacturers, distributors, wholesalers, exporters, or service providers if it is a service) based in ${REGIONS[d % REGIONS.length]!} or India that sell to business buyers` } : base;
   const known = (await ctx.db.query(`SELECT host FROM partner_prospects ORDER BY created_at DESC LIMIT 60`)).rows.map((r) => r.host).join(', ');

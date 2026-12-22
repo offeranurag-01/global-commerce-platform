@@ -6,6 +6,7 @@ import { linearCap } from '../src/handlers/ramp.js';
 import { supplierOutreach, recordOutreachReply, acceptableContactEmail, dailyCap, composeOutreach, inputsLine, recordBounceReport } from '../src/handlers/outreach.js';
 import { saveProspects } from '../src/handlers/procurement.js';
 import { discoveryFocus, REGIONS } from '../src/handlers/ai.js';
+import { TRADE_SECTORS } from '@gacp/core';
 
 const DB = process.env.TEST_DATABASE_URL!;
 const env = { DATABASE_URL: DB, SMTP_HOST: 'smtp.example.test', SMTP_USER: 'info@buysense.test', SMTP_PASSWORD: 'x', APP_ENCRYPTION_KEY: 'k', SITE_URL: 'https://buysense.online' };
@@ -92,6 +93,11 @@ describe('supplier outreach rules', () => {
     for (let d = 0; d < 8 * REGIONS.length; d++) { const f = discoveryFocus(new Date(d * day)); seen.add(`${f.kind}|${f.region}`); if (f.kind === 'dropship') expect(f.region).toBe('the United States'); }
     expect(new Set([...seen].map((x) => x.split('|')[1])).size).toBe(REGIONS.length);
     expect(seen.has('manufacturer|India')).toBe(true); // India sourcing desk gets its own supplier turn (GMV strategy)
+    // 22 Dec: Indian exporters reach every trade sector (fresh fruit and vegetables included), on topic days too.
+    const india = new Set<string>();
+    for (let t = 0; t < 8 * TRADE_SECTORS.length; t++) { const f = discoveryFocus(new Date(0), t); if (/^export-oriented manufacturers in India/.test(f.ask)) india.add(f.ask); }
+    expect(india.size).toBe(TRADE_SECTORS.length);
+    expect([...india].some((a) => /fresh fruit and vegetables/.test(a))).toBe(true);
   });
 });
 

@@ -1,5 +1,8 @@
 # Project status
 
+## 22 Dec 2026 — 0.12.30 every traded product (HS 1-97 + services)
+- 70 trade sectors (14 added, fresh fruit and vegetables own sector); buyer rotation reaches all (14 were skipped); A20 Indian exporters reach every sector. Excluded: arms, explosives, CITES, furskins, tobacco, narcotics, radioactive, financial.
+
 ## 22 Dec 2026 — 0.12.29 testing stream (Matestlab)
 - apps/worker/src/handlers/testing-stream.ts; TESTING_DAILY 100. Next candidate source: CPSC recalls (terms not yet checked).
 

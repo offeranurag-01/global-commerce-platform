@@ -112,7 +112,13 @@ describe('buyer outreach (T-item6)', () => {
     expect(BUYER_SEGMENTS.length).toBe(TRADE_SECTORS.length);
     for (const w of ['machinery', 'software', 'AI agents', 'services', 'raw|minerals', 'food']) expect(BUYER_SEGMENTS.some((x) => new RegExp(w, 'i').test(x))).toBe(true);
     const buyerHours = Array.from({ length: 24 }, (_, h) => buyerFocus(new Date(Date.UTC(2027, 0, 2, h)), all)).filter((f) => f.audience === 'buyer').map((f) => f.segment);
-    expect(new Set(buyerHours).size).toBe(18); // a different trade sector every buyer hour
+    expect(buyerHours).toHaveLength(18);
+    expect(new Set([0, 6, 9, 12, 18, 21].map((h) => buyerFocus(new Date(Date.UTC(2027, 0, 2, h)), all).segment)).size).toBe(6); // a different sector every sector turn
+    // 22 Dec: every sector is reached on the sector hours (hour % 3 = 0, not a partner hour); 14 of 56 used to be skipped.
+    const sectorHours = Array.from({ length: 24 * 40 }, (_, h) => new Date(Date.UTC(2027, 0, 1, h))).filter((d) => d.getUTCHours() % 3 === 0 && d.getUTCHours() % 4 !== 3);
+    const reached = new Set(sectorHours.map((d) => buyerFocus(d, all).segment));
+    for (const sg of BUYER_SEGMENTS) expect(reached).toContain(sg);
+    expect(BUYER_SEGMENTS).toContain('fresh fruit and vegetables buyers');
     for (let h = 0; h < 24; h++) expect(['US', 'GB']).toContain(buyerFocus(new Date(Date.UTC(2026, 11, 17, h)), ['US', 'GB']).country);
   });
 
