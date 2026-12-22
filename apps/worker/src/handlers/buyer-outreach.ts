@@ -247,12 +247,12 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean; d
   const campaigns = liveCampaigns(allCampaigns, ctx.now);
   const campaignKeys = campaigns.flatMap((c) => c.segments.flatMap((sg) => c.countries.map((cc) => `${cc}|${sg}`)));
   const freshSql = `SELECT * FROM (SELECT p.id, p.name, p.audience, p.contact_email, p.country_code, p.segment, p.needs, p.sells, p.award_id, 0 next_step, p.created_at,
-        row_number() OVER (PARTITION BY p.country_code ORDER BY p.created_at) turn FROM buyer_prospects p
+        row_number() OVER (PARTITION BY p.country_code ORDER BY (p.audience <> 'channel_partner' AND (p.country_code || '|' || p.segment) = ANY($3::text[])) DESC, p.created_at) turn FROM buyer_prospects p
       WHERE p.status='prospect' AND p.contact_email IS NOT NULL AND p.country_code = ANY($2)
         AND NOT EXISTS (SELECT 1 FROM outreach_suppressions x WHERE x.email=p.contact_email)
         AND NOT EXISTS (SELECT 1 FROM outreach_log l WHERE l.buyer_prospect_id=p.id AND l.direction='out')
         AND NOT EXISTS (SELECT 1 FROM owner_outbox o WHERE lower(split_part(o.to_email, '@', 2)) = p.host)) q
-      ORDER BY (audience = 'channel_partner' AND $4::boolean) DESC, (award_id IS NOT NULL) DESC, (audience = 'buyer' AND $5::boolean AND (coalesce(segment, '') || ' ' || array_to_string(sells, ' ') || ' ' || array_to_string(needs, ' ')) ~* $6) DESC, (audience <> 'channel_partner' AND (country_code || '|' || segment) = ANY($3::text[])) DESC, turn, created_at LIMIT $1`; // live campaigns, then one country at a time in turn (22 Dec: no country first)
+      ORDER BY (audience = 'channel_partner' AND $4::boolean) DESC, (award_id IS NOT NULL) DESC, (audience = 'buyer' AND $5::boolean AND (coalesce(segment, '') || ' ' || array_to_string(sells, ' ') || ' ' || array_to_string(needs, ' ')) ~* $6) DESC, turn, (audience <> 'channel_partner' AND (country_code || '|' || segment) = ANY($3::text[])) DESC, created_at LIMIT $1`; // one country at a time in turn, campaign matches first within each round (22 Dec check: a campaign's 6 countries used to take every buyer slot ahead of the rest of the world)
   // Owner 21 Dec 13:27 UTC: consultants, brokers, forwarders and sales agents get first emails every day, up to PARTNER_DAILY, ahead of buyers.
   const partnerSent = Number((await ctx.db.query(`SELECT count(*) n FROM outreach_log l JOIN buyer_prospects p ON p.id=l.buyer_prospect_id
      WHERE p.audience='channel_partner' AND l.direction='out' AND l.status='sent' AND l.step=0 AND l.sent_at > now() - interval '24 hours'`)).rows[0].n);

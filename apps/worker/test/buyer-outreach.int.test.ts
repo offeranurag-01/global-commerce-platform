@@ -252,7 +252,10 @@ describe('buyer email campaigns (daily tactic 18 Dec: India 2027 sourcing, Janua
     expect(by['info@threads.co.uk'].text).toContain('India sourcing desk');
     expect(by['info@threads.co.uk'].text).toContain('costs you nothing');
     expect(by['info@threads.co.uk'].text).toMatch(/reply "stop"/);
-    expect(Object.keys(by)).not.toContain('info@aussietex.com.au'); // not a campaign match, so after the campaign prospects
+    // 22 Dec check: every country's first prospect goes before a second one from a campaign country, so AU is not starved;
+    // within a country, the campaign match goes first (boxco before plainco).
+    expect(Object.keys(by)).toContain('info@aussietex.com.au');
+    expect(Object.keys(by)).not.toContain('info@plainco.com');
     const tags = (await db.query(`SELECT to_email, campaign FROM outreach_log WHERE direction='out' AND sent_at > now() - interval '1 minute' ORDER BY to_email`)).rows;
     expect(tags).toEqual(expect.arrayContaining([{ to_email: 'info@boxco.com', campaign: 'packaging-january' }, { to_email: 'info@threads.co.uk', campaign: 'india-2027-sourcing' }]));
     expect(tags.filter((t) => t.campaign === null || String(t.campaign).startsWith('ab-')).length).toBe(1); // non-campaign mail carries its A/B variant (21 Dec 16:36 UTC)
