@@ -21,6 +21,7 @@ import { a37AiShare } from './ai-share.js';
 import { demandTopics } from './demand-topics.js';
 import { matchSellersToRfqs } from './seller-match.js';
 import { tradeSectorFor, TRADE_SECTORS } from '@gacp/core';
+import { respondingSectors } from './reply-supplier-search.js';
 
 const day = (d: Date) => d.toISOString().slice(0, 10);
 const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80);
@@ -136,7 +137,13 @@ export const supplierDiscovery: AgentHandler = async (ctx) => {
   const topic = topics.length && d % 2 === 1 ? topics[Math.floor(d / 2) % topics.length]! : null;
   // On demand-topic days (odd days) the base focus waits; counting only the other days keeps every focus in turn (before the
   // 22 Dec fix, distributors, Indian exporters, software and digital never ran while demand topics existed).
-  const base = discoveryFocus(ctx.now, topics.length ? Math.floor(d / 2) : d);
+  // 22 Dec (demand first): the sweep takes the sectors where buyers genuinely reply first, each at most once a week, then the rotation.
+  const swept = (await ctx.getState<{ sweptSectors?: Record<string, string> }>()).sweptSectors ?? {};
+  const weekAgo = new Date(ctx.now.getTime() - 7 * 86_400_000).toISOString().slice(0, 10);
+  const hot = topic ? null : (await respondingSectors(ctx.db, TRADE_SECTORS).catch(() => [] as string[])).find((x) => !swept[x] || swept[x]! < weekAgo) ?? null;
+  const base = hot ? { kind: 'manufacturer' as ProspectKind, region: 'worldwide', sector: hot,
+      ask: `manufacturers, exporters, wholesalers or distributors of ${hot} (any country, India included) that supply business buyers internationally, with published contact details` }
+    : discoveryFocus(ctx.now, topics.length ? Math.floor(d / 2) : d);
   const focus = topic ? { kind: 'manufacturer' as ProspectKind, region: REGIONS[d % REGIONS.length]!, topic,
     ask: `suppliers of "${topic}" (manufacturers, distributors, wholesalers, exporters, or service providers if it is a service) based in ${REGIONS[d % REGIONS.length]!} or India that sell to business buyers` } : base;
   const known = (await ctx.db.query(`SELECT host FROM partner_prospects ORDER BY created_at DESC LIMIT 60`)).rows.map((r) => r.host).join(', ');
@@ -149,7 +156,8 @@ export const supplierDiscovery: AgentHandler = async (ctx) => {
   const items = (parsed?.items ?? []).filter((i) => { try { const h = new URL(String(i.url)).hostname.replace(/^www\./, ''); return /^https:/.test(String(i.url)) && [...seen].some((x) => x && (h === x || h.endsWith(`.${x}`) || x.endsWith(`.${h}`))); } catch { return false; } }).slice(0, 10);
   const added = await saveProspects(ctx.db, 'A20', items.map((i) => ({ kind: (i.kind as ProspectKind) ?? focus.kind, name: String(i.name ?? ''), website: String(i.url ?? ''), country: i.country,
     categories: Array.isArray(i.categories) ? i.categories : [], apiUrl: i.api, feedUrl: i.feed, commission: i.commission, requirements: i.requirements, fulfilment: i.fulfilment, howToJoin: i.howToJoin, sourceUrl: i.url, contactEmail: i.email, contactSource: i.emailPage })));
-  await ctx.setState({ focus: focus.kind, region: focus.region, topic: topic ?? undefined, items, at: ctx.now.toISOString(), costUsd: res.costUsd });
+  const sweptSectors = Object.fromEntries(Object.entries({ ...swept, ...(hot ? { [hot]: ctx.now.toISOString().slice(0, 10) } : {}) }).filter(([, v]) => v >= weekAgo));
+  await ctx.setState({ focus: focus.kind, region: focus.region, topic: topic ?? undefined, ...(hot ? { respondingSector: hot } : {}), sweptSectors, items, at: ctx.now.toISOString(), costUsd: res.costUsd });
   if (added) await ctx.ownerAction({ kind: 'other', service: 'suppliers', title: `${added} new ${focus.kind} prospects in ${focus.region} found (not partners yet)`,
     reason: items.map((i) => `${clean(i.name, 80)} (${clean(i.kind, 20)}): ${clean(i.what, 140)} API: ${clean(i.api, 100) || 'not stated'}. Join: ${clean(i.howToJoin, 120) || 'not stated'} ${i.url}`).join('\n').slice(0, 1900),
     recommendedResponse: 'Admin → Procurement → Prospects lists them with evidence. Nothing is applied for or sent without your decision.', dedupeKey: `a20-${day(ctx.now)}` });

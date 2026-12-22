@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.31 — 22 Dec 2026 — Supplier search when a buyer replies
+Migration 0076_reply_supplier_search.
+- D21s Demand first (owner: every product traded worldwide; a 70-sector daily sweep takes 70 days). When a genuine buyer reply to our outreach names a product, A18 runs one supplier web search for it within minutes (at most 10 a day, up to 3 per 10-minute run), saves the suppliers it saw on their own sites as prospects (discovered_by A18-reply; nothing sent to them or to the buyer) and emails the owner the list. Auto-replies, bounces, opt-outs, suppressed addresses and empty replies never start a search (deterministic, no AI). A reply that names no product costs one short AI call and no search.
+- Budget: the AI cap (ai_daily_usd) is not raised and no agent is paused. Each waiting buyer search reserves USD 0.25 inside the cap; routine AI calls stop before the reserve, buyer searches may use it.
+- A20's daily sweep takes the sectors where buyers genuinely reply first (each at most once a week), then the normal rotation.
+- Test: apps/worker/test/reply-supplier-search.int.test.ts.
+
 ## 0.12.30 — 22 Dec 2026 — Every traded product in the search rotation
 - D21r Owner 22 Dec ("many companies supply fresh vegetables from India… search all products traded all over the world"). Checked the 56 trade sectors against HS chapters 1 to 97: no sector for live animals (01), plants and flowers (06), coffee/tea/spices on their own (09), cereals and milling (10-11), oilseeds, gums and plant extracts (12-14), animal feed (23), paints and dyes (32), photographic goods (37), printing and books (49), umbrellas, wigs and small accessories (65-67, 96), non-ferrous metals (74-81), watches and musical instruments (91-92), fertilisers and crop protection, frozen/dried/canned produce. 14 sectors added (70 now); "fresh fruit and vegetables" has its own sector. Left out on purpose: arms (93), explosives and fireworks (36), CITES wildlife, furskins (43), tobacco (24), narcotics, radioactive material, financial products (TRADE_SECTORS_EXCLUDED).
 - Fix: the buyer search picked the sector by clock hour, but only hours 0, 6 and 9 of each 12 search a sector, so every sector with index 3 mod 4 (14 of 56: chemicals, logistics, plastics, paper, packaging, furniture, tools, beauty, staffing, edible oils, jewellery, herbal, robotics, art) was never searched. It now counts sector turns.

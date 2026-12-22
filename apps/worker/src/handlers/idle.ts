@@ -14,6 +14,7 @@ import { saveProspects } from './procurement.js';
 import { recordOutreachReply, recordBounceReport } from './outreach.js';
 import { recordBuyerReply } from './buyer-outreach.js';
 import { alertNewReplies, alertNewRequests, extractPlainText } from './owner-alerts.js';
+import { queueReplySearches, runReplySearches } from './reply-supplier-search.js';
 import { createRequire } from 'node:module';
 
 type ImapFlowCtor = typeof import('imapflow').ImapFlow;
@@ -178,5 +179,8 @@ export const approvalMonitor: AgentHandler = async (ctx) => {
   } finally { await client.logout().catch(() => {}); }
   await ctx.setState({ lastUid, at: ctx.now.toISOString() });
   const replyAlerts = await alertNewReplies(ctx).catch(async (e) => { await ctx.log('warn', 'reply alerts failed', { error: (e as Error).message }); return { sent: 0, skippedAuto: 0 }; });
-  return { emailsChecked: seen, partnerEmailsFlagged: flagged, outreachReplies, bounces, ownerAlerts: { replies: replyAlerts.sent, autoRepliesSkipped: replyAlerts.skippedAuto, requests: requestAlerts.sent } };
+  // 22 Dec (demand first): a genuine buyer reply that names a product gets a supplier search straight away (max 10 a day).
+  const replySearch = await queueReplySearches(ctx).then(async (q) => ({ ...q, ...(await runReplySearches(ctx)) }))
+    .catch(async (e) => { await ctx.log('warn', 'reply supplier search failed', { error: (e as Error).message }); return null; });
+  return { emailsChecked: seen, partnerEmailsFlagged: flagged, outreachReplies, bounces, ownerAlerts: { replies: replyAlerts.sent, autoRepliesSkipped: replyAlerts.skippedAuto, requests: requestAlerts.sent }, ...(replySearch ? { replySupplierSearch: replySearch } : {}) };
 };
