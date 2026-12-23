@@ -300,4 +300,13 @@ describe('bounce reports suppress the failed address', () => {
     expect(await recordBounceReport(db, dsn('slow@busy.example', '4.7.1'))).toBeNull();
     expect(await recordBounceReport(db, dsn('stranger@else.example', '5.1.1'))).toBeNull();
   });
+
+  it('23 Dec: reads "Unknown To address" and "access denied" reports, and leaves a full mailbox alone', async () => {
+    await db.query(`INSERT INTO outreach_log (direction, subject, status, created_by, to_email) VALUES ('out','Hi','sent','A37','sales@unknown.example'),('out','Hi','sent','A37','info@tenant.example'),('out','Hi','sent','A37','info@full.example')`);
+    const plain = (body: string) => `From: Mail Delivery System <MAILER-DAEMON@mx.hostinger.com>\r\nSubject: Mail delivery failed\r\n\r\n${body}\r\n`;
+    expect(await recordBounceReport(db, plain('Unknown To address <sales@unknown.example>'))).toBe('sales@unknown.example');
+    expect(await recordBounceReport(db, plain('Your message to info@tenant.example could not be delivered. 550 5.4.1 Recipient address rejected: Access denied.'))).toBe('info@tenant.example');
+    expect(await recordBounceReport(db, plain('Your message to info@full.example could not be delivered. 552 5.2.2 Mailbox full.'))).toBeNull();
+    expect((await db.query(`SELECT count(*)::int n FROM outreach_suppressions WHERE email='info@full.example'`)).rows[0].n).toBe(0);
+  });
 });

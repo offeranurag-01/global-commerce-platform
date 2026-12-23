@@ -14,7 +14,7 @@ import { affiliateMarketOfTheDay } from './signals.js';
 import { saveProspects } from './procurement.js';
 import { recordOutreachReply, recordBounceReport } from './outreach.js';
 import { recordBuyerReply } from './buyer-outreach.js';
-import { alertNewReplies, alertNewRequests, extractPlainText } from './owner-alerts.js';
+import { alertNewReplies, alertNewRequests, extractPlainText, isAutoReply } from './owner-alerts.js';
 import { queueReplySearches, runReplySearches } from './reply-supplier-search.js';
 import { createRequire } from 'node:module';
 
@@ -133,10 +133,10 @@ const SIGNAL: [RegExp, string][] = [[/declin|reject|unfortunately|not been appro
 export const approvalMonitor: AgentHandler = async (ctx) => {
   // Interop differs by host (CJS named export missing on Hostinger, 15 Dec): accept every shape.
   const ImapFlow = await loadImapFlow();
-  const st = await ctx.getState<{ lastUid?: number }>();
+  const st = await ctx.getState<{ lastUid?: number; bounceRescan?: boolean }>();
   const client = new ImapFlow({ host: ctx.env.IMAP_HOST ?? 'imap.hostinger.com', port: Number(ctx.env.IMAP_PORT ?? 993), secure: true,
     auth: { user: ctx.env.IMAP_USER ?? ctx.env.SMTP_USER!, pass: ctx.env.IMAP_PASSWORD ?? ctx.env.SMTP_PASSWORD! }, logger: false, socketTimeout: 30_000 });
-  let seen = 0, flagged = 0, outreachReplies = 0, bounces = 0, lastUid = st.lastUid ?? 0; const bounceUids: number[] = [];
+  let seen = 0, flagged = 0, outreachReplies = 0, autoReplies = 0, bounces = 0, lastUid = st.lastUid ?? 0; const bounceUids: number[] = [];
   const replyUids: { uid: number; addr: string }[] = [];
   // Owner 22 Dec: new RFQs and find-it requests alert the owner within minutes, even if the mailbox cannot be read.
   const requestAlerts = await alertNewRequests(ctx).catch(async (e) => { await ctx.log('warn', 'request alerts failed', { error: (e as Error).message }); return { sent: 0 }; });
@@ -153,6 +153,9 @@ export const approvalMonitor: AgentHandler = async (ctx) => {
         // 22 Dec: delivery-failure reports are read after this loop (imapflow can't run a second command inside a fetch).
         if (/mailer-daemon|postmaster/i.test(addr)) { if (bounceUids.length < 100) bounceUids.push(m.uid); continue; }
         // Supplier outreach replies (A37): log them, mark the prospect replied, stop follow-ups.
+        // 23 Dec: out-of-office notes and helpdesk ticket receipts are not replies. They are not logged as replies, so the
+        // prospect stays "contacted" (follow-ups continue) and reply counts in Admin and the reports stay real.
+        if (addr.includes('@') && isAutoReply(subject)) { autoReplies++; continue; }
         if (addr.includes('@') && (await recordOutreachReply(ctx.db, addr, subject) || await recordBuyerReply(ctx.db, addr, subject))) { outreachReplies++; replyUids.push({ uid: m.uid, addr: addr.toLowerCase() }); continue; }
         const net = NETWORKS.find(([re]) => re.test(addr) || re.test(from?.name ?? ''))?.[1];
         if (!net) continue;
@@ -165,6 +168,15 @@ export const approvalMonitor: AgentHandler = async (ctx) => {
           dedupeKey: `a18:${m.envelope?.messageId ?? `${addr}:${subject}`}`.slice(0, 250) });
       }
       // Bounces (divisions thread, 22 Dec): a permanent failure for one of our outreach addresses suppresses it.
+      // 23 Dec, once: re-read the last 7 days of delivery reports, since some ("Unknown To address", "access denied") were
+      // not recognised before. Suppression is idempotent, so a report read twice changes nothing.
+      if (!st.bounceRescan && typeof (client as { search?: unknown }).search === 'function') {
+        const since = new Date(ctx.now.getTime() - 7 * 86400_000);
+        for (const from of ['mailer-daemon', 'postmaster']) {
+          const uids = await (client as unknown as { search: (q: object, o: object) => Promise<number[] | false> }).search({ since, from }, { uid: true }).catch(() => false as const);
+          for (const u of uids || []) if (!bounceUids.includes(u) && bounceUids.length < 300) bounceUids.push(u);
+        }
+      }
       for (const uid of bounceUids) {
         const msg = await client.fetchOne(String(uid), { source: true }, { uid: true }).catch(() => null) as { source?: Buffer } | null;
         if (msg?.source && await recordBounceReport(ctx.db, msg.source.toString('utf8'))) bounces++;
@@ -178,10 +190,10 @@ export const approvalMonitor: AgentHandler = async (ctx) => {
       }
     } finally { lock.release(); }
   } finally { await client.logout().catch(() => {}); }
-  await ctx.setState({ lastUid, at: ctx.now.toISOString() });
+  await ctx.setState({ lastUid, at: ctx.now.toISOString(), bounceRescan: true });
   const replyAlerts = await alertNewReplies(ctx).catch(async (e) => { await ctx.log('warn', 'reply alerts failed', { error: (e as Error).message }); return { sent: 0, skippedAuto: 0 }; });
   // 22 Dec (demand first): a genuine buyer reply that names a product gets a supplier search straight away (max 10 a day).
   const replySearch = await queueReplySearches(ctx).then(async (q) => ({ ...q, ...(await runReplySearches(ctx)) }))
     .catch(async (e) => { await ctx.log('warn', 'reply supplier search failed', { error: (e as Error).message }); return null; });
-  return { emailsChecked: seen, partnerEmailsFlagged: flagged, outreachReplies, bounces, ownerAlerts: { replies: replyAlerts.sent, autoRepliesSkipped: replyAlerts.skippedAuto, requests: requestAlerts.sent }, ...(replySearch ? { replySupplierSearch: replySearch } : {}) };
+  return { emailsChecked: seen, partnerEmailsFlagged: flagged, outreachReplies, autoRepliesIgnored: autoReplies, bounces, ownerAlerts: { replies: replyAlerts.sent, autoRepliesSkipped: replyAlerts.skippedAuto, requests: requestAlerts.sent }, ...(replySearch ? { replySupplierSearch: replySearch } : {}) };
 };
