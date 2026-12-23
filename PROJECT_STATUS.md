@@ -1,5 +1,8 @@
 # Project status
 
+## 22 Dec 2026 — 0.12.37 free sources first (no migration)
+- PAID_AI_SEARCH = fallback (default) / off / on. Routine paid searches off; paid only when free sources found nothing (buyer reply, RFQ, countries without a free source), inside the daily AI cap (owner: USD 2 a day in all until the first order; hard stop is the build thread's change). Free contact and contract-winner lookups (crawler, Wikidata). A63 unchanged.
+
 ## 22 Dec 2026 — 0.12.36 country agents (migration 0081)
 - One agent per country: Wikidata refill every 15 min across all countries (oldest turn first), A20 paid search 5 countries per search (no-free-source countries first), Admin table by country. Live speed not measured yet (Chrome off).
 

@@ -5,7 +5,7 @@ import { migrate, seed, setLlmClientForTests, llmComplete, LlmBudgetError, parse
 import { processJob } from '../src/orchestrator.js';
 
 const DB = process.env.TEST_DATABASE_URL!;
-const env = { DATABASE_URL: DB, LLM_API_KEY: 'sk-test', LLM_PROVIDER: 'anthropic', DEFAULT_MARKET: 'US' };
+const env = { DATABASE_URL: DB, LLM_API_KEY: 'sk-test', LLM_PROVIDER: 'anthropic', DEFAULT_MARKET: 'US', PAID_AI_SEARCH: 'on' };
 let db: pg.Pool; const requests: any[] = []; let reply: any;
 const run = (code: string) => processJob(db, env, { id: `ai-${Math.random()}`, data: { agentCode: code, trigger: 'manual' }, attemptsMade: 0, opts: { attempts: 1 } } as never) as Promise<any>;
 const words = (n: number) => Array.from({ length: n }, (_, i) => `word${i % 50}`).join(' ');
@@ -84,5 +84,21 @@ describe('AI agents', () => {
   it('parses JSON wrapped in text', () => {
     expect(parseJsonFromText<{ a: number }>('Here:\n```json\n{"a":1}\n```')).toEqual({ a: 1 });
     expect(parseJsonFromText('no json')).toBeNull();
+  });
+
+  it("A20 in 'fallback' (default, owner 22 Dec: free first, USD 2 a day in all) pays only for countries with no free company source; 'off' never pays", async () => {
+    const runWith = (e: Record<string, string>) => processJob(db, { ...env, ...e }, { id: `ai-${Math.random()}`, data: { agentCode: 'A20', trigger: 'manual' }, attemptsMade: 0, opts: { attempts: 1 } } as never) as Promise<any>;
+    const before = requests.length;
+    await db.query(`UPDATE country_agents SET free_source = 'wikidata'`);
+    expect(await runWith({ PAID_AI_SEARCH: '' })).toMatchObject({ paidSearch: 'fallback', free: { countries: expect.any(Number) } });
+    expect(requests.length).toBe(before);
+    await db.query(`UPDATE country_agents SET free_source = 'none' WHERE country_code IN ('TV','NR')`);
+    expect(await runWith({ PAID_AI_SEARCH: 'off' })).toMatchObject({ paidSearch: 'off' });
+    expect(requests.length).toBe(before);
+    reply = msg('{"items":[]}', { searches: 1 });
+    await runWith({ PAID_AI_SEARCH: '' });
+    expect(requests.length).toBe(before + 1);
+    expect(requests.at(-1).messages[0].content).toMatch(/Tuvalu/);
+    expect(requests.at(-1).messages[0].content).toMatch(/Nauru/);
   });
 });

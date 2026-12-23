@@ -1,5 +1,8 @@
 # Test results
 
+## 22 Dec 2026 — 0.12.37 Free sources first
+- Local (Postgres 16): worker 251/251, api 114/114. New: buyer replies matched to collected companies with no AI call; fallback pays only for a reply nothing fits; 'off' refuses web search for A37 and allows A63; contract winner site from Wikidata then email from the crawler, no AI; A20 fallback pays only for countries without a free source. Live behaviour not yet checked (owner's Chrome offline).
+
 ## 22 Dec 2026 — 0.12.25 Crawling, NAICS words, bounces, overpaying check
 | Suite | Result | Covers |
 |---|---|---|

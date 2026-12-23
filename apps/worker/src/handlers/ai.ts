@@ -10,7 +10,7 @@
  */
 import { refillCandidates, WIKIDATA_MIN_QUEUED, crawlCandidates, ensureCountryAgents } from './company-crawler.js';
 import { rfqFirstAnswers } from './rfq-first-answer.js';
-import { llmComplete, llmConfigured, parseJsonFromText, sendMail, smtpConfig } from '@gacp/db';
+import { llmComplete, llmConfigured, paidSearchMode, routinePaidSearch, PAID_SEARCH_OFF, parseJsonFromText, sendMail, smtpConfig } from '@gacp/db';
 import type { AgentContext, AgentHandler } from '../context.js';
 import { readSignals, marketOfTheDay } from './signals.js';
 import { saveProspects, draftBusinessQuotes, type ProspectKind } from './procurement.js';
@@ -144,9 +144,9 @@ export function discoveryFocus(now: Date, turn = Math.floor(now.getTime() / 86_4
  * come first, so the paid search goes to the countries the free source can't cover (no Wikidata companies) and then to the
  * ones whose paid turn is oldest; 5 countries per search, each with its own trade-sector turn (the first one's sector is used).
  */
-export async function paidCountryAgents(db: AgentContext['db']) {
+export async function paidCountryAgents(db: AgentContext['db'], onlyWithoutFreeSource = false) {
   await ensureCountryAgents(db);
-  const rows = (await db.query(`SELECT country_code, paid_sector_turn FROM country_agents WHERE country_code = ANY($1) AND country_code <> 'US'
+  const rows = (await db.query(`SELECT country_code, paid_sector_turn FROM country_agents WHERE country_code = ANY($1) AND country_code <> 'US'${onlyWithoutFreeSource ? ` AND free_source = 'none'` : ''}
      ORDER BY (coalesce(free_source, '') = 'none') DESC, last_paid_at NULLS FIRST, (free_source IS NULL) DESC, array_position($1::text[], country_code) LIMIT $2`,
     [OUTREACH_EMAIL_COUNTRIES, A20_COUNTRIES_PER_SEARCH])).rows as { country_code: string; paid_sector_turn: number }[];
   if (!rows.length) return null;
@@ -154,7 +154,23 @@ export async function paidCountryAgents(db: AgentContext['db']) {
   return { codes: rows.map((r) => r.country_code), region: rows.map((r) => countryName(r.country_code)).join(', '), sector };
 }
 
+/** What the free country agents (Wikidata / SAM import plus the company-site crawler) did in the last 24 hours. No AI. */
+export async function freeSupplierCoverage(db: AgentContext['db']) {
+  const a = (await db.query(`SELECT count(*) FILTER (WHERE last_run_at > now() - interval '24 hours')::int countries_run_24h,
+      count(*) FILTER (WHERE free_source = 'none')::int countries_without_free_source, count(*)::int countries FROM country_agents`)).rows[0];
+  const c = (await db.query(`SELECT count(*)::int companies_24h, count(DISTINCT country_code)::int company_countries_24h
+      FROM company_candidates WHERE created_at > now() - interval '24 hours'`)).rows[0];
+  return { ...a, ...c };
+}
+
 export const supplierDiscovery: AgentHandler = async (ctx) => {
+  // Owner 22 Dec: free sources first, all spending within USD 2 a day. 'off': no paid search, A20 reports what the free country
+  // agents found. 'fallback' (default): one paid search a day only for countries where the free source found no companies.
+  const mode = paidSearchMode(ctx.env);
+  const fallback = mode === 'fallback' && llmConfigured(ctx.env) ? await paidCountryAgents(ctx.db, true).catch(() => null) : null;
+  if (mode === 'off' || (mode === 'fallback' && !fallback)) return { paidSearch: mode, note: PAID_SEARCH_OFF, free: await freeSupplierCoverage(ctx.db) };
+  if (fallback) return paidSupplierSearch(ctx, { kind: 'manufacturer' as ProspectKind, region: fallback.region, countryAgents: true,
+    ask: `manufacturers, exporters, wholesalers or distributors of ${fallback.sector} based in ${fallback.region} that sell to business buyers, with published contact details` }, fallback, null, null, (await ctx.getState<{ sweptSectors?: Record<string, string> }>()).sweptSectors ?? {});
   const cats = await thinCategories(ctx, ['dropship', 'print_on_demand']);
   // 21 Dec (owner: "don't stop on any fixed products and services"): every other day A20 looks for suppliers of what people
   // actually asked for (searches with no result, RFQs, requests, gaps CJ couldn't fill), goods or services, worldwide.
@@ -174,6 +190,13 @@ export const supplierDiscovery: AgentHandler = async (ctx) => {
   const group = REGION_GROUPS[d % REGION_GROUPS.length]!;
   const focus = topic ? { kind: 'manufacturer' as ProspectKind, region: group, topic,
     ask: `suppliers of "${topic}" (manufacturers, distributors, wholesalers, exporters, or service providers if it is a service) based in any of ${group}, or India, that sell to business buyers` } : base;
+  return paidSupplierSearch(ctx, focus, paid, topic, hot, swept);
+};
+
+type SupplierFocus = { kind: ProspectKind; region: string; ask: string; topic?: string; countryAgents?: boolean; sector?: string };
+async function paidSupplierSearch(ctx: AgentContext, focus: SupplierFocus, paid: Awaited<ReturnType<typeof paidCountryAgents>>, topic: string | null, hot: string | null, swept: Record<string, string>) {
+  const cats = await thinCategories(ctx, ['dropship', 'print_on_demand']);
+  const weekAgo = new Date(ctx.now.getTime() - 7 * 86_400_000).toISOString().slice(0, 10);
   const known = (await ctx.db.query(`SELECT host FROM partner_prospects ORDER BY created_at DESC LIMIT 60`)).rows.map((r) => r.host).join(', ');
   const res = await llmComplete(ctx.db, ctx.env, 'A20', { runId: ctx.runId, effort: 'medium', maxTokens: 6000, system: SUPPLIER_SYSTEM, webSearch: { maxUses: 5 },
     prompt: `Find up to 8 ${focus.ask}.${focus.region.includes(',') ? ' Spread them across these countries where you can.' : ''} Prefer these categories where our store is thin: ${cats.join(', ')}. Exclude CJdropshipping, Printful, Printify${known ? ` and these sites we already know: ${known}` : ''}.` });
@@ -198,7 +221,7 @@ export const supplierDiscovery: AgentHandler = async (ctx) => {
     reason: items.map((i) => `${clean(i.name, 80)} (${clean(i.kind, 20)}): ${clean(i.what, 140)} API: ${clean(i.api, 100) || 'not stated'}. Join: ${clean(i.howToJoin, 120) || 'not stated'} ${i.url}`).join('\n').slice(0, 1900),
     recommendedResponse: 'Admin → Procurement → Prospects lists them with evidence. Nothing is applied for or sent without your decision.', dedupeKey: `a20-${day(ctx.now)}` });
   return { focus: focus.kind, region: focus.region, ...(topic ? { demandTopic: topic } : {}), found: items.length, added, dropped: (parsed?.items?.length ?? 0) - items.length, webSearches: res.webSearches, costUsd: Math.round(res.costUsd * 10000) / 10000 };
-};
+}
 
 // Owner 17 Dec 2026 14:37 UTC: "keep running, finding new ways for promotion and new ways for earning with all our business models".
 // Once a day A37 researches one promotion channel and one earning idea per division, with sources. Ideas only: nothing is
@@ -269,7 +292,8 @@ export const partnershipMarketing: AgentHandler = async (ctx) => {
   const tries = st.ideasTried === day(ctx.now) ? (st.ideasTries ?? 1) : 0;
   // A37 is never budget-paused (its free crawler and emails keep going), so every AI step checks A37's own share first.
   // 22 Dec: contract winners waiting for a lookup keep USD 0.25 of A37's AI share; the daily ideas and creator research use the rest.
-  const aiRoom = async () => llmConfigured(ctx.env) && (await a37AiShare(ctx, await awardsWaiting(ctx.db))).room;
+  // Owner 22 Dec 16:18 UTC: the ideas and creator research both use paid web search, so they stop while that rule stands.
+  const aiRoom = async () => llmConfigured(ctx.env) && routinePaidSearch(ctx.env) && (await a37AiShare(ctx, await awardsWaiting(ctx.db))).room;
   const ideas = st.ideasDone === day(ctx.now) || tries >= 3 || !(await aiRoom()) ? undefined
     : await ctx.setState({ ideasTried: day(ctx.now), ideasTries: tries + 1 }).then(() => growthIdeas(ctx)).then(async (r) => { await ctx.setState({ ideasDone: day(ctx.now) }); return r; }).catch(async (e) => { await ctx.log('warn', 'growth ideas failed', { error: (e as Error).message }); return { error: (e as Error).message }; });
   const due = ctx.now.getUTCDay() === 2 && ctx.now.getUTCHours() >= 21 && (!st.lastResearchAt || ctx.now.getTime() - new Date(st.lastResearchAt).getTime() > 6 * 86_400_000);

@@ -2,7 +2,10 @@
  * AI provider layer (owner: Anthropic key, 15 Dec 2026). Used only for writing and research text; never for prices,
  * payments, budgets or order decisions (those stay deterministic code).
  * - Key only from env LLM_API_KEY; never logged.
- * - Hard daily cap: budgets.ai_daily_usd (default USD 1.50). Every call is checked first and its cost recorded in agent_costs.
+ * - Hard daily cap: budgets.ai_daily_usd (default USD 1.50), never above AI_HARD_CAP_USD (owner 22 Dec 2026: all spending at most
+ *   USD 2 a day until the first order). Each call first reserves its worst-case cost (prompt, full output, every allowed web
+ *   search) under a database lock, so no call starts that could take the day past the cap, even with agents running at once.
+ *   The reservation is replaced by the real cost when the call ends (0 if it failed before an answer).
  * - Inputs from feeds, merchants and the web are untrusted: callers wrap them in <data> tags and the system prompt says so.
  */
 import Anthropic from '@anthropic-ai/sdk';
@@ -20,22 +23,57 @@ export class LlmBudgetError extends Error {}
 export class LlmUnavailableError extends Error {}
 
 export const llmConfigured = (env: Env) => !!env.LLM_API_KEY && (env.LLM_PROVIDER ?? 'anthropic').toLowerCase() === 'anthropic';
+/**
+ * Paid AI web search (owner 22 Dec 2026). 16:18 UTC: "No paid searched / agents to work without using credit"; 16:26 UTC:
+ * "all searches and rest all spending not more than 2 dollar every day" until the first order (the total cap is
+ * budgets.ai_daily_usd, owned by the build thread). Env PAID_AI_SEARCH:
+ * - 'fallback' (default): free sources do the work. A paid search runs only where the free ones found nothing: a buyer reply
+ *   or RFQ that no collected company fits, and A20 for countries with no free company source. Routine searches stay off.
+ * - 'off': no paid search at all, for any agent except A63 (the owner's own USD 7 a month).
+ * - 'on': the old routine paid searches as well (only with the owner's written OK).
+ */
+export type PaidSearchMode = 'off' | 'fallback' | 'on';
+export const paidSearchMode = (env: Env): PaidSearchMode => { const v = (env.PAID_AI_SEARCH ?? '').trim().toLowerCase(); return v === 'off' || v === 'on' ? v : 'fallback'; };
+export const PAID_SEARCH_EXEMPT_AGENTS: readonly string[] = ['A63'];
+/** May this agent's call use web search at all? */
+export const paidSearchAllowed = (env: Env, agentCode?: string) => (!!agentCode && PAID_SEARCH_EXEMPT_AGENTS.includes(agentCode)) || paidSearchMode(env) !== 'off';
+/** Routine paid searches (not a fallback): only in 'on' mode. */
+export const routinePaidSearch = (env: Env) => paidSearchMode(env) === 'on';
+export class PaidSearchOffError extends LlmUnavailableError {}
+export const PAID_SEARCH_OFF = 'routine paid AI search is off (owner 22 Dec): free sources first, paid only as a fallback within the daily cap';
+
 export const llmModel = (env: Env) => env.LLM_MODEL ?? 'claude-opus-5-5';
 
 let clientFactory: (env: Env) => Anthropic = (env) => new Anthropic({ apiKey: env.LLM_API_KEY, maxRetries: 2, timeout: 120_000 });
 export function setLlmClientForTests(f: ((env: Env) => Anthropic) | null) { clientFactory = f ?? ((env) => new Anthropic({ apiKey: env.LLM_API_KEY, maxRetries: 2, timeout: 120_000 })); }
 
 /** USD kept free inside the cap for each buyer-driven supplier search that is waiting (22 Dec 2026, migration 0076). */
-export const PRIORITY_RESERVE_PER_SEARCH_USD = 0.25;
+export const PRIORITY_RESERVE_PER_SEARCH_USD = 0.45; // 22 Dec: the worst case of one reply search (4,000 tokens, 3 web searches), so the hard stop never blocks it
+/** Owner 22 Dec 2026 16:26 UTC: "all spending not more than 2 dollar every day ... until we get first order". The budget row can
+ * only lower it. AI_HARD_CAP_USD in the environment can lower it further, never raise it. */
+export const AI_HARD_CAP_USD = 2;
+export const hardCap = (env: Env = process.env) => Math.min(AI_HARD_CAP_USD, Number(env.AI_HARD_CAP_USD ?? AI_HARD_CAP_USD) || AI_HARD_CAP_USD);
+/** Input tokens a web search can add (its results are read as input), for the worst-case reservation. */
+const SEARCH_INPUT_TOKENS = 20_000;
+/** Worst-case USD of one call, before it is made. Exported for tests. */
+export function worstCaseCostUsd(env: Env, req: { system: string; prompt: string; maxTokens?: number; webSearch?: { maxUses: number } }): number {
+  const [pin, pout] = PRICES[llmModel(env)] ?? PRICES['claude-opus-5-5']!;
+  const searches = req.webSearch?.maxUses ?? 0;
+  const inTok = Math.ceil((req.system.length + req.prompt.length) / 3) + 500 + searches * SEARCH_INPUT_TOKENS;
+  const outTok = (req.maxTokens ?? 8000) * (searches ? 2 : 1); // a search call answers in several turns
+  return (inTok * pin + outTok * pout) / 1e6 + searches * WEB_SEARCH_USD;
+}
 export const REPLY_SEARCHES_PER_DAY = 10;
 
-export async function llmSpentToday(db: pg.Pool): Promise<{ spent: number; cap: number; reserve: number }> {
+export async function llmSpentToday(db: Pick<pg.Pool, 'query'>, env: Env = process.env): Promise<{ spent: number; cap: number; reserve: number }> {
   const r = (await db.query(`SELECT coalesce((SELECT sum(cost_usd) FROM agent_costs WHERE incurred_at >= date_trunc('day', now())), 0)::float spent,
       coalesce((SELECT amount FROM budgets WHERE key='ai_daily_usd'), 1.5)::float cap,
       coalesce((SELECT count(*) FROM reply_supplier_searches WHERE status='pending'), 0)::int pending,
       coalesce((SELECT count(*) FROM reply_supplier_searches WHERE status IN ('searched','no_product','failed') AND searched_at >= date_trunc('day', now())), 0)::int done`)).rows[0];
   const waiting = Math.max(0, Math.min(r.pending, REPLY_SEARCHES_PER_DAY - r.done));
-  return { spent: r.spent, cap: r.cap, reserve: waiting * PRIORITY_RESERVE_PER_SEARCH_USD };
+  const cap = Math.min(r.cap, hardCap(env));
+  // At most half the cap is held for waiting buyer searches, so routine work (A63, A25, site features) is never fully starved.
+  return { spent: r.spent, cap, reserve: Math.min(waiting * PRIORITY_RESERVE_PER_SEARCH_USD, cap / 2) };
 }
 
 export interface LlmResult { text: string; model: string; inputTokens: number; outputTokens: number; costUsd: number; webSearches: number; sources: { url: string; title: string }[]; stopReason: string | null }
@@ -46,11 +84,30 @@ export async function llmComplete(db: pg.Pool, env: Env, agentCode: string, req:
   priority?: boolean;
 }): Promise<LlmResult> {
   if (!llmConfigured(env)) throw new LlmUnavailableError('LLM_API_KEY (Anthropic) is not set');
-  const { spent, cap, reserve } = await llmSpentToday(db);
-  if (spent >= cap) throw new LlmBudgetError(`daily AI budget reached (USD ${spent.toFixed(2)} of ${cap.toFixed(2)})`);
-  if (!req.priority && spent >= cap - reserve) throw new LlmBudgetError(`daily AI budget reached for routine work (USD ${spent.toFixed(2)} of ${cap.toFixed(2)}; USD ${reserve.toFixed(2)} kept for buyers waiting on supplier searches)`);
+  // Deterministic stop for every caller, whatever it forgot to check: no web search is billed while the owner's rule stands.
+  if (req.webSearch && !paidSearchAllowed(env, agentCode)) throw new PaidSearchOffError(PAID_SEARCH_OFF);
+  // The buyer-search reserve (below) only matters while those searches may be paid (fallback or on); with 'off' they cost nothing.
+  // Reserve the worst case first, under a lock, so two agents can't both pass the check and go over together.
+  const worst = worstCaseCostUsd(env, req);
+  const conn = await db.connect();
+  let costId: string;
+  try {
+    await conn.query('BEGIN');
+    await conn.query(`SELECT pg_advisory_xact_lock(hashtext('llm_daily_cap'))`);
+    const { spent, cap, reserve } = await llmSpentToday(conn, env);
+    const over = spent + worst > cap ? `daily AI budget reached (USD ${spent.toFixed(2)} spent, this call could cost up to ${worst.toFixed(2)}, cap ${cap.toFixed(2)})`
+      : !req.priority && paidSearchMode(env) !== 'off' && spent + worst > cap - reserve ? `daily AI budget reached for routine work (USD ${spent.toFixed(2)} of ${cap.toFixed(2)}; USD ${reserve.toFixed(2)} kept for buyers waiting on supplier searches)` : null;
+    if (over) { await conn.query('ROLLBACK'); throw new LlmBudgetError(over); }
+    costId = (await conn.query(`INSERT INTO agent_costs (agent_code, run_id, provider, model, cost_usd) VALUES ($1,$2,'anthropic','reserved',$3) RETURNING id`,
+      [agentCode, req.runId ?? null, worst])).rows[0].id;
+    await conn.query('COMMIT');
+  } catch (e) { if (!(e instanceof LlmBudgetError)) await conn.query('ROLLBACK').catch(() => {}); throw e; } finally { conn.release(); }
+  const settle = (model: string, inTok: number, outTok: number, cost: number) =>
+    db.query('UPDATE agent_costs SET model=$2, input_tokens=$3, output_tokens=$4, cost_usd=$5, incurred_at=now() WHERE id=$1', [costId, model, inTok, outTok, cost]);
   const client = clientFactory(env);
-  const res = await client.beta.messages.create({
+  let res: Anthropic.Beta.BetaMessage;
+  try {
+  res = await client.beta.messages.create({
     model: llmModel(env),
     max_tokens: req.maxTokens ?? 8000,
     betas: ['server-side-fallback-2026-07-01'],
@@ -60,12 +117,12 @@ export async function llmComplete(db: pg.Pool, env: Env, agentCode: string, req:
     messages: [{ role: 'user', content: req.prompt }],
     ...(req.webSearch ? { tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: req.webSearch.maxUses }] } : {}),
   } as never) as unknown as Anthropic.Beta.BetaMessage;
+  } catch (e) { await settle(llmModel(env), 0, 0, 0).catch(() => {}); throw e; }
   const [pin, pout] = PRICES[res.model] ?? PRICES['claude-opus-5-5']!;
   const searches = res.usage.server_tool_use?.web_search_requests ?? 0;
   const inTok = res.usage.input_tokens + (res.usage.cache_creation_input_tokens ?? 0) + (res.usage.cache_read_input_tokens ?? 0);
   const cost = (inTok * pin + res.usage.output_tokens * pout) / 1e6 + searches * WEB_SEARCH_USD;
-  await db.query('INSERT INTO agent_costs (agent_code, run_id, provider, model, input_tokens, output_tokens, cost_usd) VALUES ($1,$2,$3,$4,$5,$6,$7)',
-    [agentCode, req.runId ?? null, 'anthropic', res.model, inTok, res.usage.output_tokens, cost]);
+  await settle(res.model, inTok, res.usage.output_tokens, cost);
   if (req.runId) await db.query('UPDATE agent_runs SET cost_usd = cost_usd + $2 WHERE id = $1', [req.runId, cost]);
   const sources: { url: string; title: string }[] = [];
   let text = '';
