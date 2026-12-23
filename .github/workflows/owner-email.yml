@@ -8,6 +8,11 @@ on:
       cc: { description: 'Cc, comma separated (optional, up to 5)', required: false }
       subject: { description: 'Subject', required: true }
       body: { description: 'Body (plain text; write \n for a new line)', required: true }
+      priority:
+        description: 'reply = answer to someone who wrote to us, deal = live deal, normal, bulk = invitations (sent last)'
+        type: choice
+        options: [normal, reply, deal, bulk]
+        default: normal
 jobs:
   queue:
     runs-on: ubuntu-latest
@@ -18,6 +23,7 @@ jobs:
       IN_CC: ${{ github.event.inputs.cc }}
       IN_SUBJECT: ${{ github.event.inputs.subject }}
       IN_BODY: ${{ github.event.inputs.body }}
+      IN_PRIORITY: ${{ github.event.inputs.priority }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -26,4 +32,4 @@ jobs:
         run: |
           mkdir -p /tmp/deps && (cd /tmp/deps && npm init -y >/dev/null && npm install --silent pg@8)
           node -e 'require("fs").writeFileSync("/tmp/body.txt", process.env.IN_BODY.replace(/\\n/g, "\n"))'
-          DEPS_DIR=/tmp/deps node scripts/send-owner-email.mjs --to "$IN_TO" --cc "$IN_CC" --subject "$IN_SUBJECT" --body-file /tmp/body.txt
+          DEPS_DIR=/tmp/deps node scripts/send-owner-email.mjs --to "$IN_TO" --cc "$IN_CC" --subject "$IN_SUBJECT" --body-file /tmp/body.txt --priority "${IN_PRIORITY:-normal}"

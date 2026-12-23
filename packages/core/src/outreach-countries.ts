@@ -60,3 +60,22 @@ export const OUTREACH_MAJOR_MARKETS: string[] = TRADE_FIRST.filter(canEmailCount
 /** Country-code web endings of every country we may NOT email (plus .eu): a prospect with no known country is emailed only
  * when its site does not end in one of these (e.g. example.com yes, example.de or example.pk no). */
 export const OUTREACH_BLOCKED_TLDS: string[] = ['eu', ...WORLD_COUNTRIES.map(([c]) => c).filter((c) => !canEmailCountry(c)).map((c) => c.toLowerCase())];
+
+/** Country-code domains that are not ISO codes. */
+const TLD_COUNTRY: Record<string, string> = { uk: 'GB', eu: 'EU' };
+/**
+ * Cold-email guard on the ADDRESS itself (23 Dec 2026: info@acd-gruppe.de was emailed although EU/EEA cold email is held,
+ * because the prospect's saved country wasn't Germany). A country-code domain (.de, .fr, .eu, .ch, .pk, .ru…) must be a
+ * country we may email; generic domains (.com, .org, .net…) fall back to the prospect's country check.
+ * Returns the reason when the address must not get a cold email, else null.
+ */
+export function coldEmailBlockedByDomain(email: string | null | undefined): string | null {
+  const domain = String(email ?? '').toLowerCase().split('@')[1] ?? '';
+  const tld = domain.split('.').pop() ?? '';
+  if (!/^[a-z]{2}$/.test(tld)) return null;
+  const cc = TLD_COUNTRY[tld] ?? tld.toUpperCase();
+  if (cc === 'EU') return 'EU/EEA domain (.eu): no cold email until a lawyer confirms (owner 17 Dec)';
+  if (OUTREACH_NEVER[cc]) return `.${tld} domain: ${OUTREACH_NEVER[cc]}`;
+  if (OUTREACH_COLLECT_ONLY[cc]) return `.${tld} domain: ${OUTREACH_COLLECT_ONLY[cc]}`;
+  return null;
+}

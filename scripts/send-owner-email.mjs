@@ -2,7 +2,7 @@
 /**
  * Owner 19 Dec 2026 ("All emails should go with info@buysense"): queue one email the owner asked for, sent from info@buysense.online
  * by the site mailer within the hour (A36). For one-to-one emails only (a named contact the owner gave, with optional cc), never lists.
- * Usage: node scripts/send-owner-email.mjs --to a@x.com [--cc "b@y.com,c@z.com"] --subject "..." --body-file body.txt [--dry-run]
+ * Usage: node scripts/send-owner-email.mjs --to a@x.com [--cc "b@y.com,c@z.com"] --subject "..." --body-file body.txt [--priority reply|deal|normal|bulk] [--dry-run]
  */
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
@@ -18,7 +18,9 @@ export function ownerEmail(a) {
   if (subject.length < 3 || subject.length > 200 || /[\r\n]/.test(subject)) return { error: 'subject must be 3-200 characters on one line' };
   const body = String(a.body ?? '').replace(/\r\n/g, '\n').trim();
   if (body.length < 20 || body.length > 8000) return { error: 'body must be 20-8000 characters' };
-  return { mail: { to, cc, subject, body } };
+  const priority = String(a.priority ?? 'normal').trim().toLowerCase();
+  if (!['reply', 'deal', 'normal', 'bulk'].includes(priority)) return { error: 'priority must be reply, deal, normal or bulk' };
+  return { mail: { to, cc, subject, body, priority } };
 }
 
 function args(argv) {
@@ -37,7 +39,7 @@ async function main() {
   const db = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 1 });
   try {
     if ((await db.query(`SELECT 1 FROM outreach_suppressions WHERE email=$1`, [mail.to])).rowCount) throw new Error('this address opted out earlier; not sending');
-    const r = await db.query(`INSERT INTO owner_outbox (to_email, cc, subject, body, requested_by) VALUES ($1,$2,$3,$4,'owner via workflow') RETURNING id`, [mail.to, mail.cc, mail.subject, mail.body]);
+    const r = await db.query(`INSERT INTO owner_outbox (to_email, cc, subject, body, requested_by, priority) VALUES ($1,$2,$3,$4,'owner via workflow',$5) RETURNING id`, [mail.to, mail.cc, mail.subject, mail.body, mail.priority]);
     await db.query(`INSERT INTO audit_logs (actor, action, subject_type, subject_id, data) VALUES ('workflow','owner_email_queued','owner_outbox',$1,$2)`,
       [r.rows[0].id, JSON.stringify({ to: mail.to, cc: mail.cc, subject: mail.subject })]);
     console.log(JSON.stringify({ queued: r.rows[0].id, to: mail.to, cc: mail.cc, note: 'sent from info@ by the site mailer within the hour' }));
