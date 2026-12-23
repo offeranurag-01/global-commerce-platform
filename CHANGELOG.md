@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.12.40 — 23 Dec 2026 — No "quotes within 72 hours" promise in outreach
+No migration.
+- D22b Coordinator 23 Dec 05:05 UTC: no supplier quote has come back on this week's requests, so cold emails can't promise quotes in 72 hours. Every buyer, channel-partner, contract-winner and consultant email and the consultant page and form now use the owner's line: we start searching right away and send what we've found within 24-48 hours; quotes follow as suppliers reply. Supplier quote-request emails no longer mention a 72-hour window.
+- Saved buyer campaign texts (set through the owner's workflow) are softened at send time (`honestTiming`), so an old "quotes in 72 hours" subject or lead never goes out.
+
 ## 0.12.39 — 23 Dec 2026 — Buyer leads by proof of need; first emails split 50/50
 Migration 0083_buyer_need_evidence.
 - D22a Owner 23 Dec 04:44 UTC asked whether agents find companies buying now or only general contacts; 04:45 UTC: "Split 50 - 50 / May be some general information get us some deal in sometime". Every buyer lead now carries need_level: 'asked' (the buyer posted a requirement), 'awarded' (it just won a contract and must supply it) or 'general' (a company from open registers), plus need_product, need_quantity, need_source_url and need_seen_on. Contract winners are filled in (also backfilled from contract_awards).

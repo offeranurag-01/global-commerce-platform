@@ -1,5 +1,8 @@
 # Test results
 
+## 23 Dec 2026 — 0.12.40 Honest timing
+- Local (Postgres 16): worker 256/256, api 116/116, web tsc clean. Tests now require "24-48 hours" and forbid "72 hours" in buyer, partner, award and consultant emails, and check a saved campaign subject is softened.
+
 ## 23 Dec 2026 — 0.12.39 Proof of need, 50/50 split
 - Local (Postgres 16): worker 255/255 (new buyer-need-split: share maths, asked email, alternating half/half with countries in turn, shortfall to general, item 14, migration columns), api 116/116, web tsc clean. Live split not yet measured.
 

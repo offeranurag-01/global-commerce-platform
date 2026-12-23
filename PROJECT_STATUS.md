@@ -1,5 +1,8 @@
 # Project status
 
+## 23 Dec 2026 — 0.12.40 honest timing (no migration)
+- No outreach email or consultant page promises quotes within 72 hours; all say first results within 24-48 hours, quotes as suppliers reply. Saved campaign texts softened at send.
+
 ## 23 Dec 2026 — 0.12.39 proof of need, 50/50 split (migration 0083)
 - Buyer leads carry need_level asked/awarded/general with product, quantity, source link and date; first emails 50/50 proven vs general (unused proven slots to general); report item 14 and Admin by level. 'Asked' has no feed yet (next: open-procurement requirement sources).
 

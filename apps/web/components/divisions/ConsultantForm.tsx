@@ -48,7 +48,7 @@ export function ConsultantRequirementForm() {
   if (state === 'ok') return (
     <div className="card" role="status">
       <h2 className="flex items-center gap-2 text-xl"><Icon name="checkCircle" className="text-teal-700" />Requirement received</h2>
-      <p className="mt-2">We've emailed you a copy. We aim to send supplier options within 72 hours, and we'll reply if we need more details.</p>
+      <p className="mt-2">We've emailed you a copy. We start searching right away and send what we've found within 24-48 hours; quotes follow as suppliers reply. We'll write if we need more details.</p>
       <button className="btn-ghost mt-3" onClick={() => setState('idle')}>Send another</button>
     </div>
   );

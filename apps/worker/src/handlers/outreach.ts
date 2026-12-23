@@ -79,7 +79,7 @@ export function composeOutreach(p: { name: string; host: string; kind: string; c
     const item = p.categories[0]!;
     const subject = `Buyer enquiry: quote needed for ${item}`;
     if (step === 0) return { stop, subject,
-      text: `Hello ${p.name} team,\n\n**A business buyer has asked us for quotes for ${item}**, and your company makes or sells it.\n\n**Can you quote?** Reply with your price, minimum order, delivery time and the countries you ship to.\n\n- **No fee to quote.** The buyer compares offers by landed cost.\n- We pass your quote to the buyer within the same 72-hour window.\n\n${join}\n\nOr simply **reply to this email** with your quote.\n\n${early}${footer}` };
+      text: `Hello ${p.name} team,\n\n**A business buyer has asked us for quotes for ${item}**, and your company makes or sells it.\n\n**Can you quote?** Reply with your price, minimum order, delivery time and the countries you ship to.\n\n- **No fee to quote.** The buyer compares offers by landed cost.\n- We pass your quote to the buyer as soon as it arrives.\n\n${join}\n\nOr simply **reply to this email** with your quote.\n\n${early}${footer}` };
     return { stop, subject: `Re: ${subject}`,
       text: `Hello ${p.name} team,\n\nA short, last follow-up: **the buyer's enquiry for ${item} is still open.** Reply with your price, minimum order and delivery time.\n\nWe won't email again unless you reply.${footer}` };
   }
