@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.42 — 23 Dec 2026 — Posted buyer requirements (open tenders) become "asked now" leads
+Migration 0085_open_tenders.
+- D22d Owner 23 Dec 07:19 UTC: "focus on getting sales from any products any country". Open tenders that buyers published themselves are collected free from open-licence sources: UK Contracts Finder (OGL v3, daily, last 7 days) and 26 Open Contracting registry publications whose publisher licence allows reuse (CC BY, CC0, PDDL, ODC-By, ODbL, OGL, national open licences) in 17 countries we email (GB, ZM, DO, MD, UY, PY, NG, PE, CA, EC, HN, UG, AR, GT, CL, US, BR, TH, MX), 3 a run, each weekly, read as a capped gzip stream. Not used: UNGM (terms), GeM/CPPP (captcha), undeclared or non-commercial licences, countries we don't email.
+- Only tenders still open (closing 3+ days ahead) with the buyer's own procurement email from the notice; portals and free mail skipped; excluded trades skipped. One lead per buyer organisation (need_level 'asked', product = tender title, source link, date). Its email offers to find suppliers and point them to the tender, free; we don't bid and we promise no timing.
+- Admin → Procurement shows tenders by source and country; daily report item 14 adds tenders found, countries, trades and leads.
+- Live check 23 Dec (sandbox): Contracts Finder tender stage returned 45 notices for the last week, 37 still open 3+ days, 30 with a buyer email. Registry downloads can't be fetched from the test sandbox (host blocked); production fetches them.
+
 ## 0.12.41 — 23 Dec 2026 — Contract winners become leads; no country over a quarter of buyer emails
 Migration 0084_award_winner_sites.
 - D22c Live Admin 23 Dec ~06:00 UTC: 247 contract awards collected (AusTender 217, Contracts Finder 30) but 0 winners became buyer leads, so the 50/50 split had no proven half. Cause: with paid search off, the winner's website came only from Wikidata, which lists large companies, not the small winners. Now, free: if Wikidata has nothing, A37 tries the domains the winner's name suggests (country endings) and accepts one only when the home page names the company and shows the postcode from the award notice (or, with no postcode, has the full name in its title). The email still has to be published on that site. The award's published address is stored (winner_address); winners marked 'no_website' by the Wikidata-only lookup are looked up again.

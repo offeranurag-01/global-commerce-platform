@@ -319,5 +319,8 @@ export async function needLevelStats(db: AgentContext['db'], from: Date, to: Dat
   const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 1000) / 10}%` : 'n/a');
   const line = `  14. Buyer leads by proof of need (owner: 50/50 split of first emails, proven vs general): ${rows.map((r) =>
     `${label[r.level]}: ${r.found} found, ${r.emailed} first emails, ${r.replies} replies yesterday (all time ${r.replied_all} of ${r.emailed_all} replied, ${pct(r.replied_all, r.emailed_all)}; ${r.waiting} waiting)`).join('; ')}.`;
-  return { line, data: rows };
+  const t = (await db.query(`SELECT count(*)::int found, count(DISTINCT country_code)::int countries, count(DISTINCT lower(coalesce(trade, category)))::int trades,
+      count(*) FILTER (WHERE status='prospect')::int leads, count(DISTINCT source)::int sources FROM open_tenders WHERE created_at >= $1 AND created_at < $2`, [from, to])).rows[0] ?? {};
+  const tline = ` Posted requirements (open tenders, open-licence sources) yesterday: ${t.found ?? 0} found in ${t.countries ?? 0} countries and ${t.trades ?? 0} trades from ${t.sources ?? 0} sources; ${t.leads ?? 0} became "asked now" leads.`;
+  return { line: line + tline, data: rows, openTenders: t };
 }

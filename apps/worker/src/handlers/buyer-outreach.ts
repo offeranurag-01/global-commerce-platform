@@ -20,6 +20,7 @@ import { a37AiShare, awardsWaiting } from './ai-share.js';
 import { demandTopics, EXPLORE } from './demand-topics.js';
 import { crawlCandidates, pageShowsEmail, refillCandidates } from './company-crawler.js';
 import { awardEmail, collectAwards, resolveAwardWinners, type AwardInfo } from './contract-awards.js';
+import { collectOpenTenders, promoteOpenTenders } from './open-tenders.js';
 import { TESTING_DAILY, TESTING_SQL_RE, testingEmail, testingFamily, type TestingFamily } from './testing-stream.js';
 import { domainAcceptsMail, sendRunsLeft, holdRamp, linearCap, mailboxRoom, rampHealthProblem, sentYesterday, streamHealth, THROTTLE, type LinearRamp, type RampHealth, type RampHold } from './ramp.js';
 import { acceptableContactEmail, dailyCap, type OutreachSettings } from './outreach.js';
@@ -147,13 +148,20 @@ export function honestTiming(t: string): string {
 }
 
 /** A requirement the buyer itself posted (need_level 'asked'): what, how many, where we saw it and when. */
-export type AskedNeed = { product: string; quantity?: string | null; sourceUrl?: string | null; seenOn?: string | Date | null };
+export type AskedNeed = { product: string; quantity?: string | null; sourceUrl?: string | null; seenOn?: string | Date | null; tender?: boolean };
 
 export function askedEmail(name: string, n: AskedNeed, step: number, o: { rfqButton: string; footer: string; intro: string }) {
   const tidy = (x: unknown, max: number) => String(x ?? '').replace(/[\r\n*\[\]|]+/g, ' ').trim().slice(0, max);
   const what = tidy(n.product, 120); const qty = n.quantity ? tidy(n.quantity, 60) : '';
   const day = n.seenOn ? new Date(n.seenOn).toISOString().slice(0, 10) : null;
   const where = n.sourceUrl ? `We saw your requirement${day ? ` (published ${day})` : ''} here: ${n.sourceUrl}` : day ? `We saw your requirement, published ${day}.` : '';
+  if (n.tender) {
+    // A public tender: the buyer wants bids, so we offer to bring more suppliers to it (free for the buyer), nothing more.
+    const subjectT = `More suppliers for your tender: ${what}`.slice(0, 140);
+    if (step === 0) return { subject: subjectT,
+      text: `Hello ${name} team,\n\nWe saw your open tender **${what}**${day ? ` (published ${day})` : ''}${n.sourceUrl ? `: ${n.sourceUrl}` : ''}.\n\n**BuySense** connects buyers with suppliers worldwide, including manufacturers in India. If more bids would help, we can **find suppliers that fit and point them to your tender**, free for you. We don't bid ourselves and we never contact you on a supplier's behalf without your OK.\n\n**Reply "yes"** and we start right away, or tell us what kind of supplier you are missing.\n\n${o.intro}${o.footer}` };
+    return { subject: `Re: ${subjectT}`, text: `Hello ${name} team,\n\nA short, last follow-up: if more suppliers for **${what}** would help, reply "yes" and we start looking, free.\n\nWe won't email again unless you reply.${o.footer}` };
+  }
   const subject = `Supplier quotes for your ${what} requirement`;
   if (step === 0) return { subject,
     text: `Hello ${name} team,\n\nYou are looking for **${what}**${qty ? ` (**${qty}**)` : ''}. We can get you **competing supplier quotes**, compared by landed cost (price, shipping, duties and fees). **It costs you nothing**; you only pay the supplier you choose.\n\n${where}\n\n**What we need from you**\n- Your specification, quantity and delivery place, if they are not already in the notice.\n\n${o.rfqButton}\n\nOr simply **reply to this email** with it.\n\n${o.intro}${o.footer}` };
@@ -276,7 +284,7 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean; d
   if (send && quota <= 0 && !discover) return { cap, sentToday, sent: 0 };
 
   const follow = (await ctx.db.query(`
-    SELECT p.id, p.name, p.audience, p.needs, p.sells, p.segment, p.contact_email, p.country_code, p.award_id, p.need_level, p.need_product, p.need_quantity, p.need_source_url, p.need_seen_on, last.step + 1 next_step, last.campaign FROM buyer_prospects p
+    SELECT p.id, p.name, p.audience, p.needs, p.sells, p.segment, p.contact_email, p.country_code, p.award_id, p.need_level, p.need_product, p.need_quantity, p.need_source_url, p.need_seen_on, p.tender_id, last.step + 1 next_step, last.campaign FROM buyer_prospects p
       JOIN LATERAL (SELECT step, sent_at, campaign FROM outreach_log l WHERE l.buyer_prospect_id=p.id AND l.direction='out' AND l.status='sent' ORDER BY sent_at DESC LIMIT 1) last ON true
      WHERE p.status='contacted' AND last.step < $3 AND p.country_code = ANY($4)
        AND NOT EXISTS (SELECT 1 FROM outreach_log i WHERE i.buyer_prospect_id=p.id AND i.direction='in')
@@ -286,7 +294,7 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean; d
   const allCampaigns = ((await ctx.db.query(`SELECT value FROM system_settings WHERE key='buyer_campaigns'`)).rows[0]?.value ?? []) as BuyerCampaign[];
   const campaigns = liveCampaigns(allCampaigns, ctx.now);
   const campaignKeys = campaigns.flatMap((c) => c.segments.flatMap((sg) => c.countries.map((cc) => `${cc}|${sg}`)));
-  const freshSql = `SELECT * FROM (SELECT p.id, p.name, p.audience, p.contact_email, p.country_code, p.segment, p.needs, p.sells, p.award_id, p.need_level, p.need_product, p.need_quantity, p.need_source_url, p.need_seen_on, 0 next_step, p.created_at,
+  const freshSql = `SELECT * FROM (SELECT p.id, p.name, p.audience, p.contact_email, p.country_code, p.segment, p.needs, p.sells, p.award_id, p.need_level, p.need_product, p.need_quantity, p.need_source_url, p.need_seen_on, p.tender_id, 0 next_step, p.created_at,
         row_number() OVER (PARTITION BY p.country_code ORDER BY (p.audience <> 'channel_partner' AND (p.country_code || '|' || p.segment) = ANY($3::text[])) DESC, p.created_at) turn FROM buyer_prospects p
       WHERE p.status='prospect' AND p.contact_email IS NOT NULL AND p.country_code = ANY($2)
         AND (p.need_level <> 'general') = $7::boolean AND NOT (p.country_code = ANY($8::text[]))
@@ -328,7 +336,7 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean; d
     const camp = Number(p.next_step) > 0 ? (p.campaign ? allCampaigns.find((c) => c.id === p.campaign) ?? null : null) : campaignFor(campaigns, p);
     const award = p.award_id ? (await ctx.db.query(`SELECT source, title, buyer_name, awarded_on, notice_url, category FROM contract_awards WHERE id=$1`, [p.award_id])).rows[0] as AwardInfo | undefined : undefined;
     // Testing: a first email while there is room today, and its follow-up stays on testing.
-    const asked: AskedNeed | null = !award && p.need_level === 'asked' && p.need_product ? { product: p.need_product, quantity: p.need_quantity, sourceUrl: p.need_source_url, seenOn: p.need_seen_on } : null;
+    const asked: AskedNeed | null = !award && p.need_level === 'asked' && p.need_product ? { product: p.need_product, quantity: p.need_quantity, sourceUrl: p.need_source_url, seenOn: p.need_seen_on, tender: Boolean(p.tender_id) } : null;
     const testing = !award && !asked && p.audience !== 'channel_partner' && (Number(p.next_step) > 0 ? p.campaign === 'testing' : testingRoom) ? testingFamily(p) : null;
     if (testing && Number(p.next_step) === 0 && testingSent + sent >= TESTING_DAILY) testingRoom = false;
     const variant = award ? 'award' : asked ? 'asked' : testing ? 'testing' : camp || p.audience === 'channel_partner' ? null : Number(p.next_step) > 0 ? (AB_VARIANTS.includes(p.campaign) ? p.campaign : null) : abVariant(p.id);
@@ -360,6 +368,9 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean; d
   // runs on EVERY run (it used to wait for the AI discovery gate, so 30,000 queued companies got ~40 crawls in 3 days).
   // Owner 22 Dec: companies that just won a public goods or works contract (known, current need) come before registry companies.
   if (!discover) return { cap, sentToday: sentToday + sent, sent, failed, followUps: follow.length, newProspects: fresh.length, provenFirst: proven.length, generalFirst: general.length, skippedNoMailDomain: noMx, skippedExcludedTrade: excluded };
+  // 23 Dec: posted buyer requirements (open tenders) from open-licence sources become "asked now" leads.
+  const tenders = await collectOpenTenders(ctx).catch(async (e) => { await ctx.log('warn', 'open tenders failed', { error: (e as Error).message }); return null; });
+  const tenderLeads = await promoteOpenTenders(ctx).catch(async (e) => { await ctx.log('warn', 'open tender leads failed', { error: (e as Error).message }); return null; });
   const awards = await collectAwards(ctx).catch(async (e) => { await ctx.log('warn', 'contract awards failed', { error: (e as Error).message }); return null; });
   const winners = await resolveAwardWinners(ctx).catch(async (e) => { await ctx.log('warn', 'award winner lookup failed', { error: (e as Error).message }); return null; });
   const refill = await refillCandidates(ctx).catch(async (e) => { await ctx.log('warn', 'company source refill failed', { error: (e as Error).message }); return { added: 0 }; });
@@ -388,7 +399,7 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean; d
     }
   }
 
-  return { cap, sentToday: sentToday + sent, sent, failed, partnerFirstEmails24h: partnerSent, followUps: follow.length, newProspects: fresh.length, provenFirst: proven.length, generalFirst: general.length, skippedNoMailDomain: noMx, skippedExcludedTrade: excluded, discovered, crawl: crawlStats, awards, winners, ...(discoveryError ? { discoveryError } : {}) };
+  return { cap, sentToday: sentToday + sent, sent, failed, partnerFirstEmails24h: partnerSent, followUps: follow.length, newProspects: fresh.length, provenFirst: proven.length, generalFirst: general.length, skippedNoMailDomain: noMx, skippedExcludedTrade: excluded, discovered, crawl: crawlStats, awards, winners, tenders, tenderLeads, ...(discoveryError ? { discoveryError } : {}) };
 }
 
 /**
