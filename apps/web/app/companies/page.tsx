@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { COUNTRIES } from '@gacp/core';
 import { api } from '@/lib/api';
 import { PageHero } from '@/components/ui/PageHero';
+import { WhatsAppButton } from '@/components/WhatsAppButton';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Business directory: verified companies on BuySense', description: 'Verified businesses from every trade and country: what they sell and buy. Register your company free and get your own page.', alternates: { canonical: '/companies' } };
@@ -22,6 +23,7 @@ export default async function Companies({ searchParams }: { searchParams: Promis
           <select name="country" defaultValue={sp.country ?? ''} className="input max-w-xs" aria-label="Country"><option value="">All countries</option>{COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}</select>
           <button className="btn-primary">Search</button>
         </form>
+        <div className="mt-4 flex flex-wrap items-center gap-3 text-sm text-ink-600">Looking to buy or supply something? <WhatsAppButton kind="buy" label="I want to buy" /> <WhatsAppButton kind="supply" label="I want to supply" /></div>
         {rows.length ? (
           <ul className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {rows.map((r) => (

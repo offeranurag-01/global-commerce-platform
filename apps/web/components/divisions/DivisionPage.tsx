@@ -3,6 +3,7 @@ import { DIVISIONS, divisionByCode, type DivisionCode } from '@gacp/core';
 import { StatusBadge } from './StatusBadge';
 import { EarlyAccessForm } from './EarlyAccessForm';
 import { Icon, type IconName } from '@/components/ui/Icon';
+import { WhatsAppButton } from '@/components/WhatsAppButton';
 
 type Cta = { href: string; label: string; primary?: boolean };
 /** Each division gets its own entry points and a short "how it works" (B2B pages are visibly different from the shop). */
@@ -35,6 +36,7 @@ export function DivisionPage({ code, children }: { code: DivisionCode; children?
             {h.ctas.map((c) => c.primary
               ? <Link key={c.href} href={c.href} className="btn-primary btn-lg bg-teal-500 text-ink-950 hover:bg-teal-400">{c.label}<Icon name="arrow" size={18} /></Link>
               : <Link key={c.href} href={c.href} className="btn-on-dark btn-lg">{c.label}</Link>)}
+            {(code === 'business' || code === 'rfq') && <WhatsAppButton kind="buy" className="btn-lg" />}
           </div>
         </div>
       </section>

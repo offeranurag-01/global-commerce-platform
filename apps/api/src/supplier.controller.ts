@@ -17,11 +17,12 @@ import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import type pg from 'pg';
 import { z } from 'zod';
-import { sendMail, smtpConfig, outreachStopValid, syncSupplierShop, buyerCampaignStats, parseCatalog, saveCatalog, syncCatalogFeed, checkFeedUrl } from '@gacp/db';
+import { sendMail, smtpConfig, outreachStopValid, syncSupplierShop, buyerCampaignStats, parseCatalog, saveCatalog, syncCatalogFeed, checkFeedUrl, recordWhatsappConsent } from '@gacp/db';
 import { compareQuotes, type ParsedQuote, FEE_SCHEDULES, SUPPLIER_TERMS_VERSIONS, currentSupplierTermsVersion, upcomingSupplierTermsVersion, supplierStandardRates, termsAccepted, supplierFeeAgreement, transactionFee, rfqFeePerRequest, RFQ_FEE_LIMITS, isCountryCode } from '@gacp/core';
 import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
 import { loadBuyer, type BuyerUser } from './account.controller.js';
+import { whatsappDigits } from '@gacp/core';
 
 const FORM_LIMIT = { default: { limit: 10, ttl: 60_000 } };
 const KINDS = ['manufacturer', 'distributor', 'wholesaler', 'dropship', 'print_on_demand', 'digital', 'software', 'other'] as const;
@@ -42,6 +43,7 @@ const Register = z.object({
   /** Owner 23 Dec: what the business buys (any company can be a buyer too) and consent to a free public page. */
   buys: z.array(z.string().trim().min(1).max(60)).max(20).default([]),
   publicPage: z.boolean().default(false),
+  whatsappConsent: z.boolean().default(false),
   acceptTerms: z.literal(true, 'Please confirm the supplier terms.'),
 });
 
@@ -130,6 +132,8 @@ export class SupplierController {
     const p = Register.safeParse(body);
     if (!p.success) throw new BadRequestException(p.error.issues[0]?.message ?? 'Please check the form.');
     const d = p.data;
+    const wa = d.whatsappConsent ? whatsappDigits(d.phone) : null;
+    if (d.whatsappConsent && !wa) throw new BadRequestException('To be contacted on WhatsApp, enter your number with the country code, for example +91 98765 43210.');
     const host = d.website ? new URL(d.website).hostname.replace(/^www\./, '').toLowerCase() : null;
     const prospect = host ? (await this.db.query(`SELECT id FROM partner_prospects WHERE host=$1`, [host])).rows[0]?.id ?? null : null;
     const r = await this.db.query(`INSERT INTO supplier_accounts (user_id, company, website, country_code, contact_name, phone, kind, categories, ships_to, description, prospect_id, buys, public_page)
@@ -140,6 +144,7 @@ export class SupplierController {
       RETURNING id, status, (xmax = 0) created`,
       [u.id, d.company, d.website || null, d.country, d.contactName, d.phone || null, d.kind, d.categories, d.shipsTo, d.description || null, prospect, d.buys, d.publicPage]);
     const row = r.rows[0];
+    if (wa) await recordWhatsappConsent(this.db, { phone: wa, email: u.email, source: 'supplier', sourceId: String(row.id) });
     await this.db.query(`UPDATE supplier_accounts SET page_slug=$2 WHERE id=$1 AND page_slug IS NULL`, [row.id, pageSlug(d.company, row.id)]);
     if (row.created) {
       if (prospect) await this.db.query(`UPDATE partner_prospects SET status='applied', updated_at=now() WHERE id=$1 AND status IN ('prospect','contacted','replied')`, [prospect]);

@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { COUNTRIES } from '@gacp/core';
 import { Icon } from '@/components/ui/Icon';
+import { WHATSAPP_CONSENT_TEXT } from '@gacp/core';
 
 const CURRENCIES = ['USD', 'INR', 'GBP', 'EUR', 'CAD', 'AUD', 'SGD', 'AED'];
 
@@ -53,7 +54,8 @@ export function RfqForm({ defaultProduct, defaultDetails }: { defaultProduct?: s
       const f = new FormData(e.currentTarget); const s = (k: string) => String(f.get(k) ?? '').trim() || undefined;
       const res = await fetch('/api/rfq', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
         email: s('email'), company: s('company'), product: s('product'), details: s('details'), quantity: Number(f.get('quantity')),
-        maxUnitPrice: Number(f.get('maxUnitPrice')), currency: s('currency'), neededBy: s('neededBy'), country: s('country')?.toUpperCase(), website: s('website'), ref }) });
+        maxUnitPrice: Number(f.get('maxUnitPrice')), currency: s('currency'), neededBy: s('neededBy'), country: s('country')?.toUpperCase(), website: s('website'), ref,
+        whatsapp: s('whatsapp'), whatsappConsent: f.get('whatsappConsent') === 'on' }) });
       const d = await res.json().catch(() => null);
       if (res.ok) { setSent(d?.status === 'confirmation_sent'); setState('ok'); }
       else { setState('err'); setMsg(d?.message ?? 'Please check the form and try again.'); }
@@ -85,6 +87,12 @@ export function RfqForm({ defaultProduct, defaultDetails }: { defaultProduct?: s
           </div>
         </div>
       </details>
+      <div>
+        <label className="label" htmlFor="rfq-wa">WhatsApp number (optional)</label>
+        <input id="rfq-wa" name="whatsapp" type="tel" autoComplete="tel" maxLength={24} className="input" placeholder="+91 98765 43210" />
+        <label className="mt-2 flex items-start gap-2 text-sm text-ink-700"><input type="checkbox" name="whatsappConsent" className="mt-1" />
+          <span>{WHATSAPP_CONSENT_TEXT}</span></label>
+      </div>
       <div aria-hidden="true" className="hidden"><label htmlFor="rfq-web">Leave empty</label><input id="rfq-web" name="website" tabIndex={-1} autoComplete="off" /></div>
       <button className="btn-primary btn-lg w-full" disabled={state === 'sending'}>{state === 'sending' ? 'Posting…' : 'Post request for quotation'}</button>
       <p className="text-center text-xs text-ink-500">Free for buyers. We never buy, pay or accept a quote for you.</p>

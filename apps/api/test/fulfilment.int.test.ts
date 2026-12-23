@@ -224,12 +224,13 @@ describe('shop funnel counts (23 Dec)', () => {
     await request(srv).post('/funnel/checkout_blocked').send({ country: 'IN' }).expect(204);
     await request(srv).post('/funnel/checkout_open').send({ country: 'US' }).expect(204);
     await request(srv).post('/funnel/checkout_open').set('user-agent', 'Googlebot/2.1').send({ country: 'US' }).expect(204);
+    await request(srv).post('/funnel/whatsapp_click').send({ country: 'AE' }).expect(204);
     await request(srv).post('/funnel/paid').send({}).expect(400);
     const cols = (await db.query(`SELECT column_name FROM information_schema.columns WHERE table_name='funnel_daily'`)).rows.map((r) => r.column_name).sort();
     expect(cols).toEqual(['country_code', 'day', 'n', 'step']);
     await db.query(`INSERT INTO search_history (query, country_code, results) VALUES ('yoga bands','US',3),('moringa powder','IN',0),('moringa powder','IN',0)`);
     const f = await admin('get', '/admin/funnel?days=7').expect(200);
-    expect(f.body).toMatchObject({ days: 7, buyNowClicks: 1, checkoutOpens: 1, checkoutBlocked: 1 });
+    expect(f.body).toMatchObject({ days: 7, buyNowClicks: 1, checkoutOpens: 1, checkoutBlocked: 1, whatsappClicks: 1 });
     expect(f.body.checkoutBlockedByCountry).toEqual([{ country_code: 'IN', n: 1 }]);
     expect(f.body.zeroResultSearches[0]).toEqual({ query: 'moringa powder', n: 2 });
     expect(f.body.topSearches.map((s: { query: string }) => s.query)).toContain('yoga bands');

@@ -1,18 +1,10 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { Icon } from '@/components/ui/Icon';
+import { WhatsAppButton } from '@/components/WhatsAppButton';
 
-/** Cookie-free funnel count (no identifier stored): see POST /api/funnel/:step. */
-export function countStep(step: 'buy_now_click' | 'checkout_open' | 'checkout_blocked', country: string) {
-  try {
-    void fetch(`/api/funnel/${step}`, { method: 'POST', headers: { 'content-type': 'application/json' }, keepalive: true, body: JSON.stringify(/^[A-Z]{2}$/.test(country) ? { country } : {}) }).catch(() => undefined);
-  } catch { /* counting never blocks the shopper */ }
-}
-
-export function marketCountry(): string {
-  const m = typeof document !== 'undefined' ? document.cookie.match(/(?:^|; )market=([A-Z]{2})/) : null;
-  return m ? m[1]! : 'US';
-}
+import { countStep, marketCountry } from '@/lib/funnel';
+export { countStep, marketCountry };
 
 /**
  * Buy now only where BuySense checkout is actually open for the shopper's country (the country they picked, US by default,
@@ -33,6 +25,7 @@ export function BuyNowButton({ offerId, shipsTo, otherStores }: { offerId: strin
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
           <a href="/assistant#find-it" className="btn-primary">Find it for me in {country}</a>
           <a href="#price-alert" className="btn-ghost"><Icon name="bell" size={18} />Price alert</a>
+          <WhatsAppButton kind="buy" text={`Hi BuySense, I want to buy this delivered to ${country}: ${typeof window !== 'undefined' ? window.location.href : ''}`} className="sm:col-span-2" />
         </div>
       </div>
     );

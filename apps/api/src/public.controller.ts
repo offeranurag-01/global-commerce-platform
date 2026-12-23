@@ -560,7 +560,7 @@ export class PublicController {
    */
   @Post('funnel/:step') @HttpCode(204) @Throttle({ default: { limit: 30, ttl: 60_000 } })
   async funnel(@Param('step') step: string, @Body() body: unknown, @Req() req: Request) {
-    if (!['buy_now_click', 'checkout_open', 'checkout_blocked'].includes(step)) throw new BadRequestException();
+    if (!['buy_now_click', 'checkout_open', 'checkout_blocked', 'whatsapp_click'].includes(step)) throw new BadRequestException();
     if (/bot|crawl|spider|headless|lighthouse|curl|wget|python/i.test(String(req.get('user-agent') ?? ''))) return;
     const c = z.object({ country: Country.optional() }).safeParse(body ?? {});
     const header = String(req.get('cf-ipcountry') ?? req.get('x-country-code') ?? '').toUpperCase();
