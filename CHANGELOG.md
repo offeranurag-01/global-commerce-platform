@@ -1,7 +1,7 @@
 # Changelog
 
 ## Unreleased — 23 Dec 2026 — Sales agents in every country (consultant programme)
-Migration 0086_partner_agents.
+Migration 0087_partner_agents.
 - D22f Owner 23 Dec 09:02 UTC: "are you working on adding sales coordinators / agents in different different countries?" Live check before this change: 0 partner leads and 0 consultant sign-ups since 21 Dec (partner leads only ever came from the paid AI search, off since 22 Dec).
 - Admin → Procurement → "Add sales agents": paste agents found by hand (country | company | website | email | page on their own site | up to 3 needs). Each becomes a channel-partner lead for A37, inside the caps and country rules. Rejected: countries we don't email, an email page that isn't on the agent's own site, excluded trades. Skipped: opted-out addresses, anyone already emailed from info@ (owner outbox or outreach log), companies already listed. Audited.
 - Admin → Procurement → "Never email again": suppresses an address that replied "stop" to a hand-sent email (those replies aren't matched automatically).
