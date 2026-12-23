@@ -29,5 +29,10 @@ describe('shipping dry run (23 Dec)', () => {
     expect(rows[0]!.countries.AU!.note).toBe('supplier has no rate for this country');
     expect(rows[0]!.countries.CA!.note).toMatch(/quote failed: boom/);
     expect((await db.query(`SELECT count(*)::int n, sum(price)::float s FROM offers`)).rows[0]).toEqual(before);
+    // Feed-imported offers have no margin band of their own: A15's rule applies (dropship = accessories band).
+    await db.query(`UPDATE offers SET cost_breakdown = jsonb_set(jsonb_set(cost_breakdown, '{targetMargin}', 'null'), '{minimumMargin}', 'null')`);
+    const again = await shippingDryRun(db, {}, ['SG'], 20, quote as never);
+    expect(again[0]!.countries.SG!.price).toBeGreaterThan(0);
+    expect(again[0]!.countries.SG!.minimumMargin).toBeGreaterThan(0);
   });
 });
