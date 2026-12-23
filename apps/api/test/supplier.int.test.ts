@@ -520,3 +520,20 @@ describe('sales agents per country (owner 23 Dec 09:02 UTC)', () => {
     await request(http).post('/admin/procurement/partners/import').send({ rows: [row({})] }).expect(401);
   });
 });
+
+describe('D22g open buyer requests on /supplier (coordinator 23 Dec)', () => {
+  it('counts RFQs, open tenders and asked leads only; never contracts won, closing tenders or tender duplicates', async () => {
+    const before = (await request(http).get('/supplier/open-requests').expect(200)).body;
+    await db.query(`INSERT INTO open_tenders (source, external_id, country_code, title, closes_at) VALUES
+      ('t','or1','TZ','Cement bags', now() + interval '10 days'), ('t','or2','TZ','Bricks', now() + interval '1 day')`);
+    const tid = (await db.query(`SELECT id FROM open_tenders WHERE external_id='or1'`)).rows[0].id;
+    await db.query(`INSERT INTO buyer_prospects (name, website, host, country_code, segment, discovered_by, need_level, need_product, need_seen_on, tender_id) VALUES
+      ('A','https://or-a.example','or-a.example','MV','hotels','t','asked','resort linen', current_date, NULL),
+      ('B','https://or-b.example','or-b.example','TZ','cement','t','asked','cement bags', current_date, $1),
+      ('C','https://or-c.example','or-c.example','KE','roads','t','awarded','bitumen', current_date, NULL)`, [tid]);
+    const after = (await request(http).get('/supplier/open-requests').expect(200)).body;
+    expect(after.tenders - before.tenders).toBe(1);
+    expect(after.asked - before.asked).toBe(1);
+    expect(after.total).toBe(after.rfqs + after.tenders + after.asked);
+  });
+});

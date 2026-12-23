@@ -1,5 +1,10 @@
 # Test results
 
+## 23 Dec 2026 — Supplier emails lead with real demand (D22g)
+- apps/worker/test/supplier-demand.int.test.ts (6): wording per demand kind (request, tender with notice link, buying sign never worded as a request, no-demand fallback), openDemand reads RFQs/tenders/asked/awarded and skips unconfirmed, closing, old and excluded-trade items; broad-word matches rejected; A37 sends the demand-led email first.
+- apps/api/test/supplier.int.test.ts: /supplier/open-requests counts requests only (no contracts won, no closing tenders, no tender duplicates).
+- Worker 276/276, API 120/120, tsc clean (core, db, worker, api, web).
+
 ## 23 Dec 2026 — Sales agents per country (D22f)
 - Worker 267/267 and API 119/119 pass locally (Postgres 16). New: admin agent import (own-site email, country rules, owner-outbox/outreach-log/opt-out duplicates skipped), stop suppression, partner email with country needs, partnerCountryNeeds from open tenders, Wikidata forwarders/agents filed as partners.
 - Live: not deployed yet.

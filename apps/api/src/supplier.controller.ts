@@ -255,6 +255,21 @@ export class SupplierController {
     return { companies: rows };
   }
 
+  /**
+   * D22g: honest count for /supplier. Requests only (confirmed business RFQs, public tenders open 3+ more days, "asked now"
+   * buyer leads not already counted as a tender), last 30 days, same rules as the worker's openDemand. Buying signs (contracts won) are never counted.
+   */
+  @Get('supplier/open-requests')
+  async openRequests() {
+    const r = (await this.db.query(`SELECT
+        (SELECT count(*) FROM shopping_requests WHERE kind='business' AND confirmed_at IS NOT NULL AND expires_at > now() AND created_at > now() - interval '30 days') rfqs,
+        (SELECT count(*) FROM open_tenders WHERE status <> 'skipped' AND closes_at > now() + interval '3 days' AND created_at > now() - interval '30 days') tenders,
+        (SELECT count(*) FROM buyer_prospects WHERE need_level='asked' AND need_product IS NOT NULL AND status <> 'not_suitable' AND tender_id IS NULL
+          AND coalesce(need_seen_on, created_at::date) > now() - interval '30 days') asked`)).rows[0];
+    const rfqs = Number(r.rfqs), tenders = Number(r.tenders), asked = Number(r.asked);
+    return { rfqs, tenders, asked, total: rfqs + tenders + asked };
+  }
+
   @Get('companies/:slug')
   async company(@Param('slug') slug: string) {
     if (!/^[a-z0-9-]{3,80}$/.test(slug)) throw new NotFoundException();
