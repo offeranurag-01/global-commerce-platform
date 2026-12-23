@@ -2,7 +2,7 @@
 
 ## 0.12.40 — 23 Dec 2026 — No "quotes within 72 hours" promise in outreach
 No migration.
-- D22b Coordinator 23 Dec 05:05 UTC: no supplier quote has come back on this week's requests, so cold emails can't promise quotes in 72 hours. Every buyer, channel-partner, contract-winner and consultant email, the consultant page and form, and the consultant terms summary now use the owner's line: we start searching right away and send what we've found within 24-48 hours; quotes follow as suppliers reply. Supplier quote-request emails no longer mention a 72-hour window.
+- D22b Coordinator 23 Dec 05:05 UTC: no supplier quote has come back on this week's requests, so cold emails can't promise quotes in 72 hours. Every buyer, channel-partner, contract-winner and consultant email and the consultant page and form now use the owner's line: we start searching right away and send what we've found within 24-48 hours; quotes follow as suppliers reply. Supplier quote-request emails no longer mention a 72-hour window.
 - Saved buyer campaign texts (set through the owner's workflow) are softened at send time (`honestTiming`), so an old "quotes in 72 hours" subject or lead never goes out.
 
 ## 0.12.39 — 23 Dec 2026 — Buyer leads by proof of need; first emails split 50/50
