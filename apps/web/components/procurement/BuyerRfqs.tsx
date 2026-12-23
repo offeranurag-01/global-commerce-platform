@@ -8,7 +8,7 @@ import { ApiError, api, day, money } from './api';
 type Quote = { id: string; label: string; status: string; shipsFrom: string | null; company: string | null; unitPrice: number; quantity: number; currency: string;
   shipping: number; tax: number; fees: number; leadDays: number; validUntil: string; notes: string | null };
 type Comparison = { currency: string | null; bestIndex: number | null; reasons: string[]; warnings: string[]; quotes: { supplier: string; total: number | null }[] };
-type Rfq = { id: string; request_text: string; quantity: number | null; max_price: number; currency_code: string; needed_by: string | null; active: boolean; confirmed_at: string | null;
+type Rfq = { id: string; request_text: string; quantity: number | null; max_price: number | null; currency_code: string; needed_by: string | null; active: boolean; confirmed_at: string | null;
   expires_at: string; created_at: string; quotes: Quote[]; comparison: Comparison | null };
 
 export function BuyerRfqs() {
@@ -43,7 +43,7 @@ export function BuyerRfqs() {
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="text-lg">{r.quantity ? `${r.quantity} × ` : ''}{r.request_text}</h2>
               <p className="text-xs text-ink-500">{!r.confirmed_at ? 'Not confirmed: check your email' : r.active ? `Open until ${day(r.expires_at)}` : 'Closed'}
-                {r.needed_by ? ` · needed by ${day(r.needed_by)}` : ''} · max {money(r.max_price, r.currency_code)} per unit</p>
+                {r.needed_by ? ` · needed by ${day(r.needed_by)}` : ''}{r.max_price ? ` · max ${money(r.max_price, r.currency_code)} per unit` : ''}</p>
             </div>
             {r.quotes.length === 0 ? <p className="text-sm text-ink-500">No supplier quotes yet. We email you when one arrives.</p> : (
               <div className="overflow-x-auto"><table className="w-full text-left text-sm">

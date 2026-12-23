@@ -66,12 +66,13 @@ export class DivisionsController {
   async rfq(@Body() body: unknown) {
     const p = z.object({
       email: z.string().email().max(254), product: z.string().trim().min(3).max(300), details: z.string().trim().max(3000).optional(),
-      quantity: z.number().int().positive().max(10_000_000), maxUnitPrice: z.number().positive().max(10_000_000), currency: z.string().regex(/^[A-Z]{3}$/),
+      // 23 Dec: the price ceiling is optional; many buyers won't share one with a new company. Only what, how much and an email are required.
+      quantity: z.number().int().positive().max(10_000_000), maxUnitPrice: z.number().positive().max(10_000_000).nullish(), currency: z.string().regex(/^[A-Z]{3}$/).default('USD'),
       neededBy: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), country: Country.optional(), company: z.string().trim().max(200).optional(),
       website: z.string().max(0).optional(), ref: z.string().max(20).optional(), // ref = consultant code (owner 21 Dec)
       whatsapp: z.string().trim().max(24).optional(), whatsappConsent: z.boolean().optional(), // owner 23 Dec: optional, opt-in only
     }).safeParse(body);
-    if (!p.success) throw new BadRequestException('Please give the product, quantity, the most you would pay per unit and a valid email.');
+    if (!p.success) throw new BadRequestException('Please give the product, the quantity and a valid email.');
     const consultantId = await consultantForCode(this.db, p.data.ref);
     const wa = p.data.whatsappConsent && p.data.whatsapp ? whatsappDigits(p.data.whatsapp) : null;
     if (p.data.whatsappConsent && p.data.whatsapp && !wa) throw new BadRequestException('Please enter your WhatsApp number with the country code, for example +91 98765 43210.');
@@ -83,17 +84,17 @@ export class DivisionsController {
     const confirm = randomBytes(24).toString('base64url'); const stop = randomBytes(24).toString('base64url');
     const id = (await this.db.query(`INSERT INTO shopping_requests (email, request_text, terms, max_price, currency_code, country_code, confirm_token, stop_token, kind, quantity, needed_by, company, details, expires_at, consultant_id)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'business',$9,$10,$11,$12, now() + interval '30 days',$13) RETURNING id`,
-      [p.data.email, p.data.product, terms, p.data.maxUnitPrice, p.data.currency, p.data.country ?? null, confirm, stop, p.data.quantity, p.data.neededBy ?? null, p.data.company || null, p.data.details || null, consultantId])).rows[0].id;
+      [p.data.email, p.data.product, terms, p.data.maxUnitPrice ?? null, p.data.currency, p.data.country ?? null, confirm, stop, p.data.quantity, p.data.neededBy ?? null, p.data.company || null, p.data.details || null, consultantId])).rows[0].id;
     // Owner 23 Dec: WhatsApp contact only with the ticked opt-in; the number alone is never kept.
     if (wa) await recordWhatsappConsent(this.db, { phone: wa, email: p.data.email, source: 'rfq', sourceId: String(id) });
     const text = ['Request for quotation (BuySense RFQ)', ...(consultantId ? [`Via consultant code: ${String(p.data.ref).toUpperCase()}`] : []), `Company: ${p.data.company || '-'}`, `Product: ${p.data.product}`, `Quantity: ${p.data.quantity}`,
-      `Max per unit: ${p.data.maxUnitPrice} ${p.data.currency}`, `Needed by: ${p.data.neededBy || '-'}`, `Deliver to: ${p.data.country || '-'}`, '', p.data.details || ''].join('\n');
+      `Max per unit: ${p.data.maxUnitPrice ? `${p.data.maxUnitPrice} ${p.data.currency}` : 'not given'}`, `Needed by: ${p.data.neededBy || '-'}`, `Deliver to: ${p.data.country || '-'}`, '', p.data.details || ''].join('\n');
     const enq = (await this.db.query(`INSERT INTO customer_enquiries (email, subject, body) VALUES ($1,$2,$3) RETURNING id`, [p.data.email, `RFQ: ${p.data.quantity} × ${p.data.product.slice(0, 100)}`, text])).rows[0].id;
     await this.db.query(`INSERT INTO agent_tasks (agent_code, created_by, kind, dedupe_key) VALUES ('A41','api','run_now',$1) ON CONFLICT (dedupe_key) DO NOTHING`, [`a41-enquiry:${enq}`]);
     const site = process.env.SITE_URL ?? 'https://buysense.online'; const brand = process.env.BRAND_NAME ?? 'BuySense';
     const sent = await sendMail(this.db, process.env, { kind: 'request_confirm', to: p.data.email, relatedId: id,
       subject: `Confirm your ${brand} RFQ: ${p.data.quantity} × ${p.data.product.slice(0, 50)}`,
-      text: `Someone (hopefully you) posted a request for quotation on ${brand}: ${p.data.quantity} × "${p.data.product}", up to ${p.data.maxUnitPrice} ${p.data.currency} per unit.\n\nConfirm it: ${site}/api/requests/confirm?token=${confirm}\n\nAfter you confirm, we start searching suppliers worldwide right away and email you what we have found within 24-48 hours (a search update, not a quote). Supplier quotes follow as suppliers reply, compared by total landed cost. You can compare them at ${site}/account/rfqs. We never buy or accept a quote for you.\n\nStop at any time: ${site}/api/requests/stop?token=${stop}\n\nIf this was not you, ignore this email.\n\n${brand}`,
+      text: `Someone (hopefully you) posted a request for quotation on ${brand}: ${p.data.quantity} × "${p.data.product}"${p.data.maxUnitPrice ? `, up to ${p.data.maxUnitPrice} ${p.data.currency} per unit` : ''}.\n\nConfirm it: ${site}/api/requests/confirm?token=${confirm}\n\nAfter you confirm, we start searching suppliers worldwide right away and email you what we have found within 24-48 hours (a search update, not a quote). Supplier quotes follow as suppliers reply, compared by total landed cost. You can compare them at ${site}/account/rfqs. We never buy or accept a quote for you.\n\nStop at any time: ${site}/api/requests/stop?token=${stop}\n\nIf this was not you, ignore this email.\n\n${brand}`,
     });
     return { id, status: sent.status === 'sent' ? 'confirmation_sent' : 'confirmation_not_sent' };
   }

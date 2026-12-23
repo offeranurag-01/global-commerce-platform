@@ -162,6 +162,16 @@ describe('divisions Phase 1', () => {
       const e = (await db.query(`SELECT subject FROM customer_enquiries WHERE email='buyer@biz.test'`)).rows[0];
       expect(e.subject).toBe('RFQ: 25 × ergonomic office chair');
       expect((await db.query(`SELECT 1 FROM agent_tasks WHERE agent_code='A41' AND created_by='api'`)).rowCount).toBeGreaterThan(0);
+      // 23 Dec: no price ceiling needed: what, how much and an email are enough
+      sent.length = 0;
+      const { maxUnitPrice: _m, currency: _c, ...noBudget } = body;
+      const nb = await request(http).post('/rfq').send({ ...noBudget, email: 'nobudget@biz.test' }).expect(201);
+      const nr = (await db.query(`SELECT max_price, currency_code FROM shopping_requests WHERE id=$1`, [nb.body.id])).rows[0];
+      expect(nr).toEqual({ max_price: null, currency_code: 'USD' });
+      expect(sent[0].text).toContain('25 × "ergonomic office chair".');
+      expect(sent[0].text).not.toMatch(/up to|null|undefined/);
+      await request(http).post('/rfq').send({ ...noBudget, email: 'nb2@biz.test', maxUnitPrice: null }).expect(201);
+      await request(http).post('/rfq').send({ ...noBudget, email: 'nb3@biz.test', maxUnitPrice: -1 }).expect(400);
     } finally { delete process.env.SMTP_USER; delete process.env.SMTP_PASSWORD; }
     await request(http).get('/admin/divisions/summary').expect(401);
   });

@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { COUNTRIES } from '@gacp/core';
+import { WORLD_COUNTRIES } from '@gacp/core';
 import { Icon } from '@/components/ui/Icon';
 import { WHATSAPP_CONSENT_TEXT } from '@gacp/core';
 import { formFetch, formErrorMessage } from '@/lib/form-errors';
@@ -30,7 +30,7 @@ function Progress({ confirmed }: { confirmed: boolean }) {
 }
 
 /**
- * BuySense RFQ: post a request for quotation in four required fields; everything else is optional and folded away.
+ * BuySense RFQ: post a request for quotation in three required fields (what, how much, email; 23 Dec: price ceiling optional); everything else is optional and folded away.
  * Payload is unchanged (POST /api/rfq: email, company, product, details, quantity, maxUnitPrice, currency, neededBy, country, website).
  */
 export function RfqForm({ defaultProduct, defaultDetails }: { defaultProduct?: string; defaultDetails?: string } = {}) {
@@ -60,7 +60,7 @@ export function RfqForm({ defaultProduct, defaultDetails }: { defaultProduct?: s
       const f = new FormData(e.currentTarget); const s = (k: string) => String(f.get(k) ?? '').trim() || undefined;
       const res = await formFetch('/api/rfq', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
         email: s('email'), company: s('company'), product: s('product'), details: s('details'), quantity: Number(f.get('quantity')),
-        maxUnitPrice: Number(f.get('maxUnitPrice')), currency: s('currency'), neededBy: s('neededBy'), country: s('country')?.toUpperCase(), website: s('website'), ref,
+        maxUnitPrice: Number(f.get('maxUnitPrice')) > 0 ? Number(f.get('maxUnitPrice')) : undefined, currency: s('currency'), neededBy: s('neededBy'), country: s('country')?.toUpperCase(), website: s('website'), ref,
         whatsapp: s('whatsapp'), whatsappConsent: f.get('whatsappConsent') === 'on' }) })
         .catch((x: Error) => { setState('err'); setMsg(x.message); countStep('rfq_submit_error', country); return null; });
       if (!res) return;
@@ -75,22 +75,22 @@ export function RfqForm({ defaultProduct, defaultDetails }: { defaultProduct?: s
       <div className="grid gap-4 sm:grid-cols-[1fr_1.4fr]">
         <div><label className="label" htmlFor="rfq-qty">Quantity</label><input id="rfq-qty" name="quantity" key={pre.qty ?? 'q'} defaultValue={pre.qty} type="number" inputMode="numeric" min={1} step={1} required className="input" placeholder="100" /></div>
         <div>
-          <label className="label" htmlFor="rfq-max">Most you would pay per unit</label>
+          <label className="label" htmlFor="rfq-max">Most you would pay per unit <span className="font-normal text-ink-500">(optional)</span></label>
           <div className="flex">
-            <input id="rfq-max" name="maxUnitPrice" key={pre.max ?? 'm'} defaultValue={pre.max} type="number" inputMode="decimal" min={0.01} step="any" required className="input rounded-r-none" placeholder="45" />
+            <input id="rfq-max" name="maxUnitPrice" key={pre.max ?? 'm'} defaultValue={pre.max} type="number" inputMode="decimal" min={0.01} step="any" className="input rounded-r-none" placeholder="Leave empty if unsure" />
             <label htmlFor="rfq-cur" className="sr-only">Currency</label>
             <select id="rfq-cur" name="currency" defaultValue={pre.cur ?? (country === 'IN' ? 'INR' : 'USD')} key={`${country}${pre.cur ?? ''}`} className="input w-28 rounded-l-none border-l-0">{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select>
           </div>
         </div>
       </div>
+      <div><label className="label" htmlFor="rfq-country">Deliver to (any country)</label><select id="rfq-country" name="country" key={country} defaultValue={country} className="input"><option value="">Not decided</option>{WORLD_COUNTRIES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select></div>
       <div><label className="label" htmlFor="rfq-email">Work email</label><input id="rfq-email" name="email" type="email" autoComplete="email" required maxLength={254} className="input" placeholder="you@company.com" /><p className="hint">We send one confirmation link. Matches and quotes go here.</p></div>
       <details className="group rounded-xl border border-line bg-mist/60 px-4 py-3">
         <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-semibold text-ink-800 [&::-webkit-details-marker]:hidden">More details (optional)<Icon name="plus" size={16} className="group-open:hidden" /><Icon name="minus" size={16} className="hidden group-open:block" /></summary>
         <div className="mt-4 space-y-4">
           <div><label className="label" htmlFor="rfq-details">Specifications, brands, certifications, delivery city</label><textarea id="rfq-details" name="details" defaultValue={defaultDetails} maxLength={3000} rows={3} className="input" /></div>
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2">
             <div><label className="label" htmlFor="rfq-by">Needed by</label><input id="rfq-by" name="neededBy" type="date" className="input" /></div>
-            <div><label className="label" htmlFor="rfq-country">Deliver to</label><select id="rfq-country" name="country" key={country} defaultValue={country} className="input"><option value="">Not decided</option>{COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}</select></div>
             <div><label className="label" htmlFor="rfq-company">Company</label><input id="rfq-company" name="company" maxLength={200} autoComplete="organization" className="input" /></div>
           </div>
         </div>
