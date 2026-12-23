@@ -1,5 +1,9 @@
 # Test results
 
+## 23 Dec 2026 — 0.12.42 Open tenders
+- Local (Postgres 16): worker 263/263 (new open-tenders: open/closed/portal/free-mail filter; real Contracts Finder tender page fixture saved 23 Dec gives 37 open, 30 with buyer email; registry gzip JSON-lines stream; one lead per buyer org, tender email wording), api 116/116, web tsc clean.
+- Live (sandbox) 23 Dec ~08:30 UTC: Contracts Finder stages=tender, last 7 days = 45 notices (22 services, 11 goods, 4 works open 3+ days). data.open-contracting.org downloads redirect to a host the sandbox blocks: not tested live.
+
 ## 23 Dec 2026 — 0.12.41 Winners and country spread
 - Local (Postgres 16): worker 259/259 (new award-sites-country-spread: postcode/candidates, site accepted only with name + postcode, wrong postcode rejected, US capped at 25% with others filled), api 116/116, web tsc clean. Live effect not yet measured.
 

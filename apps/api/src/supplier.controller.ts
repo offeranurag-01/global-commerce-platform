@@ -565,6 +565,9 @@ export class SupplierAdminController {
         replies7d: await n(`SELECT count(*) n FROM outreach_log WHERE direction='in' AND buyer_prospect_id IS NOT NULL AND created_at > now() - interval '7 days'`),
         waiting: await n(`SELECT count(*) n FROM buyer_prospects WHERE status='prospect' AND contact_email IS NOT NULL`),
         byCountry: (await this.db.query(`SELECT country_code, count(*)::int prospects, count(*) FILTER (WHERE status<>'prospect')::int contacted FROM buyer_prospects GROUP BY 1 ORDER BY 2 DESC`)).rows,
+        // 23 Dec: posted buyer requirements (open tenders) by source and country, and what became of them.
+        openTenders: (await this.db.query(`SELECT source, country_code, count(*)::int tenders, count(*) FILTER (WHERE status='prospect')::int leads,
+            count(*) FILTER (WHERE status='new')::int waiting, count(*) FILTER (WHERE closes_at > now())::int open FROM open_tenders GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 100`)).rows,
         // Owner 23 Dec: leads by what proves their need, and how each half of the 50/50 first-email split is doing.
         byNeedLevel: (await this.db.query(`SELECT b.need_level level, count(*)::int leads,
             count(*) FILTER (WHERE b.status='prospect' AND b.contact_email IS NOT NULL)::int waiting,
