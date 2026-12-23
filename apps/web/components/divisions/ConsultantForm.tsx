@@ -2,6 +2,8 @@
 import { useState } from 'react';
 import { WORLD_COUNTRIES, CONSULTANT_TERMS } from '@gacp/core';
 import { Icon } from '@/components/ui/Icon';
+import { FormDraft } from '@/lib/form-draft';
+import { formFetch } from '@/lib/form-errors';
 
 /** Free sign-up for the sales and import consultant programme (POST /api/consultants). The code arrives by email too. */
 export function ConsultantForm() {
@@ -19,7 +21,7 @@ export function ConsultantForm() {
     <form className="card space-y-4 p-6" onSubmit={async (e) => {
       e.preventDefault(); setState('sending');
       const f = new FormData(e.currentTarget); const s = (k: string) => String(f.get(k) ?? '').trim() || undefined;
-      const res = await fetch('/api/consultants', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
+      const res = await formFetch('/api/consultants', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
         name: s('name'), company: s('company'), email: s('email'), country: s('country'), website: s('site'), speciality: s('speciality'),
         acceptTerms: f.get('accept') === 'on', termsVersion: CONSULTANT_TERMS.version, hp: s('hp') }) });
       const d = await res.json().catch(() => null);
@@ -38,6 +40,7 @@ export function ConsultantForm() {
       <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="accept" required className="mt-1" />I accept the <a href="#terms" className="underline">consultant terms</a> (version {CONSULTANT_TERMS.version}).</label>
       <button className="btn-primary" disabled={state === 'sending'}>{state === 'sending' ? 'Joining…' : 'Join free'}</button>
       {state === 'err' && <p role="alert" className="text-sm text-red-700">{msg}</p>}
+      <FormDraft id="consultant" />
     </form>
   );
 }
@@ -56,7 +59,7 @@ export function ConsultantRequirementForm() {
     <form id="requirement" className="card space-y-4 p-6" onSubmit={async (e) => {
       e.preventDefault(); setState('sending');
       const f = new FormData(e.currentTarget); const s = (k: string) => String(f.get(k) ?? '').trim() || undefined;
-      const res = await fetch('/api/consultants/requirement', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
+      const res = await formFetch('/api/consultants/requirement', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
         code: s('code'), client: s('client'), country: s('country'), requirement: s('requirement'), hp: s('hp') }) });
       const d = await res.json().catch(() => null);
       if (res.ok) setState('ok'); else { setState('err'); setMsg(d?.message ?? 'Please check the form and try again.'); }
@@ -75,6 +78,7 @@ export function ConsultantRequirementForm() {
       <input name="hp" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden="true" />
       <button className="btn-primary" disabled={state === 'sending'}>{state === 'sending' ? 'Sending…' : 'Send requirement'}</button>
       {state === 'err' && <p role="alert" className="text-sm text-red-700">{msg}</p>}
+      <FormDraft id="consultant-requirement" />
     </form>
   );
 }

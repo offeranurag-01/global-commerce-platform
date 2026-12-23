@@ -4,6 +4,7 @@ import { COUNTRIES } from '@gacp/core';
 import { Icon } from '@/components/ui/Icon';
 import { WHATSAPP_CONSENT_TEXT } from '@gacp/core';
 import { formFetch, formErrorMessage } from '@/lib/form-errors';
+import { FormDraft } from '@/lib/form-draft';
 
 const CURRENCIES = ['USD', 'INR', 'GBP', 'EUR', 'CAD', 'AUD', 'SGD', 'AED'];
 
@@ -100,6 +101,7 @@ export function RfqForm({ defaultProduct, defaultDetails }: { defaultProduct?: s
       <button className="btn-primary btn-lg w-full" disabled={state === 'sending'}>{state === 'sending' ? 'Posting…' : 'Post request for quotation'}</button>
       <p className="text-center text-xs text-ink-500">Free for buyers. We never buy, pay or accept a quote for you.</p>
       {state === 'err' && <p className="text-sm text-danger" role="alert">{msg}</p>}
+      <FormDraft id="rfq" />
     </form>
   );
 }

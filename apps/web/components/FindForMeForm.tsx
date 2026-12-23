@@ -1,5 +1,7 @@
 'use client';
 import { useState } from 'react';
+import { FormDraft } from '@/lib/form-draft';
+import { formFetch } from '@/lib/form-errors';
 
 const CURRENCIES = ['USD', 'INR', 'GBP', 'EUR', 'CAD', 'AUD', 'SGD', 'AED'];
 
@@ -13,7 +15,7 @@ export function FindForMeForm({ initialRequest = '', initialBudget, initialCurre
     <form className="card space-y-3" onSubmit={async (e) => {
       e.preventDefault(); setState('sending');
       const f = new FormData(e.currentTarget);
-      const res = await fetch('/api/requests', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
+      const res = await formFetch('/api/requests', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
         email: f.get('email'), request: f.get('request'), maxPrice: Number(f.get('budget')), currency: f.get('currency'), ...(source ? { source } : {}), website: String(f.get('website') ?? '') || undefined }) });
       const d = await res.json().catch(() => null);
       if (res.ok) setState('ok'); else { setState('err'); setMsg(d?.message ?? 'Please check the form and try again.'); }
@@ -36,6 +38,7 @@ export function FindForMeForm({ initialRequest = '', initialBudget, initialCurre
       <button className="btn-primary w-full" disabled={state === 'sending'}>{state === 'sending' ? 'Saving…' : 'Start looking'}</button>
       {state === 'ok' && <p className="text-sm text-success">Almost done: check your inbox and click the link to confirm.{source === 'empty_search' ? ' First options arrive within 24 hours of confirming.' : ''} We email at most once a day, only with new matches, for 30 days.</p>}
       {state === 'err' && <p className="text-sm text-danger">{msg}</p>}
+      <FormDraft id="find-it" />
     </form>
   );
 }

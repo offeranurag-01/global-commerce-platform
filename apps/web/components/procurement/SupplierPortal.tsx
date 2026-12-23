@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api, day, money } from './api';
 import { CountrySelect, CountryMultiSelect } from '../ui/CountryPicker';
 import { WHATSAPP_CONSENT_TEXT } from '@gacp/core';
+import { FormDraft } from '@/lib/form-draft';
 
 /** Supplier portal: register → owner verification → catalogue upload, open RFQs and quotes. Everything shown is real data. */
 
@@ -143,6 +144,7 @@ function Register({ email, onDone }: { email: string; onDone: () => void }) {
         <span>I confirm the details are true, that I may quote for this business, and that quotes I send are real offers valid until the date I give. BuySense earns a commission only on completed orders it arranges, under the supplier terms you accept before quoting.</span></label>
       {err && <p role="alert" className="text-sm text-danger sm:col-span-2">{err}</p>}
       <div className="sm:col-span-2"><button disabled={busy} className="btn-primary">{busy ? 'Sending…' : 'Register for verification'}</button></div>
+      <FormDraft id="supplier-register" />
     </form>
   );
 }

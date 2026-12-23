@@ -1,5 +1,7 @@
 'use client';
 import { useState } from 'react';
+import { FormDraft } from '@/lib/form-draft';
+import { formFetch } from '@/lib/form-errors';
 
 export function ContactForm() {
   const [state, setState] = useState<'idle' | 'sending' | 'ok' | 'err'>('idle'); const [err, setErr] = useState('');
@@ -7,7 +9,7 @@ export function ContactForm() {
     <form className="card mt-8 space-y-3" onSubmit={async (e) => {
       e.preventDefault(); setState('sending');
       const f = new FormData(e.currentTarget);
-      const res = await fetch('/api/contact', { method: 'POST', headers: { 'content-type': 'application/json' },
+      const res = await formFetch('/api/contact', { method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ email: f.get('email'), subject: String(f.get('subject') ?? '') || undefined, message: f.get('message'), website: String(f.get('website') ?? '') || undefined }) });
       if (res.ok) { setState('ok'); (e.target as HTMLFormElement).reset(); } else { setState('err'); setErr((await res.json().catch(() => null))?.message ?? 'Please check the form and try again.'); }
     }}>
@@ -23,6 +25,7 @@ export function ContactForm() {
       {state === 'ok' && <p className="text-sm text-success">Thanks, we have your message and will reply by email.</p>}
       {state === 'err' && <p className="text-sm text-danger">{err}</p>}
       <p className="text-xs text-ink-500">We use your email only to reply to this message.</p>
+      <FormDraft id="contact" />
     </form>
   );
 }
