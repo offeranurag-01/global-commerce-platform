@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — 23 Dec 2026 — Buyer email audit fixes before follow-ups
+No migration.
+- D22i 23 Dec audit (467 first emails, 0 replies): the testing offer now goes only to companies that make things; a retailer, wholesaler or distributor is skipped unless it also says it manufactures.
+- A company named "... Arms LLC/Inc/Co" (or a gunsmith or armoury) counts as the arms trade, so it is never emailed.
+- Public tenders for local services and works (bin emptying, taxis, rewiring, recycling collection, studies, site investigations) are skipped at promotion; goods and equipment tenders stay.
+- Before any follow-up, a lead whose first email went to an excluded trade, a testing offer to a non-maker, or a local-service tender is marked not suitable and gets no follow-up (`heldFollowUps` in the A37 result).
+
 ## Unreleased — 23 Dec 2026 — Honest welcome email for new suppliers
 No migration.
 - D22h The owner's own companies got "first buyer matches" emails on registering, but there were 0 buyer requests; the list was only public-source companies, some matched by broad word prefixes ("app" → apparel, "system" → IT hardware, "design" → web design agencies).
