@@ -88,7 +88,7 @@ export function composeBuyerOutreach(p: { name: string; audience?: string; needs
   const rfqButton = `[[Send your request (free)|${site(env)}/rfq/new]]`;
   const intro = `We found your company on your website. This is a one-off introduction from an early-stage company.`;
   // Owner 19 Dec 21:10 UTC: a clean message, in a few lines: what we do for them, what we want from them.
-  const weDo = `**What we do for you**\n- **Supplier quotes within 72 hours** (we aim for 3 or more), compared by landed cost (price, shipping, duties and fees).\n- **It costs you nothing.** You only pay the supplier, and only if you decide to buy.`;
+  const weDo = `**What we do for you**\n- **We start searching right away** and send you what we've found **within 24-48 hours**; supplier quotes follow as suppliers reply, compared by landed cost (price, shipping, duties and fees).\n- **It costs you nothing.** You only pay the supplier, and only if you decide to buy.`;
   const weNeed = `**What we need from you**\n- One thing you buy (any product, machine, material, software or service): what it is, how many, and where to deliver.`;
   // Owner 22 Dec: a company that just won a public contract gets one email about that contract.
   if (award) { const m = awardEmail(p.name, award, step, { rfqButton, footer, host }); return { stop, ...m }; }
@@ -99,23 +99,23 @@ export function composeBuyerOutreach(p: { name: string; audience?: string; needs
   if (p.audience === 'channel_partner') {
     // Owner 21 Dec: consultants send client RFQs with their own code and earn a share of our fee agreed per deal (owner card: no fixed %).
     const join = `[[Join free as a consultant|${site(env)}/partners/consultants]]`;
-    if (step === 0) return { stop, subject: `Earn on your clients' sourcing: supplier quotes within 72 hours`,
-      text: `Hello ${p.name} team,\n\n**BuySense** (${host}) finds suppliers for your clients' import and purchase needs, any product or service.\n\n**What we do for you**\n- **Supplier quotes within 72 hours**, compared by landed cost (price, shipping, duties and fees).\n- **You earn a share of our fee** on completed deals from clients you send, agreed with you deal by deal. Your client never pays more.\n- Free to join. No targets, no exclusivity.\n\n**What we need from you**\n- Join free and send one client request with your own link.\n\n${join}\n\nOr simply **reply to this email** with questions.\n\n${intro}${footer}` };
-    return { stop, subject: `Re: Earn on your clients' sourcing: supplier quotes within 72 hours`,
-      text: `Hello ${p.name} team,\n\nA short, last follow-up.\n\n- **A share of our fee** on completed deals from your clients, agreed deal by deal.\n- **Supplier quotes within 72 hours.** Free to join.\n\n${join}\n\nWe won't email again unless you reply.${footer}` };
+    if (step === 0) return { stop, subject: `Earn on your clients' sourcing: we find their suppliers`,
+      text: `Hello ${p.name} team,\n\n**BuySense** (${host}) finds suppliers for your clients' import and purchase needs, any product or service.\n\n**What we do for you**\n- **We start searching right away** and send what we've found within 24-48 hours; quotes follow as suppliers reply, compared by landed cost (price, shipping, duties and fees).\n- **You earn a share of our fee** on completed deals from clients you send, agreed with you deal by deal. Your client never pays more.\n- Free to join. No targets, no exclusivity.\n\n**What we need from you**\n- Join free and send one client request with your own link.\n\n${join}\n\nOr simply **reply to this email** with questions.\n\n${intro}${footer}` };
+    return { stop, subject: `Re: Earn on your clients' sourcing: we find their suppliers`,
+      text: `Hello ${p.name} team,\n\nA short, last follow-up.\n\n- **A share of our fee** on completed deals from your clients, agreed deal by deal.\n- **We send what we've found within 24-48 hours.** Free to join.\n\n${join}\n\nWe won't email again unless you reply.${footer}` };
   }
   if (campaign) {
-    if (step === 0) return { stop, subject: campaign.subject,
-      text: `Hello ${p.name} team,\n\n${campaign.lead}\n\n${weDo}\n\n${weNeed}\n\n${rfqButton}\n\nOr simply **reply to this email** with it.\n\n${intro}${footer}` };
-    return { stop, subject: `Re: ${campaign.subject}`,
-      text: `Hello ${p.name} team,\n\nA short, last follow-up.\n\n- **Supplier quotes within 72 hours** (we aim for 3 or more).\n- **Free for buyers.**\n\n${rfqButton}\n\nOr reply with what you need. We won't email again unless you reply.${footer}` };
+    if (step === 0) return { stop, subject: honestTiming(campaign.subject),
+      text: `Hello ${p.name} team,\n\n${honestTiming(campaign.lead)}\n\n${weDo}\n\n${weNeed}\n\n${rfqButton}\n\nOr simply **reply to this email** with it.\n\n${intro}${footer}` };
+    return { stop, subject: `Re: ${honestTiming(campaign.subject)}`,
+      text: `Hello ${p.name} team,\n\nA short, last follow-up.\n\n- **We send what we've found within 24-48 hours**; quotes follow as suppliers reply.\n- **Free for buyers.**\n\n${rfqButton}\n\nOr reply with what you need. We won't email again unless you reply.${footer}` };
   }
   // Coordinator/owner 21 Dec 16:28 UTC: generic copy kills replies. Name what this company buys (found on its own site),
   // or else what it does (its own products or registry industry), in the subject and first line.
   const clean = (a?: string[] | null) => (a ?? []).map((x) => String(x).replace(/[\r\n*\[\]|]+/g, ' ').trim()).filter((x) => x.length >= 3 && !/^explored demand$/i.test(x));
   const needs = clean(p.needs).slice(0, 3); const does = plainCategories(clean(p.sells))[0];
   const list = (a: string[]) => a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}` : a[0]!;
-  const subject0 = needs.length ? `Supplier quotes for ${needs[0]} within 72 hours` : does ? `Cutting purchasing costs for ${does} companies` : 'Free sourcing pilot: supplier quotes within 72 hours';
+  const subject0 = needs.length ? `Finding suppliers for ${needs[0]}, free` : does ? `Cutting purchasing costs for ${does} companies` : 'Free sourcing pilot: we find your suppliers';
   const opener = needs.length
     ? `We understand ${p.name} buys **${list(needs)}**. We can get you **competing supplier quotes for these** (or anything else you buy), free.`
     : does ? `We help **${does}** companies like ${p.name} pay less for what they buy: materials, equipment, supplies, software and services.`
@@ -124,7 +124,7 @@ export function composeBuyerOutreach(p: { name: string; audience?: string; needs
     // "Beat my invoice": one concrete, risk-free ask that turns straight into a sourcing request.
     const item = needs[0] ?? (does ? `anything your ${does} business buys` : 'anything you buy');
     const subjectB = needs.length ? `Paying too much for ${needs[0]}? Send us one invoice` : 'Send us one invoice: we find it cheaper or confirm it is fair';
-    const ask = `**Send us one recent invoice or quote** for ${item} (reply with it attached, prices only are fine). **Within 72 hours** we either find you a better supplier offer, or confirm you're already paying a fair price. **Free, no obligation.**`;
+    const ask = `**Send us one recent invoice or quote** for ${item} (reply with it attached, prices only are fine). We start searching right away and **within 24-48 hours** send you what we've found; as suppliers quote, you'll see whether a better offer exists or you're already paying a fair price. **Free, no obligation.**`;
     if (step === 0) return { stop, subject: subjectB,
       text: `Hello ${p.name} team,\n\n${needs.length ? `We understand ${p.name} buys **${list(needs)}**.` : does ? `We work with **${does}** companies like ${p.name}.` : `We help businesses pay less for what they buy.`}\n\n${ask}\n\n**BuySense** (${host}) compares suppliers worldwide by landed cost (price, shipping, duties and fees). You only pay the supplier, and only if you decide to switch.\n\n${rfqButton}\n\nOr simply **reply to this email** with the invoice.\n\n${intro}${footer}` };
     return { stop, subject: `Re: ${subjectB}`,
@@ -133,7 +133,17 @@ export function composeBuyerOutreach(p: { name: string; audience?: string; needs
   if (step === 0) return { stop, subject: subject0,
     text: `Hello ${p.name} team,\n\n${opener}\n\n**BuySense** (${host}) runs a **free sourcing pilot**.\n\n${weDo}\n- Moving sourcing away from China? Our **India sourcing desk** compares Indian manufacturers for you.\n\n${weNeed}\n\n${rfqButton}\n\nOr simply **reply to this email** with it.\n\n${intro}${footer}` };
   return { stop, subject: `Re: ${subject0}`,
-    text: `Hello ${p.name} team,\n\nA short, last follow-up: **the free sourcing pilot is still open**${needs.length ? ` for ${list(needs)}` : ''}.\n\n- **Supplier quotes within 72 hours** (we aim for 3 or more).\n\n${rfqButton}\n\nOr reply with what you need. We won't email again unless you reply.${footer}` };
+    text: `Hello ${p.name} team,\n\nA short, last follow-up: **the free sourcing pilot is still open**${needs.length ? ` for ${list(needs)}` : ''}.\n\n- **We send what we've found within 24-48 hours**; quotes follow as suppliers reply.\n\n${rfqButton}\n\nOr reply with what you need. We won't email again unless you reply.${footer}` };
+}
+
+/** Coordinator 23 Dec 05:05 UTC: no supplier quote has come back within 72 hours yet, so no email promises quotes by a time.
+ *  Saved campaign texts (set by the owner's workflow) are softened at send time to the owner's line: we start searching right
+ *  away and send what we've found within 24-48 hours; quotes follow as suppliers reply. */
+export function honestTiming(t: string): string {
+  return String(t)
+    .replace(/\b(we) aim for 3 or more (?:verified )?(?:supplier )?quotes within 72 hours/gi, "$1 send what we've found within 24-48 hours (quotes follow as suppliers reply)")
+    .replace(/\b(quotes?|options|offers) (?:with)?in 72 hours\b/gi, '$1: first results in 24-48 hours')
+    .replace(/\b(?:with)?in 72 hours\b/gi, 'with first results within 24-48 hours');
 }
 
 /** A requirement the buyer itself posted (need_level 'asked'): what, how many, where we saw it and when. */

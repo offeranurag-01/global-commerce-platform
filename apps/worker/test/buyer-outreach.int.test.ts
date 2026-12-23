@@ -49,7 +49,8 @@ describe('buyer outreach (T-item6)', () => {
     const m = composeBuyerOutreach({ name: 'Acme Dental' }, 0, s, env, 'office@acmedental.com');
     expect(m.text).toContain('It costs you nothing');
     expect(emailPlainText(m.text)).toContain('What we do for you');
-    expect(emailPlainText(m.text)).toContain('Supplier quotes within 72 hours');
+    expect(emailPlainText(m.text)).toContain("send you what we've found within 24-48 hours"); // coordinator 23 Dec: no quote-by-time promise
+    expect(m.text).not.toMatch(/72 hours/);
     expect(emailPlainText(m.text)).toContain('What we need from you');
     expect(m.text).not.toMatch(/verif|20 minutes/i); // owner 19 Dec: no verification clause, 72 hours max
     expect(m.text).toContain('India sourcing desk');
@@ -62,9 +63,9 @@ describe('buyer outreach (T-item6)', () => {
 
   it('first email names what the company buys, or what it does (coordinator 21 Dec 16:28 UTC: no generic copy)', () => {
     const a = composeBuyerOutreach({ name: 'Acme Foods', needs: ['stainless steel tanks', 'labels', 'pallets'] }, 0, s, env, 'info@acme.com');
-    expect(a.subject).toBe('Supplier quotes for stainless steel tanks within 72 hours');
+    expect(a.subject).toBe('Finding suppliers for stainless steel tanks, free');
     expect(a.text).toContain('Acme Foods buys **stainless steel tanks, labels and pallets**');
-    expect(composeBuyerOutreach({ name: 'Acme Foods', needs: ['labels'] }, 1, s, env, 'info@acme.com').subject).toBe('Re: Supplier quotes for labels within 72 hours');
+    expect(composeBuyerOutreach({ name: 'Acme Foods', needs: ['labels'] }, 1, s, env, 'info@acme.com').subject).toBe('Re: Finding suppliers for labels, free');
     const b = composeBuyerOutreach({ name: 'Bright Dental', needs: [], sells: ['dental laboratories'] }, 0, s, env, 'info@bright.com');
     expect(b.subject).toBe('Cutting purchasing costs for dental laboratories companies');
     expect(b.text).toContain('**dental laboratories** companies like Bright Dental');
@@ -79,8 +80,8 @@ describe('buyer outreach (T-item6)', () => {
     const b = composeBuyerOutreach({ name: 'Acme Foods', needs: ['labels'] }, 0, s, env, 'info@acme.com', null, 'ab-invoice');
     expect(b.subject).toBe('Paying too much for labels? Send us one invoice');
     expect(b.text).toMatch(/Send us one recent invoice or quote\*\* for labels/);
-    expect(b.text).toContain('Within 72 hours');
-    expect(b.text).not.toMatch(/20 minutes|48 hours|verif/i);
+    expect(b.text).toContain('within 24-48 hours');
+    expect(b.text).not.toMatch(/20 minutes|72 hours|verif/i);
     expect(composeBuyerOutreach({ name: 'Acme Foods', needs: ['labels'] }, 1, s, env, 'info@acme.com', null, 'ab-invoice').subject).toBe('Re: Paying too much for labels? Send us one invoice');
   });
 
@@ -90,7 +91,7 @@ describe('buyer outreach (T-item6)', () => {
     expect(m.text).not.toMatch(/\d+\s*%/);
     expect(m.text).toContain('agreed with you deal by deal');
     expect(m.text).toContain('[[Join free as a consultant|https://buysense.online/partners/consultants]]');
-    expect(m.text).toContain('72 hours');
+    expect(m.text).toContain('within 24-48 hours'); expect(m.text).not.toMatch(/72 hours/);
     expect(m.text).not.toContain('pilot');
     expect(m.text).not.toContain('20 minute');
     expect(composeBuyerOutreach({ name: 'Delta', audience: 'channel_partner' }, 1, s, env, 'a@delta.com').subject).toMatch(/^Re: Earn on your clients/);
@@ -248,7 +249,7 @@ describe('buyer email campaigns (daily tactic 18 Dec: India 2027 sourcing, Janua
     expect(r.sent).toBe(3);
     const by = Object.fromEntries(sent.map((m) => [m.to, m]));
     expect(by['info@boxco.com'].subject).toBe('Renewing packaging in January? Compare 3 quotes first');
-    expect(by['info@threads.co.uk'].subject).toBe('Planning 2027 sourcing? India quotes in 72 hours');
+    expect(by['info@threads.co.uk'].subject).toBe('Planning 2027 sourcing? India quotes: first results in 24-48 hours'); // saved text softened at send (23 Dec)
     expect(by['info@threads.co.uk'].text).toContain('India sourcing desk');
     expect(by['info@threads.co.uk'].text).toContain('costs you nothing');
     expect(by['info@threads.co.uk'].text).toMatch(/reply "stop"/);
@@ -277,7 +278,7 @@ describe('buyer email campaigns (daily tactic 18 Dec: India 2027 sourcing, Janua
     sent.length = 0;
     await buyerOutreach(ctx(new Date('2026-12-28T22:50:00Z')));
     const fu = sent.find((m) => m.to === 'info@threads.co.uk');
-    expect(fu.subject).toBe('Re: Planning 2027 sourcing? India quotes in 72 hours');
+    expect(fu.subject).toBe('Re: Planning 2027 sourcing? India quotes: first results in 24-48 hours');
     expect(sent.some((m) => m.to === 'info@boxco.com')).toBe(false); // replied stop
     expect((await buyerCampaignStats(db)).find((x) => x.campaign === 'india-2027-sourcing')!.sent).toBe(2);
   });

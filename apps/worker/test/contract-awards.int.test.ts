@@ -93,8 +93,8 @@ describe('contract-award winners (owner 22 Dec)', () => {
     expect(sent[0].subject).toBe('Your contract: Road gritting salt 2027');
     expect(sent[0].text).toContain('for Kent County Council');
     expect(sent[0].text).toContain('Open Government Licence v3.0');
-    expect(sent[0].text).toMatch(/within 72 hours/);
-    expect(sent[0].text).not.toMatch(/20 minutes|48 hours/);
+    expect(sent[0].text).toMatch(/within 24-48 hours/); expect(sent[0].text).not.toMatch(/72 hours/);
+    expect(sent[0].text).not.toMatch(/20 minutes|72 hours/);
     const stats = await buyerCampaignStats(db);
     expect(stats.find((s) => s.campaign === 'award')).toMatchObject({ prospects: 1, sent: 1 });
   });

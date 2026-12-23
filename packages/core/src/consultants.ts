@@ -17,7 +17,7 @@ export const CONSULTANT_TERMS: ConsultantTerms = {
       'Send your clients\' purchase or import needs (any product or service, any country) with your own BuySense RFQ link, or email them to info@buysense.online naming your consultant code.',
       'Introduce only clients who asked you to source for them. Never send spam on our behalf, and never present yourself as BuySense staff.'] },
     { heading: 'What we do', body: [
-      'We look for suppliers and aim to send quotes within 72 hours, compared by landed cost. Your client decides; we never buy or accept a quote for them.',
+      'We start searching right away and send what we\'ve found within 24-48 hours; quotes follow as suppliers reply, compared by landed cost. Your client decides; we never buy or accept a quote for them.',
       'Requests sent with your code are recorded as yours, and we tell you when a deal from your client moves forward.'] },
     { heading: 'Your share', body: [
       'Your share is agreed with you in writing, deal by deal or client by client, before the deal closes. There is no fixed percentage.',

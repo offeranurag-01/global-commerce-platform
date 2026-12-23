@@ -42,7 +42,7 @@ describe('consultant programme', () => {
     const mail = sent.find((m) => m.to === 'priya@raoimports.test');
     expect(mail.text).toContain(r.body.code);
     expect(mail.text).toContain(`/rfq/new?ref=${r.body.code}`);
-    expect(mail.text).toContain('72 hours');
+    expect(mail.text).toContain('24-48 hours');
     expect(mail.text).not.toMatch(/20 minutes/);
     expect(mail.text).not.toMatch(/\d+\s*%/);
     expect(mail.text).toContain('agreed with you in writing');
@@ -74,7 +74,7 @@ describe('consultant programme', () => {
     expect((await db.query(`SELECT 1 FROM agent_tasks WHERE agent_code='A41' AND dedupe_key=$1`, [`a41-enquiry:${r.body.id}`])).rowCount).toBe(1);
     expect(sent.length).toBe(before + 1);
     expect(sent.at(-1).to).toBe(c.email);
-    expect(sent.at(-1).text).toContain('72 hours');
+    expect(sent.at(-1).text).toContain('24-48 hours');
   });
 
   it('owner verifies only with a note; list shows linked RFQs; verify closes the owner action and emails the consultant', async () => {
