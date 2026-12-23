@@ -10,7 +10,7 @@ function Progress({ confirmed }: { confirmed: boolean }) {
   const steps: [string, string, boolean][] = [
     ['Request received', 'Saved and copied to our purchasing desk.', true],
     ['Confirm by email', confirmed ? 'We sent you a link. The request starts when you click it.' : 'The confirmation email could not be sent right now. Please try again later.', false],
-    ['Agents search', 'Approved stores are checked every hour for matches at or under your price.', false],
+    ['We search', 'We start searching suppliers worldwide right away and email you what we have found within 24-48 hours (a search update, not a quote).', false],
     ['Quotes and matches', 'Real matches are emailed (at most once a day, 30 days). Approved suppliers may quote.', false],
   ];
   return (
