@@ -18,6 +18,7 @@ import { llmComplete, llmConfigured, routinePaidSearch, outreachStopToken, parse
 import { OUTREACH_BLOCKED_TLDS, OUTREACH_EMAIL_COUNTRIES, excludedTrade, outreachSubject } from '@gacp/core';
 import type { AgentContext } from '../context.js';
 import { crawlCompany } from './company-crawler.js';
+import { demandFor, isRequest, openDemand, type Demand } from './supplier-demand.js';
 
 export interface OutreachSettings { enabled: boolean; startDate: string; ramp: number[]; rampStepDays: number; followUpDays: number[]; postalAddress: string; signature: string; linear?: LinearRamp; health?: RampHealth; rampHeld?: RampHold | null }
 const FREE_MAIL = /(^|\.)(gmail|googlemail|yahoo|hotmail|outlook|live|aol|icloud|me|proton|protonmail|gmx|yandex|mail|zoho)\.[a-z.]+$/i;
@@ -63,7 +64,7 @@ export function inputsLine(p: { kind: string; categories: string[] }): string {
 
 /** Service providers buyers need before an order ships (owner 18 Dec: testing labs such as MATEST Labs). They get a services invite, not a wholesale enquiry. */
 export const SERVICE_RE = /\b(testing|inspection|certification|laborator|lab services|quality audit)/i;
-export function composeOutreach(p: { name: string; host: string; kind: string; categories: string[]; country_code?: string | null; discovered_by?: string | null }, step: number, s: OutreachSettings, env: Record<string, string | undefined>, to: string) {
+export function composeOutreach(p: { name: string; host: string; kind: string; categories: string[]; country_code?: string | null; discovered_by?: string | null }, step: number, s: OutreachSettings, env: Record<string, string | undefined>, to: string, demand: Demand | null = null) {
   // 22 Dec: never "your NAICS 332710, CA": registry codes become words, vague catch-alls are dropped.
   p = { ...p, categories: plainCategories(p.categories) };
   const what = p.categories.length ? p.categories.slice(0, 3).join(', ') : (KIND_WORD[p.kind] ?? 'products');
@@ -85,6 +86,24 @@ export function composeOutreach(p: { name: string; host: string; kind: string; c
       text: `Hello ${p.name} team,\n\n**A business buyer has asked us for quotes for ${item}**, and your company makes or sells it.\n\n**Can you quote?** Reply with your price, minimum order, delivery time and the countries you ship to.\n\n- **No fee to quote.** The buyer compares offers by landed cost.\n- We pass your quote to the buyer as soon as it arrives.\n\n${join}\n\nOr simply **reply to this email** with your quote.\n\n${early}${footer}` };
     return { stop, subject: `Re: ${subject}`,
       text: `Hello ${p.name} team,\n\nA short, last follow-up: **the buyer's enquiry for ${item} is still open.** Reply with your price, minimum order and delivery time.\n\nWe won't email again unless you reply.${footer}` };
+  }
+  // D22g (coordinator 23 Dec): lead with real open demand in their trade. Requests (confirmed RFQ, open tender, "asked now"
+  // lead) say a buyer is asking; a buying sign (contract just won) only says we're sourcing. Never a buyer's name, never "we will order".
+  if (demand) {
+    const where = demand.country ? ` in ${demand.country}` : '';
+    const qty = demand.quantity ? ` (quantity: ${demand.quantity})` : '';
+    const subject = demand.kind === 'tender' ? `A public tender${where} is asking for ${demand.item}: can you quote?`
+      : isRequest(demand) ? `A buyer${where} is asking for ${demand.item} now: can you quote?`
+      : `We're sourcing ${demand.item}${demand.country ? ` for ${demand.country}` : ''}: can you quote?`;
+    const lead = demand.kind === 'tender'
+      ? `**A public tender${where} is asking for ${demand.item}**${qty}, and it matches what you make or sell (${what}). It is still open for at least 3 more days.${demand.noticeUrl ? `\n\nYou can check the published notice here: ${demand.noticeUrl}` : ''}`
+      : isRequest(demand)
+        ? `**A business buyer${where} has asked for ${demand.item}**${qty}, and it matches what you make or sell (${what}).`
+        : `**We're looking for suppliers of ${demand.item}${demand.country ? ` for buyers in ${demand.country}` : ''}**, and it matches what you make or sell (${what}). No buyer has asked us for a quote yet.`;
+    if (step === 0) return { stop, subject,
+      text: `Hello ${p.name} team,\n\n${lead}\n\n**Can you quote?** Reply with your price, minimum order, delivery time and the countries you ship to.\n\n- **No fee to quote.** We compare offers by landed cost.\n- We don't share the buyer's details in this email, and this email is not an order.\n- Registering is free and gives you your own business page plus future requests in your trade.\n\n${join}\n\nOr simply **reply to this email**.\n\n${early}${footer}` };
+    return { stop, subject: `Re: ${subject}`,
+      text: `Hello ${p.name} team,\n\nA short follow-up: ${isRequest(demand) ? `**the request for ${demand.item} is still open.**` : `**we're still looking for suppliers of ${demand.item}.**`} Reply with your price, minimum order and delivery time.${step === 2 ? ' This is my last follow-up.' : ''}\n\n${join}${footer}` };
   }
   // Owner 19 Dec 21:10 UTC: a clean message, in a few lines: what we do for them, what we want from them.
   if (p.categories.some((c) => SERVICE_RE.test(c))) {
@@ -197,7 +216,13 @@ export async function supplierOutreach(ctx: AgentContext, opts: { lookUp?: boole
        AND NOT EXISTS (SELECT 1 FROM outreach_suppressions x WHERE x.email=p.contact_email)
        AND NOT EXISTS (SELECT 1 FROM outreach_log l WHERE l.prospect_id=p.id AND l.direction='out')
        AND NOT EXISTS (SELECT 1 FROM owner_outbox o WHERE lower(split_part(o.to_email, '@', 2)) = p.host)) q
-     ORDER BY (discovered_by = 'A37-rfq-match') DESC, turn, created_at LIMIT $1`, [Math.max(0, quota - follow.length), OUTREACH_EMAIL_COUNTRIES, OUTREACH_BLOCKED_TLDS])).rows; // sellers matched to a real RFQ first
+     ORDER BY (discovered_by = 'A37-rfq-match') DESC, turn, created_at LIMIT $1`, [Math.max(0, quota - follow.length) * 4, OUTREACH_EMAIL_COUNTRIES, OUTREACH_BLOCKED_TLDS])).rows; // sellers matched to a real RFQ first
+  // D22g: suppliers with open demand in their trade go ahead of the rest (within the same daily cap).
+  const demand = await openDemand(ctx.db).catch(async (e) => { await ctx.log('warn', 'open demand lookup failed', { error: (e as Error).message }); return [] as Demand[]; });
+  const need = (x: { categories?: string[] | null }) => demandFor(demand, plainCategories(x.categories ?? []));
+  fresh = [...fresh.filter((f) => f.discovered_by !== 'A37-rfq-match' && need(f)), ...fresh.filter((f) => f.discovered_by === 'A37-rfq-match' || !need(f))]
+    .sort((a, b) => Number(b.discovered_by === 'A37-rfq-match') - Number(a.discovered_by === 'A37-rfq-match'))
+    .slice(0, Math.max(0, quota - follow.length));
   let looked = 0;
   // The free lookup (crawler) needs no AI share; the paid one stays inside A37's share.
   if (opts.lookUp !== false && follow.length + fresh.length < quota && (!routinePaidSearch(ctx.env) || (await a37AiShare(ctx, await awardsWaiting(ctx.db))).room)) {
@@ -209,12 +234,14 @@ export async function supplierOutreach(ctx: AgentContext, opts: { lookUp?: boole
       ORDER BY p.created_at LIMIT $1`, [quota - follow.length - fresh.length, fresh.map((f) => f.id), OUTREACH_EMAIL_COUNTRIES, OUTREACH_BLOCKED_TLDS])).rows);
   }
 
-  let sent = 0, failed = 0, noMx = 0, excluded = 0;
+  let sent = 0, failed = 0, noMx = 0, excluded = 0, withDemand = 0;
   for (const p of [...follow, ...fresh].slice(0, quota)) {
     const to = String(p.contact_email);
     if (Number(p.next_step) === 0 && excludedTrade([p.name, ...(p.categories ?? [])].join(' '))) { excluded++; await ctx.db.query(`UPDATE partner_prospects SET status='not_suitable', updated_at=now() WHERE id=$1 AND status IN ('prospect','contacted')`, [p.id]); continue; }
     if (Number(p.next_step) === 0 && !(await domainAcceptsMail(to))) { noMx++; await ctx.db.query(`UPDATE partner_prospects SET status='not_suitable', updated_at=now() WHERE id=$1 AND status IN ('prospect','contacted')`, [p.id]); continue; }
-    const m = composeOutreach({ name: p.name, host: p.host, kind: p.kind, categories: p.categories ?? [], country_code: p.country_code, discovered_by: p.discovered_by }, Number(p.next_step), s, ctx.env, to);
+    const d = p.discovered_by === 'A37-rfq-match' ? null : need(p);
+    if (d) withDemand++;
+    const m = composeOutreach({ name: p.name, host: p.host, kind: p.kind, categories: p.categories ?? [], country_code: p.country_code, discovered_by: p.discovered_by }, Number(p.next_step), s, ctx.env, to, d);
     const log = (await ctx.db.query(`INSERT INTO outreach_log (prospect_id, direction, subject, body, status, created_by, to_email, step) VALUES ($1,'out',$2,$3,'draft','A37',$4,$5) RETURNING id`,
       [p.id, m.subject, m.text, to, p.next_step])).rows[0].id;
     const r = await sendMail(ctx.db, ctx.env, { kind: 'supplier_outreach', to, subject: outreachSubject(m.subject, p.country_code), text: m.text, replyTo: ctx.env.SMTP_USER, relatedId: log, listUnsubscribe: m.stop });
@@ -242,7 +269,7 @@ export async function supplierOutreach(ctx: AgentContext, opts: { lookUp?: boole
     }
   }
   await ctx.setState({ lastOutreachAt: ctx.now.toISOString(), cap, sentToday: sentToday + sent });
-  return { cap, sentToday: sentToday + sent, sent, failed, followUps: follow.length, newProspects: fresh.length, contactsFound: looked, skippedNoMailDomain: noMx, skippedExcludedTrade: excluded };
+  return { cap, sentToday: sentToday + sent, sent, failed, followUps: follow.length, newProspects: fresh.length, contactsFound: looked, skippedNoMailDomain: noMx, skippedExcludedTrade: excluded, ledWithDemand: withDemand, openDemand: demand.length };
 }
 
 /** Called by A18 for each inbound email: a reply from a contacted supplier is logged, marks it "replied" and stops follow-ups. */

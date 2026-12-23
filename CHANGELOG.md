@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — 23 Dec 2026 — Supplier emails lead with real buyer demand
+No migration.
+- D22g Coordinator 23 Dec (0 supplier sign-ups from ~198 generic "we'd like to sell your products" emails in 7 days): before a supplier's email, A37 looks for open demand that shares a product word with the supplier's categories (broad words like "supply" or "equipment" don't count).
+- Requests (a confirmed business RFQ, a public tender still open 3+ days, an "asked now" buyer lead) are worded "A buyer in <country> is asking for <item> now: can you quote?"; a tender says it is a public tender and links the published notice. A contract a buyer just won is a buying sign only: "We're sourcing <item> for <country>: can you quote?" and "No buyer has asked us for a quote yet". Never a buyer's name; "this email is not an order".
+- Suppliers with a match go first in the daily queue, inside the same cap and holds; everyone else gets the current email. Run result shows ledWithDemand and openDemand.
+- /supplier shows "Open buyer requests right now: N" (requests only, buying signs never counted, tender leads not double-counted); hidden when N is 0. New public GET /supplier/open-requests.
+
 ## Unreleased — 23 Dec 2026 — Sales agents in every country (consultant programme)
 Migration 0087_partner_agents.
 - D22f Owner 23 Dec 09:02 UTC: "are you working on adding sales coordinators / agents in different different countries?" Live check before this change: 0 partner leads and 0 consultant sign-ups since 21 Dec (partner leads only ever came from the paid AI search, off since 22 Dec).
