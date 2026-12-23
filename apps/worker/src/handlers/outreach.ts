@@ -258,10 +258,12 @@ export async function recordOutreachReply(db: AgentContext['db'], from: string, 
 export async function recordBounceReport(db: AgentContext['db'], source: string): Promise<string | null> {
   const text = String(source ?? '').slice(0, 200_000);
   const m = /(?:Final|Original)-Recipient:\s*rfc822;\s*<?([^\s<>;]+@[^\s<>;]+)>?/i.exec(text)
-    ?? /(?:could not be delivered|undeliverable|delivery (?:has )?failed|failed permanently)[\s\S]{0,400}?<?([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})>?/i.exec(text);
+    ?? /(?:could not be delivered|undeliverable|delivery (?:has )?failed|failed permanently|unknown to address|address not found|wasn't delivered)[\s\S]{0,400}?<?([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})>?/i.exec(text);
   const addr = m?.[1]?.trim().toLowerCase().replace(/[.,;]+$/, '');
   if (!addr) return null;
-  const permanent = /Status:\s*5\.|\b55[0-4]\b|user unknown|does not exist|no such user|mailbox unavailable|address rejected/i.test(text);
+  // 23 Dec: a full mailbox (5.2.2, 552, over quota) is temporary: the address is real, so it is not suppressed or counted.
+  if (/mailbox (is )?full|over ?quota|quota exceeded|insufficient storage|\b5\.2\.2\b/i.test(text)) return null;
+  const permanent = /Status:\s*5\.|\b55[0-4]\b|user unknown|does not exist|no such user|mailbox unavailable|address rejected|unknown to address|address not found|access denied/i.test(text);
   if (!permanent) return null; // temporary (4.x.x) delays are retried by the mail server, not suppressed
   const ours = (await db.query(`SELECT 1 FROM outreach_log WHERE lower(to_email)=$1 AND direction='out' LIMIT 1`, [addr])).rowCount;
   if (!ours) return null;
