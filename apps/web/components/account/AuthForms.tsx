@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { COUNTRIES } from '@gacp/core';
 import { formFetch, formErrorMessage } from '@/lib/form-errors';
+import { FormDraft } from '@/lib/form-draft';
 
 /** Buyer sign-in, sign-up and forgot-password forms. Every path ends with a 6-digit code emailed to the buyer. */
 
@@ -134,6 +135,7 @@ export function SignupForm() {
       <Err msg={err} />
       <p className="text-xs text-ink-500">By creating an account you agree to our <Link href="/legal/terms" className="underline">terms</Link> and <Link href="/legal/privacy" className="underline">privacy policy</Link>.</p>
       <p className="text-sm text-ink-600">Already have an account? <Link href="/account/login" className="text-teal-700 underline">Sign in</Link></p>
+      <FormDraft id="signup" />
     </form>
   );
 }

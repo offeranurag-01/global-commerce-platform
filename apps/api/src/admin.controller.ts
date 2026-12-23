@@ -7,7 +7,7 @@ import { financeSummary, catalogueCounts, trafficSummary, agentSummary, ownerAct
   cuelinksConfig, cuelinksPing, cuelinksCampaigns, cuelinksConvert, cuelinksTransactionsSince, markCuelinksIntegrated, CUELINKS_LINK_HOSTS,
   awinConfig, awinJoinedProgrammes, syncAwinProgrammes, awinFeedList, syncAwinFeeds, awinRecentTransactions,
   admitadConfig, admitadToken, admitadWebsite, admitadGrantedScopes, admitadConnectedProgrammes, syncAdmitadProgrammes, admitadActions,
-  SUPPLIERS, supplierItems, ensureSupplierFeed, type SupplierCode, shippingDryRun, withdrawWhatsappConsent } from '@gacp/db';
+  SUPPLIERS, supplierItems, ensureSupplierFeed, type SupplierCode, shippingDryRun, withdrawWhatsappConsent, ownerOutboxStatus } from '@gacp/db';
 import { parseCommissionReport, flagsFromEnv, MODULE_FLAGS } from '@gacp/core';
 import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
@@ -448,6 +448,10 @@ export class AdminController {
   }
 
   /** WhatsApp opt-ins (owner 23 Dec): counts only; message a number first only while its consent is live. */
+  /** 23 Dec: owner outbox queue (sent from info@ by A36, 20 a run, replies and deals first). */
+  @Get('owner-outbox')
+  async ownerOutbox() { return ownerOutboxStatus(this.db); }
+
   @Get('whatsapp')
   async whatsappConsents() {
     const r = (await this.db.query(`SELECT source, count(*) FILTER (WHERE withdrawn_at IS NULL)::int live, count(*) FILTER (WHERE withdrawn_at IS NOT NULL)::int withdrawn

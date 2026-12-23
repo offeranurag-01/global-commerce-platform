@@ -20,8 +20,8 @@ import type { AgentContext } from '../context.js';
 import { a37AiShare, awardsWaiting } from './ai-share.js';
 import { demandTopics, EXPLORE } from './demand-topics.js';
 import { crawlCandidates, pageShowsEmail, refillCandidates, crawlPaused } from './company-crawler.js';
-import { awardEmail, collectAwards, resolveAwardWinners, type AwardInfo } from './contract-awards.js';
-import { collectOpenTenders, promoteOpenTenders } from './open-tenders.js';
+import { awardEmail, type AwardInfo } from './contract-awards.js';
+import { runIsolated } from '../isolated.js';
 import { TESTING_DAILY, TESTING_SQL_RE, testingEmail, testingFamily, type TestingFamily } from './testing-stream.js';
 import { domainAcceptsMail, sendRunsLeft, holdRamp, linearCap, mailboxRoom, rampHealthProblem, sentYesterday, streamHealth, THROTTLE, type LinearRamp, type RampHealth, type RampHold } from './ramp.js';
 import { acceptableContactEmail, dailyCap, type OutreachSettings } from './outreach.js';
@@ -353,8 +353,8 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean; d
   for (const p of [...follow, ...fresh].slice(0, quota)) {
     const to = String(p.contact_email);
     // Owner 22 Dec 13:46 UTC: every trade except the excluded (hazardous) ones.
-    if (Number(p.next_step) === 0 && excludedTrade([p.name, p.segment, ...(p.sells ?? []), ...(p.needs ?? [])].join(' '))) { excluded++; await ctx.db.query(`UPDATE buyer_prospects SET status='not_suitable', updated_at=now() WHERE id=$1 AND status='prospect'`, [p.id]); continue; }
-    if (Number(p.next_step) === 0 && !(await domainAcceptsMail(to))) { noMx++; await ctx.db.query(`UPDATE buyer_prospects SET status='not_suitable', updated_at=now() WHERE id=$1 AND status='prospect'`, [p.id]); continue; }
+    if (Number(p.next_step) === 0 && excludedTrade([p.name, p.segment, ...(p.sells ?? []), ...(p.needs ?? [])].join(' '))) { excluded++; await ctx.db.query(`UPDATE buyer_prospects SET status='not_suitable', updated_at=now() WHERE id=$1 AND status IN ('prospect','contacted')`, [p.id]); continue; }
+    if (Number(p.next_step) === 0 && !(await domainAcceptsMail(to))) { noMx++; await ctx.db.query(`UPDATE buyer_prospects SET status='not_suitable', updated_at=now() WHERE id=$1 AND status IN ('prospect','contacted')`, [p.id]); continue; }
     // A follow-up stays in the campaign of the first email; a first email joins a live campaign that matches the prospect.
     const camp = Number(p.next_step) > 0 ? (p.campaign ? allCampaigns.find((c) => c.id === p.campaign) ?? null : null) : campaignFor(campaigns, p);
     const award = p.award_id ? (await ctx.db.query(`SELECT source, title, buyer_name, awarded_on, notice_url, category FROM contract_awards WHERE id=$1`, [p.award_id])).rows[0] as AwardInfo | undefined : undefined;
@@ -373,6 +373,11 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean; d
       sent++;
       await ctx.db.query(`UPDATE outreach_log SET status='sent', sent_at=now() WHERE id=$1`, [log]);
       await ctx.db.query(`UPDATE buyer_prospects SET status='contacted', last_contacted_at=now(), updated_at=now() WHERE id=$1 AND status IN ('prospect','contacted')`, [p.id]);
+    } else if (r.status === 'blocked') {
+      // 23 Dec: the address's own domain is in a country we may not cold-email (e.g. .de); never try this prospect again.
+      await ctx.db.query(`DELETE FROM outreach_log WHERE id=$1`, [log]);
+      await ctx.db.query(`UPDATE buyer_prospects SET status='not_suitable', updated_at=now() WHERE id=$1 AND status IN ('prospect','contacted')`, [p.id]);
+      await ctx.log('info', 'cold email not sent: address domain country', { to, reason: r.error });
     } else if (r.status === 'skipped') {
       // The mailbox's 24-hour limit (or no SMTP): nothing was sent, so the prospect keeps its turn for the next run.
       await ctx.db.query(`DELETE FROM outreach_log WHERE id=$1`, [log]);
@@ -396,12 +401,11 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean; d
   // 23 Dec: Admin can pause only the crawling/downloading part (it runs inside the website process); emails above keep going.
   if (await crawlPaused(ctx.db as never)) return { cap, sentToday: sentToday + sent, sent, failed, followUps: follow.length, crawlPaused: true };
   // 23 Dec: posted buyer requirements (open tenders) from open-licence sources become "asked now" leads.
-  const tenders = await collectOpenTenders(ctx).catch(async (e) => { await ctx.log('warn', 'open tenders failed', { error: (e as Error).message }); return null; });
-  const tenderLeads = await promoteOpenTenders(ctx).catch(async (e) => { await ctx.log('warn', 'open tender leads failed', { error: (e as Error).message }); return null; });
-  const awards = await collectAwards(ctx).catch(async (e) => { await ctx.log('warn', 'contract awards failed', { error: (e as Error).message }); return null; });
-  const winners = await resolveAwardWinners(ctx).catch(async (e) => { await ctx.log('warn', 'award winner lookup failed', { error: (e as Error).message }); return null; });
-  const refill = await refillCandidates(ctx).catch(async (e) => { await ctx.log('warn', 'company source refill failed', { error: (e as Error).message }); return { added: 0 }; });
-  const crawl = await crawlCandidates(ctx).catch(async (e) => { await ctx.log('warn', 'company crawl failed', { error: (e as Error).message }); return { crawled: 0, found: 0, buyers: 0, suppliers: 0, partners: 0 }; });
+  // 23 Dec: downloads and scans run in their own thread with a memory ceiling, so a huge page can't take the website down.
+  const heavy = await runIsolated(ctx, 'a37-discovery') as { tenders?: unknown; tenderLeads?: unknown; awards?: unknown; winners?: unknown; refill?: { added: number }; crawl?: { buyers: number } & Record<string, number> } & Record<string, unknown>;
+  const { tenders = null, tenderLeads = null, awards = null, winners = null } = heavy;
+  const refill = heavy.refill ?? { added: 0 };
+  const crawl = heavy.crawl ?? { crawled: 0, found: 0, buyers: 0, suppliers: 0, partners: 0, ...(heavy.error || heavy.stopped ? { isolatedProblem: 1 } : {}) };
   discovered = crawl.buyers;
   crawlStats = { ...crawl, sourced: refill.added };
   const st = await ctx.getState<{ lastBuyerDiscoveryAt?: string }>();
