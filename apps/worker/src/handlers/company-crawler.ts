@@ -45,7 +45,9 @@ export function safeDecode(s: string): string { try { return decodeURIComponent(
 type Fetch = (url: string, init?: { headers?: Record<string, string>; signal?: AbortSignal }) => Promise<{ ok: boolean; status: number; url?: string; text: () => Promise<string>; headers?: { get(n: string): string | null } }>;
 let fetchImpl: Fetch = (u, i) => fetch(u, i as RequestInit) as never;
 let mxImpl: (domain: string) => Promise<boolean> = async (d) => { try { return (await dns.resolveMx(d)).length > 0; } catch { return false; } };
-export function setCrawlerFetchForTests(f: Fetch | null, mx?: (domain: string) => Promise<boolean>) { fetchImpl = f ?? ((u, i) => fetch(u, i as RequestInit) as never); if (mx) mxImpl = mx; }
+/** True once a test has replaced the crawler's fetch: other downloads (open-tender registry files) then stay off the network too. */
+export let crawlerFetchStubbed = false;
+export function setCrawlerFetchForTests(f: Fetch | null, mx?: (domain: string) => Promise<boolean>) { crawlerFetchStubbed = f !== null; fetchImpl = f ?? ((u, i) => fetch(u, i as RequestInit) as never); if (mx) mxImpl = mx; }
 
 export async function crawlerGet(url: string, maxBytes = 1_500_000, timeoutMs = 8000): Promise<{ status: number; text: string; finalUrl: string } | null> {
   const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), timeoutMs);
