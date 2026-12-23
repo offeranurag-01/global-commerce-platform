@@ -153,15 +153,22 @@ describe('supplier portal', () => {
 });
 
 describe('supplier outreach opt-out', () => {
-  it('valid link suppresses the address and closes the prospect; bad token refused; one-click POST works', async () => {
+  it('opening the link only asks (scanners open links); the button POST suppresses; bad token refused; one-click POST works', async () => {
     await db.query(`INSERT INTO partner_prospects (kind, name, website, host, discovered_by, contact_email, status) VALUES ('wholesaler','Zed','https://zed.test','zed.test','A20','sales@zed.test','contacted')`);
     await request(http).get('/outreach/stop?e=sales@zed.test&t=wrong').expect(400);
+    await request(http).post('/outreach/stop?e=sales@zed.test&t=wrong').expect(400);
     const t = outreachStopToken(process.env, 'sales@zed.test');
-    const ok = await request(http).get(`/outreach/stop?e=${encodeURIComponent('Sales@Zed.test')}&t=${t}`).expect(200);
-    expect(ok.text).toContain('You are unsubscribed');
+    const page = await request(http).get(`/outreach/stop?e=${encodeURIComponent('Sales@Zed.test')}&t=${t}`).expect(200);
+    expect(page.text).toContain('Stop BuySense emails?');
+    expect(page.text).toContain('method="post"');
+    expect((await db.query(`SELECT 1 FROM outreach_suppressions WHERE email='sales@zed.test'`)).rowCount).toBe(0);
+    expect((await db.query(`SELECT status FROM partner_prospects WHERE host='zed.test'`)).rows[0].status).toBe('contacted');
+    const done = await request(http).post(`/outreach/stop?e=${encodeURIComponent('sales@zed.test')}&t=${t}`).set('Accept', 'text/html').expect(200);
+    expect(done.text).toContain('You are unsubscribed');
     expect((await db.query(`SELECT reason FROM outreach_suppressions WHERE email='sales@zed.test'`)).rows[0].reason).toBe('opt_out');
     expect((await db.query(`SELECT status FROM partner_prospects WHERE host='zed.test'`)).rows[0].status).toBe('not_suitable');
-    await request(http).post(`/outreach/stop?e=sales@zed.test&t=${t}`).expect(200);
+    const oneClick = await request(http).post(`/outreach/stop?e=sales@zed.test&t=${t}`).type('form').send('List-Unsubscribe=One-Click').expect(200);
+    expect(oneClick.body).toEqual({ ok: true });
   });
 });
 

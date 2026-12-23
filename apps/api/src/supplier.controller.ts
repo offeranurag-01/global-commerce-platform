@@ -805,18 +805,37 @@ export class OutreachController {
       WHERE contact_email=$1 AND status IN ('prospect','contacted')`, [email]);
     return true;
   }
+  /**
+   * 23 Dec: opening the link no longer unsubscribes by itself. Company email scanners (Defender, Mimecast and others) open
+   * every link in a message, which removed real prospects without anyone asking. The page now asks the person to press a
+   * button (a POST). Mail apps' one-click unsubscribe (List-Unsubscribe-Post, RFC 8058) is a POST too, so it still works at once.
+   */
   @Get('stop')
   async stopGet(@Query('e') e: string, @Query('t') t: string, @Res() res: Response) {
-    const ok = await this.stop(e, t);
-    res.status(ok ? 200 : 400).type('html').send(`<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><title>BuySense</title><body style="font-family:sans-serif;max-width:560px;margin:60px auto;padding:0 16px">
-      <h1>${ok ? 'You are unsubscribed' : 'This link is not valid'}</h1><p>${ok ? 'BuySense will not email this address about supplier partnerships again.' : 'Please reply "stop" to our email instead and we will remove you.'}</p></body>`);
+    const email = String(e ?? '').trim().toLowerCase();
+    const valid = email.includes('@') && email.length <= 254 && outreachStopValid(process.env, email, String(t ?? ''));
+    const action = `/api/outreach/stop?e=${encodeURIComponent(email)}&t=${encodeURIComponent(String(t ?? ''))}`;
+    res.status(valid ? 200 : 400).type('html').send(stopPage(valid
+      ? `<h1>Stop BuySense emails?</h1><p>Press the button to stop all BuySense business emails to ${escapeHtml(email)}.</p>
+        <form method="post" action="${escapeHtml(action)}"><button type="submit" style="font-size:16px;padding:10px 18px">Unsubscribe</button></form>`
+      : `<h1>This link is not valid</h1><p>Please reply "stop" to our email instead and we will remove you.</p>`));
   }
   @Post('stop') @HttpCode(200)
-  async stopPost(@Query('e') e: string, @Query('t') t: string) {
-    if (!(await this.stop(e, t))) throw new BadRequestException('Invalid link');
-    return { ok: true };
+  async stopPost(@Query('e') e: string, @Query('t') t: string, @Req() req: { headers: Record<string, string | undefined> }, @Res() res: Response) {
+    const ok = await this.stop(e, t);
+    if (String(req.headers.accept ?? '').includes('text/html')) {
+      res.status(ok ? 200 : 400).type('html').send(stopPage(ok
+        ? '<h1>You are unsubscribed</h1><p>BuySense will not email this address about business sourcing or partnerships again.</p>'
+        : '<h1>This link is not valid</h1><p>Please reply "stop" to our email instead and we will remove you.</p>'));
+      return;
+    }
+    if (!ok) { res.status(400).json({ message: 'Invalid link' }); return; }
+    res.status(200).json({ ok: true });
   }
 }
+
+const escapeHtml = (v: string) => v.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+const stopPage = (inner: string) => `<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BuySense</title><body style="font-family:sans-serif;max-width:560px;margin:60px auto;padding:0 16px">${inner}</body>`;
 
 const CATALOG_FILE_TYPES = { 'application/pdf': { ext: /\.pdf$/i, magic: (b: Buffer) => b.subarray(0, 5).toString('latin1') === '%PDF-', label: 'PDF' },
   'application/vnd.ms-excel': { ext: /\.xls$/i, magic: (b: Buffer) => b.subarray(0, 8).equals(Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])), label: 'Excel 97-2003 (.xls)' } } as const;

@@ -20,6 +20,22 @@ export async function ownerOutboxStatus(db: pg.Pool, perRun = 20) {
   return { queued, byPriority: q, perRun, runsToClear: Math.ceil(queued / perRun), lastSentAt: last.last_sent, sent24h: last.sent24h, failed24h: last.failed24h };
 }
 
+/**
+ * 23 Dec (owner's 421-email audit): one row per owner-outbox email in the last `hours`, read only. "bounced" and
+ * "optedOut" come from outreach_suppressions (A18 files bounces there); a reply to these emails is NOT matched
+ * automatically, so it is never shown here. Accepted by the mail server is not proof of inbox placement.
+ */
+export async function ownerOutboxRows(db: pg.Pool, hours = 48) {
+  const h = Math.min(Math.max(Math.round(hours) || 48, 1), 24 * 14);
+  return (await db.query(`SELECT o.created_at, o.to_email, o.subject, o.requested_by, o.priority, o.status, o.sent_at, o.error,
+        s.reason suppressed_reason, s.created_at suppressed_at
+      FROM owner_outbox o LEFT JOIN outreach_suppressions s ON s.email = lower(o.to_email)
+      WHERE o.created_at > now() - make_interval(hours => $1) ORDER BY o.created_at DESC LIMIT 500`, [h])).rows.map((r) => ({
+    createdAt: r.created_at, to: r.to_email, subject: r.subject, requestedBy: r.requested_by, priority: r.priority, status: r.status,
+    sentAt: r.sent_at, error: r.error, bounced: r.suppressed_reason === 'bounce', optedOut: ['opt_out', 'replied_stop', 'complaint'].includes(r.suppressed_reason),
+    suppressedAt: r.suppressed_at }));
+}
+
 export async function sendOwnerOutbox(db: pg.Pool, env: Record<string, string | undefined>, limit = 20): Promise<{ sent: number; failed: number }> {
   const rows = (await db.query(`UPDATE owner_outbox SET status='failed', error='sending' WHERE id IN (
       SELECT id FROM owner_outbox WHERE status='queued' ORDER BY ${OUTBOX_ORDER} LIMIT $1 FOR UPDATE SKIP LOCKED) RETURNING id, to_email, cc, subject, body, priority, created_at`, [limit])).rows
@@ -36,4 +52,26 @@ export async function sendOwnerOutbox(db: pg.Pool, env: Record<string, string | 
     else { await db.query(`UPDATE owner_outbox SET error=$2 WHERE id=$1`, [r.id, res.error.slice(0, 300)]); failed++; }
   }
   return { sent, failed };
+}
+
+/** 23 Dec (owner's audit): page views by path, find-it / RFQ requests, opt-out timing. Read only. See GET /admin/evidence. */
+export async function auditEvidence(db: pg.Pool, days = 7) {
+  const d = Math.min(Math.max(Math.round(days) || 7, 1), 90);
+  const pages = (await db.query(`SELECT path, sum(views)::int views FROM page_views_daily WHERE day >= current_date - $1::int
+    AND path NOT LIKE '/p/%' GROUP BY path ORDER BY 2 DESC LIMIT 80`, [d])).rows;
+  const requests = (await db.query(`SELECT kind, source, count(*)::int total, count(*) FILTER (WHERE confirmed_at IS NOT NULL)::int confirmed,
+      count(DISTINCT lower(email::text))::int people, max(created_at) latest
+    FROM shopping_requests WHERE created_at > now() - make_interval(days => $1) GROUP BY 1, 2 ORDER BY 1, 2`, [d])).rows;
+  const optOuts = (await db.query(`WITH s AS (
+      SELECT x.email, x.reason, x.created_at,
+        (SELECT max(l.sent_at) FROM outreach_log l WHERE l.to_email = x.email AND l.direction='out' AND l.status='sent' AND l.sent_at <= x.created_at) last_out
+      FROM outreach_suppressions x WHERE x.reason IN ('opt_out','replied_stop','complaint') AND x.created_at > now() - make_interval(days => $1))
+    SELECT reason,
+      count(*) FILTER (WHERE last_out IS NULL)::int no_email_found,
+      count(*) FILTER (WHERE created_at - last_out <= interval '2 minutes')::int within_2_min,
+      count(*) FILTER (WHERE created_at - last_out > interval '2 minutes' AND created_at - last_out <= interval '1 hour')::int within_1_hour,
+      count(*) FILTER (WHERE created_at - last_out > interval '1 hour')::int later
+    FROM s GROUP BY reason ORDER BY reason`, [d])).rows;
+  return { days: d, pages, requests, optOuts,
+    note: 'Page views: cookie-free server counts, known bots removed, our own visits included. Opt-outs within 2 minutes of our email are most likely link scanners.' };
 }

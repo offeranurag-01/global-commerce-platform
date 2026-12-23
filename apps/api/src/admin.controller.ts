@@ -7,7 +7,7 @@ import { financeSummary, catalogueCounts, trafficSummary, agentSummary, ownerAct
   cuelinksConfig, cuelinksPing, cuelinksCampaigns, cuelinksConvert, cuelinksTransactionsSince, markCuelinksIntegrated, CUELINKS_LINK_HOSTS,
   awinConfig, awinJoinedProgrammes, syncAwinProgrammes, awinFeedList, syncAwinFeeds, awinRecentTransactions,
   admitadConfig, admitadToken, admitadWebsite, admitadGrantedScopes, admitadConnectedProgrammes, syncAdmitadProgrammes, admitadActions,
-  SUPPLIERS, supplierItems, ensureSupplierFeed, type SupplierCode, shippingDryRun, withdrawWhatsappConsent, ownerOutboxStatus } from '@gacp/db';
+  SUPPLIERS, supplierItems, ensureSupplierFeed, type SupplierCode, shippingDryRun, withdrawWhatsappConsent, ownerOutboxStatus, ownerOutboxRows, auditEvidence } from '@gacp/db';
 import { parseCommissionReport, flagsFromEnv, MODULE_FLAGS } from '@gacp/core';
 import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
@@ -452,6 +452,20 @@ export class AdminController {
   @Get('owner-outbox')
   async ownerOutbox() { return ownerOutboxStatus(this.db); }
 
+  /** 23 Dec (owner's email audit): the outbox emails themselves, last `hours` (default 48), with bounce / opt-out flags. Read only. */
+  @Get('owner-outbox/rows')
+  async ownerOutboxList(@Query('hours') hours?: string) { return { rows: await ownerOutboxRows(this.db, Number(hours ?? 48)) }; }
+
+  /**
+   * 23 Dec (owner's section 2 and 11 evidence): figures Admin had no read for. Read only, nothing changes.
+   * - pages: cookie-free page views (known bots removed; our own visits are NOT removed) by path, last `days`.
+   * - requests: find-it (personal) and business RFQ requests by source, confirmed or not.
+   * - optOuts: how soon after our last email each opt-out came. Within 2 minutes is very likely a company's link
+   *   scanner opening the unsubscribe link, not a person (the link removed an address on a plain GET until 23 Dec).
+   */
+  @Get('evidence')
+  async evidence(@Query('days') days?: string) { return auditEvidence(this.db, Number(days ?? 7)); }
+
   @Get('whatsapp')
   async whatsappConsents() {
     const r = (await this.db.query(`SELECT source, count(*) FILTER (WHERE withdrawn_at IS NULL)::int live, count(*) FILTER (WHERE withdrawn_at IS NOT NULL)::int withdrawn
@@ -551,6 +565,35 @@ export class AdminController {
   }
 
   /** 23 Dec: pause only A37's crawling/downloads (they run inside the website process); its emails keep going. */
+  /**
+   * 23 Dec: Merchant Center feed fixes per item: { "<productId>": { "image": "<url of one of that product's own photos>" } }
+   * or { "<productId>": { "exclude": true } }; null removes the item's override. Merged into what is stored. Audited.
+   */
+  @Patch('settings/merchant_feed_overrides')
+  async merchantFeedOverrides(@Body() body: unknown, @Req() req: AReq) {
+    const p = z.record(Uuid, z.union([z.object({ image: z.string().url().max(1000).optional(), exclude: z.boolean().optional() }).strict(), z.null()]))
+      .refine((v) => Object.keys(v).length > 0 && Object.keys(v).length <= 100).safeParse(body);
+    if (!p.success) throw new BadRequestException('Send { "<productId>": { "image": "<url>" } | { "exclude": true } | null }, 1-100 items.');
+    for (const [id, v] of Object.entries(p.data)) {
+      if (!v?.image) continue;
+      const own = (await this.db.query(`SELECT 1 FROM product_images WHERE product_id=$1 AND url=$2`, [id, v.image])).rowCount;
+      if (!own) throw new BadRequestException(`${id}: that image is not one of this product's stored photos.`);
+    }
+    const cur = ((await this.db.query(`SELECT value FROM system_settings WHERE key='merchant_feed_overrides'`)).rows[0]?.value ?? {}) as Record<string, unknown>;
+    for (const [id, v] of Object.entries(p.data)) { if (v === null) delete cur[id]; else cur[id] = v; }
+    await this.db.query(`INSERT INTO system_settings (key, value, updated_at, updated_by) VALUES ('merchant_feed_overrides',$1,now(),$2)
+      ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now(), updated_by=$2`, [JSON.stringify(cur), req.user.id]);
+    await audit(this.db, req.user.id, 'merchant_feed_overrides', 'setting', 'merchant_feed_overrides', p.data, req.ip);
+    return { ok: true, overrides: cur };
+  }
+
+  /** 23 Dec: a product's stored photos, to pick a clean one for the Merchant Center feed. Read only. */
+  @Get('products/:id/images')
+  async productImages(@Param('id') id: string) {
+    if (!Uuid.safeParse(id).success) throw new BadRequestException();
+    return { images: (await this.db.query(`SELECT url, sort_order FROM product_images WHERE product_id=$1 ORDER BY sort_order`, [id])).rows };
+  }
+
   @Patch('settings/a37_crawl_paused')
   async a37CrawlPause(@Body() body: unknown, @Req() req: AReq) {
     const p = z.object({ paused: z.boolean() }).safeParse(body);
