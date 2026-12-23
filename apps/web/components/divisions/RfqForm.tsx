@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { COUNTRIES } from '@gacp/core';
 import { Icon } from '@/components/ui/Icon';
 import { WHATSAPP_CONSENT_TEXT } from '@gacp/core';
+import { formFetch, formErrorMessage } from '@/lib/form-errors';
 
 const CURRENCIES = ['USD', 'INR', 'GBP', 'EUR', 'CAD', 'AUD', 'SGD', 'AED'];
 
@@ -52,13 +53,15 @@ export function RfqForm({ defaultProduct, defaultDetails }: { defaultProduct?: s
     <form className="card space-y-5 p-6" onSubmit={async (e) => {
       e.preventDefault(); setState('sending');
       const f = new FormData(e.currentTarget); const s = (k: string) => String(f.get(k) ?? '').trim() || undefined;
-      const res = await fetch('/api/rfq', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
+      const res = await formFetch('/api/rfq', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
         email: s('email'), company: s('company'), product: s('product'), details: s('details'), quantity: Number(f.get('quantity')),
         maxUnitPrice: Number(f.get('maxUnitPrice')), currency: s('currency'), neededBy: s('neededBy'), country: s('country')?.toUpperCase(), website: s('website'), ref,
-        whatsapp: s('whatsapp'), whatsappConsent: f.get('whatsappConsent') === 'on' }) });
+        whatsapp: s('whatsapp'), whatsappConsent: f.get('whatsappConsent') === 'on' }) })
+        .catch((x: Error) => { setState('err'); setMsg(x.message); return null; });
+      if (!res) return;
       const d = await res.json().catch(() => null);
       if (res.ok) { setSent(d?.status === 'confirmation_sent'); setState('ok'); }
-      else { setState('err'); setMsg(d?.message ?? 'Please check the form and try again.'); }
+      else { setState('err'); setMsg(res.status >= 500 || res.status === 429 ? formErrorMessage(res.status, d) : (d?.message ?? 'Please check the form and try again.')); }
     }}>
       <div>
         <label className="label" htmlFor="rfq-product">What do you need?</label>

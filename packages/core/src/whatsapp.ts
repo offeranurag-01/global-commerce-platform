@@ -12,8 +12,10 @@ export function whatsappDigits(value: string | null | undefined): string | null 
 }
 
 /** https://wa.me/<number>?text=..., or null when the number is missing or invalid. */
-export function whatsappLink(text?: string, number: string | undefined = (typeof process !== 'undefined' ? process.env?.WHATSAPP_NUMBER : undefined) ?? WHATSAPP_DEFAULT_NUMBER): string | null {
-  const n = whatsappDigits(number);
+export function whatsappLink(text?: string, number?: string): string | null {
+  // An empty setting means "use the default". Next inlines an unset env var as '' (23 Dec: '' ?? default hid every button).
+  const configured = number || (typeof process !== 'undefined' ? process.env?.WHATSAPP_NUMBER : undefined) || WHATSAPP_DEFAULT_NUMBER;
+  const n = whatsappDigits(configured);
   if (!n) return null;
   return `https://wa.me/${n}${text ? `?text=${encodeURIComponent(text)}` : ''}`;
 }
