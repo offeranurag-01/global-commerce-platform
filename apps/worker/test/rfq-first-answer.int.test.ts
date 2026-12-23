@@ -58,6 +58,10 @@ describe('RFQ first answer (owner: first options within 20 minutes)', () => {
     expect(m.text).toContain('as shown on their public page');
     expect(m.text).toContain('Estimated landed cost for 5000 units: about 4,120.00 USD');
     expect(m.text).not.toMatch(/partner/i);
+    // 23 Dec: an RFQ without a price ceiling reads cleanly
+    const nb = composeFirstAnswer({ request_text: 'boxes', quantity: 5000, max_price: null, currency_code: 'USD', stop_token: 't' }, [], env);
+    expect(nb.text).toContain('(5000 × "boxes")');
+    expect(nb.text).not.toMatch(/up to|null/);
   });
 
   it('answers a shopper request from an empty search within the same run, never a plain site request', async () => {

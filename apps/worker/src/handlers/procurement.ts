@@ -68,7 +68,7 @@ export async function draftBusinessQuotes(ctx: AgentContext): Promise<{ drafted:
              o.cost_breakdown IS NOT NULL has_cost, o.min_price::float min_price
         FROM offers o JOIN products p ON p.id=o.product_id
        WHERE o.status='active' AND o.availability='in_stock' AND o.model IN ('dropship','print_on_demand') AND NOT o.is_synthetic AND NOT p.is_synthetic
-         AND p.status='active' AND o.currency_code=$2 AND ($3::char(2) IS NULL OR o.country_code=$3) AND o.price <= $4
+         AND p.status='active' AND o.currency_code=$2 AND ($3::char(2) IS NULL OR o.country_code=$3) AND ($4::numeric IS NULL OR o.price <= $4)
          AND (p.search_tsv @@ plainto_tsquery('simple', $1) OR p.title ILIKE '%' || $1 || '%')
        ORDER BY o.price LIMIT 3`, [r.terms, r.currency_code, r.country_code, r.max_price])).rows;
     for (const o of offers) {
@@ -83,7 +83,7 @@ export async function draftBusinessQuotes(ctx: AgentContext): Promise<{ drafted:
       drafted++;
       await ctx.ownerAction({ kind: 'authorisation', service: 'business_quotes', urgency: 'normal',
         title: `Approve BuySense quote: ${qty} × ${String(o.title).slice(0, 60)} for ${r.company || r.email}`,
-        reason: `RFQ "${String(r.request_text).slice(0, 120)}" (max ${r.max_price} ${r.currency_code} per unit). Our quote: ${o.price.toFixed(2)} ${r.currency_code} per unit, total ${(o.price * qty).toFixed(2)}; supplier cost + delivery ${o.unit_cost.toFixed(2)} per unit; margin ${(marginUnit * qty).toFixed(2)} ${r.currency_code}. Check the supplier has ${qty} in stock before approving.`,
+        reason: `RFQ "${String(r.request_text).slice(0, 120)}" (${r.max_price ? `max ${r.max_price} ${r.currency_code} per unit` : "no price ceiling given"}). Our quote: ${o.price.toFixed(2)} ${r.currency_code} per unit, total ${(o.price * qty).toFixed(2)}; supplier cost + delivery ${o.unit_cost.toFixed(2)} per unit; margin ${(marginUnit * qty).toFixed(2)} ${r.currency_code}. Check the supplier has ${qty} in stock before approving.`,
         recommendedResponse: 'Admin → Procurement → Quotes: Approve sends this quote to the buyer by email (they reply to accept; you then send a PayPal payment request). Decline keeps it unsent.',
         dedupeKey: `bq-${ins.rows[0].id}` });
     }

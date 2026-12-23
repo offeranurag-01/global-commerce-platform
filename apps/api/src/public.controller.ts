@@ -6,7 +6,7 @@ import type pg from 'pg';
 import { z } from 'zod';
 import { randomBytes } from 'node:crypto';
 import { InjectPool } from './db.js';
-import { flagsFromEnv, selectPaymentProvider, buildTsQuery } from '@gacp/core';
+import { flagsFromEnv, selectPaymentProvider, buildTsQuery, SCOPE_EXCLUDED_COUNTRIES, countryName } from '@gacp/core';
 import { loadSession } from './auth.js';
 
 const Country = z.string().regex(/^[A-Z]{2}$/);
@@ -390,6 +390,7 @@ export class PublicController {
       website: z.string().max(0).optional(),
     }).safeParse(body);
     if (!p.success) throw new BadRequestException('Please describe what you need, give a budget and a valid email.');
+    if (p.data.country && SCOPE_EXCLUDED_COUNTRIES.includes(p.data.country)) throw new BadRequestException(`Sorry, we can't take requests for delivery to ${countryName(p.data.country)}.`);
     if (!smtpConfig(process.env)) throw new ServiceUnavailableException('Email requests are not available yet. Please check back soon.');
     if (await mailCeilingReached(this.db)) throw new ServiceUnavailableException('Sign-ups are busy right now. Please try again in an hour.');
     const recent = Number((await this.db.query(`SELECT count(*) n FROM shopping_requests WHERE email=$1 AND created_at > now() - interval '24 hours'`, [p.data.email])).rows[0].n);

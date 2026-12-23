@@ -116,7 +116,7 @@ export function Procurement() {
       {!quotes.length ? <p className="mt-3 text-ink-600">No quotes yet. They appear when a confirmed RFQ matches one of our own products.</p> : <ul className="mt-3 space-y-3">{quotes.map((q) => (
         <li key={q.id} className="border-t border-ink-100 pt-3">
           <div className="flex flex-wrap justify-between gap-2"><b>{q.quantity} × <a className="underline" href={`/p/${q.slug}`} target="_blank" rel="noreferrer">{q.title}</a></b><span>{q.status}</span></div>
-          <p className="text-xs text-ink-600">For {q.company || q.email} · asked “{q.request_text}” (max {q.max_price} {q.currency_code}/unit){q.needed_by ? ` · needed by ${String(q.needed_by).slice(0, 10)}` : ''}</p>
+          <p className="text-xs text-ink-600">For {q.company || q.email} · asked “{q.request_text}” {q.max_price ? `(max ${q.max_price} ${q.currency_code}/unit)` : '(no price ceiling given)'}{q.needed_by ? ` · needed by ${String(q.needed_by).slice(0, 10)}` : ''}</p>
           <p>Price {q.unit_price.toFixed(2)}/unit · total {q.total.toFixed(2)} {q.currency_code} · our cost {q.unit_cost.toFixed(2)}/unit · margin {q.margin.toFixed(2)} · valid until {String(q.valid_until).slice(0, 10)}</p>
           {q.status === 'draft' && <div className="mt-2 flex gap-2"><button className="btn-primary" onClick={() => void post(`/admin/procurement/quotes/${q.id}/approve`)}>Approve and email buyer</button><button className="btn-ghost" onClick={() => void post(`/admin/procurement/quotes/${q.id}/decline`)}>Decline</button></div>}
         </li>))}</ul>}

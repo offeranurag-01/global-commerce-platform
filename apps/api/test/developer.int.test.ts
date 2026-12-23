@@ -130,11 +130,15 @@ describe('MCP server', () => {
     expect(sent).toHaveLength(1); expect(sent[0].to).toBe('buyer@co.test');
     const row = (await db.query(`SELECT kind, active, confirmed_at FROM shopping_requests WHERE email='buyer@co.test'`)).rows[0];
     expect(row).toMatchObject({ kind: 'business', active: false, confirmed_at: null });
+    // owner's rule holds through MCP too: no RFQ or watch for delivery to Pakistan or sanctioned countries
+    expect((await rpc('tools/call', { name: 'create_rfq', arguments: { email: 'pk@co.test', product: 'Mesh office chair', quantity: 20, country: 'pk' } })).body.result.isError).toBe(true);
+    expect((await rpc('tools/call', { name: 'create_price_watch', arguments: { email: 'ir@co.test', product: '4K monitor', max_price: 250, currency: 'usd', country: 'ir' } })).body.result.isError).toBe(true);
+    expect((await db.query(`SELECT count(*)::int n FROM shopping_requests WHERE email IN ('pk@co.test','ir@co.test')`)).rows[0].n).toBe(0);
     const w = (await rpc('tools/call', { name: 'create_price_watch', arguments: { email: 'shopper@co.test', product: '4K monitor', max_price: 250, currency: 'usd', brand: 'Dell', country: 'us', days: 60 } })).body.result;
     expect(w.isError).toBe(false); expect(w.structuredContent.status).toBe('confirmation_sent');
     expect((await db.query(`SELECT kind, source, brand, country_code, active FROM shopping_requests WHERE email='shopper@co.test'`)).rows[0]).toEqual({ kind: 'personal', source: 'api', brand: 'Dell', country_code: 'US', active: false });
 
     const metered = (await db.query(`SELECT endpoint, calls, errors FROM api_usage_daily d JOIN api_keys k ON k.id=d.key_id WHERE k.name='mcp' AND endpoint='MCP tools/call'`)).rows[0];
-    expect(metered).toMatchObject({ calls: 6, errors: 2 });
+    expect(metered).toMatchObject({ calls: 8, errors: 4 });
   });
 });
