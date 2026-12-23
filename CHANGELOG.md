@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.12.39 — 23 Dec 2026 — Buyer leads by proof of need; first emails split 50/50
+Migration 0083_buyer_need_evidence.
+- D22a Owner 23 Dec 04:44 UTC asked whether agents find companies buying now or only general contacts; 04:45 UTC: "Split 50 - 50 / May be some general information get us some deal in sometime". Every buyer lead now carries need_level: 'asked' (the buyer posted a requirement), 'awarded' (it just won a contract and must supply it) or 'general' (a company from open registers), plus need_product, need_quantity, need_source_url and need_seen_on. Contract winners are filled in (also backfilled from contract_awards).
+- A37 splits each day's first buyer emails 50/50: proven (asked or awarded) and general, alternating in each run; proven slots nobody can fill go to general, so no sending is lost. Countries keep taking turns in each half; caps, bounce hold and follow-ups unchanged.
+- 'Asked now' leads get an email naming the product, quantity, where we saw the requirement and when (campaign 'asked'); contract winners keep the award email.
+- Admin → Procurement shows leads, waiting, emailed today and replies by level; the daily report adds item 14 (found, first emails, replies per level, all-time reply rate).
+- No source fills 'asked' yet: free open-procurement requirement sources are the next step. Today's proven half is contract winners only.
+
 ## 0.12.38 — 23 Dec 2026 — Free business pages; new suppliers hear about buyers within 48 hours
 Migration 0082_business_pages.
 - D21z Owner 23 Dec 4:24 UTC: "Invite business to get registered with us and having a page for their business". Every verified business that ticks the box gets a free public page at /companies/<slug> (name, type, country, own website, what it sells and buys, where it ships, description, catalogue item names; never the contact name, email or phone). Directory at /companies with search by product and country; pages in the sitemap with Organization JSON-LD; "Request a quote" opens /rfq/new with the product filled in. Registration (/supplier) asks for consent (on by default, switch off any time in the portal) and "what your business buys"; copy says registration and the page are free.

@@ -565,6 +565,14 @@ export class SupplierAdminController {
         replies7d: await n(`SELECT count(*) n FROM outreach_log WHERE direction='in' AND buyer_prospect_id IS NOT NULL AND created_at > now() - interval '7 days'`),
         waiting: await n(`SELECT count(*) n FROM buyer_prospects WHERE status='prospect' AND contact_email IS NOT NULL`),
         byCountry: (await this.db.query(`SELECT country_code, count(*)::int prospects, count(*) FILTER (WHERE status<>'prospect')::int contacted FROM buyer_prospects GROUP BY 1 ORDER BY 2 DESC`)).rows,
+        // Owner 23 Dec: leads by what proves their need, and how each half of the 50/50 first-email split is doing.
+        byNeedLevel: (await this.db.query(`SELECT b.need_level level, count(*)::int leads,
+            count(*) FILTER (WHERE b.status='prospect' AND b.contact_email IS NOT NULL)::int waiting,
+            count(*) FILTER (WHERE b.created_at >= date_trunc('day', now()))::int found_today,
+            count(*) FILTER (WHERE EXISTS (SELECT 1 FROM outreach_log o WHERE o.buyer_prospect_id=b.id AND o.direction='out' AND o.status='sent' AND o.step=0 AND o.sent_at >= date_trunc('day', now())))::int emailed_today,
+            count(*) FILTER (WHERE EXISTS (SELECT 1 FROM outreach_log o WHERE o.buyer_prospect_id=b.id AND o.direction='out' AND o.status='sent' AND o.step=0))::int emailed,
+            count(*) FILTER (WHERE EXISTS (SELECT 1 FROM outreach_log o WHERE o.buyer_prospect_id=b.id AND o.direction='in'))::int replied
+          FROM buyer_prospects b GROUP BY 1 ORDER BY 1`)).rows,
         // Daily-tactic campaigns and their results (sends, replies, opt-outs, RFQs from the same company domain).
         campaigns: (await this.db.query(`SELECT value FROM system_settings WHERE key='buyer_campaigns'`)).rows[0]?.value ?? [],
         campaignStats: await buyerCampaignStats(this.db),

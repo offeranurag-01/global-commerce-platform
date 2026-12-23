@@ -175,6 +175,7 @@ export function Procurement() {
       {outreach.buyers.campaigns?.length > 0 && <div className="mt-2 text-xs text-ink-600"><p className="font-medium">Email campaigns (daily tactics; only the subject and opening of first emails change):</p>
         <ul className="mt-1 list-disc pl-5">{outreach.buyers.campaigns.map((c: Json) => { const st = outreach.buyers.campaignStats?.find((x: Json) => x.campaign === c.id);
           return <li key={c.id}>“{c.subject}” · {c.from} to {c.to} · {c.countries.join(', ')} · {c.segments.join(', ')} · {st ? `${st.sent} sent to ${st.prospects} companies, ${st.replies} replies, ${st.stops} opt-outs, ${st.rfqs} RFQs` : 'nothing sent yet'}</li>; })}</ul></div>}
+      {outreach.buyers.byNeedLevel?.length > 0 && <p className="mt-1 text-xs text-ink-600">Proof of need (first emails split 50/50, proven vs general): {outreach.buyers.byNeedLevel.map((r: Json) => `${({ asked: 'asked now', awarded: 'won a contract', general: 'general' } as Record<string, string>)[r.level] ?? r.level}: ${r.leads} leads, ${r.waiting} waiting, ${r.emailed_today} emailed today, ${r.replied} of ${r.emailed} replied`).join(' · ')}</p>}
       {outreach.buyers.byCountry?.length > 0 && <p className="mt-1 text-xs text-ink-600">By country: {outreach.buyers.byCountry.map((c: Json) => `${c.country_code} ${c.contacted}/${c.prospects}`).join(' · ')} (contacted/found)</p>}
     </section>}
     <section className="card">

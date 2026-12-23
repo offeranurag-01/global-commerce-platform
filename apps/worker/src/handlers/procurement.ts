@@ -223,6 +223,7 @@ export async function procurementReport(db: pg.Pool, p: { from: Date; to: Date }
       ((SELECT count(*) FROM buyer_prospects WHERE contact_email IS NOT NULL AND created_at >= $1 AND created_at < $2)
         + (SELECT count(*) FROM partner_prospects WHERE contact_email IS NOT NULL AND created_at >= $1 AND created_at < $2))::int fresh_addresses`, [p.from, p.to])).rows[0];
   const spread = await searchSpread(db, p.from, p.to);
+  const need = await needLevelStats(db, p.from, p.to);
   const lines = [
     'PROCUREMENT (your 17 Dec mandate). Real rows only; 0 means none recorded.',
     `  1. New qualified prospects: ${data.suppliersDiscovered} suppliers, ${data.programmesDiscovered} affiliate programmes (prospects, not partners); supplier registrations ${data.supplierRegistrations}, verified by you ${data.suppliersVerified}.`,
@@ -240,8 +241,9 @@ export async function procurementReport(db: pg.Pool, p: { from: Date; to: Date }
     `  11. Contact pipeline: crawled ${crawl.crawled} companies yesterday, published email found for ${crawl.found} (${pct(crawl.found, crawl.crawled)}); all time ${crawl.found_all} of ${crawl.crawled_all} (${pct(crawl.found_all, crawl.crawled_all)}), ${crawl.queued} still queued. Buyers contacted yesterday ${buyerSent}; ${buyerWaiting} buyer addresses waiting${buyerWaiting < 75 ? ' (STARVED: fewer addresses than one day of the ramp)' : ''}. Contract winners: ${aw.collected} new goods/works awards collected, ${aw.looked} winners looked up, ${aw.emails} published emails found, ${aw.waiting} awards waiting.`,
     `  12. Search breadth (all trades): new buyers yesterday came from ${breadth.buyer_industries} industries and named ${breadth.buyer_items} different items; new suppliers named ${breadth.supplier_items} different items. Fresh published addresses found: ${breadth.fresh_addresses} (owner floor: at least 1,000 a day${breadth.fresh_addresses < 1000 ? ', BELOW FLOOR' : ''}).`,
     spread.line,
+    need.line,
   ];
-  return { lines, data: { ...data, orders, aiUsd, experiments, blockers, gmvDay, gmvYear, contactPipeline: { ...crawl, buyerSent, buyerWaiting }, searchBreadth: breadth, searchSpread: spread.data } };
+  return { lines, data: { ...data, orders, aiUsd, experiments, blockers, gmvDay, gmvYear, contactPipeline: { ...crawl, buyerSent, buyerWaiting }, searchBreadth: breadth, searchSpread: spread.data, needLevels: need.data } };
 }
 
 /**
@@ -299,4 +301,23 @@ export async function searchSpread(db: AgentContext['db'], from: Date, to: Date)
   const line = `  13. Countries and trades (owner: the whole world, every trade except hazardous ones): ${part('searched', s, trades.searched)}; ${part('emailed', e, trades.emailed)}.`
     + (warn ? ` WARNING: one country is over half of yesterday's ${s.total >= 20 && s.topShare > 50 ? 'search' : 'emails'}; the search is too narrow.` : '');
   return { line, data: { searched: s, emailed: e, trades, warning: warn } };
+}
+
+/** Owner 23 Dec 04:44-04:45 UTC: buyer leads by what proves their need (asked now, won a contract, general company), and how
+ *  each half of the 50/50 split did: leads found, first emails, replies (replies counted on prospects first emailed in the window
+ *  or before, any time in the window). */
+export async function needLevelStats(db: AgentContext['db'], from: Date, to: Date) {
+  const rows = (await db.query(`SELECT l.level,
+      (SELECT count(*)::int FROM buyer_prospects b WHERE b.need_level=l.level AND b.audience='buyer' AND b.created_at >= $1 AND b.created_at < $2) found,
+      (SELECT count(*)::int FROM buyer_prospects b WHERE b.need_level=l.level AND b.status='prospect' AND b.contact_email IS NOT NULL) waiting,
+      (SELECT count(*)::int FROM outreach_log o JOIN buyer_prospects b ON b.id=o.buyer_prospect_id WHERE b.need_level=l.level AND o.direction='out' AND o.status='sent' AND o.step=0 AND o.sent_at >= $1 AND o.sent_at < $2) emailed,
+      (SELECT count(*)::int FROM outreach_log o JOIN buyer_prospects b ON b.id=o.buyer_prospect_id WHERE b.need_level=l.level AND o.direction='in' AND o.created_at >= $1 AND o.created_at < $2) replies,
+      (SELECT count(*)::int FROM outreach_log o JOIN buyer_prospects b ON b.id=o.buyer_prospect_id WHERE b.need_level=l.level AND o.direction='out' AND o.status='sent' AND o.step=0) emailed_all,
+      (SELECT count(DISTINCT b.id)::int FROM outreach_log o JOIN buyer_prospects b ON b.id=o.buyer_prospect_id WHERE b.need_level=l.level AND o.direction='in') replied_all
+    FROM (VALUES ('asked'), ('awarded'), ('general')) l(level)`, [from, to])).rows as { level: string; found: number; waiting: number; emailed: number; replies: number; emailed_all: number; replied_all: number }[];
+  const label: Record<string, string> = { asked: 'asked now', awarded: 'won a contract', general: 'general companies' };
+  const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 1000) / 10}%` : 'n/a');
+  const line = `  14. Buyer leads by proof of need (owner: 50/50 split of first emails, proven vs general): ${rows.map((r) =>
+    `${label[r.level]}: ${r.found} found, ${r.emailed} first emails, ${r.replies} replies yesterday (all time ${r.replied_all} of ${r.emailed_all} replied, ${pct(r.replied_all, r.emailed_all)}; ${r.waiting} waiting)`).join('; ')}.`;
+  return { line, data: rows };
 }
