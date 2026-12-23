@@ -337,6 +337,9 @@ describe('bounce reports suppress the failed address', () => {
     expect((await db.query(`SELECT reason FROM outreach_suppressions WHERE email='gone@deadco.example'`)).rows[0]?.reason).toBe('bounce');
     expect(await recordBounceReport(db, dsn('slow@busy.example', '4.7.1'))).toBeNull();
     expect(await recordBounceReport(db, dsn('stranger@else.example', '5.1.1'))).toBeNull();
+    // 23 Dec: a bounce for an email sent from the owner outbox is ours too.
+    await db.query(`INSERT INTO owner_outbox (to_email, subject, body, requested_by, status, sent_at) VALUES ('creator@blog.example','Hello there','A short hand-written note for the test.','test','sent',now())`);
+    expect(await recordBounceReport(db, dsn('creator@blog.example', '5.1.1'))).toBe('creator@blog.example');
   });
 
   it('23 Dec: reads "Unknown To address" and "access denied" reports, and leaves a full mailbox alone', async () => {

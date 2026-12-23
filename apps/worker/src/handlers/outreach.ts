@@ -300,7 +300,10 @@ export async function recordBounceReport(db: AgentContext['db'], source: string)
   if (/mailbox (is )?full|over ?quota|quota exceeded|insufficient storage|\b5\.2\.2\b/i.test(text)) return null;
   const permanent = /Status:\s*5\.|\b55[0-4]\b|user unknown|does not exist|no such user|mailbox unavailable|address rejected|unknown to address|address not found|access denied/i.test(text);
   if (!permanent) return null; // temporary (4.x.x) delays are retried by the mail server, not suppressed
-  const ours = (await db.query(`SELECT 1 FROM outreach_log WHERE lower(to_email)=$1 AND direction='out' LIMIT 1`, [addr])).rowCount;
+  // 23 Dec: hand-written emails from the owner outbox (creators, sales agents, supplier price asks) count as ours too;
+  // before this their bounces were ignored, so a dead address could be emailed again and never showed as bounced.
+  const ours = (await db.query(`SELECT 1 FROM outreach_log WHERE lower(to_email)=$1 AND direction='out'
+      UNION ALL SELECT 1 FROM owner_outbox WHERE lower(to_email)=$1 AND status='sent' LIMIT 1`, [addr])).rowCount;
   if (!ours) return null;
   await db.query(`INSERT INTO outreach_suppressions (email, reason) VALUES ($1,'bounce') ON CONFLICT DO NOTHING`, [addr]);
   return addr;
