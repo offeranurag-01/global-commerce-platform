@@ -35,7 +35,7 @@ describe('owner alerts', () => {
     expect(isAutoReply('Automatic reply: Re: sourcing')).toBe(true);
     expect(isAutoReply('Re: sourcing', 'I am out of the office until 4 January')).toBe(true);
     expect(isAutoReply('Re: sourcing', 'We need chairs')).toBe(false);
-    expect(draftReply({ kind: 'buyer', company: 'Acme', email: 'a@acme.test', subject: '', message: '' })).toMatch(/^Hello Acme team,[\s\S]*72 hours/);
+    expect(draftReply({ kind: 'buyer', company: 'Acme', email: 'a@acme.test', subject: '', message: '' })).toMatch(/^Hello Acme team,[\s\S]*within 24-48 hours/);
   });
 
   it('emails the owner once per real reply with the message and a draft, skipping auto-replies', async () => {
