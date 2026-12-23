@@ -6,7 +6,7 @@ import { processJob } from '../src/orchestrator.js';
 
 const DB = process.env.TEST_DATABASE_URL!;
 let db: pg.Pool;
-const base = { DATABASE_URL: DB, SITE_URL: 'https://buysense.test', CHRISTMAS_PROMO_UNTIL: '2099-01-01T00:00:00Z' };
+const base = { DATABASE_URL: DB, SITE_URL: 'https://buysense.test', CHRISTMAS_PROMO_UNTIL: '2099-01-01T00:00:00Z', SEASONAL_POSTS: 'on' };
 const run = (code: string, env: Record<string, string> = base) => processJob(db, env, { id: `x-${Math.random()}`, data: { agentCode: code, trigger: 'manual' }, attemptsMade: 0, opts: { attempts: 1 } } as never).then((r: any) => r.result ?? r);
 const adCalls: { url: string; body: string }[] = [];
 const fakeFetch = (async (url: string, init?: RequestInit) => {
@@ -111,5 +111,19 @@ describe('Christmas push', () => {
     const creative = adCalls.find((c) => c.url.endsWith('/adcreatives'))!;
     expect(creative.body).toMatch(/child_attachments/);
     expect((await db.query(`SELECT status, budget::float b FROM campaigns WHERE id=$1`, [b[0].id])).rows[0]).toEqual({ status: 'active', b: 0 });
+  });
+  it('by default (owner 23 Dec: stop those posts) there is no Christmas push, no New Year focus and no seasonal words', async () => {
+    const off = { DATABASE_URL: DB, SITE_URL: 'https://buysense.test', CHRISTMAS_PROMO_UNTIL: '2099-01-01T00:00:00Z',
+      DROPSHIPPING_ENABLED: 'true', PAYPAL_CLIENT_ID: 'id', PAYPAL_CLIENT_SECRET: 'secret', PAYPAL_ENV: 'live', PAYPAL_LIVE_ENABLED: 'true' };
+    await db.query(`DELETE FROM social_posts`);
+    await db.query(`UPDATE system_settings SET value = jsonb_build_object('slugSuffixes','["curtain"]'::jsonb,'campaign','a30-newyear','until','2099-01-01T00:00:00Z') WHERE key='a30_focus'`);
+    const r = await run('A30', off);
+    expect(r.christmas).toBeFalsy();
+    expect(r.adFocus ?? null).toBeNull();
+    const posts = (await db.query(`SELECT content FROM social_posts`)).rows.map((x) => JSON.stringify(x.content));
+    expect(posts.length).toBeGreaterThan(0);
+    for (const c of posts) { expect(c).not.toMatch(/new year|christmas|stocking|a30-newyear/i); }
+    await db.query(`UPDATE system_settings SET value = value || '{"until":"2000-01-01T00:00:00Z"}' WHERE key='a30_focus'`);
+    await db.query(`DELETE FROM social_posts`);
   });
 });

@@ -88,7 +88,13 @@ export const XMAS_COLLECTIONS = [
   { slug: 'gifts-under-50', title: 'Christmas gifts under $50', max: 50 },
   { slug: 'stocking-stuffers-under-25', title: 'Stocking stuffers under $25', max: 25 },
 ];
+/**
+ * Owner 23 Dec 2026 9:53 AM IST ("Let's stop those posts"): no Christmas or New Year posts. Seasonal copy, the Christmas
+ * push, the New Year ad focus and /christmas + /new-year page posts run only when SEASONAL_POSTS=on.
+ */
+export function seasonalPosts(ctx: AgentContext): boolean { return (ctx.env.SEASONAL_POSTS ?? 'off').toLowerCase() === 'on'; }
 export function christmasPromo(ctx: AgentContext): boolean {
+  if (!seasonalPosts(ctx)) return false;
   const until = ctx.env.CHRISTMAS_PROMO_UNTIL ?? '2026-12-23T00:00:00Z';
   if (until === 'off') return false;
   const d = new Date(until); return !Number.isNaN(d.getTime()) && ctx.now < d;
@@ -149,7 +155,7 @@ async function pagePost(ctx: AgentContext, auto: boolean): Promise<number> {
       const loc = m[1]!.match(/<loc>([^<]+)<\/loc>/)?.[1]; if (!loc) continue;
       const u = loc.replace(base, '');
       const t = Date.parse(m[1]!.match(/<lastmod>([^<]+)<\/lastmod>/)?.[1] ?? '') || 0;
-      if (/^\/(guides|christmas|new-year)\/[a-z0-9-]+$/.test(u) && !paths.includes(u)) found.push({ u, t });
+      if ((seasonalPosts(ctx) ? /^\/(guides|christmas|new-year)\/[a-z0-9-]+$/ : /^\/guides\/[a-z0-9-]+$/).test(u) && !paths.includes(u)) found.push({ u, t });
     }
     paths.push(...found.sort((a, b) => b.t - a.t).map((f) => f.u));
   } catch { /* the sitemap is best-effort; articles still work */ }
@@ -202,7 +208,8 @@ function copy(ctx: AgentContext, p: Record<string, any>, platform: string, focus
   const own = p.model === 'dropship' || p.model === 'print_on_demand';
   // Own (dropship/POD) items: honest timing, never "by Christmas" (supplier delivery is usually 7-15 days). Traffic thread 16 Dec.
   const ship = own ? ` Delivery: ${focus && !p.delivery_info ? focus.delivery.replace(/\.$/, '') : p.delivery_info ? String(p.delivery_info).replace(/\.$/, '').slice(0, 120) : 'estimate shown on the product page before you pay'}.` : '';
-  const angle = focus ? 'A New Year treat' : own ? (Math.floor(ctx.now.getTime() / 86400_000) % 2 ? 'A New Year gift' : 'Treat yourself') : '';
+  const seasonal = seasonalPosts(ctx);
+  const angle = focus && seasonal ? 'A New Year treat' : own ? (seasonal && Math.floor(ctx.now.getTime() / 86400_000) % 2 ? 'A New Year gift' : 'Treat yourself') : '';
   const text = own ? `${angle}: ${p.title}\n${money(p.price, p.cur)}, sold and shipped by BuySense.${ship} Order on BuySense.`
     : `${p.title}\n${money(p.price, p.cur)} at ${p.merchant ?? 'the seller'}.${deal} Compare offers and price history on BuySense.`;
   return { link, text: affiliate(p.model) ? `${text}\n${DISCLOSURE}` : text };
@@ -226,7 +233,7 @@ export const socialManager: AgentHandler = async (ctx) => {
   // Ad support (traffic thread 17 Dec): while system_settings.a30_focus is active, one of the carousel-ad products
   // (rotating daily) leads the own-product slot, even if posted recently, with its own utm_campaign.
   const focusCfg = (await ctx.db.query(`SELECT value FROM system_settings WHERE key='a30_focus'`)).rows[0]?.value as { slugSuffixes?: string[]; campaign?: string; until?: string; delivery?: string } | undefined;
-  const focusOn = !already && !!focusCfg?.slugSuffixes?.length && !!focusCfg.until && ctx.now < new Date(focusCfg.until) && selectPaymentProvider('US', ctx.flags, ctx.env).mode === 'live';
+  const focusOn = seasonalPosts(ctx) && !already && !!focusCfg?.slugSuffixes?.length && !!focusCfg.until && ctx.now < new Date(focusCfg.until) && selectPaymentProvider('US', ctx.flags, ctx.env).mode === 'live';
   const focusPick = focusOn ? await (async () => {
     const sfx = focusCfg!.slugSuffixes!;
     const want = sfx[Math.floor(ctx.now.getTime() / 86400_000) % sfx.length]!;
