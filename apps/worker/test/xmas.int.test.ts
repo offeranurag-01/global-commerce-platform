@@ -6,7 +6,7 @@ import { processJob } from '../src/orchestrator.js';
 
 const DB = process.env.TEST_DATABASE_URL!;
 let db: pg.Pool;
-const base = { DATABASE_URL: DB, SITE_URL: 'https://buysense.test', CHRISTMAS_PROMO_UNTIL: '2099-01-01T00:00:00Z', SEASONAL_POSTS: 'on' };
+const base = { DATABASE_URL: DB, SITE_URL: 'https://buysense.test', CHRISTMAS_PROMO_UNTIL: '2099-01-01T00:00:00Z', SEASONAL_POSTS: 'on', SOCIAL_PRODUCT_POSTS: 'on' };
 const run = (code: string, env: Record<string, string> = base) => processJob(db, env, { id: `x-${Math.random()}`, data: { agentCode: code, trigger: 'manual' }, attemptsMade: 0, opts: { attempts: 1 } } as never).then((r: any) => r.result ?? r);
 const adCalls: { url: string; body: string }[] = [];
 const fakeFetch = (async (url: string, init?: RequestInit) => {
@@ -123,6 +123,14 @@ describe('Christmas push', () => {
     const posts = (await db.query(`SELECT content FROM social_posts`)).rows.map((x) => JSON.stringify(x.content));
     expect(posts.length).toBeGreaterThan(0);
     for (const c of posts) { expect(c).not.toMatch(/new year|christmas|stocking|a30-newyear/i); }
+    // Owner 23 Dec: business tools instead of products: no product posts, up to 3 business pages a day, the 24-48 hour finder first.
+    expect(Number((await db.query(`SELECT count(*) n FROM social_posts WHERE product_id IS NOT NULL`)).rows[0].n)).toBe(0);
+    const pages = (await db.query(`SELECT DISTINCT content->>'page' p FROM social_posts`)).rows.map((x) => x.p).sort();
+    expect(pages).toEqual(['/rfq/analyse', '/rfq/new', '/supplier']);
+    const find = (await db.query(`SELECT content FROM social_posts WHERE content->>'page'='/rfq/new' AND platform='facebook'`)).rows[0].content;
+    expect(find.text).toMatch(/aim to send you matching sellers within 24-48 hours/);
+    expect(r.productPosts).toBe(false);
+    expect((await run('A30', off)).pagePosts).toBe(0); // the day's 3 are done
     await db.query(`UPDATE system_settings SET value = value || '{"until":"2000-01-01T00:00:00Z"}' WHERE key='a30_focus'`);
     await db.query(`DELETE FROM social_posts`);
   });

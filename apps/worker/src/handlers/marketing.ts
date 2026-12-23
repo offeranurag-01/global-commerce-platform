@@ -93,6 +93,12 @@ export const XMAS_COLLECTIONS = [
  * push, the New Year ad focus and /christmas + /new-year page posts run only when SEASONAL_POSTS=on.
  */
 export function seasonalPosts(ctx: AgentContext): boolean { return (ctx.env.SEASONAL_POSTS ?? 'off').toLowerCase() === 'on'; }
+/**
+ * Owner 23 Dec 2026 9:53 AM IST: "Instead post about our business tools / And also that we can find buyers or sellers within
+ * 24-48 hours". Automatic product posts (and product buying-guide posts) are paused; A30 posts business pages instead, up to
+ * SOCIAL_DAILY_PRODUCTS a day. SOCIAL_PRODUCT_POSTS=on brings product posts back.
+ */
+export function productPosts(ctx: AgentContext): boolean { return (ctx.env.SOCIAL_PRODUCT_POSTS ?? 'off').toLowerCase() === 'on'; }
 export function christmasPromo(ctx: AgentContext): boolean {
   if (!seasonalPosts(ctx)) return false;
   const until = ctx.env.CHRISTMAS_PROMO_UNTIL ?? '2026-12-23T00:00:00Z';
@@ -125,10 +131,13 @@ async function christmasPicks(ctx: AgentContext, limit: number, maxPrice = 50, s
  */
 /** Business pages A30 rotates through (owner's divisions plan, 17 Dec). Copy states only what the pages offer. */
 const B2B_PAGES = [
+  // Owner 23 Dec: "we can find buyers or sellers within 24-48 hours" (an aim, said as one; every request reaches the owner at once via A18).
+  { path: '/rfq/new', everyHours: 46, campaign: 'a30-b2b-find', image: '/ads/buyer-1080.png', title: 'Need a supplier? We aim to find one in 24-48 hours',
+    text: 'Looking for a supplier for anything: raw materials, machinery, parts, packaging, consumer goods, software or services?\nPost your requirement free. We search suppliers worldwide and aim to send you matching sellers within 24-48 hours. You decide; no obligation.' },
+  { path: '/supplier', everyHours: 46, campaign: 'a30-b2b-supplier', image: '/ads/supplier-1080.png', title: 'Looking for buyers? We aim to find them in 24-48 hours',
+    text: 'Manufacturers, exporters, wholesalers and service providers anywhere in the world: register free and tell us what you sell.\nWe search buyers worldwide and aim to send you matching buyer leads within 24-48 hours. No listing fee; any fee is agreed with you in writing before a deal.' },
   { path: '/rfq/analyse', everyHours: 70, campaign: 'a30-rfq', image: '/og-image-1200x630.png', title: 'Compare supplier quotes for free',
     text: 'Buying for your business? Paste 2-5 supplier quotes and see the total-cost maths (unit price, shipping, duties, fees) and the best offer.\nFree, and your quotes are not stored.' },
-  { path: '/supplier', everyHours: 94, campaign: 'a30-b2b-supplier', image: '/ads/supplier-1080.png', title: 'Sell to business buyers worldwide',
-    text: 'Manufacturers, wholesalers and distributors anywhere in the world: register free, get verified, then quote on buyer requests (RFQs).\nNo listing fee. Commission only on orders we arrange, agreed in writing.' },
   // Owner 21 Dec: lead with "post any requirement, get quotes" for every trade, so this page comes round every 2 days.
   { path: '/business', everyHours: 46, campaign: 'a30-b2b-business', image: '/ads/buyer-1080.png', title: 'Post what you need. Compare quotes.',
     text: 'Need anything for your business? Machinery, raw materials, industrial parts, software, AI tools, services or consumer goods: post the requirement, quantity, deadline and max price, then compare supplier quotes side by side on total cost, delivery, warranty and payment terms.\nFree to use.' },
@@ -142,9 +151,10 @@ const B2B_PAGES = [
   { path: '/widgets', everyHours: 94, campaign: 'a30-widgets', image: '/og-image-1200x630.png', title: 'Free shopping widgets for your website',
     text: 'Run a blog or website? Add free BuySense widgets: price comparison, product picks, a budget calculator, a supplier quote calculator and Price Watch sign-up.\nCopy, paste, done.' },
 ];
-async function pagePost(ctx: AgentContext, auto: boolean): Promise<number> {
-  const done = Number((await ctx.db.query(`SELECT count(*) n FROM social_posts WHERE created_by='A30' AND content ? 'page' AND created_at > now() - interval '20 hours'`)).rows[0].n);
-  if (done) return 0;
+async function pagePost(ctx: AgentContext, auto: boolean, maxPerDay = 1): Promise<number> {
+  const done = Number((await ctx.db.query(`SELECT count(DISTINCT content->>'page') n FROM social_posts WHERE created_by='A30' AND content ? 'page' AND created_at > now() - interval '20 hours'`)).rows[0].n);
+  if (done >= maxPerDay) return 0;
+  const productsOn = productPosts(ctx);
   const base = site(ctx);
   const paths: string[] = (await ctx.db.query(`SELECT '/articles/' || slug p FROM articles WHERE status='published' AND published_at > now() - interval '30 days' ORDER BY published_at DESC LIMIT 10`)).rows.map((r) => r.p);
   try {
@@ -163,7 +173,7 @@ async function pagePost(ctx: AgentContext, auto: boolean): Promise<number> {
   // through the business pages before guides; the quote tool (item 7) every 3 days, the others every 4. Worldwide copy, no numbers.
   const recent = new Map((await ctx.db.query(`SELECT content->>'page' p, max(created_at) t FROM social_posts WHERE created_by='A30' AND content->>'page' = ANY($1) GROUP BY 1`,
     [B2B_PAGES.map((b) => b.path)])).rows.map((r) => [r.p, new Date(r.t).getTime()]));
-  const due = B2B_PAGES.filter((b) => (recent.get(b.path) ?? 0) < ctx.now.getTime() - b.everyHours * 3600_000)
+  const due = B2B_PAGES.filter((b) => (recent.get(b.path) ?? 0) < ctx.now.getTime() - b.everyHours * (productsOn ? 1 : 0.5) * 3600_000)
     .sort((a, b) => (recent.get(a.path) ?? 0) - (recent.get(b.path) ?? 0))[0];
   if (due) {
     let n = 0;
@@ -176,6 +186,7 @@ async function pagePost(ctx: AgentContext, auto: boolean): Promise<number> {
     }
     if (n) return n;
   }
+  if (!productsOn) return 0; // business pages only while product posts are paused (guides are product buying guides)
   const posted = new Set((await ctx.db.query(`SELECT content->>'page' p FROM social_posts WHERE content ? 'page' AND created_at > now() - interval '30 days'`)).rows.map((r) => r.p));
   const path = paths.find((x) => !posted.has(x) && !B2B_PAGES.some((b) => b.path === x));
   if (!path) return 0;
@@ -223,7 +234,8 @@ export const socialManager: AgentHandler = async (ctx) => {
   // Owner decision 14 Dec 2026: auto-publish social posts (setting social_auto_publish, Admin → Marketing). Ads and email still need approval.
   const auto = (await ctx.db.query(`SELECT value FROM system_settings WHERE key='social_auto_publish'`)).rows[0]?.value === true;
   // Safety for automatic posts: only products that passed the keyword screen (or the owner's review), re-screened now, with disclosure.
-  const xmas = christmasPromo(ctx);
+  const productsOn = productPosts(ctx);
+  const xmas = productsOn && christmasPromo(ctx);
   const gifts = already || !xmas ? [] : await christmasPicks(ctx, perDay * 3);
   // Once shoppers can pay for real, one own product under $25 leads each day, also during the Christmas push
   // (Christmas-deadline slots stay with fast-shipping partner items). Traffic thread 16 Dec.
@@ -233,7 +245,7 @@ export const socialManager: AgentHandler = async (ctx) => {
   // Ad support (traffic thread 17 Dec): while system_settings.a30_focus is active, one of the carousel-ad products
   // (rotating daily) leads the own-product slot, even if posted recently, with its own utm_campaign.
   const focusCfg = (await ctx.db.query(`SELECT value FROM system_settings WHERE key='a30_focus'`)).rows[0]?.value as { slugSuffixes?: string[]; campaign?: string; until?: string; delivery?: string } | undefined;
-  const focusOn = seasonalPosts(ctx) && !already && !!focusCfg?.slugSuffixes?.length && !!focusCfg.until && ctx.now < new Date(focusCfg.until) && selectPaymentProvider('US', ctx.flags, ctx.env).mode === 'live';
+  const focusOn = productsOn && seasonalPosts(ctx) && !already && !!focusCfg?.slugSuffixes?.length && !!focusCfg.until && ctx.now < new Date(focusCfg.until) && selectPaymentProvider('US', ctx.flags, ctx.env).mode === 'live';
   const focusPick = focusOn ? await (async () => {
     const sfx = focusCfg!.slugSuffixes!;
     const want = sfx[Math.floor(ctx.now.getTime() / 86400_000) % sfx.length]!;
@@ -247,7 +259,7 @@ export const socialManager: AgentHandler = async (ctx) => {
   })() : null;
   const focus = focusPick ? { campaign: focusCfg!.campaign ?? 'a30-newyear', delivery: focusCfg!.delivery ?? 'usually 1-2 weeks' } : undefined;
   const lead = focusPick ? [focusPick] : ownLead;
-  const products = already ? [] : focusPick ? [focusPick, ...(gifts.length ? gifts : ownLead).filter((g) => g.id !== focusPick.id)].slice(0, perDay)
+  const products = already || !productsOn ? [] : focusPick ? [focusPick, ...(gifts.length ? gifts : ownLead).filter((g) => g.id !== focusPick.id)].slice(0, perDay)
     : gifts.length ? [...lead, ...gifts].slice(0, perDay)
     // Market first (owner: first sale in the US): products with an offer in DEFAULT_MARKET; other markets only if none are left.
     : await (async () => {
@@ -283,7 +295,8 @@ export const socialManager: AgentHandler = async (ctx) => {
       drafted++; if (auto) autoApproved++;
     }
   }
-  const pagePosts = already ? 0 : await pagePost(ctx, auto);
+  let pagePosts = 0;
+  if (!already) for (let i = 0; i < (productsOn ? 1 : Math.max(1, perDay)); i++) { const n = await pagePost(ctx, auto, productsOn ? 1 : Math.max(1, perDay)); if (!n) break; pagePosts += n; }
   drafted += pagePosts; if (auto) autoApproved += pagePosts;
   const videos = await ingestVideos(ctx, auto);
   drafted += videos; if (auto) autoApproved += videos;
@@ -293,7 +306,7 @@ export const socialManager: AgentHandler = async (ctx) => {
     reason: `New drafts for ${products.map((p) => p.title).join(', ')}. Nothing is posted until you approve it.`,
     recommendedResponse: 'Admin → Marketing: approve, edit or reject each post. Without platform tokens you can copy the text and post it yourself, then press "I posted it".',
     dedupeKey: `a30-drafts:${day(ctx.now)}` });
-  return { drafted, autoApproved, adFocus: focusPick?.slug ?? null, videoPosts: videos, collectionPosts, pagePosts, christmas: !!gifts.length, autoPublish: auto, products: products.length, waiting, expired: expired.rowCount ?? 0, platformsConnected: socialConfig(ctx.env) };
+  return { drafted, autoApproved, productPosts: productsOn, adFocus: focusPick?.slug ?? null, videoPosts: videos, collectionPosts, pagePosts, christmas: !!gifts.length, autoPublish: auto, products: products.length, waiting, expired: expired.rowCount ?? 0, platformsConnected: socialConfig(ctx.env) };
 };
 
 /**
