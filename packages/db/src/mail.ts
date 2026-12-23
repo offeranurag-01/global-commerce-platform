@@ -2,6 +2,7 @@ import nodemailer from 'nodemailer';
 import { promises as dns } from 'node:dns';
 import type pg from 'pg';
 import { emailHtml, emailPlainText } from './email-html.js';
+import { coldEmailBlockedByDomain } from '@gacp/core';
 
 /**
  * Outgoing email through the owner's SMTP mailbox (Hostinger by default).
@@ -20,7 +21,7 @@ export function smtpConfig(env: Record<string, string | undefined>): SmtpConfig 
 
 export type MailKind = 'selftest' | 'alert_confirm' | 'price_alert' | 'support_reply' | 'owner_report' | 'order_confirmation' | 'order_shipped' | 'order_update' | 'newsletter_confirm' | 'marketing' | 'referral' | 'account_code' | 'account_notice' | 'request_confirm' | 'request_match' | 'business_quote' | 'supplier_outreach' | 'supplier_notice' | 'rfq_quote' | 'buyer_outreach' | 'rfq_first_answer' | 'owner_message' | 'consultant_notice' | 'owner_alert';
 export interface MailInput { kind: MailKind; to: string; subject: string; text: string; replyTo?: string; relatedId?: string; listUnsubscribe?: string; cc?: string[]; plainOnly?: boolean }
-export type MailResult = { status: 'sent'; messageId: string } | { status: 'failed' | 'skipped'; error: string };
+export type MailResult = { status: 'sent'; messageId: string } | { status: 'failed' | 'skipped' | 'blocked'; error: string };
 
 type Transport = { sendMail(m: Record<string, unknown>): Promise<{ messageId: string }>; verify(): Promise<unknown> };
 let transportFactory: (c: SmtpConfig) => Transport = (c) =>
@@ -36,11 +37,19 @@ export function mailBodies(m: Pick<MailInput, 'text' | 'subject' | 'plainOnly'>)
 
 const oneLine = (s: string) => s.replace(/[\r\n]+/g, ' ').slice(0, 200);
 
+const COLD_KINDS = new Set(['buyer_outreach', 'supplier_outreach']);
+
 export async function sendMail(db: pg.Pool, env: Record<string, string | undefined>, m: MailInput): Promise<MailResult> {
   const c = smtpConfig(env);
   const log = async (status: string, id: string | null, error: string | null) =>
     db.query(`INSERT INTO email_log (kind, to_email, subject, status, provider_message_id, error, related_id) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
       [m.kind, m.to, oneLine(m.subject), status, id, error, m.relatedId ?? null]);
+  // 23 Dec: cold outreach never goes to a country-code domain we may not email (.de, .fr, .eu, .ch, .pk…), whatever
+  // country the prospect was saved with. One check here covers every agent that sends cold email.
+  if (COLD_KINDS.has(m.kind)) {
+    const blocked = coldEmailBlockedByDomain(m.to);
+    if (blocked) { await log('skipped', null, blocked); return { status: 'blocked', error: blocked }; }
+  }
   if (!c) { await log('skipped', null, 'SMTP not configured'); return { status: 'skipped', error: 'SMTP not configured' }; }
   const today = Number((await db.query(`SELECT count(*) n FROM email_log WHERE status='sent' AND sent_at > now() - interval '24 hours'`)).rows[0].n);
   if (today >= c.dailyLimit) { await log('skipped', null, 'daily send limit reached'); return { status: 'skipped', error: 'daily send limit reached' }; }

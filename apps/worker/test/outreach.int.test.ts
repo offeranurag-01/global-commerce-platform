@@ -269,7 +269,8 @@ describe('Send email from info@ (owner 19 Dec 2026: all emails from info@buysens
     // @ts-expect-error plain .mjs script without types
     const { ownerEmail } = await import('../../../scripts/send-owner-email.mjs');
     const base = { to: 'Ankit_ait@msn.com', cc: 'paperarizonadm@gmail.com, ankit_ait@msn.com', subject: 'Listing Paper Arizona on BuySense', body: 'Dear Ankitt ji,\nWe would like to list Paper Arizona on BuySense.' };
-    expect(ownerEmail(base).mail).toEqual({ to: 'ankit_ait@msn.com', cc: ['paperarizonadm@gmail.com'], subject: base.subject, body: base.body });
+    expect(ownerEmail(base).mail).toEqual({ to: 'ankit_ait@msn.com', cc: ['paperarizonadm@gmail.com'], subject: base.subject, body: base.body, priority: 'normal' });
+    expect(ownerEmail({ ...base, priority: 'urgent' }).error).toMatch(/priority/);
     expect(ownerEmail({ ...base, to: 'a@x.com,b@y.com' }).error).toMatch(/one email/);
     expect(ownerEmail({ ...base, subject: 'a\nb' }).error).toMatch(/one line/);
     expect(ownerEmail({ ...base, cc: 'a@x.com,b@x.com,c@x.com,d@x.com,e@x.com,f@x.com' }).error).toMatch(/up to 5/);
@@ -290,6 +291,16 @@ describe('Send email from info@ (owner 19 Dec 2026: all emails from info@buysens
     expect((await db.query(`SELECT status FROM owner_outbox WHERE to_email='ankit_ait@msn.com'`)).rows[0].status).toBe('sent');
     expect((await db.query(`SELECT kind FROM email_log WHERE to_email='ankit_ait@msn.com'`)).rows[0].kind).toBe('owner_message');
     expect(await sendOwnerOutbox(db as never, env)).toEqual({ sent: 0, failed: 0 });
+    // 23 Dec: replies and live-deal emails leave before older bulk invitations.
+    await db.query(`INSERT INTO owner_outbox (to_email, subject, body, requested_by, priority, created_at) VALUES
+      ('bulk@invite.test','Invitation','A bulk invitation queued first.','test','bulk', now() - interval '1 hour'),
+      ('deal@buyer.test','Your quote','A live deal email queued later.','test','deal', now()),
+      ('reply@buyer.test','Re: your question','An answer to someone who wrote to us.','test','reply', now())`);
+    sent.length = 0;
+    expect(await sendOwnerOutbox(db as never, env, 2)).toEqual({ sent: 2, failed: 0 });
+    expect(sent.map((m) => m.to)).toEqual(['reply@buyer.test', 'deal@buyer.test']);
+    const { ownerOutboxStatus } = await import('@gacp/db');
+    expect(await ownerOutboxStatus(db as never)).toMatchObject({ queued: 1, runsToClear: 1 });
   });
 });
 

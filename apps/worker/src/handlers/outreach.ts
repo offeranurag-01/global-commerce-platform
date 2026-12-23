@@ -237,8 +237,8 @@ export async function supplierOutreach(ctx: AgentContext, opts: { lookUp?: boole
   let sent = 0, failed = 0, noMx = 0, excluded = 0, withDemand = 0;
   for (const p of [...follow, ...fresh].slice(0, quota)) {
     const to = String(p.contact_email);
-    if (Number(p.next_step) === 0 && excludedTrade([p.name, ...(p.categories ?? [])].join(' '))) { excluded++; await ctx.db.query(`UPDATE partner_prospects SET status='not_suitable', updated_at=now() WHERE id=$1 AND status='prospect'`, [p.id]); continue; }
-    if (Number(p.next_step) === 0 && !(await domainAcceptsMail(to))) { noMx++; await ctx.db.query(`UPDATE partner_prospects SET status='not_suitable', updated_at=now() WHERE id=$1 AND status='prospect'`, [p.id]); continue; }
+    if (Number(p.next_step) === 0 && excludedTrade([p.name, ...(p.categories ?? [])].join(' '))) { excluded++; await ctx.db.query(`UPDATE partner_prospects SET status='not_suitable', updated_at=now() WHERE id=$1 AND status IN ('prospect','contacted')`, [p.id]); continue; }
+    if (Number(p.next_step) === 0 && !(await domainAcceptsMail(to))) { noMx++; await ctx.db.query(`UPDATE partner_prospects SET status='not_suitable', updated_at=now() WHERE id=$1 AND status IN ('prospect','contacted')`, [p.id]); continue; }
     const d = p.discovered_by === 'A37-rfq-match' ? null : need(p);
     if (d) withDemand++;
     const m = composeOutreach({ name: p.name, host: p.host, kind: p.kind, categories: p.categories ?? [], country_code: p.country_code, discovered_by: p.discovered_by }, Number(p.next_step), s, ctx.env, to, d);
@@ -249,6 +249,11 @@ export async function supplierOutreach(ctx: AgentContext, opts: { lookUp?: boole
       sent++;
       await ctx.db.query(`UPDATE outreach_log SET status='sent', sent_at=now() WHERE id=$1`, [log]);
       await ctx.db.query(`UPDATE partner_prospects SET status='contacted', last_contacted_at=now(), updated_at=now() WHERE id=$1 AND status IN ('prospect','contacted')`, [p.id]);
+    } else if (r.status === 'blocked') {
+      // 23 Dec: the address's own domain is in a country we may not cold-email (e.g. .de); never try this prospect again.
+      await ctx.db.query(`DELETE FROM outreach_log WHERE id=$1`, [log]);
+      await ctx.db.query(`UPDATE partner_prospects SET status='not_suitable', updated_at=now() WHERE id=$1 AND status IN ('prospect','contacted')`, [p.id]);
+      await ctx.log('info', 'cold email not sent: address domain country', { to, reason: r.error });
     } else if (r.status === 'skipped') {
       // The mailbox's 24-hour limit (or no SMTP): nothing was sent, so the prospect keeps its turn for the next run.
       await ctx.db.query(`DELETE FROM outreach_log WHERE id=$1`, [log]);

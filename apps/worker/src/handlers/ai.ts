@@ -9,6 +9,7 @@
  * Model output is treated as untrusted text: it is checked (A26) or only shown to the owner with its sources.
  */
 import { refillCandidates, WIKIDATA_MIN_QUEUED, crawlCandidates, ensureCountryAgents, crawlPaused } from './company-crawler.js';
+import { runIsolated } from '../isolated.js';
 import { rfqFirstAnswers } from './rfq-first-answer.js';
 import { llmComplete, llmConfigured, paidSearchMode, routinePaidSearch, PAID_SEARCH_OFF, parseJsonFromText, sendMail, smtpConfig } from '@gacp/db';
 import type { AgentContext, AgentHandler } from '../context.js';
@@ -272,10 +273,10 @@ export const partnershipMarketing: AgentHandler = async (ctx) => {
     const outreach = sendNow ? await supplierOutreach(ctx, { lookUp: false }).catch(async (e) => { await ctx.log('warn', 'supplier outreach failed', { error: (e as Error).message }); return { error: (e as Error).message }; }) : null;
     const buyers = sendNow ? await buyerOutreach(ctx, { send: true, discover: false }).catch(async (e) => { await ctx.log('warn', 'buyer outreach failed', { error: (e as Error).message }); return { error: (e as Error).message }; }) : null;
     if (await crawlPaused(ctx.db as never)) return { crawlOnly: true, outreach, buyers, crawlPaused: true };
-    const crawl = await crawlCandidates(ctx).catch(async (e) => { await ctx.log('warn', 'company crawl failed', { error: (e as Error).message }); return null; });
-    // Owner 22 Dec 16:09 UTC: every country every day, free. These runs also take 2 Wikidata pages (two more countries), so with
-    // the :20 run's 3 pages A37 reaches ~216 country pages a day, more than the 194 countries in the rotation.
-    const sourced = await refillCandidates(ctx, WIKIDATA_MIN_QUEUED, 2).catch(async (e) => { await ctx.log('warn', 'company source refill failed', { error: (e as Error).message }); return null; });
+    // 23 Dec: the crawl runs in its own thread with a memory ceiling (isolated.ts). Owner 22 Dec 16:09 UTC: every country
+    // every day, free; these runs also take 2 Wikidata pages, so with the :20 run's 3 pages A37 reaches ~216 country pages a day.
+    const heavy = await runIsolated(ctx, 'a37-crawl');
+    const { crawl = null, sourced = null } = heavy as { crawl?: unknown; sourced?: unknown };
     return { crawlOnly: true, outreach, buyers, crawl, sourced };
   }
   // Supplier outreach every run (hourly, US business hours); the weekly creator/blog research once a week (Tuesday from 21:00 UTC).

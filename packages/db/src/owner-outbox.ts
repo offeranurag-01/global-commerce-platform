@@ -6,9 +6,25 @@ import { sendMail } from './mail.js';
  * owner_outbox by the "Send email from info@" workflow, through the site mailer (info@buysense.online). A few per run;
  * the mailer's daily limit still applies. Opted-out addresses are never emailed.
  */
+/** 23 Dec: replies to people who wrote to us first, then live-deal emails, then the rest, then bulk invitations. */
+export const OUTBOX_PRIORITIES = ['reply', 'deal', 'normal', 'bulk'] as const;
+const OUTBOX_ORDER = `CASE priority WHEN 'reply' THEN 0 WHEN 'deal' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END, created_at`;
+
+/** Queue length and timing for Admin (23 Dec). */
+export async function ownerOutboxStatus(db: pg.Pool, perRun = 20) {
+  const q = (await db.query(`SELECT priority, count(*)::int n, min(created_at) oldest FROM owner_outbox WHERE status='queued' GROUP BY priority`)).rows as { priority: string; n: number; oldest: string }[];
+  const queued = q.reduce((a, r) => a + r.n, 0);
+  const last = (await db.query(`SELECT max(sent_at) last_sent, count(*) FILTER (WHERE sent_at > now() - interval '24 hours')::int sent24h,
+      count(*) FILTER (WHERE status='failed' AND created_at > now() - interval '24 hours')::int failed24h FROM owner_outbox`)).rows[0];
+  // A36 runs hourly at :45 and sends up to perRun; the last queued email leaves after ceil(queued / perRun) runs.
+  return { queued, byPriority: q, perRun, runsToClear: Math.ceil(queued / perRun), lastSentAt: last.last_sent, sent24h: last.sent24h, failed24h: last.failed24h };
+}
+
 export async function sendOwnerOutbox(db: pg.Pool, env: Record<string, string | undefined>, limit = 20): Promise<{ sent: number; failed: number }> {
   const rows = (await db.query(`UPDATE owner_outbox SET status='failed', error='sending' WHERE id IN (
-      SELECT id FROM owner_outbox WHERE status='queued' ORDER BY created_at LIMIT $1 FOR UPDATE SKIP LOCKED) RETURNING id, to_email, cc, subject, body`, [limit])).rows;
+      SELECT id FROM owner_outbox WHERE status='queued' ORDER BY ${OUTBOX_ORDER} LIMIT $1 FOR UPDATE SKIP LOCKED) RETURNING id, to_email, cc, subject, body, priority, created_at`, [limit])).rows
+    // RETURNING has no order of its own, so send in priority order here too.
+    .sort((a, b) => OUTBOX_PRIORITIES.indexOf(a.priority) - OUTBOX_PRIORITIES.indexOf(b.priority) || +new Date(a.created_at) - +new Date(b.created_at));
   let sent = 0, failed = 0;
   for (const r of rows) {
     const all = [r.to_email, ...(r.cc as string[])].map((e: string) => e.toLowerCase());
