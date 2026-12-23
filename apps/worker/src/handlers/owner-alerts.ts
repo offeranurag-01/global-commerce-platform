@@ -10,7 +10,13 @@ import type { AgentContext } from '../context.js';
 
 const MAX_PER_RUN = 25;      // a backlog (first run reads 14 days) arrives over a few runs, not as one burst
 const MAX_ATTEMPTS = 3;      // a failing send is retried on the next runs, then given up (it stays in Admin and the daily report)
-const AUTO_REPLY = /out of (the )?office|automatic reply|auto.?reply|autoreply|away from (the )?office|on (annual )?leave|vacation|undeliver|delivery status|returned mail|mail delivery/i;
+const AUTO_REPLY = new RegExp([
+  'out of (the )?office', '\\bOOO\\b', 'automatic reply', 'auto.?reply', 'autoreply', 'auto.?response', 'away from (the )?office', 'on (annual )?leave', 'vacation',
+  'undeliver', 'delivery status', 'returned mail', 'mail delivery',
+  // 23 Dec: helpdesk receipts, e.g. "A new ticket has been received [##206114##]".
+  'ticket (has been |was )?(received|created|opened|logged)', '(new|your) (support )?(ticket|case|request) (#|no\\.?|number|id:?)\\s*\\[?#?\\d', '\\[#+\\d+#+\\]',
+  '\\b(ticket|case|request) (#|id:?)\\s*\\d{3,}', 'we have received your (e-?mail|message|request|enquiry|inquiry)',
+].join('|'), 'i');
 
 function decodeQp(s: string): string {
   const bytes: number[] = [];

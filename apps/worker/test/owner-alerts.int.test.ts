@@ -35,6 +35,13 @@ describe('owner alerts', () => {
     expect(isAutoReply('Automatic reply: Re: sourcing')).toBe(true);
     expect(isAutoReply('Re: sourcing', 'I am out of the office until 4 January')).toBe(true);
     expect(isAutoReply('Re: sourcing', 'We need chairs')).toBe(false);
+    // 23 Dec: the two "buyer replies" in Admin were a helpdesk receipt and an OOO.
+    expect(isAutoReply('A new ticket has been received [##206114##] "Send us one invoice: we find it cheaper"')).toBe(true);
+    expect(isAutoReply("Robin's OOO Re: Free sourcing pilot: supplier quotes within 72 hours")).toBe(true);
+    expect(isAutoReply('Your request #48211 has been received')).toBe(true);
+    expect(isAutoReply('Re: your request 50 units of paper')).toBe(false);
+    expect(isAutoReply('Re: Free sourcing pilot')).toBe(false);
+    expect(isAutoReply('Not interested')).toBe(false);
     expect(draftReply({ kind: 'buyer', company: 'Acme', email: 'a@acme.test', subject: '', message: '' })).toMatch(/^Hello Acme team,[\s\S]*within 24-48 hours/);
   });
 
