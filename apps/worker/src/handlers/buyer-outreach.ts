@@ -20,8 +20,8 @@ import type { AgentContext } from '../context.js';
 import { a37AiShare, awardsWaiting } from './ai-share.js';
 import { demandTopics, EXPLORE } from './demand-topics.js';
 import { crawlCandidates, pageShowsEmail, refillCandidates, crawlPaused } from './company-crawler.js';
-import { awardEmail, collectAwards, resolveAwardWinners, type AwardInfo } from './contract-awards.js';
-import { collectOpenTenders, promoteOpenTenders } from './open-tenders.js';
+import { awardEmail, type AwardInfo } from './contract-awards.js';
+import { runIsolated } from '../isolated.js';
 import { TESTING_DAILY, TESTING_SQL_RE, testingEmail, testingFamily, type TestingFamily } from './testing-stream.js';
 import { domainAcceptsMail, sendRunsLeft, holdRamp, linearCap, mailboxRoom, rampHealthProblem, sentYesterday, streamHealth, THROTTLE, type LinearRamp, type RampHealth, type RampHold } from './ramp.js';
 import { acceptableContactEmail, dailyCap, type OutreachSettings } from './outreach.js';
@@ -396,12 +396,11 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean; d
   // 23 Dec: Admin can pause only the crawling/downloading part (it runs inside the website process); emails above keep going.
   if (await crawlPaused(ctx.db as never)) return { cap, sentToday: sentToday + sent, sent, failed, followUps: follow.length, crawlPaused: true };
   // 23 Dec: posted buyer requirements (open tenders) from open-licence sources become "asked now" leads.
-  const tenders = await collectOpenTenders(ctx).catch(async (e) => { await ctx.log('warn', 'open tenders failed', { error: (e as Error).message }); return null; });
-  const tenderLeads = await promoteOpenTenders(ctx).catch(async (e) => { await ctx.log('warn', 'open tender leads failed', { error: (e as Error).message }); return null; });
-  const awards = await collectAwards(ctx).catch(async (e) => { await ctx.log('warn', 'contract awards failed', { error: (e as Error).message }); return null; });
-  const winners = await resolveAwardWinners(ctx).catch(async (e) => { await ctx.log('warn', 'award winner lookup failed', { error: (e as Error).message }); return null; });
-  const refill = await refillCandidates(ctx).catch(async (e) => { await ctx.log('warn', 'company source refill failed', { error: (e as Error).message }); return { added: 0 }; });
-  const crawl = await crawlCandidates(ctx).catch(async (e) => { await ctx.log('warn', 'company crawl failed', { error: (e as Error).message }); return { crawled: 0, found: 0, buyers: 0, suppliers: 0, partners: 0 }; });
+  // 23 Dec: downloads and scans run in their own thread with a memory ceiling, so a huge page can't take the website down.
+  const heavy = await runIsolated(ctx, 'a37-discovery') as { tenders?: unknown; tenderLeads?: unknown; awards?: unknown; winners?: unknown; refill?: { added: number }; crawl?: { buyers: number } & Record<string, number> } & Record<string, unknown>;
+  const { tenders = null, tenderLeads = null, awards = null, winners = null } = heavy;
+  const refill = heavy.refill ?? { added: 0 };
+  const crawl = heavy.crawl ?? { crawled: 0, found: 0, buyers: 0, suppliers: 0, partners: 0, ...(heavy.error || heavy.stopped ? { isolatedProblem: 1 } : {}) };
   discovered = crawl.buyers;
   crawlStats = { ...crawl, sourced: refill.added };
   const st = await ctx.getState<{ lastBuyerDiscoveryAt?: string }>();
