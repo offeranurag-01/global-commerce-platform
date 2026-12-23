@@ -492,7 +492,35 @@ function Growth() {
     <div className="card"><h3 className="text-base">Featured on the homepage ({d.featured.length})</h3>
       <p className="text-xs text-ink-500">Chosen on real price drops, availability, listing quality and shopper interest. Commission is never used.</p>
       <ol className="mt-2 list-decimal pl-5 text-sm">{d.featured.map((f: Json) => <li key={f.slug}><a className="underline" href={`/p/${f.slug}`} target="_blank" rel="noreferrer">{f.title}</a>{f.deal_pct ? ` · ${f.deal_pct}% below 30-day high` : ''}</li>)}</ol></div>
+    <ShopFunnel />
     <ProductReview />
+  </div>);
+}
+
+/** Shop funnel (23 Dec): where shoppers stop between the product page and payment, with countries and searches. */
+function ShopFunnel() {
+  const [d, setD] = useState<Json>(null); const [days, setDays] = useState(30);
+  useEffect(() => { setD(null); void call(`/admin/funnel?days=${days}`).then((r) => r.ok && setD(r.data)); }, [days]);
+  if (!d) return <div className="card"><p className="text-sm text-ink-600">Loading shop funnel…</p></div>;
+  const steps: [string, number][] = [['Product page views', d.productViews], ['Buy now clicks', d.buyNowClicks], ['Checkout opened', d.checkoutOpens],
+    ['Checkout closed for their country', d.checkoutBlocked], ['Orders created (real)', d.orders.created], ['Paid', d.orders.paid]];
+  const list = (rows: Json[], k: string, v: string) => rows.length ? <ol className="mt-1 list-decimal pl-5 text-sm">{rows.map((r: Json, i: number) => <li key={i}>{r[k]} <span className="text-ink-500">({r[v]})</span></li>)}</ol> : <p className="text-sm text-ink-600">None.</p>;
+  return (<div className="card space-y-3">
+    <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-base">Shop funnel, last {d.days} days</h3>
+      <select className="rounded border px-2 py-1 text-sm" value={days} onChange={(e) => setDays(Number(e.target.value))}>{[7, 14, 30, 90].map((n) => <option key={n} value={n}>{n} days</option>)}</select></div>
+    <table className="w-full text-sm"><tbody>{steps.map(([k, v]) => <tr key={k} className="border-t border-ink-100"><td>{k}</td><td className="tabular text-right">{v}</td></tr>)}</tbody></table>
+    <p className="text-xs text-ink-500">{d.note} Our own test orders left out: {d.orders.ourOwnTestsLeftOut}. Unpaid real orders: {d.orders.unpaid}.</p>
+    <div className="grid gap-4 md:grid-cols-2">
+      <div><h4 className="text-sm font-semibold">Checkout closed, by country</h4>{list(d.checkoutBlockedByCountry, 'country_code', 'n')}</div>
+      <div><h4 className="text-sm font-semibold">Visits by country</h4>{list(d.visitsByCountry, 'country', 'visits')}</div>
+      <div><h4 className="text-sm font-semibold">Top searches</h4>{list(d.topSearches, 'query', 'n')}</div>
+      <div><h4 className="text-sm font-semibold">Searches with no results</h4>{list(d.zeroResultSearches, 'query', 'n')}</div>
+    </div>
+    <div><h4 className="text-sm font-semibold">Most viewed product pages</h4>
+      {d.topProducts.length ? <table className="mt-1 w-full text-sm"><thead><tr className="text-left"><th>Product</th><th>Views</th><th>Type</th><th>Price</th><th>Viewers’ countries</th></tr></thead><tbody>
+        {d.topProducts.map((p: Json) => <tr key={p.slug} className="border-t border-ink-100"><td><a className="underline" href={`/p/${p.slug}`} target="_blank" rel="noreferrer">{p.title ?? p.slug}</a></td>
+          <td className="tabular">{p.views}</td><td>{p.model === 'affiliate' ? 'partner' : p.model ?? '-'}</td><td className="tabular">{p.price != null ? `${p.currency} ${Number(p.price).toFixed(2)}` : '-'}</td>
+          <td className="text-xs">{Object.entries(p.countries ?? {}).map(([c, n]) => `${c} ${n}`).join(', ')}</td></tr>)}</tbody></table> : <p className="text-sm text-ink-600">None.</p>}</div>
   </div>);
 }
 

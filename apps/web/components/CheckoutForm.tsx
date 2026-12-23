@@ -1,8 +1,9 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { cleanTitle } from '@gacp/core';
 import { storedReferral } from './ReferralCapture';
 import { Icon } from '@/components/ui/Icon';
+import { countStep } from '@/components/product/BuyNowButton';
 
 interface Quote {
   title: string; slug: string; image: string | null; variant: string | null; model: string; currency: string;
@@ -58,6 +59,9 @@ export function CheckoutForm({ offerId, ownerTest = false, delivery, initialQty 
 
   useEffect(() => { const m = document.cookie.match(/(?:^|; )market=([A-Z]{2})/); if (m) setCountry(m[1]!); }, []);
   useEffect(() => { fetch(`/api/checkout/availability/${country}`).then((r) => r.json()).then(setAvail).catch(() => setAvail(null)); }, [country]);
+  // Cookie-free funnel count (23 Dec): one checkout open, or blocked for this country, per page load.
+  const counted = useRef(false);
+  useEffect(() => { if (!avail || counted.current || ownerTest) return; counted.current = true; countStep(avail.available ? 'checkout_open' : 'checkout_blocked', country); }, [avail, country, ownerTest]);
 
   useEffect(() => {
     const ctl = new AbortController();
@@ -73,7 +77,8 @@ export function CheckoutForm({ offerId, ownerTest = false, delivery, initialQty 
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_400px]"><div className="card space-y-2 self-start">
         <h2 className="text-lg">Direct checkout isn’t open for {country} yet</h2>
         <ul className="list-disc pl-5 text-sm text-ink-600">{avail.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
-        <p className="text-sm text-ink-600">You can still compare sellers on the product page and set a price alert.</p>
+        <p className="text-sm text-ink-600">You can still compare sellers on the product page and set a price alert, or ask us to find a seller who delivers to {country}.</p>
+        <a href="/assistant#find-it" className="btn-primary inline-flex">Find it for me in {country}</a>
       </div><div>{quote && <OrderSummary q={quote} delivery={delivery} />}</div></div>
     );
 
