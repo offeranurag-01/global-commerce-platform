@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Param, Post, Query, Req, UseGuards, BadRequestException, NotFoundException, ServiceUnavailableException, HttpCode } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { sendMail, smtpConfig, llmComplete, llmConfigured, LlmBudgetError } from '@gacp/db';
+import { sendMail, smtpConfig, llmComplete, llmConfigured, LlmBudgetError, recordWhatsappConsent } from '@gacp/db';
 import { DIVISION_CODES, compareQuotes, normaliseQuote, planBudget, PLANS, planStatus, FEE_SCHEDULES, currentFeeSchedule, upcomingFeeSchedule, API_BETA, type BudgetOption } from '@gacp/core';
 import type pg from 'pg';
 import { z } from 'zod';
@@ -10,6 +10,7 @@ import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
 import { searchTerms } from './public.controller.js';
 import { consultantForCode } from './consultant.controller.js';
+import { whatsappDigits } from '@gacp/core';
 
 /**
  * BuySense divisions, Phase 1 (owner 17 Dec 2026): early-access lists, RFQ / business purchase requests, AI quotation analysis,
@@ -68,9 +69,12 @@ export class DivisionsController {
       quantity: z.number().int().positive().max(10_000_000), maxUnitPrice: z.number().positive().max(10_000_000), currency: z.string().regex(/^[A-Z]{3}$/),
       neededBy: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), country: Country.optional(), company: z.string().trim().max(200).optional(),
       website: z.string().max(0).optional(), ref: z.string().max(20).optional(), // ref = consultant code (owner 21 Dec)
+      whatsapp: z.string().trim().max(24).optional(), whatsappConsent: z.boolean().optional(), // owner 23 Dec: optional, opt-in only
     }).safeParse(body);
     if (!p.success) throw new BadRequestException('Please give the product, quantity, the most you would pay per unit and a valid email.');
     const consultantId = await consultantForCode(this.db, p.data.ref);
+    const wa = p.data.whatsappConsent && p.data.whatsapp ? whatsappDigits(p.data.whatsapp) : null;
+    if (p.data.whatsappConsent && p.data.whatsapp && !wa) throw new BadRequestException('Please enter your WhatsApp number with the country code, for example +91 98765 43210.');
     if (!smtpConfig(process.env)) throw new ServiceUnavailableException('Requests are not available yet. Please check back soon.');
     const recent = Number((await this.db.query(`SELECT count(*) n FROM shopping_requests WHERE email=$1 AND created_at > now() - interval '24 hours'`, [p.data.email])).rows[0].n);
     if (recent >= 5) throw new BadRequestException('You already have 5 new requests today. Please try again tomorrow.');
@@ -80,6 +84,8 @@ export class DivisionsController {
     const id = (await this.db.query(`INSERT INTO shopping_requests (email, request_text, terms, max_price, currency_code, country_code, confirm_token, stop_token, kind, quantity, needed_by, company, details, expires_at, consultant_id)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'business',$9,$10,$11,$12, now() + interval '30 days',$13) RETURNING id`,
       [p.data.email, p.data.product, terms, p.data.maxUnitPrice, p.data.currency, p.data.country ?? null, confirm, stop, p.data.quantity, p.data.neededBy ?? null, p.data.company || null, p.data.details || null, consultantId])).rows[0].id;
+    // Owner 23 Dec: WhatsApp contact only with the ticked opt-in; the number alone is never kept.
+    if (wa) await recordWhatsappConsent(this.db, { phone: wa, email: p.data.email, source: 'rfq', sourceId: String(id) });
     const text = ['Request for quotation (BuySense RFQ)', ...(consultantId ? [`Via consultant code: ${String(p.data.ref).toUpperCase()}`] : []), `Company: ${p.data.company || '-'}`, `Product: ${p.data.product}`, `Quantity: ${p.data.quantity}`,
       `Max per unit: ${p.data.maxUnitPrice} ${p.data.currency}`, `Needed by: ${p.data.neededBy || '-'}`, `Deliver to: ${p.data.country || '-'}`, '', p.data.details || ''].join('\n');
     const enq = (await this.db.query(`INSERT INTO customer_enquiries (email, subject, body) VALUES ($1,$2,$3) RETURNING id`, [p.data.email, `RFQ: ${p.data.quantity} × ${p.data.product.slice(0, 100)}`, text])).rows[0].id;

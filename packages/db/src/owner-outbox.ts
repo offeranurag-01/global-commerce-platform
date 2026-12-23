@@ -6,7 +6,7 @@ import { sendMail } from './mail.js';
  * owner_outbox by the "Send email from info@" workflow, through the site mailer (info@buysense.online). A few per run;
  * the mailer's daily limit still applies. Opted-out addresses are never emailed.
  */
-export async function sendOwnerOutbox(db: pg.Pool, env: Record<string, string | undefined>, limit = 5): Promise<{ sent: number; failed: number }> {
+export async function sendOwnerOutbox(db: pg.Pool, env: Record<string, string | undefined>, limit = 20): Promise<{ sent: number; failed: number }> {
   const rows = (await db.query(`UPDATE owner_outbox SET status='failed', error='sending' WHERE id IN (
       SELECT id FROM owner_outbox WHERE status='queued' ORDER BY created_at LIMIT $1 FOR UPDATE SKIP LOCKED) RETURNING id, to_email, cc, subject, body`, [limit])).rows;
   let sent = 0, failed = 0;

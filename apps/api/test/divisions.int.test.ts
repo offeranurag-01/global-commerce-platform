@@ -148,6 +148,17 @@ describe('divisions Phase 1', () => {
       expect(q).toMatchObject({ kind: 'business', quantity: 25, company: 'Acme Ltd', active: false });
       expect(sent[0].text).toContain(`/api/requests/confirm?token=${q.confirm_token}`);
       expect(sent[0].text).toMatch(/never buy or accept a quote/);
+      // WhatsApp (owner 23 Dec): kept only with the tick, with the wording; a bad number is refused before anything is stored.
+      expect((await db.query(`SELECT count(*)::int n FROM whatsapp_consents`)).rows[0].n).toBe(0);
+      const before = (await db.query(`SELECT count(*)::int n FROM shopping_requests`)).rows[0].n;
+      await request(http).post('/rfq').send({ ...body, whatsapp: '12', whatsappConsent: true }).expect(400);
+      expect((await db.query(`SELECT count(*)::int n FROM shopping_requests`)).rows[0].n).toBe(before);
+      await request(http).post('/rfq').send({ ...body, email: 'wa1@biz.test', whatsapp: '+91 98765 43210' }).expect(201); // no tick: number not kept
+      const w = await request(http).post('/rfq').send({ ...body, email: 'wa2@biz.test', whatsapp: '+91 98765 43210', whatsappConsent: true }).expect(201);
+      const c = (await db.query(`SELECT phone, email, source, source_id, wording, withdrawn_at FROM whatsapp_consents`)).rows;
+      expect(c).toEqual([{ phone: '919876543210', email: 'wa2@biz.test', source: 'rfq', source_id: String(w.body.id), wording: expect.stringMatching(/replying STOP/), withdrawn_at: null }]);
+      const { withdrawWhatsappConsent } = await import('@gacp/db');
+      expect(await withdrawWhatsappConsent(db, '+919876543210')).toBe(1);
       const e = (await db.query(`SELECT subject FROM customer_enquiries WHERE email='buyer@biz.test'`)).rows[0];
       expect(e.subject).toBe('RFQ: 25 × ergonomic office chair');
       expect((await db.query(`SELECT 1 FROM agent_tasks WHERE agent_code='A41' AND created_by='api'`)).rowCount).toBeGreaterThan(0);

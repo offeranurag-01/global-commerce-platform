@@ -7,7 +7,7 @@ import { financeSummary, catalogueCounts, trafficSummary, agentSummary, ownerAct
   cuelinksConfig, cuelinksPing, cuelinksCampaigns, cuelinksConvert, cuelinksTransactionsSince, markCuelinksIntegrated, CUELINKS_LINK_HOSTS,
   awinConfig, awinJoinedProgrammes, syncAwinProgrammes, awinFeedList, syncAwinFeeds, awinRecentTransactions,
   admitadConfig, admitadToken, admitadWebsite, admitadGrantedScopes, admitadConnectedProgrammes, syncAdmitadProgrammes, admitadActions,
-  SUPPLIERS, supplierItems, ensureSupplierFeed, type SupplierCode, shippingDryRun } from '@gacp/db';
+  SUPPLIERS, supplierItems, ensureSupplierFeed, type SupplierCode, shippingDryRun, withdrawWhatsappConsent } from '@gacp/db';
 import { parseCommissionReport, flagsFromEnv, MODULE_FLAGS } from '@gacp/core';
 import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
@@ -415,7 +415,7 @@ export class AdminController {
     const noResults = await q(`SELECT lower(query) query, count(*)::int n FROM search_history WHERE searched_at >= ${since} AND coalesce(results,0) = 0 GROUP BY 1 ORDER BY 2 DESC LIMIT 20`);
     const step = (k: string) => steps.find((x) => x.step === k)?.n ?? 0;
     return { days, productViews: views.product_views, productViewsFromOutside: views.product_views_external,
-      buyNowClicks: step('buy_now_click'), checkoutOpens: step('checkout_open'), checkoutBlocked: step('checkout_blocked'), checkoutBlockedByCountry: blocked,
+      buyNowClicks: step('buy_now_click'), checkoutOpens: step('checkout_open'), checkoutBlocked: step('checkout_blocked'), whatsappClicks: step('whatsapp_click'), checkoutBlockedByCountry: blocked,
       checkoutPageViews: checkoutPage.n, orders: { ...orders, ourOwnTestsLeftOut: testOrders.n }, topProducts, visitsByCountry: countries,
       topSearches: searches, zeroResultSearches: noResults,
       note: 'Buy now, checkout open and blocked counts start on 23 Dec 2026. Page views are cookie-free server counts with known bots removed.' };
@@ -445,6 +445,24 @@ export class AdminController {
   @Get('shipping-dry-run')
   async shippingDryRunResult() {
     return (await this.db.query(`SELECT value, updated_at FROM system_settings WHERE key='shipping_dry_run'`)).rows[0] ?? { value: null };
+  }
+
+  /** WhatsApp opt-ins (owner 23 Dec): counts only; message a number first only while its consent is live. */
+  @Get('whatsapp')
+  async whatsappConsents() {
+    const r = (await this.db.query(`SELECT source, count(*) FILTER (WHERE withdrawn_at IS NULL)::int live, count(*) FILTER (WHERE withdrawn_at IS NOT NULL)::int withdrawn
+      FROM whatsapp_consents GROUP BY source ORDER BY source`)).rows;
+    return { bySource: r, number: process.env.WHATSAPP_NUMBER ? 'set in WHATSAPP_NUMBER' : 'default (owner number from 23 Dec)' };
+  }
+
+  /** Records an opt-out (the person replied STOP or asked by email). */
+  @Post('whatsapp/opt-out') @HttpCode(200)
+  async whatsappOptOut(@Body() body: unknown, @Req() req: AReq) {
+    const p = z.object({ phone: z.string().trim().min(6).max(24) }).safeParse(body);
+    if (!p.success) throw new BadRequestException();
+    const n = await withdrawWhatsappConsent(this.db, p.data.phone);
+    await audit(this.db, req.user.id, 'whatsapp_opt_out', 'whatsapp_consents', undefined, { withdrawn: n }, req.ip);
+    return { withdrawn: n };
   }
 
   /** A61 Growth: this week's targets (from real data) and the agent's latest picks and suggestions. */

@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api, day, money } from './api';
 import { CountrySelect, CountryMultiSelect } from '../ui/CountryPicker';
+import { WHATSAPP_CONSENT_TEXT } from '@gacp/core';
 
 /** Supplier portal: register → owner verification → catalogue upload, open RFQs and quotes. Everything shown is real data. */
 
@@ -116,7 +117,7 @@ function Register({ email, onDone }: { email: string; onDone: () => void }) {
     setBusy(true);
     try {
       await api('supplier/register', { body: { company: s('company'), contactName: s('contactName'), website: s('website'), country: s('country'), phone: s('phone'), kind: s('kind'),
-        categories: list(s('categories')), shipsTo: list(s('shipsTo')), description: s('description'), buys: list(s('buys')), publicPage: f.get('publicPage') === 'on', acceptTerms: f.get('acceptTerms') === 'on' } });
+        categories: list(s('categories')), shipsTo: list(s('shipsTo')), description: s('description'), buys: list(s('buys')), publicPage: f.get('publicPage') === 'on', whatsappConsent: f.get('whatsappConsent') === 'on', acceptTerms: f.get('acceptTerms') === 'on' } });
       onDone();
     } catch (e2) { setErr((e2 as Error).message); } finally { setBusy(false); }
   }
@@ -127,7 +128,7 @@ function Register({ email, onDone }: { email: string; onDone: () => void }) {
       <label className="text-sm">Company name<input name="company" required minLength={2} maxLength={200} className="input mt-1" /></label>
       <label className="text-sm">Contact name<input name="contactName" required maxLength={120} className="input mt-1" /></label>
       <label className="text-sm">Website<input name="website" type="url" placeholder="https://" className="input mt-1" /></label>
-      <label className="text-sm">Phone (optional)<input name="phone" className="input mt-1" /></label>
+      <label className="text-sm">Phone or WhatsApp, with country code (optional)<input name="phone" type="tel" placeholder="+91 98765 43210" className="input mt-1" /></label>
       <CountrySelect name="country" label="Country" defaultValue="US" required />
       <label className="text-sm">Business type<select name="kind" className="input mt-1">{KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
       <label className="text-sm">Categories (comma separated)<input name="categories" placeholder="office furniture, lighting" className="input mt-1" /></label>
@@ -136,6 +137,8 @@ function Register({ email, onDone }: { email: string; onDone: () => void }) {
       <label className="text-sm sm:col-span-2">About your business (optional)<textarea name="description" maxLength={2000} rows={3} className="input mt-1" /></label>
       <label className="flex items-start gap-2 text-sm sm:col-span-2"><input type="checkbox" name="publicPage" defaultChecked className="mt-1" />
         <span><strong>Give my business a free public page</strong> on BuySense (company name, country, website, what we sell and buy, catalogue item names). It goes live once we have verified you. Your contact name, email and phone are never shown. You can switch it off any time.</span></label>
+      <label className="flex items-start gap-2 text-sm sm:col-span-2"><input type="checkbox" name="whatsappConsent" className="mt-1" />
+        <span>{WHATSAPP_CONSENT_TEXT}</span></label>
       <label className="flex items-start gap-2 text-sm sm:col-span-2"><input type="checkbox" name="acceptTerms" required className="mt-1" />
         <span>I confirm the details are true, that I may quote for this business, and that quotes I send are real offers valid until the date I give. BuySense earns a commission only on completed orders it arranges, under the supplier terms you accept before quoting.</span></label>
       {err && <p role="alert" className="text-sm text-danger sm:col-span-2">{err}</p>}

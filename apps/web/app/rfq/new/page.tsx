@@ -3,6 +3,7 @@ import { RfqForm } from '@/components/divisions/RfqForm';
 import { PageHero } from '@/components/ui/PageHero';
 import { Icon } from '@/components/ui/Icon';
 import { MatestBand } from '@/components/partners/MatestBand';
+import { WhatsAppButton } from '@/components/WhatsAppButton';
 
 export const metadata = { title: 'Post a request for quotation (RFQ)', description: 'Tell BuySense what your business needs, how many and by when. We start searching suppliers worldwide right away and email you what we have found within 24-48 hours. Free for buyers.', alternates: { canonical: '/rfq/new' } };
 
@@ -13,6 +14,11 @@ export default function NewRfq() {
       <div className="container-page grid gap-8 py-10 lg:grid-cols-[1fr_340px]">
         <RfqForm />
         <aside className="space-y-4">
+          <div className="panel">
+            <h2 className="text-base">Prefer WhatsApp?</h2>
+            <p className="mt-1 text-sm text-ink-600">Tell us the product, quantity and delivery country in a chat instead.</p>
+            <WhatsAppButton kind="buy" className="mt-3 w-full" />
+          </div>
           <div className="panel">
             <h2 className="text-base">Are you overpaying?</h2>
             <p className="mt-1 text-sm text-ink-600">Paste or upload one quote or invoice. We show any cheaper offer we really have, and you can ask suppliers to beat your price in one click.</p>

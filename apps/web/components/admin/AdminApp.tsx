@@ -503,7 +503,7 @@ function ShopFunnel() {
   useEffect(() => { setD(null); void call(`/admin/funnel?days=${days}`).then((r) => r.ok && setD(r.data)); }, [days]);
   if (!d) return <div className="card"><p className="text-sm text-ink-600">Loading shop funnel…</p></div>;
   const steps: [string, number][] = [['Product page views', d.productViews], ['Buy now clicks', d.buyNowClicks], ['Checkout opened', d.checkoutOpens],
-    ['Checkout closed for their country', d.checkoutBlocked], ['Orders created (real)', d.orders.created], ['Paid', d.orders.paid]];
+    ['Checkout closed for their country', d.checkoutBlocked], ['Chat on WhatsApp clicks (all pages)', d.whatsappClicks ?? 0], ['Orders created (real)', d.orders.created], ['Paid', d.orders.paid]];
   const list = (rows: Json[], k: string, v: string) => rows.length ? <ol className="mt-1 list-decimal pl-5 text-sm">{rows.map((r: Json, i: number) => <li key={i}>{r[k]} <span className="text-ink-500">({r[v]})</span></li>)}</ol> : <p className="text-sm text-ink-600">None.</p>;
   return (<div className="card space-y-3">
     <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-base">Shop funnel, last {d.days} days</h3>

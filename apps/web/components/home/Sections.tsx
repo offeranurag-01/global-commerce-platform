@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { DIVISIONS } from '@gacp/core';
 import { Icon, type IconName, CATEGORY_ICON } from '@/components/ui/Icon';
 import { StatusBadge } from '@/components/divisions/StatusBadge';
+import { WhatsAppButton } from '@/components/WhatsAppButton';
 
 export function SectionHead({ eyebrow, title, lead, href, linkText = 'See all' }: { eyebrow?: string; title: string; lead?: React.ReactNode; href?: string; linkText?: string }) {
   return (
@@ -89,6 +90,7 @@ export function BusinessBand() {
           <div className="mt-6 flex flex-wrap gap-3">
             <Link href="/rfq/new" className="btn-primary btn-lg bg-teal-500 text-ink-950 hover:bg-teal-400">Request quotations</Link>
             <Link href="/supplier" className="btn-on-dark btn-lg">Become a supplier</Link>
+            <WhatsAppButton kind="buy" className="btn-lg" />
           </div>
         </div>
         <ul className="grid gap-3 text-sm">
