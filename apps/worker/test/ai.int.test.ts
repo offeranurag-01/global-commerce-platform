@@ -46,6 +46,23 @@ describe('AI agents', () => {
     expect((await db.query(`SELECT status FROM articles`)).rows[0].status).toBe('published');
   });
 
+  it('A25 answers an open Search Console query first, with products that match it, and marks the query used (24 Dec)', async () => {
+    const cat = (await db.query(`SELECT id FROM categories WHERE id NOT IN (SELECT category_id FROM products WHERE category_id IS NOT NULL) ORDER BY slug LIMIT 1`)).rows[0].id;
+    for (const s of ['steel bottle 1', 'steel bottle 2', 'steel bottle 3', 'plastic cup 1']) {
+      const p = (await db.query(`INSERT INTO products (slug, title, product_type, status, category_id) VALUES ($1,$2,'physical','active',$3) RETURNING id`, [s.replace(/ /g, '-'), s, cat])).rows[0].id;
+      await db.query(`INSERT INTO offers (product_id, model, country_code, currency_code, price, status, source_merchant, source_product_id) VALUES ($1,'affiliate','US','USD',20,'active','Shop',$2)`, [p, s]);
+    }
+    await db.query(`INSERT INTO search_queries (query, clicks, impressions, ctr, position, period_start, period_end, opportunity, opportunity_score)
+      VALUES ('best steel bottle', 0, 90, 0, 12, current_date - 28, current_date - 1, 'page_two', 18), ('unrelated thing', 0, 500, 0, 12, current_date - 28, current_date - 1, 'page_two', 99)`);
+    requests.length = 0;
+    reply = msg(`# Steel bottles\n\n${words(420)}`);
+    const r = await run('A25');
+    expect(r).toMatchObject({ written: 1, topic: 'best steel bottle', topicFrom: 'search_console' });
+    expect(requests[0].messages[0].content).toContain('Readers searched for "best steel bottle"');
+    expect(requests[0].messages[0].content.indexOf('steel bottle')).toBeLessThan(requests[0].messages[0].content.indexOf('plastic cup'));
+    expect((await db.query(`SELECT persistent_state->'usedQueries' u FROM agent_definitions WHERE code='A25'`)).rows[0].u).toHaveProperty('best steel bottle');
+  });
+
   it('A20 keeps only suppliers whose site appeared in the search results, saves them as prospects with evidence and tells the owner', async () => {
     reply = msg('```json\n{"items":[{"name":"RealSupplier","url":"https://www.realsupplier.com/api","kind":"wholesaler","country":"us","api":"https://realsupplier.com/docs","commission":"n/a","what":"Wholesale with API","howToJoin":"Sign up form"},{"name":"Made Up","url":"https://invented.example","what":"x","howToJoin":"z"}]}\n```',
       { searches: 3, content: [{ type: 'web_search_tool_result', content: [{ type: 'web_search_result', url: 'https://realsupplier.com/', title: 'RealSupplier' }] }] });
