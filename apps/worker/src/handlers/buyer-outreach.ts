@@ -83,7 +83,8 @@ export function composeBuyerOutreach(p: { name: string; audience?: string; needs
   const stop = `${site(env)}/api/outreach/stop?e=${encodeURIComponent(to)}&t=${outreachStopToken(env, to)}`;
   const host = site(env).replace(/^https?:\/\//, '');
   // Owner 19 Dec: formatted HTML (bold highlights, gaps, a button) with plain-text fallback; markup in email-html.ts.
-  const footer = `\n\n--\n${s.signature}\nBuySense · info@buysense.online · ${host}\n${s.postalAddress}\n\nIf this isn't useful, reply "stop" or use this link and we won't write again: ${stop}`;
+  // Owner 23 Dec: one line about free registration and the free business page in the emails we already send.
+  const footer = `\n\nRegistering your business on BuySense is free and includes your own business page: ${site(env)}/supplier\n\n--\n${s.signature}\nBuySense · info@buysense.online · ${host}\n${s.postalAddress}\n\nIf this isn't useful, reply "stop" or use this link and we won't write again: ${stop}`;
   const rfqButton = `[[Send your request (free)|${site(env)}/rfq/new]]`;
   const intro = `We found your company on your website. This is a one-off introduction from an early-stage company.`;
   // Owner 19 Dec 21:10 UTC: a clean message, in a few lines: what we do for them, what we want from them.

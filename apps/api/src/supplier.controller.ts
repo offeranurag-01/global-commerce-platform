@@ -39,8 +39,15 @@ const Register = z.object({
   categories: z.array(z.string().trim().min(1).max(60)).max(20).default([]),
   shipsTo: z.array(Country).max(250).default([]),
   description: z.string().trim().max(2000).optional(),
+  /** Owner 23 Dec: what the business buys (any company can be a buyer too) and consent to a free public page. */
+  buys: z.array(z.string().trim().min(1).max(60)).max(20).default([]),
+  publicPage: z.boolean().default(false),
   acceptTerms: z.literal(true, 'Please confirm the supplier terms.'),
 });
+
+/** The public page address: company name in words plus 6 characters of the account id (stable, unique). */
+export const pageSlug = (company: string, id: string) =>
+  `${company.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'company'}-${id.replace(/-/g, '').slice(0, 6)}`;
 
 const Quote = z.object({
   unitPrice: z.number().positive().max(10_000_000), quantity: z.number().int().positive().max(10_000_000),
@@ -87,7 +94,7 @@ export class SupplierController {
   async me(@Req() req: Request) {
     const u = await this.user(req);
     const s = (await this.db.query(`SELECT id, company, website, country_code, contact_name, phone, kind, categories, ships_to, description, status, status_note, shop_listing, shop_synced_at, shop_sync_result, rfq_alerts, created_at,
-      catalog_feed_url, catalog_feed_synced_at, catalog_feed_result,
+      catalog_feed_url, catalog_feed_synced_at, catalog_feed_result, public_page, page_slug, buys,
       terms_version, terms_accepted_at, rfq_rate::float, business_rate::float
       FROM supplier_accounts WHERE user_id=$1`, [u.id])).rows[0] ?? null;
     const counts = s ? (await this.db.query(`SELECT (SELECT count(*)::int FROM supplier_catalog_items WHERE supplier_id=$1) items,
@@ -125,20 +132,26 @@ export class SupplierController {
     const d = p.data;
     const host = d.website ? new URL(d.website).hostname.replace(/^www\./, '').toLowerCase() : null;
     const prospect = host ? (await this.db.query(`SELECT id FROM partner_prospects WHERE host=$1`, [host])).rows[0]?.id ?? null : null;
-    const r = await this.db.query(`INSERT INTO supplier_accounts (user_id, company, website, country_code, contact_name, phone, kind, categories, ships_to, description, prospect_id)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+    const r = await this.db.query(`INSERT INTO supplier_accounts (user_id, company, website, country_code, contact_name, phone, kind, categories, ships_to, description, prospect_id, buys, public_page)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
       ON CONFLICT (user_id) DO UPDATE SET company=EXCLUDED.company, website=EXCLUDED.website, country_code=EXCLUDED.country_code, contact_name=EXCLUDED.contact_name,
         phone=EXCLUDED.phone, kind=EXCLUDED.kind, categories=EXCLUDED.categories, ships_to=EXCLUDED.ships_to, description=EXCLUDED.description,
-        prospect_id=coalesce(supplier_accounts.prospect_id, EXCLUDED.prospect_id), updated_at=now()
+        prospect_id=coalesce(supplier_accounts.prospect_id, EXCLUDED.prospect_id), buys=EXCLUDED.buys, public_page=EXCLUDED.public_page, updated_at=now()
       RETURNING id, status, (xmax = 0) created`,
-      [u.id, d.company, d.website || null, d.country, d.contactName, d.phone || null, d.kind, d.categories, d.shipsTo, d.description || null, prospect]);
+      [u.id, d.company, d.website || null, d.country, d.contactName, d.phone || null, d.kind, d.categories, d.shipsTo, d.description || null, prospect, d.buys, d.publicPage]);
     const row = r.rows[0];
+    await this.db.query(`UPDATE supplier_accounts SET page_slug=$2 WHERE id=$1 AND page_slug IS NULL`, [row.id, pageSlug(d.company, row.id)]);
     if (row.created) {
       if (prospect) await this.db.query(`UPDATE partner_prospects SET status='applied', updated_at=now() WHERE id=$1 AND status IN ('prospect','contacted','replied')`, [prospect]);
       await ownerAction(this.db, { kind: 'authorisation', service: 'suppliers', dedupeKey: `supplier-verify-${row.id}`,
         title: `Verify new supplier: ${d.company} (${d.country})`,
         reason: `${d.company} registered as a ${d.kind.replace(/_/g, ' ')} supplier (${d.website || 'no website'}; ${u.email}). Unverified suppliers cannot see RFQs or quote.`,
         recommended: 'Check the website, business address and contact, then press Verify (with a note of what you checked) or Reject in Admin → Procurement → Suppliers.' });
+      // Owner 23 Dec (coordinator): tell the owner at once that a business waits for Verify (the page and quoting start after it).
+      const owner = (process.env.OWNER_REPORT_EMAIL ?? process.env.ADMIN_BOOTSTRAP_EMAIL ?? '').trim();
+      if (owner && smtpConfig(process.env)) await sendMail(this.db, process.env, { kind: 'owner_alert', to: owner, relatedId: `supplier-verify:${row.id}`,
+        subject: `New business to verify: ${d.company} (${d.country})`.slice(0, 150),
+        text: `**${d.company}** (${d.country}) registered as a ${d.kind.replace(/_/g, ' ')}.\n\nWebsite: ${d.website || 'none given'}\nSells: ${d.categories.join(', ') || 'not stated'}\nBuys: ${d.buys.join(', ') || 'not stated'}\nPublic page: ${d.publicPage ? 'yes, after you verify' : 'not wanted'}\n\nCheck the website and business details, then press Verify or Reject in Admin → Procurement → Suppliers. Until then it cannot quote and its page stays hidden. It gets its first buyer matches by email within the hour either way.` });
       // Owner 19 Dec 2026: confirm the registration by email (from the site's own address, info@).
       if (smtpConfig(process.env)) await sendMail(this.db, process.env, { kind: 'supplier_notice', to: u.email, relatedId: row.id,
         subject: `${brand()}: thank you for registering ${d.company}`,
@@ -219,6 +232,44 @@ export class SupplierController {
     if (!p.success) throw new BadRequestException();
     await this.db.query(`UPDATE supplier_accounts SET rfq_alerts=$2, updated_at=now() WHERE id=$1`, [s.id, p.data.on]);
     return { ok: true, rfqAlerts: p.data.on };
+  }
+
+  /**
+   * Public business pages (owner 23 Dec): verified businesses that switched their page on. Only public facts: name, type,
+   * country, own website, what it sells and buys, where it ships, its description and catalogue item titles. Never the
+   * contact name, email or phone.
+   */
+  @Get('companies')
+  async companies(@Query('q') q?: string, @Query('country') country?: string) {
+    const words = String(q ?? '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3).slice(0, 6);
+    const cc = /^[A-Za-z]{2}$/.test(String(country ?? '')) ? String(country).toUpperCase() : null;
+    const rows = (await this.db.query(`SELECT page_slug slug, company, kind, country_code, categories, buys FROM supplier_accounts
+        WHERE status='verified' AND public_page AND page_slug IS NOT NULL AND ($1::char(2) IS NULL OR country_code=$1)
+          AND ($2 = '' OR to_tsvector('simple', company || ' ' || array_to_string(categories,' ') || ' ' || array_to_string(buys,' ') || ' ' || coalesce(description,'')) @@ to_tsquery('simple', $2))
+        ORDER BY decided_at DESC NULLS LAST, company LIMIT 500`, [cc, words.map((w) => `${w}:*`).join(' & ')])).rows;
+    return { companies: rows };
+  }
+
+  @Get('companies/:slug')
+  async company(@Param('slug') slug: string) {
+    if (!/^[a-z0-9-]{3,80}$/.test(slug)) throw new NotFoundException();
+    const c = (await this.db.query(`SELECT id, page_slug slug, company, kind, country_code, website, categories, buys, ships_to, description, decided_at verified_at, updated_at
+        FROM supplier_accounts WHERE page_slug=$1 AND status='verified' AND public_page`, [slug])).rows[0];
+    if (!c) throw new NotFoundException();
+    const items = (await this.db.query(`SELECT title FROM supplier_catalog_items WHERE supplier_id=$1 ORDER BY updated_at DESC LIMIT 30`, [c.id])).rows.map((r) => r.title as string);
+    const { id: _id, ...pub } = c;
+    return { ...pub, items };
+  }
+
+  /** The business's free public page: on/off (its consent) and what it buys. Shown only once the company is verified. */
+  @Put('supplier/page') @HttpCode(200) @Throttle(FORM_LIMIT)
+  async setPage(@Body() body: unknown, @Req() req: Request) {
+    const { s } = await this.supplier(req);
+    const p = z.object({ on: z.boolean(), buys: z.array(z.string().trim().min(1).max(60)).max(20).optional() }).safeParse(body);
+    if (!p.success) throw new BadRequestException();
+    const r = (await this.db.query(`UPDATE supplier_accounts SET public_page=$2, buys=coalesce($3, buys), page_slug=coalesce(page_slug, $4), updated_at=now() WHERE id=$1 RETURNING page_slug, public_page, buys`,
+      [s.id, p.data.on, p.data.buys ?? null, pageSlug(s.company, s.id)])).rows[0];
+    return { ok: true, publicPage: r.public_page, slug: r.page_slug, buys: r.buys };
   }
 
   @Get('supplier/catalog')

@@ -6,7 +6,7 @@ import { CountrySelect, CountryMultiSelect } from '../ui/CountryPicker';
 
 /** Supplier portal: register → owner verification → catalogue upload, open RFQs and quotes. Everything shown is real data. */
 
-type Supplier = { id: string; company: string; website: string | null; country_code: string; contact_name: string; kind: string; categories: string[]; ships_to: string[];
+type Supplier = { public_page?: boolean; page_slug?: string | null; buys?: string[]; id: string; company: string; website: string | null; country_code: string; contact_name: string; kind: string; categories: string[]; ships_to: string[];
   status: 'pending' | 'verified' | 'rejected' | 'suspended'; status_note: string | null; created_at: string; shop_listing?: 'on' | 'off'; rfq_alerts?: boolean;
   shop_sync_result?: { listed: number; skippedCount?: number } | null;
   catalog_feed_url?: string | null; catalog_feed_synced_at?: string | null; catalog_feed_result?: FeedResult | null };
@@ -81,10 +81,28 @@ export function SupplierPortal() {
             Email me new requests for quotation that match what I sell (at most one email a day)
           </label>)}
       </div>
+      {(s.status === 'pending' || s.status === 'verified') && <PageCard s={s} onDone={load} />}
       {(s.status === 'pending' || s.status === 'verified') && me.terms && <TermsCard terms={me.terms} onDone={load} />}
       {s.status === 'verified' && <OpenRfqs canQuote={!!me.terms?.accepted} perRequest={!!me.terms?.rfqFeePerRequest} />}
       {(s.status === 'pending' || s.status === 'verified') && <Catalogue shopOn={s.status === 'verified' && s.shop_listing === 'on'} feed={{ url: s.catalog_feed_url ?? null, at: s.catalog_feed_synced_at ?? null, result: s.catalog_feed_result ?? null }} />}
       <MyQuotes />
+    </div>
+  );
+}
+
+function PageCard({ s, onDone }: { s: Supplier; onDone: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const live = s.status === 'verified' && s.public_page && s.page_slug;
+  async function toggle(on: boolean) { setBusy(true); try { await api('supplier/page', { method: 'PUT', body: { on } }); onDone(); } finally { setBusy(false); } }
+  return (
+    <div className="card">
+      <h2 className="text-lg">Your free business page</h2>
+      <p className="mt-1 text-sm text-ink-600">Name, country, website, what you sell and buy, and catalogue item names. Never your contact name, email or phone.</p>
+      <label className="mt-3 flex items-center gap-2 text-sm">
+        <input type="checkbox" disabled={busy} checked={!!s.public_page} onChange={(e) => void toggle(e.target.checked)} />
+        Show my business page{s.status !== 'verified' ? ' (it goes live once we have verified your company)' : ''}
+      </label>
+      {live && <p className="mt-2 text-sm">Live at <a className="underline" href={`/companies/${s.page_slug}`}>/companies/{s.page_slug}</a></p>}
     </div>
   );
 }
@@ -98,7 +116,7 @@ function Register({ email, onDone }: { email: string; onDone: () => void }) {
     setBusy(true);
     try {
       await api('supplier/register', { body: { company: s('company'), contactName: s('contactName'), website: s('website'), country: s('country'), phone: s('phone'), kind: s('kind'),
-        categories: list(s('categories')), shipsTo: list(s('shipsTo')), description: s('description'), acceptTerms: f.get('acceptTerms') === 'on' } });
+        categories: list(s('categories')), shipsTo: list(s('shipsTo')), description: s('description'), buys: list(s('buys')), publicPage: f.get('publicPage') === 'on', acceptTerms: f.get('acceptTerms') === 'on' } });
       onDone();
     } catch (e2) { setErr((e2 as Error).message); } finally { setBusy(false); }
   }
@@ -114,7 +132,10 @@ function Register({ email, onDone }: { email: string; onDone: () => void }) {
       <label className="text-sm">Business type<select name="kind" className="input mt-1">{KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
       <label className="text-sm">Categories (comma separated)<input name="categories" placeholder="office furniture, lighting" className="input mt-1" /></label>
       <CountryMultiSelect name="shipsTo" label="Countries you ship to" />
+      <label className="text-sm sm:col-span-2">What your business buys (optional, comma separated)<input name="buys" placeholder="raw materials, packaging, machinery" className="input mt-1" /></label>
       <label className="text-sm sm:col-span-2">About your business (optional)<textarea name="description" maxLength={2000} rows={3} className="input mt-1" /></label>
+      <label className="flex items-start gap-2 text-sm sm:col-span-2"><input type="checkbox" name="publicPage" defaultChecked className="mt-1" />
+        <span><strong>Give my business a free public page</strong> on BuySense (company name, country, website, what we sell and buy, catalogue item names). It goes live once we have verified you. Your contact name, email and phone are never shown. You can switch it off any time.</span></label>
       <label className="flex items-start gap-2 text-sm sm:col-span-2"><input type="checkbox" name="acceptTerms" required className="mt-1" />
         <span>I confirm the details are true, that I may quote for this business, and that quotes I send are real offers valid until the date I give. BuySense earns a commission only on completed orders it arranges, under the supplier terms you accept before quoting.</span></label>
       {err && <p role="alert" className="text-sm text-danger sm:col-span-2">{err}</p>}

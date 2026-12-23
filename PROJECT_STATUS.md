@@ -1,5 +1,8 @@
 # Project status
 
+## 23 Dec 2026 — 0.12.38 business pages (migration 0082)
+- /companies directory and /companies/<slug> pages for verified businesses that opt in; new suppliers emailed matching buyer requests and likely buyers within the hour (or "nothing yet"); owner alerted to verify; one line in outreach emails.
+
 ## 22 Dec 2026 — 0.12.37 free sources first (no migration)
 - PAID_AI_SEARCH = fallback (default) / off / on. Routine paid searches off; paid only when free sources found nothing (buyer reply, RFQ, countries without a free source), inside the daily AI cap (owner: USD 2 a day in all until the first order; hard stop is the build thread's change). Free contact and contract-winner lookups (crawler, Wikidata). A63 unchanged.
 

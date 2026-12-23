@@ -68,7 +68,8 @@ export function composeOutreach(p: { name: string; host: string; kind: string; c
   const what = p.categories.length ? p.categories.slice(0, 3).join(', ') : (KIND_WORD[p.kind] ?? 'products');
   const stop = `${site(env)}/api/outreach/stop?e=${encodeURIComponent(to)}&t=${outreachStopToken(env, to)}`;
   // Owner 19 Dec: formatted HTML (bold highlights, gaps, a button) with plain-text fallback; markup in email-html.ts.
-  const footer = `\n\n--\n${s.signature}\nBuySense · info@buysense.online · ${site(env).replace(/^https?:\/\//, '')}\n${s.postalAddress}\n\nIf you'd rather not hear from us, reply "stop" or use this link and we won't contact you again: ${stop}`;
+  // Owner 23 Dec: one line about free registration and the free business page in the emails we already send.
+  const footer = `\n\nRegistering on BuySense is free and includes your own business page: ${site(env)}/supplier\n\n--\n${s.signature}\nBuySense · info@buysense.online · ${site(env).replace(/^https?:\/\//, '')}\n${s.postalAddress}\n\nIf you'd rather not hear from us, reply "stop" or use this link and we won't contact you again: ${stop}`;
   const host = site(env).replace(/^https?:\/\//, '');
   const join = `[[Register as a supplier (free)|${site(env)}/supplier]]`;
   const early = `We found you on your website (${p.host}). We're an early-stage business. We aren't making any commitment or order with this email.`;
