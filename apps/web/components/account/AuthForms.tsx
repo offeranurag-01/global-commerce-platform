@@ -3,16 +3,14 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { COUNTRIES } from '@gacp/core';
+import { formFetch, formErrorMessage } from '@/lib/form-errors';
 
 /** Buyer sign-in, sign-up and forgot-password forms. Every path ends with a 6-digit code emailed to the buyer. */
 
 export async function post(path: string, body: unknown, method = 'POST') {
-  const res = await fetch(`/api/account/${path}`, { method, headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify(body) });
+  const res = await formFetch(`/api/account/${path}`, { method, headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify(body) });
   const data = await res.json().catch(() => null);
-  if (!res.ok) {
-    const m = data?.message;
-    throw new Error(typeof m === 'string' ? m : Array.isArray(m) ? m.join(' ') : res.status === 429 ? 'Too many tries. Please wait a minute.' : 'Something went wrong. Please try again.');
-  }
+  if (!res.ok) throw new Error(formErrorMessage(res.status, data));
   return data;
 }
 
