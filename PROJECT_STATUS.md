@@ -1,5 +1,8 @@
 # Project status
 
+## 23 Dec 2026 — 0.12.39 proof of need, 50/50 split (migration 0083)
+- Buyer leads carry need_level asked/awarded/general with product, quantity, source link and date; first emails 50/50 proven vs general (unused proven slots to general); report item 14 and Admin by level. 'Asked' has no feed yet (next: open-procurement requirement sources).
+
 ## 23 Dec 2026 — 0.12.38 business pages (migration 0082)
 - /companies directory and /companies/<slug> pages for verified businesses that opt in; new suppliers emailed matching buyer requests and likely buyers within the hour (or "nothing yet"); owner alerted to verify; one line in outreach emails.
 

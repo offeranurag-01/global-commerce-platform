@@ -205,8 +205,10 @@ export async function resolveAwardWinners(ctx: AgentContext, limit = 8): Promise
     const country = r.winner_country ?? null;
     if (!canEmailCountry(country)) { await ctx.db.query(`UPDATE contract_awards SET status='skipped', note='country not emailed', website=$2, host=$3 WHERE id=$1`, [r.id, website, host]); continue; }
     if (await alreadyContacted(ctx, host, email)) { await ctx.db.query(`UPDATE contract_awards SET status='skipped', note='already contacted or listed', website=$2, host=$3 WHERE id=$1`, [r.id, website, host]); continue; }
-    const p = await ctx.db.query(`INSERT INTO buyer_prospects (name, website, host, country_code, segment, needs, contact_email, contact_source, discovered_by, audience, award_id)
-      VALUES ($1,$2,$3,$4,'contract winners',$5,$6,$7,'A37-award','buyer',$8) ON CONFLICT (host) DO NOTHING RETURNING id`, [r.winner_name, website, host, country, [clean(r.title, 80)], email, page, r.id]);
+    const p = await ctx.db.query(`INSERT INTO buyer_prospects (name, website, host, country_code, segment, needs, contact_email, contact_source, discovered_by, audience, award_id,
+        need_level, need_product, need_source_url, need_seen_on)
+      VALUES ($1,$2,$3,$4,'contract winners',$5,$6,$7,'A37-award','buyer',$8,'awarded',$9,$10,$11) ON CONFLICT (host) DO NOTHING RETURNING id`,
+      [r.winner_name, website, host, country, [clean(r.title, 80)], email, page, r.id, clean(r.title, 200), r.notice_url ?? null, r.awarded_on ?? null]);
     if (p.rowCount) { prospects++; await ctx.db.query(`UPDATE contract_awards SET status='prospect', website=$2, host=$3, buyer_prospect_id=$4 WHERE id=$1`, [r.id, website, host, p.rows[0].id]); }
     else await ctx.db.query(`UPDATE contract_awards SET status='skipped', note='already a prospect', website=$2, host=$3 WHERE id=$1`, [r.id, website, host]);
   }

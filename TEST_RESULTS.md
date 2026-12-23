@@ -1,5 +1,8 @@
 # Test results
 
+## 23 Dec 2026 — 0.12.39 Proof of need, 50/50 split
+- Local (Postgres 16): worker 255/255 (new buyer-need-split: share maths, asked email, alternating half/half with countries in turn, shortfall to general, item 14, migration columns), api 116/116, web tsc clean. Live split not yet measured.
+
 ## 23 Dec 2026 — 0.12.38 Business pages
 - Local (Postgres 16): new api business-pages (2) and worker supplier-welcome (1) pass; full suites below in the PR. Live pages not yet checked.
 
