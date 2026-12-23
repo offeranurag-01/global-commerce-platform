@@ -17,7 +17,7 @@ import { Readable } from 'node:stream';
 import { createInterface } from 'node:readline';
 import { canEmailCountry, parseCountry, excludedTrade } from '@gacp/core';
 import type { AgentContext } from '../context.js';
-import { crawlerGet } from './company-crawler.js';
+import { crawlerGet, crawlerFetchStubbed } from './company-crawler.js';
 
 export interface OpenTender {
   source: string; externalId: string; country: string | null; buyerName: string | null; title: string; category: string | null; trade: string | null;
@@ -81,11 +81,13 @@ export function parseContractsFinderTenders(d: any, now: Date): OpenTender[] {
 }
 
 let registryFetch: (url: string) => Promise<Readable | null> = async (url) => {
-  const r = await fetch(url, { headers: { 'User-Agent': 'BuySenseBot/1.0 (+https://buysense.online/bot)' }, redirect: 'follow' });
+  if (crawlerFetchStubbed) return null; // tests: never download real registry files (CI has network; 23 Dec timeout)
+  const r = await fetch(url, { headers: { 'User-Agent': 'BuySenseBot/1.0 (+https://buysense.online/bot)' }, redirect: 'follow', signal: AbortSignal.timeout(120_000) });
   if (!r.ok || !r.body) return null;
   return Readable.fromWeb(r.body as never);
 };
-export function setRegistryFetchForTests(f: typeof registryFetch | null) { if (f) registryFetch = f; }
+const realRegistryFetch = registryFetch;
+export function setRegistryFetchForTests(f: typeof registryFetch | null) { registryFetch = f ?? realRegistryFetch; }
 
 /** One registry publication's current-year file (gzipped JSON lines), read as a stream with a line cap; open tenders only. */
 export async function readRegistryPublication(id: number, country: string, now: Date, maxLines = 200_000): Promise<OpenTender[]> {

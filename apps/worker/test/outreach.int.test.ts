@@ -68,6 +68,8 @@ describe('supplier outreach rules', () => {
     expect(m.text).toContain('Shashwatek Innovations Pvt Ltd, Lucknow');
     expect(m.text).toContain(`t=${outreachStopToken(env, 'sales@acme.com')}`);
     expect(m.text).not.toMatch(/partner(ed)? with|our partner/i);
+    // Owner 23 Dec 07:45 UTC: an invitation to message us on WhatsApp (we never message anyone on WhatsApp first).
+    expect(m.text).toContain('Prefer WhatsApp? Message us: https://wa.me/919151554418?text=');
     expect(composeOutreach({ name: 'Acme', host: 'acme.com', kind: 'wholesaler', categories: [] }, 2, s, env, 'sales@acme.com').text).toContain('last follow-up');
   });
   it('a seller matched to a real RFQ hears about that buyer enquiry (demand first, owner 21 Dec 16:36 UTC)', () => {

@@ -10,6 +10,7 @@
  *   header and the company's postal address (CAN-SPAM). It never calls the prospect a partner.
  * - Daily cap from system_settings.supplier_outreach (ramp); each hourly run sends a share of what is left.
  */
+import { whatsappLink, WHATSAPP_SUPPLY_TEXT } from '@gacp/core';
 import { plainCategories } from './naics.js';
 import { a37AiShare, awardsWaiting } from './ai-share.js';
 import { domainAcceptsMail, sendRunsLeft, holdRamp, linearCap, mailboxRoom, rampHealthProblem, sentYesterday, streamHealth, THROTTLE, type LinearRamp, type RampHealth, type RampHold } from './ramp.js';
@@ -69,7 +70,9 @@ export function composeOutreach(p: { name: string; host: string; kind: string; c
   const stop = `${site(env)}/api/outreach/stop?e=${encodeURIComponent(to)}&t=${outreachStopToken(env, to)}`;
   // Owner 19 Dec: formatted HTML (bold highlights, gaps, a button) with plain-text fallback; markup in email-html.ts.
   // Owner 23 Dec: one line about free registration and the free business page in the emails we already send.
-  const footer = `\n\nRegistering on BuySense is free and includes your own business page: ${site(env)}/supplier\n\n--\n${s.signature}\nBuySense · info@buysense.online · ${site(env).replace(/^https?:\/\//, '')}\n${s.postalAddress}\n\nIf you'd rather not hear from us, reply "stop" or use this link and we won't contact you again: ${stop}`;
+  // Owner 23 Dec 07:45 UTC: a WhatsApp chat link (they message us first; we never send WhatsApp to anyone who hasn't agreed).
+  const wa = whatsappLink(WHATSAPP_SUPPLY_TEXT);
+  const footer = `\n\nRegistering on BuySense is free and includes your own business page: ${site(env)}/supplier${wa ? `\n\nPrefer WhatsApp? Message us: ${wa}` : ''}\n\n--\n${s.signature}\nBuySense · info@buysense.online · ${site(env).replace(/^https?:\/\//, '')}\n${s.postalAddress}\n\nIf you'd rather not hear from us, reply "stop" or use this link and we won't contact you again: ${stop}`;
   const host = site(env).replace(/^https?:\/\//, '');
   const join = `[[Register as a supplier (free)|${site(env)}/supplier]]`;
   const early = `We found you on your website (${p.host}). We're an early-stage business. We aren't making any commitment or order with this email.`;

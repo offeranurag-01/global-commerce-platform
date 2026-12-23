@@ -47,6 +47,7 @@ describe('buyer outreach (T-item6)', () => {
 
   it('email is honest, free for buyers, with opt-out and postal address, and no partner claims', () => {
     const m = composeBuyerOutreach({ name: 'Acme Dental' }, 0, s, env, 'office@acmedental.com');
+    expect(m.text).toContain('Prefer WhatsApp? Message us: https://wa.me/919151554418?text=Hi%20BuySense');
     expect(m.text).toContain('It costs you nothing');
     expect(emailPlainText(m.text)).toContain('What we do for you');
     expect(emailPlainText(m.text)).toContain("send you what we've found within 24-48 hours"); // coordinator 23 Dec: no quote-by-time promise
