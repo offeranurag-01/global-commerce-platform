@@ -128,7 +128,9 @@ describe('Christmas push', () => {
     const pages = (await db.query(`SELECT DISTINCT content->>'page' p FROM social_posts`)).rows.map((x) => x.p).sort();
     expect(pages).toEqual(['/rfq/analyse', '/rfq/new', '/supplier']);
     const find = (await db.query(`SELECT content FROM social_posts WHERE content->>'page'='/rfq/new' AND platform='facebook'`)).rows[0].content;
-    expect(find.text).toMatch(/aim to send you matching sellers within 24-48 hours/);
+    expect(find.text).toMatch(/send you what we have found within 24-48 hours/);
+    const sup = (await db.query(`SELECT content FROM social_posts WHERE content->>'page'='/supplier' AND platform='facebook'`)).rows[0].content;
+    expect(sup.text).not.toMatch(/hours/);
     expect(r.productPosts).toBe(false);
     expect((await run('A30', off)).pagePosts).toBe(0); // the day's 3 are done
     await db.query(`UPDATE system_settings SET value = value || '{"until":"2000-01-01T00:00:00Z"}' WHERE key='a30_focus'`);

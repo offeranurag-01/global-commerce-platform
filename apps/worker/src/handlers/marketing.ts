@@ -131,11 +131,12 @@ async function christmasPicks(ctx: AgentContext, limit: number, maxPrice = 50, s
  */
 /** Business pages A30 rotates through (owner's divisions plan, 17 Dec). Copy states only what the pages offer. */
 const B2B_PAGES = [
-  // Owner 23 Dec: "we can find buyers or sellers within 24-48 hours" (an aim, said as one; every request reaches the owner at once via A18).
-  { path: '/rfq/new', everyHours: 46, campaign: 'a30-b2b-find', image: '/ads/buyer-1080.png', title: 'Need a supplier? We aim to find one in 24-48 hours',
-    text: 'Looking for a supplier for anything: raw materials, machinery, parts, packaging, consumer goods, software or services?\nPost your requirement free. We search suppliers worldwide and aim to send you matching sellers within 24-48 hours. You decide; no obligation.' },
-  { path: '/supplier', everyHours: 46, campaign: 'a30-b2b-supplier', image: '/ads/supplier-1080.png', title: 'Looking for buyers? We aim to find them in 24-48 hours',
-    text: 'Manufacturers, exporters, wholesalers and service providers anywhere in the world: register free and tell us what you sell.\nWe search buyers worldwide and aim to send you matching buyer leads within 24-48 hours. No listing fee; any fee is agreed with you in writing before a deal.' },
+  // Owner 23 Dec: "we can find buyers or sellers within 24-48 hours". Buyers only for now; every request reaches the owner at once via A18.
+  { path: '/rfq/new', everyHours: 46, campaign: 'a30-b2b-find', image: '/ads/buyer-1080.png', title: 'Need a supplier? Results within 24-48 hours',
+    text: 'Looking for a supplier for anything: raw materials, machinery, parts, packaging, consumer goods, software or services?\nPost your requirement free. We start searching suppliers worldwide right away and send you what we have found within 24-48 hours. You decide; no obligation.' },
+  // Sellers get no time promise until the divisions thread's 48-hour seller reply is live (coordinator 23 Dec).
+  { path: '/supplier', everyHours: 46, campaign: 'a30-b2b-supplier', image: '/ads/supplier-1080.png', title: 'Sell to business buyers worldwide',
+    text: 'Manufacturers, exporters, wholesalers and service providers anywhere in the world: register free and tell us what you sell.\nWhen a buyer request matches, we send it to you. No listing fee; any fee is agreed with you in writing before a deal.' },
   { path: '/rfq/analyse', everyHours: 70, campaign: 'a30-rfq', image: '/og-image-1200x630.png', title: 'Compare supplier quotes for free',
     text: 'Buying for your business? Paste 2-5 supplier quotes and see the total-cost maths (unit price, shipping, duties, fees) and the best offer.\nFree, and your quotes are not stored.' },
   // Owner 21 Dec: lead with "post any requirement, get quotes" for every trade, so this page comes round every 2 days.
