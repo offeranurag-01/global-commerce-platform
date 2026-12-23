@@ -326,6 +326,15 @@ describe('audit evidence (23 Dec)', () => {
     expect(o.within_2_min).toBeGreaterThanOrEqual(1);
     expect(o.later).toBeGreaterThanOrEqual(1);
     expect(Array.isArray(ev.requests)).toBe(true);
+    // one page in detail: where its views came from, and the RFQ form counts
+    await db.query(`INSERT INTO page_views_daily (day, path, source, country_code, views) VALUES (current_date, '/rfq/new', 'internal', 'IN', 4), (current_date, '/rfq/new', 'facebook', 'NG', 2)
+      ON CONFLICT DO NOTHING`);
+    await db.query(`INSERT INTO funnel_daily (day, step, country_code, n) VALUES (current_date, 'rfq_form_start', 'NG', 2), (current_date, 'rfq_submit_error', 'NG', 1) ON CONFLICT DO NOTHING`);
+    const rf = await auditEvidence(db as never, 7, '/rfq/new');
+    expect(rf.pageDetail.bySource).toEqual(expect.arrayContaining([{ source: 'internal', views: 4 }, { source: 'facebook', views: 2 }]));
+    expect(rf.pageDetail.byCountry).toContainEqual({ country: 'NG', views: 2 });
+    expect(rf.rfqForm).toEqual([{ step: 'rfq_form_start', n: 2 }, { step: 'rfq_submit_error', n: 1 }]);
+    expect((await auditEvidence(db as never, 7, "x' OR 1=1")).pageDetail.path).toBe('/rfq/new'); // odd input falls back
   });
 });
 

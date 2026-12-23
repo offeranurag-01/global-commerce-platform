@@ -80,6 +80,24 @@ describe('owner alerts', () => {
     expect((await alertNewRequests(ctx())).sent).toBe(0);
   });
 
+  it('tells the owner about an RFQ the buyer never confirmed, after 30 minutes, once', async () => {
+    const ins = (email: string, ageMin: number) => db.query(`INSERT INTO shopping_requests (email, request_text, terms, max_price, currency_code, confirm_token, stop_token, kind, quantity, active, expires_at, created_at)
+      VALUES ($1,'PVC pipes 110 mm','x',4,'USD',$2,$3,'business',900,true,now() + interval '30 days', now() - make_interval(mins => $4))`, [email, `c${Math.random()}`, `s${Math.random()}`, ageMin]);
+    await ins('fresh@pipes.test', 5);       // too new: they may still click the link
+    await ins('late@pipes.test', 45);       // never confirmed: owner must still hear
+    sent.length = 0;
+    expect(await alertNewRequests(ctx())).toEqual({ sent: 1 });
+    expect(sent[0].subject).toBe('New business RFQ (not confirmed): PVC pipes 110 mm');
+    expect(sent[0].text).toContain('NOT confirmed yet');
+    expect(sent[0].text).toContain('late@pipes.test');
+    expect((await alertNewRequests(ctx())).sent).toBe(0);
+    // once they do confirm, the normal alert follows
+    await db.query(`UPDATE shopping_requests SET confirmed_at=now() WHERE email='late@pipes.test'`);
+    sent.length = 0;
+    expect(await alertNewRequests(ctx())).toEqual({ sent: 1 });
+    expect(sent[0].subject).toBe('New business RFQ: PVC pipes 110 mm');
+  });
+
   it('does nothing without an owner address', async () => {
     const { OWNER_REPORT_EMAIL, ADMIN_BOOTSTRAP_EMAIL, ...none } = env;
     const c = makeContext(db, AGENTS.find((a) => a.code === 'A18')!, 'run-none', none, {} as never);
