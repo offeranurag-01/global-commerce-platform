@@ -49,13 +49,40 @@ let mxImpl: (domain: string) => Promise<boolean> = async (d) => { try { return (
 export let crawlerFetchStubbed = false;
 export function setCrawlerFetchForTests(f: Fetch | null, mx?: (domain: string) => Promise<boolean>) { crawlerFetchStubbed = f !== null; fetchImpl = f ?? ((u, i) => fetch(u, i as RequestInit) as never); if (mx) mxImpl = mx; }
 
-export async function crawlerGet(url: string, maxBytes = 1_500_000, timeoutMs = 8000): Promise<{ status: number; text: string; finalUrl: string } | null> {
+/**
+ * Reads at most maxBytes of a response body, then stops the download (23 Dec 2026). Reading the whole body first and
+ * slicing afterwards let one huge page or registry file fill the website process's memory: A37 runs inside the web app,
+ * and the host restarted the site whenever that happened (about 20 A37 runs cut off since 22 Dec, outage 08:46 UTC).
+ */
+/** Admin switch (23 Dec): system_settings 'a37_crawl_paused' = true stops A37's crawling and downloads; emails keep going. */
+export async function crawlPaused(db: { query: (q: string) => Promise<{ rows: { value: unknown }[] }> }): Promise<boolean> {
+  const v = (await db.query(`SELECT value FROM system_settings WHERE key='a37_crawl_paused'`).catch(() => ({ rows: [] as { value: unknown }[] }))).rows[0]?.value;
+  return v === true || v === 'true' || (typeof v === 'object' && v !== null && (v as { paused?: unknown }).paused === true);
+}
+
+export async function readCapped(r: { text: () => Promise<string>; body?: unknown }, maxBytes: number): Promise<string> {
+  const body = r.body as ReadableStream<Uint8Array> | null | undefined;
+  if (!body || typeof (body as ReadableStream).getReader !== 'function') return (await r.text()).slice(0, maxBytes);
+  const reader = body.getReader(); const dec = new TextDecoder(); let out = ''; let bytes = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const take = value.byteLength > maxBytes - bytes ? value.subarray(0, maxBytes - bytes) : value;
+      out += dec.decode(take, { stream: true }); bytes += take.byteLength;
+      if (bytes >= maxBytes) break;
+    }
+  } finally { void reader.cancel().catch(() => undefined); }
+  return out + dec.decode();
+}
+
+export async function crawlerGet(url: string, maxBytes = 400_000, timeoutMs = 8000): Promise<{ status: number; text: string; finalUrl: string } | null> {
   const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), timeoutMs);
   try {
     const r = await fetchImpl(url, { headers: { 'User-Agent': UA, Accept: 'text/html,text/plain' }, signal: ctl.signal });
     const ct = r.headers?.get('content-type') ?? 'text/html';
     if (!/text\/|html|xml|json/i.test(ct)) return { status: r.status, text: '', finalUrl: r.url ?? url };
-    return { status: r.status, text: (await r.text()).slice(0, maxBytes), finalUrl: r.url ?? url };
+    return { status: r.status, text: await readCapped(r, maxBytes), finalUrl: r.url ?? url };
   } catch { return null; } finally { clearTimeout(t); }
 }
 

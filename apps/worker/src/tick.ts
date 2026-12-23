@@ -54,6 +54,13 @@ export async function runTick(db: pg.Pool, env: Record<string, string | undefine
           [JSON.stringify({ from: last, to: now.toISOString(), minutes: gapMin })]);
         result.gapMinutes = gapMin;
       }
+      // 23 Dec: record this process's memory each tick, so after the next unexplained restart Admin → Settings shows how full
+      // memory was just before it (agents run inside the website process; the host restarts the site when it runs out).
+      if (typeof process !== 'undefined' && typeof process.memoryUsage === 'function') {
+        const m = process.memoryUsage(); const mb = (n: number) => Math.round(n / 1_048_576);
+        await db.query(`INSERT INTO system_settings (key, value) VALUES ('process_health', $1::jsonb) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
+          [JSON.stringify({ at: now.toISOString(), rssMb: mb(m.rss), heapUsedMb: mb(m.heapUsed), heapTotalMb: mb(m.heapTotal), externalMb: mb(m.external), uptimeMin: Math.round(process.uptime() / 60) })]).catch(() => undefined);
+      }
       // Runs cut off by a restart or redeploy (agents run inside the web process) would otherwise stay "running" forever and
       // block that agent's schedule. Ticks hold an advisory lock, so nothing legitimately runs longer than the tick budget.
       const stale = await db.query(`UPDATE agent_runs SET status='failed', finished_at=now(), error='interrupted: the server restarted or the run exceeded 15 minutes'
