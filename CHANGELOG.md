@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — 23 Dec 2026 — Honest welcome email for new suppliers
+No migration.
+- D22h The owner's own companies got "first buyer matches" emails on registering, but there were 0 buyer requests; the list was only public-source companies, some matched by broad word prefixes ("app" → apparel, "system" → IT hardware, "design" → web design agencies).
+- Subject says "open buyer requests" only when a real request matches; otherwise "companies that may need what X sells". The email states "There are no open buyer requests for what you sell right now" when that is true, and says the listed companies have not asked for it.
+- Matching uses whole words from categories and catalogue only (not the free-text description) and skips broad words.
+
 ## Unreleased — 23 Dec 2026 — Supplier emails lead with real buyer demand
 No migration.
 - D22g Coordinator 23 Dec (0 supplier sign-ups from ~198 generic "we'd like to sell your products" emails in 7 days): before a supplier's email, A37 looks for open demand that shares a product word with the supplier's categories (broad words like "supply" or "equipment" don't count).
