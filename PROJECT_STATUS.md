@@ -1,5 +1,8 @@
 # Project status
 
+## 23 Dec 2026 — sales agents per country (migration 0087)
+- D22f: Admin → Procurement → Add sales agents (+ Never email again); partner emails name the country's current needs; free finder files forwarders, agents and trading houses as partners. Before this: 0 partner leads, 0 consultant sign-ups live. Next migration 0088.
+
 ## 23 Dec 2026 — 0.12.42 posted buyer requirements (migration 0085)
 - Open tenders from UK Contracts Finder (daily) and 26 open-licence Open Contracting registry publications (weekly each) become "asked now" leads with the buyer's published procurement email; tender email offers to bring suppliers to the tender, free. Registry counts to be checked live after deploy (sandbox cannot reach the download host).
 

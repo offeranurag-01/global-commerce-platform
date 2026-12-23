@@ -50,6 +50,23 @@ export function Procurement() {
         </li>))}</ul>}
     </section>
     <section className="card">
+      <h3 className="text-base">Add sales agents (partner invitations)</h3>
+      <p className="mt-1 text-xs text-ink-500">Local sales agents, import consultants, forwarders and trade representatives found by hand. One per line: country code | company | website | email | page on their own site where the email is shown | up to 3 things we are sourcing there, separated by ";". A37 invites them to the consultant programme (share agreed per deal, no %) inside the daily caps and country rules. Anyone already emailed from info@ or who opted out is skipped.</p>
+      <form className="mt-2 space-y-2" onSubmit={async (e) => { e.preventDefault(); const f = new FormData(e.currentTarget);
+        const rows = String(f.get('rows') || '').split(/\r?\n/).map((l) => l.split('|').map((x) => x.trim())).filter((c) => c.length >= 5 && c[0])
+          .map(([country, name, website, email, sourceUrl, needs]) => ({ country, name, website, email, sourceUrl, needs: needs ? needs.split(';').map((x) => x.trim()).filter(Boolean).slice(0, 3) : undefined }));
+        if (!rows.length) { setMsg('Not done: no lines with 5 or 6 fields.'); return; }
+        const r = await call('/admin/procurement/partners/import', { method: 'POST', body: JSON.stringify({ rows }) });
+        setMsg(r.ok ? `Added ${r.data.added} of ${rows.length}.${r.data.skipped.length ? ` Skipped: ${r.data.skipped.map((x: Json) => `line ${x.row} (${x.reason})`).join(', ')}.` : ''}` : `Not done: ${r.data?.message ?? `HTTP ${r.status}`}`); if (r.ok) load(); }}>
+        <textarea name="rows" className="input h-28 w-full font-mono text-xs" placeholder="NG | Example Trading Ltd | https://example.ng | sales@example.ng | https://example.ng/contact | solar mini-grid components; school solar systems" />
+        <button className="btn-ghost">Add agents</button>
+      </form>
+      <form className="mt-3 flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); void post('/admin/procurement/suppress', { email: String(f.get('email') || '') }); e.currentTarget.reset(); }}>
+        <input name="email" type="email" required className="input w-72 py-1" placeholder="Address that replied stop" maxLength={200} />
+        <button className="btn-ghost">Never email again</button>
+      </form>
+    </section>
+    <section className="card">
       <h3 className="text-base">Registered suppliers{suppliers.filter((x) => x.status === 'pending').length ? <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-900">{suppliers.filter((x) => x.status === 'pending').length} waiting for verification</span> : null}</h3>
       <p className="mt-1 text-xs text-ink-500">Companies that registered at /supplier. Only verified suppliers see RFQs and can quote. Verify only after checking the website, business address and contact; write what you checked. The supplier gets an email from info@buysense.online when you verify or reject.</p>
       {!suppliers.length ? <p className="mt-3 text-ink-600">No supplier registrations yet.</p> : <ul className="mt-3 space-y-3">{suppliers.map((s) => (
@@ -109,6 +126,7 @@ export function Procurement() {
         {outreach?.settings && <button className="btn-ghost" onClick={() => void post(`/admin/procurement/outreach/${outreach.settings.enabled ? 'off' : 'on'}`)}>{outreach.settings.enabled ? 'Pause outreach' : 'Resume outreach'}</button>}</div>
       <p className="mt-1 text-xs text-ink-500">From info@buysense.online, weekdays 06:20–22:20 UTC, suppliers worldwide (countries take turns). Daily cap ramps {outreach?.settings?.ramp?.join(' → ')} (every {outreach?.settings?.rampStepDays} days). Only addresses published on the supplier's own site; opt-out link, postal address, max 2 follow-ups; any reply stops follow-ups.</p>
       {outreach && <p className="mt-2">Status: <b>{outreach.settings?.enabled ? 'on' : 'paused'}</b> · sent today {outreach.sentToday} · 7 days {outreach.sent7d} sent, {outreach.replies7d} replies · {outreach.withEmail} prospects ready · {outreach.suppressed} suppressed</p>}
+      {outreach?.health && <p className="mt-1 text-xs text-ink-600">Last 7 days, bounces (hold above 3%): suppliers {outreach.health.suppliers.bounces} of {outreach.health.suppliers.sent} ({outreach.health.suppliers.bounceRate}%){outreach.health.suppliers.byDomain.length ? ` · top domains ${outreach.health.suppliers.byDomain.slice(0, 4).map((d: Json) => `${d.domain} ${d.n}`).join(', ')}` : ''} · buyers {outreach.health.buyers.bounces} of {outreach.health.buyers.sent} ({outreach.health.buyers.bounceRate}%){outreach.health.buyers.bySource.length ? ` · by source ${outreach.health.buyers.bySource.map((d: Json) => `${d.source} ${d.n}`).join(', ')}` : ''}</p>}
       {outreach?.recent?.length > 0 && <ul className="mt-2 space-y-1 text-xs text-ink-600">{outreach.recent.map((l: Json, i: number) => (
         <li key={i}>{String(l.at).slice(0, 16).replace('T', ' ')} · {l.audience === 'buyer' ? 'buyer ' : ''}{l.direction === 'in' ? 'reply from' : l.step ? `follow-up ${l.step} to` : 'to'} {l.name} ({l.to_email}) · {l.status}</li>))}</ul>}
     </section>

@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import pg from 'pg';
 import { migrate, seed } from '@gacp/db';
-import { robotsAllows, extractRoleEmails, NO_HARVEST, classifyIndustry, findCatalogueLink, crawlCompany, refillCandidates, crawlCandidates, setCrawlerFetchForTests, SOURCE_COUNTRIES, EU } from '../src/handlers/company-crawler.js';
+import { robotsAllows, extractRoleEmails, NO_HARVEST, classifyIndustry, saveCrawlResult, findCatalogueLink, crawlCompany, refillCandidates, crawlCandidates, setCrawlerFetchForTests, SOURCE_COUNTRIES, EU } from '../src/handlers/company-crawler.js';
 
 const DB = process.env.TEST_DATABASE_URL!;
 let db: pg.Pool;
@@ -56,6 +56,10 @@ describe('crawler rules', () => {
     expect(classifyIndustry('packaging')).toEqual({ segment: 'packaging buyers', role: 'buyer' });
     expect(classifyIndustry('textile manufacturing')).toEqual({ segment: 'textiles and apparel brands', role: 'supplier' });
     expect(classifyIndustry('banking')).toEqual({ segment: 'banking', role: 'buyer' }); // 21 Dec: any industry is a possible buyer
+    // 23 Dec (owner: sales agents in every country): agents, forwarders and trading houses are partners, not buyers.
+    for (const i of ['freight forwarding', 'customs brokerage', 'logistics', 'trading company', 'import and export', 'trade', 'sales agency', 'Wholesale Trade Agents and Brokers'])
+      expect(classifyIndustry(i)).toEqual({ segment: 'sales agents and trade partners', role: 'partner' });
+    expect(classifyIndustry('trade fair organiser')?.role).not.toBe('partner');
     expect(SOURCE_COUNTRIES).not.toContain('PK'); expect(SOURCE_COUNTRIES).not.toContain('RU');
     expect(Math.min(...SOURCE_COUNTRIES.map((c, i) => (EU.has(c) ? i : Infinity)))).toBeGreaterThan(SOURCE_COUNTRIES.indexOf('NG'));
     expect(findCatalogueLink('<a href="/files/price-list.pdf">Download price list</a>', 'https://x.example')).toBe('https://x.example/files/price-list.pdf');
@@ -88,6 +92,16 @@ describe('free pipeline end to end', () => {
     expect(s).toEqual([{ host: 'deltamills.example', kind: 'manufacturer', contact_email: 'export@deltamills.example', feed_url: 'https://deltamills.example/price-list.pdf' }]);
     expect((await db.query(`SELECT status FROM company_candidates WHERE host='norobots.example'`)).rows[0].status).toBe('blocked');
     expect(fetched.every((u) => !/john\.smith/.test(u))).toBe(true);
+  });
+});
+
+describe('partners from the free finder (owner 23 Dec: sales agents per country)', () => {
+  it('a crawled forwarder or trading house becomes a channel partner lead, never a buyer', async () => {
+    const c = { id: 999001, name: 'Lagos Freight Ltd', website: 'https://lagosfreight.example', host: 'lagosfreight.example', country_code: 'NG', industry: 'freight forwarding', role: 'partner', segment: 'sales agents and trade partners', source: 'wikidata', external_id: 'Q1' };
+    const saved = await saveCrawlResult(db as never, c, { status: 'found', email: 'sales@lagosfreight.example', page: 'https://lagosfreight.example/contact' } as never);
+    expect(saved).toBe('partner');
+    const b = (await db.query(`SELECT audience, country_code, contact_email, discovered_by FROM buyer_prospects WHERE host='lagosfreight.example'`)).rows;
+    expect(b).toEqual([{ audience: 'channel_partner', country_code: 'NG', contact_email: 'sales@lagosfreight.example', discovered_by: 'A37-crawl' }]);
   });
 });
 

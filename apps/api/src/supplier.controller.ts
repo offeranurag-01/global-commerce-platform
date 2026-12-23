@@ -22,7 +22,7 @@ import { compareQuotes, type ParsedQuote, FEE_SCHEDULES, SUPPLIER_TERMS_VERSIONS
 import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
 import { loadBuyer, type BuyerUser } from './account.controller.js';
-import { whatsappDigits } from '@gacp/core';
+import { whatsappDigits, canEmailCountry, excludedTrade } from '@gacp/core';
 
 const FORM_LIMIT = { default: { limit: 10, ttl: 60_000 } };
 const KINDS = ['manufacturer', 'distributor', 'wholesaler', 'dropship', 'print_on_demand', 'digital', 'software', 'other'] as const;
@@ -554,7 +554,20 @@ export class SupplierAdminController {
   async outreach() {
     const settings = (await this.db.query(`SELECT value FROM system_settings WHERE key='supplier_outreach'`)).rows[0]?.value ?? null;
     const n = async (sql: string) => Number((await this.db.query(sql)).rows[0].n);
-    return { settings,
+    // 23 Dec: the ramp-hold owner action says "Admin → Procurement shows the numbers"; it didn't. Same 7-day sums as the worker's
+    // streamHealth (ramp.ts): bounces and complaints among addresses of that stream, over first and follow-up emails sent.
+    const health = async (table: string, col: string) => {
+      const h = (await this.db.query(`SELECT
+          (SELECT count(*) FROM outreach_log WHERE direction='out' AND status='sent' AND ${col} IS NOT NULL AND sent_at > now() - interval '7 days')::int sent,
+          (SELECT count(*) FROM outreach_suppressions x WHERE x.reason='bounce' AND x.created_at > now() - interval '7 days' AND EXISTS (SELECT 1 FROM ${table} b WHERE b.contact_email=x.email))::int bounces,
+          (SELECT count(*) FROM outreach_suppressions x WHERE x.reason='complaint' AND x.created_at > now() - interval '7 days' AND EXISTS (SELECT 1 FROM ${table} b WHERE b.contact_email=x.email))::int complaints`)).rows[0];
+      const byDomain = (await this.db.query(`SELECT split_part(x.email::text, '@', 2) domain, count(*)::int n FROM outreach_suppressions x
+          WHERE x.reason='bounce' AND x.created_at > now() - interval '7 days' AND EXISTS (SELECT 1 FROM ${table} b WHERE b.contact_email=x.email) GROUP BY 1 ORDER BY 2 DESC LIMIT 10`)).rows;
+      const bySource = (await this.db.query(`SELECT coalesce(b.discovered_by, '?') source, count(*)::int n FROM outreach_suppressions x JOIN ${table} b ON b.contact_email=x.email
+          WHERE x.reason='bounce' AND x.created_at > now() - interval '7 days' GROUP BY 1 ORDER BY 2 DESC LIMIT 10`)).rows;
+      return { ...h, bounceRate: h.sent ? Math.round((h.bounces / h.sent) * 1000) / 10 : 0, byDomain, bySource };
+    };
+    return { settings, health: { buyers: await health('buyer_prospects', 'buyer_prospect_id'), suppliers: await health('partner_prospects', 'prospect_id') },
       sentToday: await n(`SELECT count(*) n FROM outreach_log WHERE direction='out' AND status='sent' AND buyer_prospect_id IS NULL AND sent_at >= date_trunc('day', now())`),
       sent7d: await n(`SELECT count(*) n FROM outreach_log WHERE direction='out' AND status='sent' AND buyer_prospect_id IS NULL AND sent_at > now() - interval '7 days'`),
       replies7d: await n(`SELECT count(*) n FROM outreach_log WHERE direction='in' AND buyer_prospect_id IS NULL AND created_at > now() - interval '7 days'`),
@@ -618,6 +631,49 @@ export class SupplierAdminController {
       ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now(), updated_by=EXCLUDED.updated_by`, [JSON.stringify(p.data), req.user.id]);
     await audit(this.db, req.user.id, 'buyer_campaigns_set', 'system_settings', 'buyer_campaigns', { ids: p.data.map((c) => c.id) }, req.ip);
     return { ok: true, campaigns: p.data };
+  }
+
+  /**
+   * Owner 23 Dec 09:02 UTC ("sales coordinators / agents in different countries"): add local sales agents, import consultants,
+   * forwarders and trade representatives found by hand, each with the email published on its own website. They become partner
+   * leads that A37 invites to the consultant programme inside the usual caps, country rules and opt-out. Never a list bought or
+   * scraped from a directory: the page the email was read on must be on the agent's own site. Duplicates are skipped, including
+   * anyone already emailed from info@ (owner outbox or outreach log) or who opted out.
+   */
+  @Post('procurement/partners/import') @HttpCode(200)
+  async importPartners(@Body() body: unknown, @Req() req: { user: SessionUser; ip?: string }) {
+    const p = z.object({ rows: z.array(z.unknown()).min(1).max(200) }).safeParse(body);
+    if (!p.success) throw new BadRequestException('Send rows: 1-200 agents.');
+    const out = { added: 0, skipped: [] as { row: number; reason: string }[] };
+    for (const [i, raw] of p.data.rows.entries()) {
+      const r = partnerRow(raw);
+      if ('error' in r) { out.skipped.push({ row: i + 1, reason: r.error }); continue; }
+      const dup = (await this.db.query(`SELECT
+          EXISTS (SELECT 1 FROM outreach_suppressions WHERE email=$1) opted_out,
+          EXISTS (SELECT 1 FROM owner_outbox WHERE lower(to_email)=$1) OR EXISTS (SELECT 1 FROM outreach_log WHERE lower(to_email)=$1) emailed,
+          EXISTS (SELECT 1 FROM buyer_prospects WHERE host=$2 OR lower(contact_email::text)=$1) OR EXISTS (SELECT 1 FROM partner_prospects WHERE host=$2) known`,
+        [r.email, r.host])).rows[0];
+      if (dup.opted_out) { out.skipped.push({ row: i + 1, reason: 'opted out earlier' }); continue; }
+      if (dup.emailed) { out.skipped.push({ row: i + 1, reason: 'already emailed from info@' }); continue; }
+      if (dup.known) { out.skipped.push({ row: i + 1, reason: 'company already in our lists' }); continue; }
+      const ins = await this.db.query(`INSERT INTO buyer_prospects (name, website, host, country_code, segment, needs, contact_email, contact_source, discovered_by, audience, sells)
+        VALUES ($1,$2,$3,$4,'sales agents and trade partners',$5,$6,$7,'admin-agent','channel_partner',$8) ON CONFLICT (host) DO NOTHING RETURNING id`,
+        [r.name, r.website, r.host, r.country, r.needs, r.email, r.sourceUrl, r.does ? [r.does] : []]);
+      if (ins.rowCount) out.added++; else out.skipped.push({ row: i + 1, reason: 'company already in our lists' });
+    }
+    await audit(this.db, req.user.id, 'partner_agents_import', 'buyer_prospects', undefined, { added: out.added, skipped: out.skipped.length }, req.ip);
+    return out;
+  }
+
+  /** 23 Dec: a "stop" reply to a hand-sent email from info@ (owner outbox) isn't matched automatically; suppress it here the same day. */
+  @Post('procurement/suppress') @HttpCode(200)
+  async suppress(@Body() body: unknown, @Req() req: { user: SessionUser; ip?: string }) {
+    const p = z.object({ email: z.string().trim().toLowerCase().email().max(200) }).safeParse(body);
+    if (!p.success) throw new BadRequestException('One email address.');
+    await this.db.query(`INSERT INTO outreach_suppressions (email, reason) VALUES ($1,'replied_stop') ON CONFLICT DO NOTHING`, [p.data.email]);
+    await this.db.query(`UPDATE buyer_prospects SET status='not_suitable' WHERE lower(contact_email::text)=$1 AND status='prospect'`, [p.data.email]);
+    await audit(this.db, req.user.id, 'outreach_suppress', 'outreach_suppressions', p.data.email, undefined, req.ip);
+    return { ok: true };
   }
 
   @Post('procurement/outreach/:state') @HttpCode(200)
@@ -759,4 +815,22 @@ export function checkCatalogFile(body: unknown, contentType: string, name: strin
   if (!clean || !t.ext.test(clean)) throw new BadRequestException(`The file name must end in ${type === 'application/pdf' ? '.pdf' : '.xls'}.`);
   if (!t.magic(body)) throw new BadRequestException(`That file is not a real ${t.label} file.`);
   return { name: clean, type, bytes: body };
+}
+
+const PARTNER_ROW = z.object({
+  country: z.string().trim().toUpperCase(), name: z.string().trim().min(2).max(160), website: z.string().trim().url().max(300),
+  email: z.string().trim().toLowerCase().email().max(200), sourceUrl: z.string().trim().url().max(500),
+  does: z.string().trim().max(120).optional(), needs: z.array(z.string().trim().min(3).max(80)).max(3).optional(),
+});
+const hostOf = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, '').toLowerCase(); } catch { return ''; } };
+/** One hand-found agent: checked against the country rules, and the email must have been read on the agent's own site. */
+export function partnerRow(raw: unknown): { error: string } | { country: string; name: string; website: string; host: string; email: string; sourceUrl: string; does?: string; needs: string[] } {
+  const p = PARTNER_ROW.safeParse(raw);
+  if (!p.success) return { error: `invalid ${p.error.issues[0]?.path.join('.') || 'row'}` };
+  const r = p.data; const host = hostOf(r.website);
+  if (!canEmailCountry(r.country)) return { error: `${r.country}: we don't email businesses there` };
+  if (!host || hostOf(r.sourceUrl) !== host) return { error: 'the email must come from a page on the agent\'s own website' };
+  if (excludedTrade(`${r.name} ${r.does ?? ''}`)) return { error: 'excluded trade' };
+  const needs = (r.needs ?? []).filter((n) => !excludedTrade(n) && !/[@\[\]|*]|https?:/i.test(n));
+  return { country: r.country, name: r.name, website: `https://${host}`, host, email: r.email, sourceUrl: r.sourceUrl, does: r.does, needs };
 }
