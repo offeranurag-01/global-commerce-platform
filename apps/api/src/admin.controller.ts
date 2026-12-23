@@ -445,6 +445,8 @@ export class AdminController {
   @Get('shipping-dry-run')
   async shippingDryRunResult() {
     return (await this.db.query(`SELECT value, updated_at FROM system_settings WHERE key='shipping_dry_run'`)).rows[0] ?? { value: null };
+  }
+
   /** WhatsApp opt-ins (owner 23 Dec): counts only; message a number first only while its consent is live. */
   @Get('whatsapp')
   async whatsappConsents() {
