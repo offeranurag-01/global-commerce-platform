@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — 23 Dec 2026 — WhatsApp invitation in outreach emails
+No migration.
+- D22e Owner 23 Dec 07:45 UTC approved a "Chat on WhatsApp" button (+91 9151554418). Buyer, partner/consultant, award, tender and testing emails (buyer footer) and supplier emails (supplier footer) add one line "Prefer WhatsApp? Message us: wa.me link" with the shared prefills (I want to buy / I want to supply), from core `whatsappLink` (WHATSAPP_NUMBER, build thread PR 108). It only invites people to message us; we never send WhatsApp to anyone who hasn't agreed.
+
 ## 0.12.42 — 23 Dec 2026 — Posted buyer requirements (open tenders) become "asked now" leads
 Migration 0085_open_tenders.
 - D22d Owner 23 Dec 07:19 UTC: "focus on getting sales from any products any country". Open tenders that buyers published themselves are collected free from open-licence sources: UK Contracts Finder (OGL v3, daily, last 7 days) and 26 Open Contracting registry publications whose publisher licence allows reuse (CC BY, CC0, PDDL, ODC-By, ODbL, OGL, national open licences) in 17 countries we email (GB, ZM, DO, MD, UY, PY, NG, PE, CA, EC, HN, UG, AR, GT, CL, US, BR, TH, MX), 3 a run, each weekly, read as a capped gzip stream. Not used: UNGM (terms), GeM/CPPP (captcha), undeclared or non-commercial licences, countries we don't email.

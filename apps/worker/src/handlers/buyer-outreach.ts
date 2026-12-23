@@ -12,6 +12,7 @@
  * Discovery runs every hour and never stops at a number (owner 21 Dec: 1,000 fresh addresses a day is a floor); only companies whose site
  * appeared in the search results are kept, so invented entries are dropped.
  */
+import { whatsappLink, WHATSAPP_BUY_TEXT } from '@gacp/core';
 import { plainCategories } from './naics.js';
 import { llmComplete, llmConfigured, routinePaidSearch, outreachStopToken, parseJsonFromText, sendMail, smtpConfig } from '@gacp/db';
 import { TRADE_SECTORS, tradeSectorBuyers, OUTREACH_EMAIL_COUNTRIES, OUTREACH_MAJOR_MARKETS, canEmailCountry, excludedTrade, outreachSubject } from '@gacp/core';
@@ -85,7 +86,9 @@ export function composeBuyerOutreach(p: { name: string; audience?: string; needs
   const host = site(env).replace(/^https?:\/\//, '');
   // Owner 19 Dec: formatted HTML (bold highlights, gaps, a button) with plain-text fallback; markup in email-html.ts.
   // Owner 23 Dec: one line about free registration and the free business page in the emails we already send.
-  const footer = `\n\nRegistering your business on BuySense is free and includes your own business page: ${site(env)}/supplier\n\n--\n${s.signature}\nBuySense · info@buysense.online · ${host}\n${s.postalAddress}\n\nIf this isn't useful, reply "stop" or use this link and we won't write again: ${stop}`;
+  // Owner 23 Dec 07:45 UTC: a WhatsApp chat link (they message us first; we never send WhatsApp to anyone who hasn't agreed).
+  const wa = whatsappLink(WHATSAPP_BUY_TEXT);
+  const footer = `\n\nRegistering your business on BuySense is free and includes your own business page: ${site(env)}/supplier${wa ? `\n\nPrefer WhatsApp? Message us: ${wa}` : ''}\n\n--\n${s.signature}\nBuySense · info@buysense.online · ${host}\n${s.postalAddress}\n\nIf this isn't useful, reply "stop" or use this link and we won't write again: ${stop}`;
   const rfqButton = `[[Send your request (free)|${site(env)}/rfq/new]]`;
   const intro = `We found your company on your website. This is a one-off introduction from an early-stage company.`;
   // Owner 19 Dec 21:10 UTC: a clean message, in a few lines: what we do for them, what we want from them.
