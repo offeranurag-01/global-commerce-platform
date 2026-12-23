@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — 23 Dec 2026 — Christmas and New Year sending calendar
+No migration.
+- D22j Owner 23 Dec ("Start sending us emails from 2nd Jan", "Untill then try other all countries"): automatic buyer and supplier first emails and follow-ups to the US wait until 2 Jan. From 2 Jan, US buyer emails restart slowly, at 20 a day on the weekend, then 60, 100 and 140 a day, then normal, so held follow-ups spread over several days.
+- UK, Ireland, Canada, Australia and New Zealand skip only their public holidays and the season's weekends. Countries where Christmas and New Year are public holidays skip those days. Every other allowed country carries on. Discovery searches the working countries first. Caps, exclusions and EU/opt-in holds are unchanged. The A37 result shows `holidayHeld`.
+
 ## Unreleased — 23 Dec 2026 — Buyer email audit fixes before follow-ups
 No migration.
 - D22i 23 Dec audit (467 first emails, 0 replies): the testing offer now goes only to companies that make things; a retailer, wholesaler or distributor is skipped unless it also says it manufactures.

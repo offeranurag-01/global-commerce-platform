@@ -12,7 +12,7 @@
  * Discovery runs every hour and never stops at a number (owner 21 Dec: 1,000 fresh addresses a day is a floor); only companies whose site
  * appeared in the search results are kept, so invented entries are dropped.
  */
-import { whatsappLink, WHATSAPP_BUY_TEXT, WORLD_COUNTRIES } from '@gacp/core';
+import { whatsappLink, WHATSAPP_BUY_TEXT, WORLD_COUNTRIES, closedCountries, workingCountries, restartDailyLimit } from '@gacp/core';
 import { plainCategories } from './naics.js';
 import { llmComplete, llmConfigured, routinePaidSearch, outreachStopToken, parseJsonFromText, sendMail, smtpConfig } from '@gacp/db';
 import { TRADE_SECTORS, tradeSectorBuyers, OUTREACH_EMAIL_COUNTRIES, OUTREACH_MAJOR_MARKETS, canEmailCountry, excludedTrade, outreachSubject } from '@gacp/core';
@@ -294,6 +294,10 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean; d
   if (!s?.enabled) return { skipped: 'buyer outreach disabled in system_settings.buyer_outreach' };
   if (!s.postalAddress) return { skipped: 'no postal address set (required in every email)' };
   if (!s.countries.length) return { skipped: 'no countries allowed' };
+  // Owner 23 Dec 13:45 UTC: countries on their Christmas and New Year break (US, UK, Canada, Australia until 5 Jan; shorter
+  // breaks elsewhere) get no first emails or follow-ups until they reopen; discovery and the daily allowance go to working countries.
+  const holidayHeld = closedCountries(s.countries, ctx.now);
+  if (holidayHeld.length) s.countries = workingCountries(s.countries, ctx.now);
   if (!smtpConfig(ctx.env)) return { skipped: 'email not configured' };
   let cap = buyerDailyCap(s, ctx.now); // owner ramp 75 +5/day to 250
   // Deliverability guard (owner: without being marked as spam).
@@ -307,14 +311,23 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean; d
   const quota = send ? Math.max(0, Math.min(cap - sentToday, Math.ceil((cap - sentToday) / runsLeft))) : 0;
   if (send && quota <= 0 && !discover) return { cap, sentToday, sent: 0 };
 
-  const follow = (await ctx.db.query(`
+  // After the US hold (2 Jan) the held follow-ups restart slowly: a small daily allowance that grows each day.
+  const restartLeft = new Map<string, number>();
+  for (const cc of s.countries) {
+    const lim = restartDailyLimit(cc, ctx.now); if (lim === null) continue;
+    const done = Number((await ctx.db.query(`SELECT count(*) n FROM outreach_log l JOIN buyer_prospects p ON p.id=l.buyer_prospect_id WHERE l.direction='out' AND l.status='sent' AND p.country_code=$1 AND l.sent_at >= date_trunc('day', now())`, [cc])).rows[0].n);
+    restartLeft.set(cc, lim - done);
+  }
+  const withinRestart = (p: any) => { const r = restartLeft.get(String(p.country_code)); if (r === undefined) return true; if (r <= 0) return false; restartLeft.set(String(p.country_code), r - 1); return true; };
+  let follow = (await ctx.db.query(`
     SELECT p.id, p.name, p.audience, p.needs, p.sells, p.segment, p.contact_email, p.country_code, p.award_id, p.need_level, p.need_product, p.need_quantity, p.need_source_url, p.need_seen_on, p.tender_id, last.step + 1 next_step, last.campaign FROM buyer_prospects p
       JOIN LATERAL (SELECT step, sent_at, campaign FROM outreach_log l WHERE l.buyer_prospect_id=p.id AND l.direction='out' AND l.status='sent' ORDER BY sent_at DESC LIMIT 1) last ON true
      WHERE p.status='contacted' AND last.step < $3 AND p.country_code = ANY($4)
        AND NOT EXISTS (SELECT 1 FROM outreach_log i WHERE i.buyer_prospect_id=p.id AND i.direction='in')
        AND NOT EXISTS (SELECT 1 FROM outreach_suppressions x WHERE x.email=p.contact_email)
        AND last.sent_at <= now() - make_interval(days => ($2::int[])[last.step + 1])
-     ORDER BY last.sent_at LIMIT $1`, [quota, s.followUpDays, s.followUpDays.length, s.countries])).rows;
+     ORDER BY last.sent_at LIMIT $1`, [quota * 4, s.followUpDays, s.followUpDays.length, s.countries])).rows;
+  follow = follow.filter(withinRestart).slice(0, quota);
   const allCampaigns = ((await ctx.db.query(`SELECT value FROM system_settings WHERE key='buyer_campaigns'`)).rows[0]?.value ?? []) as BuyerCampaign[];
   const campaigns = liveCampaigns(allCampaigns, ctx.now);
   const campaignKeys = campaigns.flatMap((c) => c.segments.flatMap((sg) => c.countries.map((cc) => `${cc}|${sg}`)));
@@ -351,7 +364,7 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean; d
   const general = spread((await ctx.db.query(freshSql, [(freshQuota - proven.length) * 4, s.countries, campaignKeys, partnerRoom, testingRoom, TESTING_SQL_RE, false, full()])).rows, freshQuota - proven.length);
   let fresh = interleave(proven, general);
   let sent = 0, failed = 0, noMx = 0, excluded = 0, heldFollowUps = 0;
-  for (const p of [...follow, ...fresh].slice(0, quota)) {
+  for (const p of [...follow, ...fresh.filter(withinRestart)].slice(0, quota)) {
     const to = String(p.contact_email);
     // Owner 22 Dec 13:46 UTC: every trade except the excluded (hazardous) ones.
     if (Number(p.next_step) === 0 && excludedTrade([p.name, p.segment, ...(p.sells ?? []), ...(p.needs ?? [])].join(' '))) { excluded++; await ctx.db.query(`UPDATE buyer_prospects SET status='not_suitable', updated_at=now() WHERE id=$1 AND status IN ('prospect','contacted')`, [p.id]); continue; }
@@ -406,7 +419,7 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean; d
   // Free first (owner 17 Dec 17:49 UTC): open company data + each company's own contact page, no AI cost. 21 Dec: the crawler
   // runs on EVERY run (it used to wait for the AI discovery gate, so 30,000 queued companies got ~40 crawls in 3 days).
   // Owner 22 Dec: companies that just won a public goods or works contract (known, current need) come before registry companies.
-  if (!discover) return { cap, sentToday: sentToday + sent, sent, failed, followUps: follow.length, heldFollowUps, newProspects: fresh.length, provenFirst: proven.length, generalFirst: general.length, skippedNoMailDomain: noMx, skippedExcludedTrade: excluded };
+  if (!discover) return { cap, sentToday: sentToday + sent, sent, failed, followUps: follow.length, heldFollowUps, holidayHeld, newProspects: fresh.length, provenFirst: proven.length, generalFirst: general.length, skippedNoMailDomain: noMx, skippedExcludedTrade: excluded };
   // 23 Dec: Admin can pause only the crawling/downloading part (it runs inside the website process); emails above keep going.
   if (await crawlPaused(ctx.db as never)) return { cap, sentToday: sentToday + sent, sent, failed, followUps: follow.length, crawlPaused: true };
   // 23 Dec: posted buyer requirements (open tenders) from open-licence sources become "asked now" leads.

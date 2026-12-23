@@ -1,5 +1,9 @@
 # Test results
 
+## 23 Dec 2026 — Holiday sending calendar (D22j)
+- packages/core/test/business-holidays.test.ts 4/4 and apps/worker/test/holiday-calendar.int.test.ts 1/1: US held 22 Dec-1 Jan, 20 US on 2 Jan; GB only public holidays (Boxing Day substitute 28 Dec) and season weekends; IN/Gulf/SE Asia unaffected.
+- Worker 282/282, core 122/122.
+
 ## 23 Dec 2026 — Buyer email audit fixes (D22i)
 - apps/worker/test/audit-fixes.int.test.ts 4/4: testing only for makers, "OPTIMUS ARMS LLC" excluded (robotic arms and pub names not), 6 audit local-service tenders skipped and 5 goods tenders kept, follow-ups held for 3 wrong leads while 2 right ones go.
 - Worker 281/281, core 118/118.
