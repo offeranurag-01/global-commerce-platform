@@ -5,6 +5,7 @@ import { Icon } from '@/components/ui/Icon';
 import { WHATSAPP_CONSENT_TEXT } from '@gacp/core';
 import { formFetch, formErrorMessage } from '@/lib/form-errors';
 import { FormDraft } from '@/lib/form-draft';
+import { countStep } from '@/lib/funnel';
 
 const CURRENCIES = ['USD', 'INR', 'GBP', 'EUR', 'CAD', 'AUD', 'SGD', 'AED'];
 
@@ -36,6 +37,9 @@ export function RfqForm({ defaultProduct, defaultDetails }: { defaultProduct?: s
   const [state, setState] = useState<'idle' | 'sending' | 'ok' | 'err'>('idle'); const [msg, setMsg] = useState(''); const [sent, setSent] = useState(false);
   const [country, setCountry] = useState(''); const [ref, setRef] = useState<string | undefined>();
   const [pre, setPre] = useState<{ product?: string; qty?: string; max?: string; cur?: string }>({});
+  // Cookie-free counts (23 Dec): did a visitor start the form, and did posting work? Shows where people stop.
+  const [started, setStarted] = useState(false);
+  const start = () => { if (!started) { setStarted(true); countStep('rfq_form_start', country); } };
   useEffect(() => { const m = document.cookie.match(/(?:^|; )market=([A-Z]{2})/); setCountry(m?.[1] ?? '');
     // Consultant code (owner 21 Dec): /rfq/new?ref=CODE links the request to the consultant who sent the client.
     const q = new URLSearchParams(window.location.search);
@@ -51,18 +55,18 @@ export function RfqForm({ defaultProduct, defaultDetails }: { defaultProduct?: s
     </div>
   );
   return (
-    <form className="card space-y-5 p-6" onSubmit={async (e) => {
+    <form className="card space-y-5 p-6" onInput={start} onSubmit={async (e) => {
       e.preventDefault(); setState('sending');
       const f = new FormData(e.currentTarget); const s = (k: string) => String(f.get(k) ?? '').trim() || undefined;
       const res = await formFetch('/api/rfq', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
         email: s('email'), company: s('company'), product: s('product'), details: s('details'), quantity: Number(f.get('quantity')),
         maxUnitPrice: Number(f.get('maxUnitPrice')), currency: s('currency'), neededBy: s('neededBy'), country: s('country')?.toUpperCase(), website: s('website'), ref,
         whatsapp: s('whatsapp'), whatsappConsent: f.get('whatsappConsent') === 'on' }) })
-        .catch((x: Error) => { setState('err'); setMsg(x.message); return null; });
+        .catch((x: Error) => { setState('err'); setMsg(x.message); countStep('rfq_submit_error', country); return null; });
       if (!res) return;
       const d = await res.json().catch(() => null);
-      if (res.ok) { setSent(d?.status === 'confirmation_sent'); setState('ok'); }
-      else { setState('err'); setMsg(res.status >= 500 || res.status === 429 ? formErrorMessage(res.status, d) : (d?.message ?? 'Please check the form and try again.')); }
+      if (res.ok) { setSent(d?.status === 'confirmation_sent'); setState('ok'); countStep('rfq_submit_ok', country); }
+      else { setState('err'); countStep('rfq_submit_error', country); setMsg(res.status >= 500 || res.status === 429 ? formErrorMessage(res.status, d) : (d?.message ?? 'Please check the form and try again.')); }
     }}>
       <div>
         <label className="label" htmlFor="rfq-product">What do you need?</label>

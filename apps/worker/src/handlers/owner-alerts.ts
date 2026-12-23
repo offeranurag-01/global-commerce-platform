@@ -161,25 +161,30 @@ export async function alertNewReplies(ctx: AgentContext): Promise<{ sent: number
   return { sent, skippedAuto };
 }
 
-/** Business RFQs and find-it requests confirmed in the last 2 days that the owner has not been alerted about yet. */
+/** Business RFQs and find-it requests confirmed in the last 2 days, or posted 30+ minutes ago and never confirmed, that the owner has not been alerted about yet. */
 export async function alertNewRequests(ctx: AgentContext): Promise<{ sent: number }> {
   if (!smtpConfig(ctx.env) || !ownerAddress(ctx.env)) return { sent: 0 };
   const own = ownAddresses(ctx.env);
   const rows = (await ctx.db.query(`SELECT r.id, r.kind, r.source, r.email, r.company, r.request_text, r.quantity, r.max_price::float max_price, r.currency_code,
-        r.country_code, r.needed_by::text needed_by, r.details
+        r.country_code, r.needed_by::text needed_by, r.details, r.confirmed_at IS NOT NULL confirmed
       FROM shopping_requests r
-      WHERE r.confirmed_at IS NOT NULL AND r.confirmed_at > now() - interval '2 days'
+      WHERE ((r.confirmed_at IS NOT NULL AND r.confirmed_at > now() - interval '2 days')
+          -- 23 Dec: a buyer who never clicks the confirm link (email in spam, or simply missed) is still a real enquiry;
+          -- tell the owner after 30 minutes instead of never.
+          OR (r.confirmed_at IS NULL AND r.created_at > now() - interval '2 days' AND r.created_at < now() - interval '30 minutes'))
         AND lower(r.email) NOT LIKE '%@buysense.online' AND NOT (lower(r.email) = ANY($1::text[]))
-      ORDER BY r.confirmed_at LIMIT 100`, [own])).rows;
+      ORDER BY coalesce(r.confirmed_at, r.created_at) LIMIT 100`, [own])).rows;
   let sent = 0;
   for (const r of rows) {
     if (sent >= MAX_PER_RUN) break;
-    const key = `request:${r.id}`;
+    const key = r.confirmed ? `request:${r.id}` : `request-unconfirmed:${r.id}`;
     if (!(await due(ctx, key))) continue;
     const req: Request = { kind: r.kind === 'business' ? 'rfq' : 'find_it', email: r.email, company: r.company, request: r.request_text, quantity: r.quantity,
       maxPrice: r.max_price, currency: r.currency_code, country: r.country_code, neededBy: r.needed_by };
     const label = req.kind === 'rfq' ? 'New business RFQ' : r.source === 'empty_search' ? 'New find-it request (from a search with no results)' : 'New find-it request';
-    const text = [`**${label}.**`, '',
+    const unconfirmed = !r.confirmed;
+    const text = [`**${label}${unconfirmed ? ' (NOT confirmed yet)' : ''}.**`, '',
+      ...(unconfirmed ? ['The buyer posted this but has not clicked the confirmation link we emailed (it may be in their spam folder). Nothing automatic is sent until they confirm, so a personal answer from info@ matters more here.', ''] : []),
       `- **From:** ${r.email}${r.company ? ` (${r.company})` : ''}`,
       `- **Wants:** ${r.request_text}`,
       ...(r.quantity ? [`- **Quantity:** ${r.quantity}`] : []),
@@ -191,7 +196,7 @@ export async function alertNewRequests(ctx: AgentContext): Promise<{ sent: numbe
         : 'The site is already searching and will email matches automatically.', '',
       '**Draft personal answer (not sent; edit and send it from info@buysense.online):**', '',
       draftRequestReply(req)].join('\n');
-    if (await send(ctx, key, `${label.replace(/ \(.*\)$/, '')}: ${String(r.request_text).slice(0, 80)}`, text)) sent++;
+    if (await send(ctx, key, `${label.replace(/ \(.*\)$/, '')}${unconfirmed ? ' (not confirmed)' : ''}: ${String(r.request_text).slice(0, 80)}`, text)) sent++;
   }
   return { sent };
 }

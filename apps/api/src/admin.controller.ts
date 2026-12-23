@@ -465,7 +465,7 @@ export class AdminController {
    *   scanner opening the unsubscribe link, not a person (the link removed an address on a plain GET until 23 Dec).
    */
   @Get('evidence')
-  async evidence(@Query('days') days?: string) { return auditEvidence(this.db, Number(days ?? 7)); }
+  async evidence(@Query('days') days?: string, @Query('path') path?: string) { return auditEvidence(this.db, Number(days ?? 7), path ?? '/rfq/new'); }
 
   @Get('whatsapp')
   async whatsappConsents() {

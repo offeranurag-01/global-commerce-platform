@@ -225,6 +225,8 @@ describe('shop funnel counts (23 Dec)', () => {
     await request(srv).post('/funnel/checkout_open').send({ country: 'US' }).expect(204);
     await request(srv).post('/funnel/checkout_open').set('user-agent', 'Googlebot/2.1').send({ country: 'US' }).expect(204);
     await request(srv).post('/funnel/whatsapp_click').send({ country: 'AE' }).expect(204);
+    await request(srv).post('/funnel/rfq_form_start').send({ country: 'NG' }).expect(204);
+    await request(srv).post('/funnel/rfq_nonsense').send({}).expect(400);
     await request(srv).post('/funnel/paid').send({}).expect(400);
     const cols = (await db.query(`SELECT column_name FROM information_schema.columns WHERE table_name='funnel_daily'`)).rows.map((r) => r.column_name).sort();
     expect(cols).toEqual(['country_code', 'day', 'n', 'step']);

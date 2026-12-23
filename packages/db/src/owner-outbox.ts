@@ -55,8 +55,9 @@ export async function sendOwnerOutbox(db: pg.Pool, env: Record<string, string | 
 }
 
 /** 23 Dec (owner's audit): page views by path, find-it / RFQ requests, opt-out timing. Read only. See GET /admin/evidence. */
-export async function auditEvidence(db: pg.Pool, days = 7) {
+export async function auditEvidence(db: pg.Pool, days = 7, path = '/rfq/new') {
   const d = Math.min(Math.max(Math.round(days) || 7, 1), 90);
+  const one = (/^\/[a-z0-9/_-]{0,190}$/i.test(path) ? path : '/rfq/new').replace(/\/+$/, '') || '/';
   const pages = (await db.query(`SELECT path, sum(views)::int views FROM page_views_daily WHERE day >= current_date - $1::int
     AND path NOT LIKE '/p/%' GROUP BY path ORDER BY 2 DESC LIMIT 80`, [d])).rows;
   const requests = (await db.query(`SELECT kind, source, count(*)::int total, count(*) FILTER (WHERE confirmed_at IS NOT NULL)::int confirmed,
@@ -72,6 +73,15 @@ export async function auditEvidence(db: pg.Pool, days = 7) {
       count(*) FILTER (WHERE created_at - last_out > interval '2 minutes' AND created_at - last_out <= interval '1 hour')::int within_1_hour,
       count(*) FILTER (WHERE created_at - last_out > interval '1 hour')::int later
     FROM s GROUP BY reason ORDER BY reason`, [d])).rows;
-  return { days: d, pages, requests, optOuts,
+  // One page in detail (23 Dec, /rfq/new had views but no requests): where the views came from. 'internal' = clicked from
+  // another BuySense page; country from the CDN header. India views are likely the owner's or our own (not provable).
+  const pageDetail = {
+    path: one,
+    bySource: (await db.query(`SELECT source, sum(views)::int views FROM page_views_daily WHERE path=$1 AND day >= current_date - $2::int GROUP BY 1 ORDER BY 2 DESC`, [one, d])).rows,
+    byCountry: (await db.query(`SELECT coalesce(nullif(country_code,''),'unknown') country, sum(views)::int views FROM page_views_daily WHERE path=$1 AND day >= current_date - $2::int GROUP BY 1 ORDER BY 2 DESC`, [one, d])).rows,
+    byDay: (await db.query(`SELECT day::text, sum(views)::int views FROM page_views_daily WHERE path=$1 AND day >= current_date - $2::int GROUP BY 1 ORDER BY 1`, [one, d])).rows,
+  };
+  const rfqForm = (await db.query(`SELECT step, sum(n)::int n FROM funnel_daily WHERE step LIKE 'rfq_%' AND day >= current_date - $1::int GROUP BY 1 ORDER BY 1`, [d])).rows;
+  return { days: d, pages, requests, optOuts, pageDetail, rfqForm,
     note: 'Page views: cookie-free server counts, known bots removed, our own visits included. Opt-outs within 2 minutes of our email are most likely link scanners.' };
 }
