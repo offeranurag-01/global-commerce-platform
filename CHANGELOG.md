@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.38 — 23 Dec 2026 — Free business pages; new suppliers hear about buyers within 48 hours
+Migration 0082_business_pages.
+- D21z Owner 23 Dec 4:24 UTC: "Invite business to get registered with us and having a page for their business". Every verified business that ticks the box gets a free public page at /companies/<slug> (name, type, country, own website, what it sells and buys, where it ships, description, catalogue item names; never the contact name, email or phone). Directory at /companies with search by product and country; pages in the sitemap with Organization JSON-LD; "Request a quote" opens /rfq/new with the product filled in. Registration (/supplier) asks for consent (on by default, switch off any time in the portal) and "what your business buys"; copy says registration and the page are free.
+- Owner 23 Dec: "we can find buyers or sellers within 24-48 hours". A40 (hourly) emails each new supplier once: open confirmed RFQs that match what it sells (product, quantity, delivery country only) and likely buyers among the companies we collected (name, country, public website; never the email we found), or "Nothing matching yet. We keep looking". No AI. The owner is emailed at once when a business registers and waits for Verify.
+- One line in the existing buyer and supplier outreach emails: registering is free and includes your own business page (no new email stream).
+- Tests: api business-pages (consent, verified only, no private fields, withdraw), worker supplier-welcome (matches, no buyer details, nothing-yet, once).
+
 ## 0.12.37 — 22 Dec 2026 — Free sources first; paid search only as a fallback
 No migration.
 - D21y Owner 22 Dec 16:18 UTC: "No paid searched / I need details and agents to work without using credit"; 16:26 UTC: all spending, searches included, at most USD 2 a day until the first order. One switch, env PAID_AI_SEARCH (llm.ts `paidSearchMode`):
