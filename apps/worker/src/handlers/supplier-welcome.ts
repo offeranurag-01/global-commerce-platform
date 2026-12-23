@@ -16,13 +16,20 @@ import { productWords } from './reply-supplier-search.js';
 type Sup = { id: string; company: string; email: string; status: string; categories: string[]; ships_to: string[]; description: string | null; catalogue: string[] };
 
 /** Words that describe what the supplier sells: categories, catalogue titles and its own description (rules, no AI). */
+// 23 Dec (owner's own companies got "first buyer matches" that were not buyers): words too broad to say a company buys
+// what a supplier sells. "app" matched apparel, "system" matched IT hardware buyers, "design" matched web design agencies.
+const WEAK = new Set(['app', 'apps', 'system', 'systems', 'design', 'designs', 'development', 'report', 'reports', 'user', 'users', 'quality',
+  'online', 'platform', 'business', 'service', 'services', 'solution', 'solutions', 'work', 'works', 'shop', 'shops', 'new', 'all', 'our', 'your',
+  'make', 'makes', 'day', 'one', 'from', 'work', 'people', 'legal', 'name', 'fix', 'fixes', 'speed', 'search', 'visibility', 'automation', 'workflow']);
 export function supplierWords(s: Pick<Sup, 'categories' | 'catalogue' | 'description'>): string[] {
-  return productWords('', [...s.categories, ...s.catalogue.slice(0, 50), s.description ?? ''].join(' ')).slice(0, 12);
+  // Categories and catalogue only: a free-text description adds words like "legal name" and the city.
+  return productWords('', [...s.categories, ...s.catalogue.slice(0, 50)].join(' ')).filter((w) => w.length >= 4 && !WEAK.has(w)).slice(0, 12);
 }
 
 export async function likelyBuyers(db: AgentContext['db'], words: string[], limit = 8): Promise<{ name: string; country: string | null; website: string }[]> {
   if (!words.length) return [];
-  const tsq = words.map((w) => `${w}:*`).join(' | ');
+  const tsq = words.map((w) => w.replace(/[^a-z\u00c0-\u024f]/g, '')).filter(Boolean).join(' | ');
+  if (!tsq) return [];
   const a = (await db.query(`SELECT name, country_code, website FROM buyer_prospects
       WHERE status IN ('prospect','contacted','replied','signed_up') AND audience='buyer'
         AND to_tsvector('simple', segment || ' ' || array_to_string(needs, ' ')) @@ to_tsquery('simple', $1)
@@ -60,13 +67,14 @@ export async function supplierWelcomeMatches(ctx: AgentContext): Promise<{ suppl
     if (fit.length) parts.push(`**Open requests for quotation that match what you sell (${fit.length}):**`,
       ...fit.map((r, i) => `${i + 1}. ${String(r.request_text).slice(0, 120)}: ${r.quantity ?? '?'} units${r.country_code ? `, deliver to ${r.country_code}` : ''}`),
       verified ? `Send a quote at ${site}/supplier.` : 'You can quote on them in the supplier portal as soon as we have verified your company.', '');
-    if (buyers.length) parts.push(`**Companies that may buy what you sell (from public sources; we have not asked them about you):**`,
+    if (!fit.length) parts.push('**There are no open buyer requests for what you sell right now.** We email you as soon as one comes in.', '');
+    if (buyers.length) parts.push(`**Companies that may need what you sell** (found in public sources by their industry; they have not asked for it, and we have not contacted them about you):`,
       ...buyers.map((b) => `- ${b.name}${b.country ? ` (${b.country})` : ''}: ${b.website}`), '');
     if (!fit.length && !buyers.length) parts.push('**Nothing matching yet.** We keep looking: each new buyer request that matches what you sell is emailed to you (at most once a day) once your company is verified.', '');
     if (!s.categories.length && !s.catalogue.length) parts.push(`Tip: add your product categories or upload your catalogue at ${site}/supplier so we can match you better.`, '');
     parts.push(`Your free business page is included: manage it at ${site}/supplier (it goes live once your company is verified).`, '', brand);
     const sent = await sendMail(ctx.db, ctx.env, { kind: 'supplier_notice', to: s.email, relatedId: s.id,
-      subject: fit.length || buyers.length ? `${brand}: first buyer matches for ${s.company}` : `${brand}: we're looking for buyers for ${s.company}`, text: parts.join('\n') });
+      subject: fit.length ? `${brand}: open buyer requests for ${s.company}` : buyers.length ? `${brand}: companies that may need what ${s.company} sells` : `${brand}: we're looking for buyers for ${s.company}`, text: parts.join('\n') });
     if (sent.status === 'sent') { out.emailed++; if (fit.length || buyers.length) out.withMatches++; await ctx.db.query(`UPDATE supplier_accounts SET welcome_matches_at=now() WHERE id=$1`, [s.id]); }
   }
   return out;

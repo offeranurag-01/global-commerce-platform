@@ -34,7 +34,7 @@ describe('new supplier first buyer matches (owner 23 Dec)', () => {
     const r = await supplierWelcomeMatches(ctx());
     expect(r).toEqual({ suppliers: 2, emailed: 2, withMatches: 1 });
     const m1 = sent.find((m) => m.to === 's1@paper.test');
-    expect(m1.subject).toMatch(/first buyer matches for Paper Mills India/);
+    expect(m1.subject).toMatch(/open buyer requests for Paper Mills India/);
     expect(m1.text).toContain('Kraft paper mailer boxes: 5000 units, deliver to AE');
     expect(m1.text).toContain('Gulf Packaging Traders (AE): https://gulfpack.example');
     expect(m1.text).toMatch(/as soon as we have verified your company/);
@@ -42,5 +42,22 @@ describe('new supplier first buyer matches (owner 23 Dec)', () => {
     const m2 = sent.find((m) => m.to === 's2@hoist.test');
     expect(m2.text).toMatch(/Nothing matching yet\. We keep looking/);
     expect(await supplierWelcomeMatches(ctx())).toEqual({ suppliers: 0, emailed: 0, withMatches: 0 });
+  });
+
+  it('23 Dec: broad words are not a match; companies from public sources are never called buyer requests', async () => {
+    await db.query(`INSERT INTO buyer_prospects (name, website, host, country_code, segment, needs, contact_email, contact_source, discovered_by) VALUES
+      ('Threads Apparel','https://threads.example','threads.example','US','textiles and apparel brands','{}','a@threads.example','https://threads.example','test'),
+      ('Kit Hardware','https://kit.example','kit.example','US','IT hardware buyers',ARRAY['computer systems'],'a@kit.example','https://kit.example','test'),
+      ('Bright School','https://bright.example','bright.example','IN','primary and secondary education',ARRAY['teacher training'],'a@bright.example','https://bright.example','test')`);
+    await supplier('hello@able.test', 'Able', ['App development', 'Website design', 'AI workflow automation']);
+    await supplier('info@learn.test', 'Learn AI', ['AI training for teachers']);
+    await supplierWelcomeMatches(ctx());
+    const able = sent.find((m) => m.to === 'hello@able.test');
+    expect(able.text).not.toMatch(/Threads Apparel|Kit Hardware/);
+    const learn = sent.find((m) => m.to === 'info@learn.test');
+    expect(learn.subject).toBe('BuySense: companies that may need what Learn AI sells');
+    expect(learn.text).toContain('There are no open buyer requests for what you sell right now');
+    expect(learn.text).toContain('Bright School (IN): https://bright.example');
+    expect(learn.text).toContain('they have not asked for it');
   });
 });

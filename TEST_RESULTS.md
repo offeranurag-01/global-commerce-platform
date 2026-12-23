@@ -1,5 +1,8 @@
 # Test results
 
+## 23 Dec 2026 — Honest supplier welcome email (D22h)
+- apps/worker/test/supplier-welcome.int.test.ts (2): requests vs public-source companies worded differently; "app"/"system"/"design" no longer match apparel, IT hardware or agencies; whole-word matching keeps real fits (AI teacher training → school).
+
 ## 23 Dec 2026 — Supplier emails lead with real demand (D22g)
 - apps/worker/test/supplier-demand.int.test.ts (6): wording per demand kind (request, tender with notice link, buying sign never worded as a request, no-demand fallback), openDemand reads RFQs/tenders/asked/awarded and skips unconfirmed, closing, old and excluded-trade items; broad-word matches rejected; A37 sends the demand-led email first.
 - apps/api/test/supplier.int.test.ts: /supplier/open-requests counts requests only (no contracts won, no closing tenders, no tender duplicates).
