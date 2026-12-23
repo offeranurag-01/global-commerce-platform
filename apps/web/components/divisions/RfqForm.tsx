@@ -1,6 +1,9 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { WORLD_COUNTRIES } from '@gacp/core';
+import { WORLD_COUNTRIES, SCOPE_EXCLUDED_COUNTRIES } from '@gacp/core';
+
+// Owner's rule: every country except Pakistan and sanctioned ones (the API refuses those too).
+const DELIVERY_COUNTRIES = WORLD_COUNTRIES.filter(([c]) => !SCOPE_EXCLUDED_COUNTRIES.includes(c));
 import { Icon } from '@/components/ui/Icon';
 import { WHATSAPP_CONSENT_TEXT } from '@gacp/core';
 import { formFetch, formErrorMessage } from '@/lib/form-errors';
@@ -83,7 +86,7 @@ export function RfqForm({ defaultProduct, defaultDetails }: { defaultProduct?: s
           </div>
         </div>
       </div>
-      <div><label className="label" htmlFor="rfq-country">Deliver to (any country)</label><select id="rfq-country" name="country" key={country} defaultValue={country} className="input"><option value="">Not decided</option>{WORLD_COUNTRIES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select></div>
+      <div><label className="label" htmlFor="rfq-country">Deliver to (any country)</label><select id="rfq-country" name="country" key={country} defaultValue={country} className="input"><option value="">Not decided</option>{DELIVERY_COUNTRIES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select></div>
       <div><label className="label" htmlFor="rfq-email">Work email</label><input id="rfq-email" name="email" type="email" autoComplete="email" required maxLength={254} className="input" placeholder="you@company.com" /><p className="hint">We send one confirmation link. Matches and quotes go here.</p></div>
       <details className="group rounded-xl border border-line bg-mist/60 px-4 py-3">
         <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-semibold text-ink-800 [&::-webkit-details-marker]:hidden">More details (optional)<Icon name="plus" size={16} className="group-open:hidden" /><Icon name="minus" size={16} className="hidden group-open:block" /></summary>

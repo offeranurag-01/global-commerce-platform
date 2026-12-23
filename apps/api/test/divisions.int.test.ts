@@ -172,6 +172,12 @@ describe('divisions Phase 1', () => {
       expect(sent[0].text).not.toMatch(/up to|null|undefined/);
       await request(http).post('/rfq').send({ ...noBudget, email: 'nb2@biz.test', maxUnitPrice: null }).expect(201);
       await request(http).post('/rfq').send({ ...noBudget, email: 'nb3@biz.test', maxUnitPrice: -1 }).expect(400);
+      // owner's rule: Pakistan and sanctioned countries are refused, whatever the caller (form, API or MCP)
+      for (const c of ['PK', 'IR', 'KP', 'RU']) {
+        const r = await request(http).post('/rfq').send({ ...noBudget, email: `x${c}@biz.test`, country: c }).expect(400);
+        expect(r.body.message).toMatch(/can't take requests for delivery/);
+      }
+      await request(http).post('/rfq').send({ ...noBudget, email: 'ke@biz.test', country: 'KE' }).expect(201);
     } finally { delete process.env.SMTP_USER; delete process.env.SMTP_PASSWORD; }
     await request(http).get('/admin/divisions/summary').expect(401);
   });

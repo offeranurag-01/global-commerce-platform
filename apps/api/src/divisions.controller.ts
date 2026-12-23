@@ -10,7 +10,7 @@ import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
 import { searchTerms } from './public.controller.js';
 import { consultantForCode } from './consultant.controller.js';
-import { whatsappDigits } from '@gacp/core';
+import { whatsappDigits, SCOPE_EXCLUDED_COUNTRIES, countryName } from '@gacp/core';
 
 /**
  * BuySense divisions, Phase 1 (owner 17 Dec 2026): early-access lists, RFQ / business purchase requests, AI quotation analysis,
@@ -73,6 +73,8 @@ export class DivisionsController {
       whatsapp: z.string().trim().max(24).optional(), whatsappConsent: z.boolean().optional(), // owner 23 Dec: optional, opt-in only
     }).safeParse(body);
     if (!p.success) throw new BadRequestException('Please give the product, the quantity and a valid email.');
+    // Owner's standing rule: no trade with Pakistan or sanctioned countries. Checked here so the API and MCP tools can't skip it.
+    if (p.data.country && SCOPE_EXCLUDED_COUNTRIES.includes(p.data.country)) throw new BadRequestException(`Sorry, we can't take requests for delivery to ${countryName(p.data.country)}.`);
     const consultantId = await consultantForCode(this.db, p.data.ref);
     const wa = p.data.whatsappConsent && p.data.whatsapp ? whatsappDigits(p.data.whatsapp) : null;
     if (p.data.whatsappConsent && p.data.whatsapp && !wa) throw new BadRequestException('Please enter your WhatsApp number with the country code, for example +91 98765 43210.');
