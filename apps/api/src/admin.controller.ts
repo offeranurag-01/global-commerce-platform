@@ -605,6 +605,24 @@ export class AdminController {
     return { ok: true, paused: p.data.paused };
   }
 
+  /** 24 Dec (owner: agents work as one team): the market list the agents search after real asks (demand topics for A20 and A37).
+   * It steers searches only; supplier emails still cite only real requests. An empty list clears it. */
+  @Get('settings/demand_focus')
+  async demandFocusGet() {
+    return { topics: ((await this.db.query(`SELECT value FROM system_settings WHERE key='demand_focus'`)).rows[0]?.value?.topics ?? []) as string[] };
+  }
+
+  @Patch('settings/demand_focus')
+  async demandFocusSet(@Body() body: unknown, @Req() req: AReq) {
+    const p = z.object({ topics: z.array(z.string().trim().min(3).max(80).regex(/^[\p{L}\p{N} &,./+()'-]+$/u)).max(15) }).safeParse(body);
+    if (!p.success) throw new BadRequestException('Give topics: up to 15 short product or service names (3-80 characters, letters, numbers and simple punctuation).');
+    const topics = [...new Map(p.data.topics.map((t) => [t.toLowerCase(), t])).values()];
+    await this.db.query(`INSERT INTO system_settings (key, value, updated_at, updated_by) VALUES ('demand_focus',$1,now(),$2)
+      ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now(), updated_by=$2`, [JSON.stringify({ topics }), req.user.id]);
+    await audit(this.db, req.user.id, 'demand_focus', 'setting', 'demand_focus', { topics }, req.ip);
+    return { ok: true, topics };
+  }
+
   @Post('marketing/posts/:id/:action') @HttpCode(200)
   async postAction(@Param('id') id: string, @Param('action') action: string, @Body() body: unknown, @Req() req: AReq) {
     if (!/^[0-9a-f-]{36}$/.test(id) || !['approve', 'reject', 'posted'].includes(action)) throw new BadRequestException();

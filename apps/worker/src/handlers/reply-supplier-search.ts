@@ -132,7 +132,7 @@ export async function runReplySearches(ctx: AgentContext): Promise<{ searched: n
   return out;
 }
 
-const PENDING_SQL = `SELECT s.id, l.body, l.subject, l.to_email, b.name company, b.website, b.country_code, b.needs, b.segment
+const PENDING_SQL = `SELECT s.id, s.buyer_prospect_id, l.body, l.subject, l.to_email, b.name company, b.website, b.country_code, b.needs, b.segment
       FROM reply_supplier_searches s JOIN outreach_log l ON l.id = s.outreach_log_id LEFT JOIN buyer_prospects b ON b.id = s.buyer_prospect_id
      WHERE s.status='pending' ORDER BY s.created_at`;
 const paidSearchesToday = async (db: AgentContext['db']) => Number((await db.query(`SELECT count(*) n FROM reply_supplier_searches
@@ -167,6 +167,10 @@ async function paidReplySearch(ctx: AgentContext, r: any): Promise<'searched' | 
     sourceUrl: i.url, contactEmail: i.email, contactSource: i.email ? i.emailPage : null })));
   await ctx.db.query(`UPDATE reply_supplier_searches SET status='searched', product=$2, suppliers=$3, cost_usd=$4, searched_at=now() WHERE id=$1`,
     [r.id, product, JSON.stringify(items), res.costUsd]);
+  // 24 Dec (agents as one team): what the buyer said it wants becomes its recorded need, so supplier emails, seller matching
+  // and the demand topics (A20, A37) use it. Only the AI's reading of the buyer's own words; a posted requirement is kept.
+  if (r.buyer_prospect_id) await ctx.db.query(`UPDATE buyer_prospects SET need_level='asked', need_product=$2, need_seen_on=current_date, need_source_url=NULL, updated_at=now()
+      WHERE id=$1 AND need_level <> 'asked'`, [r.buyer_prospect_id, product]);
   await alertOwner(ctx, r.id, clean(r.company, 120) || String(r.to_email), product, items);
   return 'searched';
 }

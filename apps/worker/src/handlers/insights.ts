@@ -113,7 +113,12 @@ export const conversion: AgentHandler = async (ctx) => {
   const sessions = funnel.reduce((s, r) => s + r.sessions, 0);
   const clicks = Number((await ctx.db.query(`SELECT count(DISTINCT session_id) n FROM affiliate_clicks WHERE clicked_at > now() - interval '28 days'`)).rows[0].n);
   const paid = Number((await ctx.db.query(`SELECT count(*) n FROM orders WHERE paid_at > now() - interval '28 days' AND NOT is_synthetic`)).rows[0].n);
+  // 24 Dec (agents as one team): the quote request form is the B2B conversion; its steps come from funnel_daily (PR 120).
+  const rfq = Object.fromEntries((await ctx.db.query(`SELECT step, sum(n)::int n FROM funnel_daily WHERE step LIKE 'rfq_%' AND day > (now() - interval '28 days')::date GROUP BY 1`)).rows.map((r) => [r.step, r.n]));
+  const rfqViews = Number((await ctx.db.query(`SELECT coalesce(sum(views),0)::int n FROM page_views_daily WHERE path='/rfq/new' AND source <> 'internal' AND day > (now() - interval '28 days')::date`)).rows[0].n);
   const out = {
+    rfqForm28d: { views: rfqViews, starts: rfq.rfq_form_start ?? 0, posted: rfq.rfq_submit_ok ?? 0, errors: rfq.rfq_submit_error ?? 0,
+      startRate: rfqViews ? +((rfq.rfq_form_start ?? 0) / rfqViews).toFixed(3) : null, postRate: rfq.rfq_form_start ? +((rfq.rfq_submit_ok ?? 0) / rfq.rfq_form_start).toFixed(3) : null },
     sessions28d: sessions, outboundClickSessions28d: clicks, paidOrders28d: paid,
     clickThroughRate: sessions ? +(clicks / sessions).toFixed(4) : null, bySource: funnel,
     experiments: sessions < 2000 ? 'not started: fewer than 2,000 sessions in 28 days, too little traffic for a reliable test' : 'eligible: propose a test in Admin before running',
