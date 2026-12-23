@@ -546,6 +546,17 @@ export class AdminController {
     return { ok: true };
   }
 
+  /** 23 Dec: pause only A37's crawling/downloads (they run inside the website process); its emails keep going. */
+  @Patch('settings/a37_crawl_paused')
+  async a37CrawlPause(@Body() body: unknown, @Req() req: AReq) {
+    const p = z.object({ paused: z.boolean() }).safeParse(body);
+    if (!p.success) throw new BadRequestException();
+    await this.db.query(`INSERT INTO system_settings (key, value, updated_at, updated_by) VALUES ('a37_crawl_paused',$1,now(),$2)
+      ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now(), updated_by=$2`, [JSON.stringify(p.data.paused), req.user.id]);
+    await audit(this.db, req.user.id, 'a37_crawl_paused', 'setting', 'a37_crawl_paused', p.data, req.ip);
+    return { ok: true, paused: p.data.paused };
+  }
+
   @Post('marketing/posts/:id/:action') @HttpCode(200)
   async postAction(@Param('id') id: string, @Param('action') action: string, @Body() body: unknown, @Req() req: AReq) {
     if (!/^[0-9a-f-]{36}$/.test(id) || !['approve', 'reject', 'posted'].includes(action)) throw new BadRequestException();

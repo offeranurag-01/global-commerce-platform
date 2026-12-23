@@ -8,7 +8,7 @@
  *   matches under the shopper's budget. It never buys or pays; the shopper opens the product and decides.
  * Model output is treated as untrusted text: it is checked (A26) or only shown to the owner with its sources.
  */
-import { refillCandidates, WIKIDATA_MIN_QUEUED, crawlCandidates, ensureCountryAgents } from './company-crawler.js';
+import { refillCandidates, WIKIDATA_MIN_QUEUED, crawlCandidates, ensureCountryAgents, crawlPaused } from './company-crawler.js';
 import { rfqFirstAnswers } from './rfq-first-answer.js';
 import { llmComplete, llmConfigured, paidSearchMode, routinePaidSearch, PAID_SEARCH_OFF, parseJsonFromText, sendMail, smtpConfig } from '@gacp/db';
 import type { AgentContext, AgentHandler } from '../context.js';
@@ -271,6 +271,7 @@ export const partnershipMarketing: AgentHandler = async (ctx) => {
     const sendNow = sendWindow(ctx.now);
     const outreach = sendNow ? await supplierOutreach(ctx, { lookUp: false }).catch(async (e) => { await ctx.log('warn', 'supplier outreach failed', { error: (e as Error).message }); return { error: (e as Error).message }; }) : null;
     const buyers = sendNow ? await buyerOutreach(ctx, { send: true, discover: false }).catch(async (e) => { await ctx.log('warn', 'buyer outreach failed', { error: (e as Error).message }); return { error: (e as Error).message }; }) : null;
+    if (await crawlPaused(ctx.db as never)) return { crawlOnly: true, outreach, buyers, crawlPaused: true };
     const crawl = await crawlCandidates(ctx).catch(async (e) => { await ctx.log('warn', 'company crawl failed', { error: (e as Error).message }); return null; });
     // Owner 22 Dec 16:09 UTC: every country every day, free. These runs also take 2 Wikidata pages (two more countries), so with
     // the :20 run's 3 pages A37 reaches ~216 country pages a day, more than the 194 countries in the rotation.
