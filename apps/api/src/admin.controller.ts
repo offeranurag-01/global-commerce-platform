@@ -7,7 +7,7 @@ import { financeSummary, catalogueCounts, trafficSummary, agentSummary, ownerAct
   cuelinksConfig, cuelinksPing, cuelinksCampaigns, cuelinksConvert, cuelinksTransactionsSince, markCuelinksIntegrated, CUELINKS_LINK_HOSTS,
   awinConfig, awinJoinedProgrammes, syncAwinProgrammes, awinFeedList, syncAwinFeeds, awinRecentTransactions,
   admitadConfig, admitadToken, admitadWebsite, admitadGrantedScopes, admitadConnectedProgrammes, syncAdmitadProgrammes, admitadActions,
-  SUPPLIERS, supplierItems, ensureSupplierFeed, type SupplierCode } from '@gacp/db';
+  SUPPLIERS, supplierItems, ensureSupplierFeed, type SupplierCode, shippingDryRun } from '@gacp/db';
 import { parseCommissionReport, flagsFromEnv, MODULE_FLAGS } from '@gacp/core';
 import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
@@ -419,6 +419,32 @@ export class AdminController {
       checkoutPageViews: checkoutPage.n, orders: { ...orders, ourOwnTestsLeftOut: testOrders.n }, topProducts, visitsByCountry: countries,
       topSearches: searches, zeroResultSearches: noResults,
       note: 'Buy now, checkout open and blocked counts start on 23 Dec 2026. Page views are cookie-free server counts with known bots removed.' };
+  }
+
+  /**
+   * Shipping dry run (23 Dec): asks the suppliers' free shipping APIs what our top direct-sale products would cost to deliver
+   * to countries where checkout is still closed, and works out price and margin with the same pricing rule as A15.
+   * Creates, changes and publishes no offer; the only thing stored is this report (system_settings 'shipping_dry_run').
+   */
+  @Post('shipping-dry-run') @HttpCode(202)
+  async startShippingDryRun(@Body() body: unknown, @Req() req: AReq) {
+    const p = z.object({ countries: z.array(z.enum(['SG', 'AU', 'CA', 'GB', 'AE', 'NZ', 'IN'])).min(1).max(5), limit: z.number().int().min(1).max(30).default(20) }).safeParse(body ?? {});
+    if (!p.success) throw new BadRequestException();
+    const cur = (await this.db.query(`SELECT value FROM system_settings WHERE key='shipping_dry_run'`)).rows[0]?.value;
+    if (cur?.status === 'running' && Date.now() - Date.parse(cur.startedAt) < 30 * 60_000) return { started: false, note: 'a dry run is already running' };
+    const save = (v: unknown) => this.db.query(`INSERT INTO system_settings (key, value, updated_at) VALUES ('shipping_dry_run', $1, now()) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now()`, [JSON.stringify(v)]);
+    const startedAt = new Date().toISOString();
+    await save({ status: 'running', startedAt, countries: p.data.countries, limit: p.data.limit });
+    await audit(this.db, req.user.id, 'shipping_dry_run', 'system_settings', 'shipping_dry_run', p.data, req.ip);
+    void shippingDryRun(this.db, process.env, p.data.countries, p.data.limit)
+      .then((rows) => save({ status: 'done', startedAt, finishedAt: new Date().toISOString(), countries: p.data.countries, rows }))
+      .catch((e) => save({ status: 'failed', startedAt, error: String((e as Error).message).slice(0, 300) }));
+    return { started: true, note: 'Takes about 2 seconds per product and country (CJ allows 1 request a second). Read GET /admin/shipping-dry-run.' };
+  }
+
+  @Get('shipping-dry-run')
+  async shippingDryRunResult() {
+    return (await this.db.query(`SELECT value, updated_at FROM system_settings WHERE key='shipping_dry_run'`)).rows[0] ?? { value: null };
   }
 
   /** A61 Growth: this week's targets (from real data) and the agent's latest picks and suggestions. */
