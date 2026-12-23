@@ -554,7 +554,20 @@ export class SupplierAdminController {
   async outreach() {
     const settings = (await this.db.query(`SELECT value FROM system_settings WHERE key='supplier_outreach'`)).rows[0]?.value ?? null;
     const n = async (sql: string) => Number((await this.db.query(sql)).rows[0].n);
-    return { settings,
+    // 23 Dec: the ramp-hold owner action says "Admin → Procurement shows the numbers"; it didn't. Same 7-day sums as the worker's
+    // streamHealth (ramp.ts): bounces and complaints among addresses of that stream, over first and follow-up emails sent.
+    const health = async (table: string, col: string) => {
+      const h = (await this.db.query(`SELECT
+          (SELECT count(*) FROM outreach_log WHERE direction='out' AND status='sent' AND ${col} IS NOT NULL AND sent_at > now() - interval '7 days')::int sent,
+          (SELECT count(*) FROM outreach_suppressions x WHERE x.reason='bounce' AND x.created_at > now() - interval '7 days' AND EXISTS (SELECT 1 FROM ${table} b WHERE b.contact_email=x.email))::int bounces,
+          (SELECT count(*) FROM outreach_suppressions x WHERE x.reason='complaint' AND x.created_at > now() - interval '7 days' AND EXISTS (SELECT 1 FROM ${table} b WHERE b.contact_email=x.email))::int complaints`)).rows[0];
+      const byDomain = (await this.db.query(`SELECT split_part(x.email::text, '@', 2) domain, count(*)::int n FROM outreach_suppressions x
+          WHERE x.reason='bounce' AND x.created_at > now() - interval '7 days' AND EXISTS (SELECT 1 FROM ${table} b WHERE b.contact_email=x.email) GROUP BY 1 ORDER BY 2 DESC LIMIT 10`)).rows;
+      const bySource = (await this.db.query(`SELECT coalesce(b.discovered_by, '?') source, count(*)::int n FROM outreach_suppressions x JOIN ${table} b ON b.contact_email=x.email
+          WHERE x.reason='bounce' AND x.created_at > now() - interval '7 days' GROUP BY 1 ORDER BY 2 DESC LIMIT 10`)).rows;
+      return { ...h, bounceRate: h.sent ? Math.round((h.bounces / h.sent) * 1000) / 10 : 0, byDomain, bySource };
+    };
+    return { settings, health: { buyers: await health('buyer_prospects', 'buyer_prospect_id'), suppliers: await health('partner_prospects', 'prospect_id') },
       sentToday: await n(`SELECT count(*) n FROM outreach_log WHERE direction='out' AND status='sent' AND buyer_prospect_id IS NULL AND sent_at >= date_trunc('day', now())`),
       sent7d: await n(`SELECT count(*) n FROM outreach_log WHERE direction='out' AND status='sent' AND buyer_prospect_id IS NULL AND sent_at > now() - interval '7 days'`),
       replies7d: await n(`SELECT count(*) n FROM outreach_log WHERE direction='in' AND buyer_prospect_id IS NULL AND created_at > now() - interval '7 days'`),
