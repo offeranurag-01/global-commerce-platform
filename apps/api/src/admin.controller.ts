@@ -102,6 +102,7 @@ export class AdminController {
   async runNow(@Param('code') code: string, @Req() req: AReq) {
     await this.agentOr404(code);
     await this.db.query(`INSERT INTO agent_tasks (agent_code, created_by, kind) VALUES ($1,$2,'run_now')`, [code, req.user.id]);
+    (globalThis as { __gacpTickRequested?: boolean }).__gacpTickRequested = true; // start within one self-tick (23 Dec)
     await audit(this.db, req.user.id, 'agent_run_now', 'agent', code, undefined, req.ip);
     return { queued: true, note: 'The worker picks this up within its control interval (default 30 s).' };
   }

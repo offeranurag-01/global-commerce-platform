@@ -379,8 +379,8 @@ describe('A37 around the clock (owner 16 Dec: all agents 24/7)', () => {
     expect(r.sent).toBe(0);
     expect(sent.length).toBe(0);
   });
-  it('the migrations run A37 every hour at :20, plus crawl-only runs at :05, :35 and :50 (22 Dec)', async () => {
-    expect((await db.query(`SELECT schedule FROM agent_definitions WHERE code='A37'`)).rows[0].schedule).toBe('5,20,35,50 * * * *');
+  it('the migrations run A37 every hour at :15, plus crawl-only runs at :00, :30 and :45 (23 Dec quarter-hour grid)', async () => {
+    expect((await db.query(`SELECT schedule FROM agent_definitions WHERE code='A37'`)).rows[0].schedule).toBe('0,15,30,45 * * * *');
     const { partnershipMarketing } = await import('../src/handlers/ai.js');
     const c = { ...(ctx(new Date('2026-12-22T10:35:00Z')) as object), trigger: 'schedule' } as never;
     const r = await partnershipMarketing(c) as any;

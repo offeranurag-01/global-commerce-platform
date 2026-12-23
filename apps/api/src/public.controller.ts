@@ -31,6 +31,10 @@ const paymentsLive = (country: string) => process.env.NODE_ENV !== 'production' 
 export class PublicController {
   constructor(@InjectPool() private db: pg.Pool) {}
 
+  /** 23 Dec: liveness without the database, for the keep-awake call (lets the Neon database sleep when nobody is using it). */
+  @Get('ping')
+  ping() { return { ok: true, at: new Date().toISOString() }; }
+
   @Get('health')
   async health() {
     await this.db.query('SELECT 1');

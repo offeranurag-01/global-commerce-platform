@@ -264,8 +264,9 @@ export async function growthIdeas(ctx: AgentContext) {
 export function sendWindow(now: Date): boolean { const h = now.getUTCHours(); return h >= 6 && h <= 22; }
 
 export const partnershipMarketing: AgentHandler = async (ctx) => {
-  // 22 Dec (owner floor 1,000 fresh addresses a day): the :05, :35 and :50 runs only crawl company sites for published
-  // addresses (free, no AI, no emails). The :20 run does everything below, as before.
+  // 22 Dec (owner floor 1,000 fresh addresses a day): runs outside minutes 15-29 only crawl company sites for published
+  // addresses (free, no AI, no discovery). The run in minutes 15-29 does everything below. Since 23 Dec (migration 0089)
+  // the schedule is :00, :15, :30, :45, so :15 is the full run.
   const m = ctx.now.getUTCMinutes();
   if (ctx.trigger === 'schedule' && (m < 15 || m >= 30)) {
     // 22 Dec: these runs also send (no AI, no discovery), so one cut or slow run no longer loses an hour of emails.

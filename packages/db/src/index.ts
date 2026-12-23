@@ -13,6 +13,9 @@ export function createPool(url = process.env.DATABASE_URL): pg.Pool {
   const rawQuery = pool.query.bind(pool) as (...a: unknown[]) => Promise<unknown>;
   (pool as unknown as { query: unknown }).query = async (...args: unknown[]) => {
     const t0 = Date.now(); const waiting = pool.waitingCount;
+    // 23 Dec: the self-tick reads this to tell whether something else (a visitor, a form, Admin) used the database since
+    // the last tick. If so, the database is awake anyway and queued tasks (run now, RFQ alerts) should run at once.
+    (globalThis as { __gacpDbUsedAt?: number }).__gacpDbUsedAt = t0;
     try { return await rawQuery(...args); }
     finally {
       const ms = Date.now() - t0;
