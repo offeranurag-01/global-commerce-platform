@@ -195,6 +195,22 @@ describe('public catalogue and affiliate redirect', () => {
     expect(items.map((x: { slug: string }) => x.slug)).toEqual(['feed-ok']);
     // A15 prices our own items over supplier cost + delivery, so shoppers pay no separate shipping (17 Dec: it was charged twice).
     expect(items[0]).toMatchObject({ price: 20, shipping: 0, currency_code: 'USD', image: 'https://img.example/x.jpg' });
+    // 23 Dec: Admin overrides per item (a cleaner stored photo, or leave out); only the product's own photos are accepted.
+    const auth = { Authorization: `Bearer ${adminToken}` };
+    const pid = items[0].id as string;
+    await db.query(`INSERT INTO product_images (product_id, url, sort_order, usage_rights) VALUES ($1,'https://img.example/clean.jpg',1,'supplier feed')`, [pid]);
+    expect((await request(http).get(`/admin/products/${pid}/images`).set(auth).expect(200)).body.images).toHaveLength(2);
+    await request(http).patch('/admin/settings/merchant_feed_overrides').set(auth).send({ [pid]: { image: 'https://elsewhere.example/a.jpg' } }).expect(400);
+    await request(http).patch('/admin/settings/merchant_feed_overrides').set(auth).send({ [pid]: { image: 'https://img.example/clean.jpg' } }).expect(200);
+    expect((await request(http).get('/catalog/merchant-feed').expect(200)).body.items[0].image).toBe('https://img.example/clean.jpg');
+    await request(http).patch('/admin/settings/merchant_feed_overrides').set(auth).send({ [pid]: { exclude: true } }).expect(200);
+    expect((await request(http).get('/catalog/merchant-feed').expect(200)).body.items).toEqual([]);
+    await request(http).patch('/admin/settings/merchant_feed_overrides').set(auth).send({ [pid]: null }).expect(200);
+    expect((await request(http).get('/catalog/merchant-feed').expect(200)).body.items).toHaveLength(1);
+    // Read-only audit evidence (23 Dec).
+    expect((await request(http).get('/admin/evidence?days=7').set(auth).expect(200)).body).toMatchObject({ days: 7 });
+    expect((await request(http).get('/admin/owner-outbox/rows?hours=24').set(auth).expect(200)).body.rows).toEqual([]);
+    await db.query(`DELETE FROM system_settings WHERE key='merchant_feed_overrides'`);
     await db.query(`DELETE FROM products WHERE slug LIKE 'feed-%'`);
   });
   it('direct offers show in production but offer Buy now only with live PayPal (owner 16 Dec: all products live)', async () => {

@@ -188,3 +188,20 @@ export function parseFeed(format: FeedFormat, text: string, opts: { mapping?: Fi
   const records = format === 'csv' ? parseCsv(text, opts.delimiter) : format === 'xml' ? parseXmlItems(text) : parseJsonItems(text, opts.jsonPath);
   return normaliseFeed(records, opts);
 }
+
+
+/**
+ * 23 Dec (Google Merchant Center "Additional text found"): supplier titles often carry sales words ("New", "Hot Sale",
+ * "2024 New", "Free Shipping"). Google refuses them, so the feed title drops them and is cut at a word boundary.
+ * The product page keeps its own title.
+ */
+const PROMO_WORDS = /\b(?:(?:20\d\d\s+)?new\s+(?:arrival|product|style|design|upgrade)s?|(?:20\d\d\s+)?new|hot\s+(?:sale|selling|item)s?|hot|best\s*sell(?:er|ing)|free\s+shipping|on\s+sale|sale|promotion|discount|limited\s+time)\b/gi;
+export function cleanFeedTitle(title: string, max = 150): string {
+  let t = title.replace(PROMO_WORDS, ' ').replace(/\s*([,/|+-])\s*(?=[,/|+-])/g, '$1').replace(/^[\s,/|+-]+|[\s,/|+-]+$/g, '').replace(/\s+([,;:])/g, '$1').replace(/\s{2,}/g, ' ').trim();
+  t = t.replace(/^[,;:\-\s]+/, '').replace(/[,;:\-\s]+$/, '');
+  if (!t) t = title.trim();
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max + 1);
+  const at = cut.lastIndexOf(' ');
+  return (at > max * 0.6 ? cut.slice(0, at) : t.slice(0, max)).replace(/[,;:\-\s]+$/, '');
+}

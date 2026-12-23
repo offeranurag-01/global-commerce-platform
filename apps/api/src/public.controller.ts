@@ -132,7 +132,11 @@ export class PublicController {
          AND EXISTS (SELECT 1 FROM product_images i WHERE i.product_id=p.id)
        ORDER BY p.id, o.price
        LIMIT 5000`);
-    return { items: r.rows };
+    // 23 Dec (Merchant Center "promotional overlay"): Admin can point an item at a cleaner photo of the same product, or
+    // leave it out until one exists. Only photos already stored for that product are accepted (PATCH settings/merchant_feed_overrides).
+    const ov = ((await this.db.query(`SELECT value FROM system_settings WHERE key='merchant_feed_overrides'`)).rows[0]?.value ?? {}) as Record<string, { image?: string; exclude?: boolean }>;
+    const items = r.rows.filter((x) => !ov[x.id]?.exclude).map((x) => (ov[x.id]?.image ? { ...x, image: ov[x.id]!.image } : x));
+    return { items };
   }
 
   /** Buying guides written by A25 and approved by A26. */

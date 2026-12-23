@@ -301,6 +301,31 @@ describe('Send email from info@ (owner 19 Dec 2026: all emails from info@buysens
     expect(sent.map((m) => m.to)).toEqual(['reply@buyer.test', 'deal@buyer.test']);
     const { ownerOutboxStatus } = await import('@gacp/db');
     expect(await ownerOutboxStatus(db as never)).toMatchObject({ queued: 1, runsToClear: 1 });
+    // 23 Dec audit: per-email rows with bounce / opt-out flags.
+    await db.query(`INSERT INTO outreach_suppressions (email, reason) VALUES ('deal@buyer.test','bounce') ON CONFLICT DO NOTHING`);
+    const { ownerOutboxRows } = await import('@gacp/db');
+    const rows = await ownerOutboxRows(db as never, 48);
+    expect(rows.find((r) => r.to === 'deal@buyer.test')).toMatchObject({ status: 'sent', bounced: true, optedOut: false });
+    expect(rows.find((r) => r.to === 'reply@buyer.test')).toMatchObject({ status: 'sent', bounced: false });
+    expect(rows.some((r) => r.status === 'queued')).toBe(true);
+  });
+});
+
+describe('audit evidence (23 Dec)', () => {
+  it('page views by path, requests by kind, and how soon each opt-out came after our email', async () => {
+    const { auditEvidence } = await import('@gacp/db');
+    await db.query(`INSERT INTO page_views_daily (day, path, source, country_code, views) VALUES (current_date, '/rfq/overpaying', 'direct', 'US', 3), (current_date, '/p/x', 'direct', 'US', 9)
+      ON CONFLICT DO NOTHING`);
+    await db.query(`INSERT INTO outreach_log (direction, subject, status, created_by, to_email, sent_at) VALUES
+      ('out','Hi','sent','A37','scan@corp.example', now() - interval '30 seconds'), ('out','Hi','sent','A37','person@corp.example', now() - interval '3 hours')`);
+    await db.query(`INSERT INTO outreach_suppressions (email, reason) VALUES ('scan@corp.example','opt_out'), ('person@corp.example','opt_out') ON CONFLICT DO NOTHING`);
+    const ev = await auditEvidence(db as never, 7);
+    expect(ev.pages).toContainEqual({ path: '/rfq/overpaying', views: 3 });
+    expect(ev.pages.some((p: { path: string }) => p.path.startsWith('/p/'))).toBe(false);
+    const o = ev.optOuts.find((r: { reason: string }) => r.reason === 'opt_out');
+    expect(o.within_2_min).toBeGreaterThanOrEqual(1);
+    expect(o.later).toBeGreaterThanOrEqual(1);
+    expect(Array.isArray(ev.requests)).toBe(true);
   });
 });
 

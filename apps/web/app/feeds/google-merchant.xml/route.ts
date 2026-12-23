@@ -1,4 +1,6 @@
 import { api, SITE_URL, BRAND } from '@/lib/api';
+import { cleanFeedTitle } from '@gacp/core';
+import { feedImageUrl } from './image';
 
 // Google Merchant Center free listings feed (RSS 2.0 with the g: namespace). Rebuilt at most once an hour.
 export const dynamic = 'force-dynamic'; // data pages render per request (api() caches the data); build-time renders had no API and stayed empty
@@ -15,10 +17,10 @@ export async function GET() {
     const desc = plain(p.description || p.title).slice(0, 4900);
     return `<item>
 <g:id>${esc(p.id)}</g:id>
-<g:title>${esc(p.title.slice(0, 150))}</g:title>
+<g:title>${esc(cleanFeedTitle(p.title, 150))}</g:title>
 <g:description>${esc(desc)}</g:description>
 <g:link>${esc(`${SITE_URL}/p/${p.slug}`)}</g:link>
-<g:image_link>${esc(p.image)}</g:image_link>
+<g:image_link>${esc(feedImageUrl(p.id, p.image))}</g:image_link>
 <g:availability>in_stock</g:availability>
 <g:price>${p.price.toFixed(2)} ${p.currency_code}</g:price>
 <g:shipping><g:country>US</g:country><g:price>${p.shipping.toFixed(2)} ${p.currency_code}</g:price></g:shipping>
