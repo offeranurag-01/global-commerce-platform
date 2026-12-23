@@ -210,6 +210,13 @@ describe('public catalogue and affiliate redirect', () => {
     // Read-only audit evidence (23 Dec).
     expect((await request(http).get('/admin/evidence?days=7').set(auth).expect(200)).body).toMatchObject({ days: 7 });
     expect((await request(http).get('/admin/owner-outbox/rows?hours=24').set(auth).expect(200)).body.rows).toEqual([]);
+    // 24 Dec (agents as one team): the market list A20 and A37 search after real asks.
+    await request(http).patch('/admin/settings/demand_focus').send({ topics: ['rice'] }).expect(401);
+    await request(http).patch('/admin/settings/demand_focus').set(auth).send({ topics: ['<script>'] }).expect(400);
+    await request(http).patch('/admin/settings/demand_focus').set(auth).send({ topics: Array.from({ length: 16 }, (_, i) => `topic ${i}`) }).expect(400);
+    expect((await request(http).patch('/admin/settings/demand_focus').set(auth).send({ topics: ['Basmati rice', 'basmati rice', 'Spices'] }).expect(200)).body.topics).toEqual(['basmati rice', 'Spices']);
+    expect((await request(http).get('/admin/settings/demand_focus').set(auth).expect(200)).body.topics).toEqual(['basmati rice', 'Spices']);
+    await db.query(`DELETE FROM system_settings WHERE key='demand_focus'`);
     await db.query(`DELETE FROM system_settings WHERE key='merchant_feed_overrides'`);
     await db.query(`DELETE FROM products WHERE slug LIKE 'feed-%'`);
   });

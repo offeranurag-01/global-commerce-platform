@@ -169,6 +169,12 @@ export const supplierDiscovery: AgentHandler = async (ctx) => {
   // Owner 22 Dec: free sources first, all spending within USD 2 a day. 'off': no paid search, A20 reports what the free country
   // agents found. 'fallback' (default): one paid search a day only for countries where the free source found no companies.
   const mode = paidSearchMode(ctx.env);
+  // 24 Dec (agents as one team): on odd days the one paid search goes to what buyers asked for (demand topics: requests, replies,
+  // gaps, the Admin market list), on even days to countries without a free source. Same cost: still one search a day.
+  if (mode === 'fallback' && llmConfigured(ctx.env)) {
+    const turn = demandTurn(ctx.now, await demandTopics(ctx.db));
+    if (turn) return paidSupplierSearch(ctx, turn, null, turn.topic, null, (await ctx.getState<{ sweptSectors?: Record<string, string> }>()).sweptSectors ?? {});
+  }
   const fallback = mode === 'fallback' && llmConfigured(ctx.env) ? await paidCountryAgents(ctx.db, true).catch(() => null) : null;
   if (mode === 'off' || (mode === 'fallback' && !fallback)) return { paidSearch: mode, note: PAID_SEARCH_OFF, free: await freeSupplierCoverage(ctx.db) };
   if (fallback) return paidSupplierSearch(ctx, { kind: 'manufacturer' as ProspectKind, region: fallback.region, countryAgents: true,
@@ -194,6 +200,15 @@ export const supplierDiscovery: AgentHandler = async (ctx) => {
     ask: `suppliers of "${topic}" (manufacturers, distributors, wholesalers, exporters, or service providers if it is a service) based in any of ${group}, or India, that sell to business buyers` } : base;
   return paidSupplierSearch(ctx, focus, paid, topic, hot, swept);
 };
+
+/** The demand-topic search for a day (odd days only), or null. Topics rotate; the region group rotates with the day. */
+export function demandTurn(now: Date, topics: string[]): (SupplierFocus & { topic: string }) | null {
+  const d = Math.floor(now.getTime() / 86_400_000);
+  if (d % 2 !== 1 || !topics.length) return null;
+  const topic = topics[Math.floor(d / 2) % topics.length]!; const group = REGION_GROUPS[d % REGION_GROUPS.length]!;
+  return { kind: 'manufacturer', region: group, topic,
+    ask: `suppliers of "${topic}" (manufacturers, distributors, wholesalers, exporters, or service providers if it is a service) based in any of ${group}, or India, that sell to business buyers` };
+}
 
 type SupplierFocus = { kind: ProspectKind; region: string; ask: string; topic?: string; countryAgents?: boolean; sector?: string };
 async function paidSupplierSearch(ctx: AgentContext, focus: SupplierFocus, paid: Awaited<ReturnType<typeof paidCountryAgents>>, topic: string | null, hot: string | null, swept: Record<string, string>) {

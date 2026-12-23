@@ -1,6 +1,7 @@
 /** Demand first (22 Dec 2026): a genuine buyer reply naming a product gets one supplier search, max 10 a day, inside the AI cap. Requires TEST_DATABASE_URL. */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import pg from 'pg';
+import { demandTopics } from '../src/handlers/demand-topics.js';
 import { migrate, seed, setMailTransportForTests, setLlmClientForTests, llmComplete, llmSpentToday, LlmBudgetError, PaidSearchOffError } from '@gacp/db';
 import { TRADE_SECTORS } from '@gacp/core';
 import { replySkipReason, queueReplySearches, runReplySearches, respondingSectors, productWords } from '../src/handlers/reply-supplier-search.js';
@@ -64,6 +65,10 @@ describe('buyer reply supplier search (demand first, 22 Dec)', () => {
     expect(sent.some((m) => /freshmart\.example/.test(String(m.to)))).toBe(false); // nothing goes to the buyer
     expect((await llmSpentToday(db)).reserve).toBe(0);
     expect(await respondingSectors(db, TRADE_SECTORS)).toEqual(['fresh fruit and vegetables']);
+    // 24 Dec (agents as one team): what the buyer asked for becomes its recorded need and a demand topic for A20 and A37.
+    expect((await db.query(`SELECT need_level, need_product, need_seen_on IS NOT NULL seen FROM buyer_prospects WHERE host='freshmart.example'`)).rows[0])
+      .toEqual({ need_level: 'asked', need_product: 'fresh okra and green chilli', seen: true });
+    expect(await demandTopics(db)).toContain('fresh okra and green chilli');
   });
 
   it('a reply with no product makes no search; at most 10 a day', async () => {

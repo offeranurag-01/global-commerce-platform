@@ -2,6 +2,7 @@ import { CronExpressionParser } from 'cron-parser';
 import { gapKeyword } from './finder.js';
 import { readGrowthResearch } from './growth-research.js';
 import { financeSummary, catalogueCounts, trafficSummary, agentSummary, ownerActionSummary, sendMail, smtpConfig } from '@gacp/db';
+import { chainGaps, chainLines, chainOpen } from './chain.js';
 import type { AgentHandler } from '../context.js';
 import { procurementReport } from './procurement.js';
 
@@ -241,6 +242,8 @@ export const ownerReporting: AgentHandler = async (ctx) => {
       '',
       ...procurement.lines,
       '',
+      ...(await chainGaps(ctx.db).then(chainLines).catch(() => ['TEAM CHAIN: not available (check failed).'])),
+      '',
       ...ideasBlock,
       '',
       ...(researchBlock.length ? [...researchBlock, ''] : []),
@@ -277,16 +280,18 @@ export const ceo: AgentHandler = async (ctx) => {
   const priorities: { priority: number; item: string }[] = [];
   const actions = await ownerActionSummary(ctx.db);
   for (const a of actions.items.filter((x) => x.urgency !== 'normal')) priorities.push({ priority: 1, item: `Owner action (${a.urgency}): ${a.title}` });
+  // 24 Dec (owner: agents work as one team): A01 checks every link of the sales chain; a stalled link comes first.
+  const chain = await chainGaps(ctx.db);
+  for (const line of chainLines(chain).slice(1, -1)) if (!/No link is waiting/.test(line)) priorities.push({ priority: 1, item: `Chain: ${line.trim()}` });
   const cat = await catalogueCounts(ctx.db);
-  if (cat.approved_affiliate_products === 0) priorities.push({ priority: 2, item: 'No approved affiliate products yet: affiliate approvals are the critical path to first revenue.' });
   if (cat.needs_review_products > 0) priorities.push({ priority: 3, item: `${cat.needs_review_products} products need review.` });
   const waiting = Number((await ctx.db.query(`SELECT count(*) n FROM agent_definitions WHERE state='waiting_dependency'`)).rows[0].n);
   if (waiting) priorities.push({ priority: 3, item: `${waiting} agents are waiting for credentials or approvals.` });
   const failed = Number((await ctx.db.query(`SELECT count(*) n FROM agent_definitions WHERE state='failed'`)).rows[0].n);
   if (failed) priorities.push({ priority: 1, item: `${failed} agents are in failed state.` });
   priorities.sort((a, b) => a.priority - b.priority);
-  await ctx.setState({ priorities, at: ctx.now.toISOString() });
-  return { priorities };
+  await ctx.setState({ priorities, chain, at: ctx.now.toISOString() });
+  return { priorities, chainOpen: chainOpen(chain), demandTopics: chain.demandTopics };
 };
 
 /** Agents that were due in the last 24 h but did not run, and event-driven agents (listed apart, not as failures). */
