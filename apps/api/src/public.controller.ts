@@ -554,6 +554,21 @@ export class PublicController {
       [p.data.event, p.data.sessionId, p.data.path, p.data.source ?? null, p.data.medium ?? null, p.data.country ?? null, JSON.stringify(p.data.props ?? {})]);
   }
 
+  /**
+   * Cookie-free shop funnel counts (23 Dec): Buy now click, checkout open, checkout blocked for the shopper's country.
+   * Stores only day, step and country, never an IP, cookie or identifier, so it needs no consent (same basis as page counts).
+   */
+  @Post('funnel/:step') @HttpCode(204) @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  async funnel(@Param('step') step: string, @Body() body: unknown, @Req() req: Request) {
+    if (!['buy_now_click', 'checkout_open', 'checkout_blocked'].includes(step)) throw new BadRequestException();
+    if (/bot|crawl|spider|headless|lighthouse|curl|wget|python/i.test(String(req.get('user-agent') ?? ''))) return;
+    const c = z.object({ country: Country.optional() }).safeParse(body ?? {});
+    const header = String(req.get('cf-ipcountry') ?? req.get('x-country-code') ?? '').toUpperCase();
+    const country = (c.success && c.data.country) || (/^[A-Z]{2}$/.test(header) ? header : '');
+    await this.db.query(`INSERT INTO funnel_daily (day, step, country_code, n) VALUES (current_date, $1, $2, 1)
+      ON CONFLICT (day, step, country_code) DO UPDATE SET n = funnel_daily.n + 1`, [step, country]);
+  }
+
   @Get('meta/markets')
   async markets() {
     const countries = (await this.db.query(`SELECT code, name, currency_code, languages, direct_sales_enabled FROM countries WHERE is_active ORDER BY name`)).rows;

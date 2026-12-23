@@ -384,6 +384,43 @@ export class AdminController {
     return { byReason: by, byHour, referrers, userAgents: ua };
   }
 
+  /**
+   * Shop funnel (23 Dec): product views -> Buy now clicks -> checkout opens (and blocked by country) -> orders -> paid,
+   * plus top product pages, visitors by country and searches with and without results. All cookie-free counts or
+   * order rows; our own test orders (synthetic, or placed from a buysense.online address) are left out.
+   */
+  @Get('funnel')
+  async funnel(@Query('days') daysQ?: string) {
+    const days = Math.min(90, Math.max(1, Number.parseInt(daysQ ?? '30', 10) || 30));
+    const q = async (sql: string) => (await this.db.query(sql, [days])).rows;
+    const since = `current_date - ($1::int - 1)`;
+    const [views] = await q(`SELECT coalesce(sum(views),0)::int product_views, coalesce(sum(views) FILTER (WHERE source <> 'internal'),0)::int product_views_external
+      FROM page_views_daily WHERE path LIKE '/p/%' AND day >= ${since}`);
+    const steps = await q(`SELECT step, coalesce(sum(n),0)::int n FROM funnel_daily WHERE day >= ${since} GROUP BY 1`);
+    const blocked = await q(`SELECT country_code, sum(n)::int n FROM funnel_daily WHERE step='checkout_blocked' AND day >= ${since} GROUP BY 1 ORDER BY 2 DESC LIMIT 20`);
+    const [checkoutPage] = await q(`SELECT coalesce(sum(views),0)::int n FROM page_views_daily WHERE path = '/checkout' AND day >= ${since}`);
+    const real = `NOT o.is_synthetic AND coalesce(o.email,'') NOT ILIKE '%@buysense.online' AND o.created_at >= ${since}`;
+    const [orders] = await q(`SELECT count(*)::int created, count(*) FILTER (WHERE o.paid_at IS NOT NULL)::int paid,
+        count(*) FILTER (WHERE o.paid_at IS NULL AND o.status IN ('created','payment_pending'))::int unpaid FROM orders o WHERE ${real}`);
+    const [testOrders] = await q(`SELECT count(*)::int n FROM orders o WHERE (o.is_synthetic OR coalesce(o.email,'') ILIKE '%@buysense.online') AND o.created_at >= ${since}`);
+    const topProducts = await q(`SELECT substr(v.path, 4) slug, sum(v.views)::int views, p.title,
+        best.model, best.price, best.currency_code currency, best.country_code offer_country,
+        (SELECT json_object_agg(c, n) FROM (SELECT coalesce(nullif(x.country_code,''),'?') c, sum(x.views)::int n FROM page_views_daily x WHERE x.path = v.path AND x.day >= ${since} GROUP BY 1) t) countries
+      FROM page_views_daily v LEFT JOIN products p ON p.slug = substr(v.path, 4)
+      LEFT JOIN LATERAL (SELECT o.model, o.price::float price, o.currency_code, o.country_code FROM offers o WHERE o.product_id = p.id AND o.status = 'active' ORDER BY o.price LIMIT 1) best ON true
+      WHERE v.path LIKE '/p/%' AND v.day >= ${since} GROUP BY v.path, p.id, p.title, best.model, best.price, best.currency_code, best.country_code ORDER BY 2 DESC LIMIT 15`);
+    const countries = await q(`SELECT coalesce(nullif(country_code,''),'unknown') country, sum(views)::int visits FROM page_views_daily
+      WHERE source <> 'internal' AND day >= ${since} GROUP BY 1 ORDER BY 2 DESC LIMIT 25`);
+    const searches = await q(`SELECT lower(query) query, count(*)::int n, max(results)::int results FROM search_history WHERE searched_at >= ${since} GROUP BY 1 ORDER BY 2 DESC LIMIT 20`);
+    const noResults = await q(`SELECT lower(query) query, count(*)::int n FROM search_history WHERE searched_at >= ${since} AND coalesce(results,0) = 0 GROUP BY 1 ORDER BY 2 DESC LIMIT 20`);
+    const step = (k: string) => steps.find((x) => x.step === k)?.n ?? 0;
+    return { days, productViews: views.product_views, productViewsFromOutside: views.product_views_external,
+      buyNowClicks: step('buy_now_click'), checkoutOpens: step('checkout_open'), checkoutBlocked: step('checkout_blocked'), checkoutBlockedByCountry: blocked,
+      checkoutPageViews: checkoutPage.n, orders: { ...orders, ourOwnTestsLeftOut: testOrders.n }, topProducts, visitsByCountry: countries,
+      topSearches: searches, zeroResultSearches: noResults,
+      note: 'Buy now, checkout open and blocked counts start on 23 Dec 2026. Page views are cookie-free server counts with known bots removed.' };
+  }
+
   /** A61 Growth: this week's targets (from real data) and the agent's latest picks and suggestions. */
   @Get('growth')
   async growth() {

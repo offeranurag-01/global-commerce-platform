@@ -6,6 +6,7 @@ import { ProductGrid } from '@/components/ProductGrid';
 import { PriceAlertForm } from '@/components/PriceAlertForm';
 import { Gallery } from '@/components/product/Gallery';
 import { Icon } from '@/components/ui/Icon';
+import { BuyNowButton } from '@/components/product/BuyNowButton';
 import { breadcrumbLd, ldJson } from '@/lib/seo';
 
 interface Offer { id: string; model: string; price: number; currency_code: string; availability: string; delivery_info: string | null; shipping_price: number | null; country_code: string; price_observed_at: string; merchant: string | null; merchant_rating: number | null; action: { type: 'redirect'; url: string } | { type: 'add_to_cart'; offerId: string } | { type: 'unavailable'; reason: string } }
@@ -113,9 +114,8 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
               </dl>
               {best.action.type === 'redirect'
                 ? <a href={best.action.url} rel="sponsored nofollow noopener" target="_blank" className="btn-primary btn-lg mt-6 w-full">Buy from {best.merchant ?? 'seller'}<Icon name="external" size={18} /></a>
-                : best.action.type === 'add_to_cart' ? <a href={`/checkout?offer=${best.action.offerId}`} className="btn-primary btn-lg mt-6 w-full">Buy now</a>
+                : best.action.type === 'add_to_cart' ? <BuyNowButton offerId={best.action.offerId} shipsTo={best.country_code} otherStores={hasAffiliate} />
                 : <p className="mt-6 rounded-xl bg-mist p-3 text-center text-sm text-ink-600">{best.action.reason}. Set a price alert below to hear when it does.</p>}
-              {best.action.type === 'add_to_cart' && <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-ink-500"><Icon name="lock" size={14} />Secure checkout with PayPal. Total shown before you pay.</p>}
               {hasAffiliate && <p className="mt-3 text-xs text-ink-500">Partner links: the seller handles payment, delivery, returns and warranty. We may earn a commission at no extra cost to you. Prices can change after the time shown.</p>}
             </>) : <p className="text-sm text-ink-600">No current offers in your country. Set a price alert below and we will email you when one appears.</p>}
           </div>
