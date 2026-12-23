@@ -30,7 +30,11 @@ const CATEGORIES: { segment: string; re: RegExp }[] = [
   { segment: 'solar and electrical contractors and distributors', re: /solar|renewable|electric(al)? (utility|power|contract)|energy/i },
 ];
 const SUPPLIER_RE = /manufactur|producer|\bmill\b|factory|wholesal|distribut|export/i;
-export function classifyIndustry(industry: string): { segment: string; role: 'buyer' | 'supplier' } | null {
+/** 23 Dec (owner: sales agents in every country): companies whose line of business is selling, sourcing or moving goods
+ * for others are invited as partners (consultant programme), not emailed as buyers. */
+export const PARTNER_RE = /freight|forward(ing|er)|customs (broker|clearing|agent)|clearing (and|&) forwarding|shipping agen|sales agen|sales representative|manufacturers'? (agent|representative)|commission agen|indent(ing|or)|sourcing (agent|compan|service)|buying (agent|office|house)|trading (company|house)|import(-| and | & )export (agent|consult|compan|trad)|trade (consult|representat|agen)|wholesale trade agents|\blogistics\b|^(international |foreign )?trade$|import(\/| and | & )export\b/i;
+export function classifyIndustry(industry: string): { segment: string; role: 'buyer' | 'supplier' | 'partner' } | null {
+  if (PARTNER_RE.test(industry)) return { segment: 'sales agents and trade partners', role: 'partner' };
   const c = CATEGORIES.find((x) => x.re.test(industry));
   const supplier = SUPPLIER_RE.test(industry);
   // 21 Dec (owner: no fixed products or services): any other industry is a possible buyer, under its own industry name.
@@ -272,7 +276,7 @@ export function sourceUrl(c: { source: string; external_id: string }): string {
 }
 
 /** Store one crawl result: the candidate's status, and a buyer or supplier prospect when a published email was found. */
-export async function saveCrawlResult(db: AgentContext['db'], c: Record<string, any>, r: CrawlResult): Promise<'buyer' | 'supplier' | null> {
+export async function saveCrawlResult(db: AgentContext['db'], c: Record<string, any>, r: CrawlResult): Promise<'buyer' | 'supplier' | 'partner' | null> {
   // Owner 22 Dec 13:46 UTC: every trade except the excluded (hazardous) ones; such companies never become prospects.
   const banned = excludedTrade([c.name, c.industry, c.segment].join(' '));
   if (banned) { await db.query(`UPDATE company_candidates SET status='skipped', note=$2, checked_at=now() WHERE id=$1`, [c.id, `excluded trade: ${banned}`]); return null; }
@@ -280,6 +284,11 @@ export async function saveCrawlResult(db: AgentContext['db'], c: Record<string, 
   if (r.status !== 'found') return null;
   // 22 Dec: name the real line of business (NAICS subsector words), never "NAICS 332710, CA".
   const what = plainCategories([naicsTitle(c.industry), String(c.segment ?? '').replace(/ (buyers|brands|retailers|contractors and distributors)$/, ''), c.industry]).map((x) => x.slice(0, 80)).slice(0, 2);
+  if (c.role === 'partner') {
+    const ins = await db.query(`INSERT INTO buyer_prospects (name, website, host, country_code, segment, needs, contact_email, contact_source, discovered_by, audience, sells)
+      VALUES ($1,$2,$3,$4,$5,'{}',$6,$7,'A37-crawl','channel_partner',$8) ON CONFLICT (host) DO NOTHING`, [c.name, c.website, c.host, c.country_code, c.segment, r.email, r.page, what]);
+    return ins.rowCount ? 'partner' : null;
+  }
   if (c.role === 'buyer') {
     // Owner 21 Dec 12:58 UTC: a buyer can also be a seller of its own products; keep what it does.
     const ins = await db.query(`INSERT INTO buyer_prospects (name, website, host, country_code, segment, needs, contact_email, contact_source, discovered_by, audience, sells)
@@ -294,8 +303,8 @@ export async function saveCrawlResult(db: AgentContext['db'], c: Record<string, 
 }
 
 /** Crawl queued companies within a time box; found contacts become buyer or supplier prospects. */
-export async function crawlCandidates(ctx: AgentContext, maxCompanies = Number(process.env.CRAWL_MAX_COMPANIES ?? 300), timeBoxMs = 150_000, concurrency = Number(process.env.CRAWL_CONCURRENCY ?? 16)): Promise<{ crawled: number; found: number; buyers: number; suppliers: number }> {
-  const started = Date.now(); let crawled = 0, found = 0, buyers = 0, suppliers = 0;
+export async function crawlCandidates(ctx: AgentContext, maxCompanies = Number(process.env.CRAWL_MAX_COMPANIES ?? 300), timeBoxMs = 150_000, concurrency = Number(process.env.CRAWL_CONCURRENCY ?? 16)): Promise<{ crawled: number; found: number; buyers: number; suppliers: number; partners: number }> {
+  const started = Date.now(); let crawled = 0, found = 0, buyers = 0, suppliers = 0, partners = 0;
   // 22 Dec (owner: not 2-3 countries): every country takes turns, buyers and suppliers alike, so the 25,000 queued US
   // (SAM.gov) companies no longer fill each run. Countries we may email come before collect-only ones (EU, opt-in markets).
   const rows = (await ctx.db.query(`SELECT * FROM (SELECT c.*, row_number() OVER (PARTITION BY c.country_code, c.role
@@ -315,11 +324,11 @@ export async function crawlCandidates(ctx: AgentContext, maxCompanies = Number(p
     const r = await crawlCompany(c.website);
     const saved = await saveCrawlResult(ctx.db, c, r);
     if (r.status === 'found') found++;
-    if (saved === 'buyer') buyers++; else if (saved === 'supplier') suppliers++;
+    if (saved === 'buyer') buyers++; else if (saved === 'supplier') suppliers++; else if (saved === 'partner') partners++;
   };
   await Promise.all(Array.from({ length: Math.max(1, Math.min(concurrency, rows.length)) }, async () => {
     while (next < rows.length && Date.now() - started <= timeBoxMs) await one(rows[next++]!);
   }));
-  await ctx.log('info', 'company crawl', { crawled, found, buyers, suppliers });
-  return { crawled, found, buyers, suppliers };
+  await ctx.log('info', 'company crawl', { crawled, found, buyers, suppliers, partners });
+  return { crawled, found, buyers, suppliers, partners };
 }

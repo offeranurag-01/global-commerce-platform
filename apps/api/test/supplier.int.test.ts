@@ -486,3 +486,37 @@ describe('supplier form fixes (owner 18 Dec 2026: country dropdowns, PDF/Excel c
     expect((await db.query(`SELECT count(*)::int n FROM audit_logs WHERE action='catalog_file_added'`)).rows[0].n).toBe(1);
   });
 });
+
+describe('sales agents per country (owner 23 Dec 09:02 UTC)', () => {
+  it('admin adds hand-found agents as partner leads; own-site email only, country rules, duplicates and opt-outs skipped; stop replies suppressed', async () => {
+    await db.query(`INSERT INTO users (email, password_hash, is_admin) VALUES ('owner-agents@x.test',$1,true)`, [await hashPassword('correct horse battery staple')]);
+    const l = await request(http).post('/auth/login').send({ email: 'owner-agents@x.test', password: 'correct horse battery staple' }).expect(200);
+    const auth = { Authorization: `Bearer ${l.body.token}` };
+    const e = await request(http).post('/auth/mfa/enrol').set(auth).expect(200);
+    await request(http).post('/auth/mfa/verify').set(auth).send({ code: totp(e.body.secret) }).expect(200);
+    await db.query(`INSERT INTO owner_outbox (to_email, subject, body, requested_by) VALUES ('sales@sent.example','Hello there','A body of twenty characters or more','test')`);
+    await db.query(`INSERT INTO outreach_suppressions (email, reason) VALUES ('info@stopped.example','opt_out')`);
+    const row = (o: Record<string, unknown>) => ({ country: 'ng', name: 'Lagos Agents Ltd', website: 'https://www.lagosagents.example', email: 'Sales@LagosAgents.example', sourceUrl: 'https://lagosagents.example/contact', needs: ['solar mini-grid components', 'school solar systems'], ...o });
+    const r = (await request(http).post('/admin/procurement/partners/import').set(auth).send({ rows: [
+      row({}),
+      row({ name: 'Dup', website: 'https://lagosagents.example', email: 'other@lagosagents.example' }),
+      row({ name: 'Paris Agent', country: 'FR', website: 'https://paris.example', sourceUrl: 'https://paris.example/c', email: 'a@paris.example' }),
+      row({ name: 'Karachi Agent', country: 'PK', website: 'https://k.example', sourceUrl: 'https://k.example/c', email: 'a@k.example' }),
+      row({ name: 'Directory copy', website: 'https://dir.example', sourceUrl: 'https://businesslist.example/dir', email: 'a@dir.example' }),
+      row({ name: 'Sent before', website: 'https://sent.example', sourceUrl: 'https://sent.example/c', email: 'sales@sent.example' }),
+      row({ name: 'Opted out', website: 'https://stopped.example', sourceUrl: 'https://stopped.example/c', email: 'info@stopped.example' }),
+      { country: 'TZ' },
+    ] }).expect(200)).body;
+    expect(r.added).toBe(1);
+    expect(r.skipped).toEqual([
+      { row: 2, reason: 'company already in our lists' }, { row: 3, reason: "FR: we don't email businesses there" }, { row: 4, reason: "PK: we don't email businesses there" },
+      { row: 5, reason: "the email must come from a page on the agent's own website" }, { row: 6, reason: 'already emailed from info@' }, { row: 7, reason: 'opted out earlier' }, { row: 8, reason: 'invalid name' }]);
+    expect((await db.query(`SELECT audience, country_code, host, contact_email, contact_source, needs, discovered_by, status FROM buyer_prospects WHERE host='lagosagents.example'`)).rows[0])
+      .toEqual({ audience: 'channel_partner', country_code: 'NG', host: 'lagosagents.example', contact_email: 'sales@lagosagents.example', contact_source: 'https://lagosagents.example/contact', needs: ['solar mini-grid components', 'school solar systems'], discovered_by: 'admin-agent', status: 'prospect' });
+    await request(http).post('/admin/procurement/suppress').set(auth).send({ email: 'Sales@LagosAgents.example' }).expect(200);
+    expect((await db.query(`SELECT reason FROM outreach_suppressions WHERE email='sales@lagosagents.example'`)).rows[0].reason).toBe('replied_stop');
+    expect((await db.query(`SELECT status FROM buyer_prospects WHERE host='lagosagents.example'`)).rows[0].status).toBe('not_suitable');
+    expect((await db.query(`SELECT count(*)::int n FROM audit_logs WHERE action IN ('partner_agents_import','outreach_suppress')`)).rows[0].n).toBe(2);
+    await request(http).post('/admin/procurement/partners/import').send({ rows: [row({})] }).expect(401);
+  });
+});

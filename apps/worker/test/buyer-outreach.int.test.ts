@@ -4,7 +4,7 @@ import pg from 'pg';
 import { migrate, seed, setMailTransportForTests, outreachStopToken } from '@gacp/db';
 import { TRADE_SECTORS } from '@gacp/core';
 import { OUTREACH_EMAIL_COUNTRIES } from '@gacp/core';
-import { buyerOutreach, recordBuyerReply, composeBuyerOutreach, abVariant, buyerFocus, buyerDailyCap, rampHealthProblem, liveCampaigns, campaignFor, campaignFocus, topicWords, campaignShortOfProspects, BUYER_SEGMENTS } from '../src/handlers/buyer-outreach.js';
+import { buyerOutreach, recordBuyerReply, composeBuyerOutreach, abVariant, buyerFocus, buyerDailyCap, rampHealthProblem, liveCampaigns, campaignFor, campaignFocus, topicWords, campaignShortOfProspects, BUYER_SEGMENTS, partnerCountryNeeds } from '../src/handlers/buyer-outreach.js';
 import { buyerCampaignStats, emailPlainText } from '@gacp/db';
 import { supplierOutreach } from '../src/handlers/outreach.js';
 import { setCrawlerFetchForTests, pageShowsEmail } from '../src/handlers/company-crawler.js';
@@ -90,12 +90,35 @@ describe('buyer outreach (T-item6)', () => {
     const m = composeBuyerOutreach({ name: 'Delta Sourcing', audience: 'channel_partner' }, 0, s, env, 'info@delta.com');
     expect(m.subject).toMatch(/^Earn on your clients' sourcing/);
     expect(m.text).not.toMatch(/\d+\s*%/);
-    expect(m.text).toContain('agreed with you deal by deal');
-    expect(m.text).toContain('[[Join free as a consultant|https://buysense.online/partners/consultants]]');
+    expect(m.text).toContain('agreed in writing with our founder for that deal');
+    expect(m.text).toContain('[[Join free as a partner|https://buysense.online/partners/consultants]]');
+    expect(m.text).toContain('not employment'); expect(m.text).not.toContain('sourcing for');
     expect(m.text).toContain('within 24-48 hours'); expect(m.text).not.toMatch(/72 hours/);
     expect(m.text).not.toContain('pilot');
     expect(m.text).not.toContain('20 minute');
     expect(composeBuyerOutreach({ name: 'Delta', audience: 'channel_partner' }, 1, s, env, 'a@delta.com').subject).toMatch(/^Re: Earn on your clients/);
+  });
+
+  it('a partner with no needs of its own hears what open tenders in its country are buying (never the buyer)', async () => {
+    await db.query(`INSERT INTO open_tenders (source, external_id, country_code, buyer_name, title, category, closes_at, published_on) VALUES
+      ('t','pcn1','TZ','Ministry X','Supply of PP woven cement bags', NULL, now() + interval '10 days', '2026-12-20'),
+      ('t','pcn2','TZ','Agency Y','Long tender title', 'Refractory bricks', now() + interval '10 days', '2026-12-19'),
+      ('t','pcn3','TZ','Agency Z','Closed one', 'Office chairs', now() - interval '1 day', '2026-12-21'),
+      ('t','pcn4','TZ','Agency W','Rifles and ammunition', NULL, now() + interval '10 days', '2026-12-18')`);
+    expect(await partnerCountryNeeds(db as never, 'TZ')).toEqual(['supply of pp woven cement bags', 'refractory bricks']);
+    expect(await partnerCountryNeeds(db as never, 'MV')).toEqual([]);
+    expect(await partnerCountryNeeds(db as never, null)).toEqual([]);
+  });
+
+  it('a local agent hears what we are sourcing in its country, with no %, job or buyer name (owner 23 Dec, sales agents per country)', () => {
+    const m = composeBuyerOutreach({ name: 'Lagos Trade Co', audience: 'channel_partner', country_code: 'NG', needs: ['solar mini-grid components', 'school solar systems', 'desktop computers'] }, 0, s, env, 'sales@lagostrade.ng');
+    expect(m.subject).toBe("Partner with us in Nigeria: we're sourcing solar mini-grid components and more");
+    expect(m.text).toContain("**What we're sourcing in Nigeria right now:** solar mini-grid components, school solar systems and desktop computers.");
+    expect(m.text).toContain('established local firms that already serve importers and buyers in Nigeria');
+    expect(m.text).not.toMatch(/\d+\s*%|salary|exclusive /i);
+    const f = composeBuyerOutreach({ name: 'Lagos Trade Co', audience: 'channel_partner', country_code: 'NG', needs: ['solar mini-grid components'] }, 1, s, env, 'sales@lagostrade.ng');
+    expect(f.subject).toBe("Re: Partner with us in Nigeria: we're sourcing solar mini-grid components and more");
+    expect(f.text).toContain("**We're sourcing in Nigeria:** solar mini-grid components.");
   });
 
   it('focus: the whole world in turn (22 Dec), never Pakistan or EU; every trade sector in turn (owner: all trades and items) plus channel partners every 4th hour, every day (owner 21 Dec 13:27 UTC)', () => {

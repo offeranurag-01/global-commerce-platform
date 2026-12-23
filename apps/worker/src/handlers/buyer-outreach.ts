@@ -12,7 +12,7 @@
  * Discovery runs every hour and never stops at a number (owner 21 Dec: 1,000 fresh addresses a day is a floor); only companies whose site
  * appeared in the search results are kept, so invented entries are dropped.
  */
-import { whatsappLink, WHATSAPP_BUY_TEXT } from '@gacp/core';
+import { whatsappLink, WHATSAPP_BUY_TEXT, WORLD_COUNTRIES } from '@gacp/core';
 import { plainCategories } from './naics.js';
 import { llmComplete, llmConfigured, routinePaidSearch, outreachStopToken, parseJsonFromText, sendMail, smtpConfig } from '@gacp/db';
 import { TRADE_SECTORS, tradeSectorBuyers, OUTREACH_EMAIL_COUNTRIES, OUTREACH_MAJOR_MARKETS, canEmailCountry, excludedTrade, outreachSubject } from '@gacp/core';
@@ -81,7 +81,20 @@ export function abVariant(id: unknown): (typeof AB_VARIANTS)[number] {
   let h = 0; for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return AB_VARIANTS[h % 2]!;
 }
-export function composeBuyerOutreach(p: { name: string; audience?: string; needs?: string[] | null; sells?: string[] | null }, step: number, s: BuyerOutreachSettings, env: Record<string, string | undefined>, to: string, campaign?: BuyerCampaign | null, variant: string | null = 'ab-items', award?: AwardInfo | null, testing?: TestingFamily | null, asked?: AskedNeed | null) {
+/** Up to 3 things being bought in a country right now, from open tenders there (category, else a short title); never a buyer's name. */
+export async function partnerCountryNeeds(db: AgentContext['db'], country: string | null | undefined): Promise<string[]> {
+  if (!country) return [];
+  const rows = (await db.query(`SELECT coalesce(nullif(category, ''), title) what FROM open_tenders
+    WHERE country_code=$1 AND (closes_at IS NULL OR closes_at > now()) ORDER BY published_on DESC NULLS LAST LIMIT 20`, [country])).rows as { what: string }[];
+  const out: string[] = [];
+  for (const r of rows) {
+    const w = String(r.what ?? '').replace(/[\r\n*\[\]|]+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (w.length < 3 || w.length > 80 || excludedTrade(w) || out.some((x) => x.toLowerCase() === w.toLowerCase())) continue;
+    out.push(w.toLowerCase()); if (out.length === 3) break;
+  }
+  return out;
+}
+export function composeBuyerOutreach(p: { name: string; audience?: string; needs?: string[] | null; sells?: string[] | null; country_code?: string | null }, step: number, s: BuyerOutreachSettings, env: Record<string, string | undefined>, to: string, campaign?: BuyerCampaign | null, variant: string | null = 'ab-items', award?: AwardInfo | null, testing?: TestingFamily | null, asked?: AskedNeed | null) {
   const stop = `${site(env)}/api/outreach/stop?e=${encodeURIComponent(to)}&t=${outreachStopToken(env, to)}`;
   const host = site(env).replace(/^https?:\/\//, '');
   // Owner 19 Dec: formatted HTML (bold highlights, gaps, a button) with plain-text fallback; markup in email-html.ts.
@@ -102,11 +115,18 @@ export function composeBuyerOutreach(p: { name: string; audience?: string; needs
   if (testing) { const m = testingEmail(p.name, testing, step, { site: site(env), footer, intro }); return { stop, ...m }; }
   if (p.audience === 'channel_partner') {
     // Owner 21 Dec: consultants send client RFQs with their own code and earn a share of our fee agreed per deal (owner card: no fixed %).
-    const join = `[[Join free as a consultant|${site(env)}/partners/consultants]]`;
-    if (step === 0) return { stop, subject: `Earn on your clients' sourcing: we find their suppliers`,
-      text: `Hello ${p.name} team,\n\n**BuySense** (${host}) finds suppliers for your clients' import and purchase needs, any product or service.\n\n**What we do for you**\n- **We start searching right away** and send what we've found within 24-48 hours; quotes follow as suppliers reply, compared by landed cost (price, shipping, duties and fees).\n- **You earn a share of our fee** on completed deals from clients you send, agreed with you deal by deal. Your client never pays more.\n- Free to join. No targets, no exclusivity.\n\n**What we need from you**\n- Join free and send one client request with your own link.\n\n${join}\n\nOr simply **reply to this email** with questions.\n\n${intro}${footer}` };
-    return { stop, subject: `Re: Earn on your clients' sourcing: we find their suppliers`,
-      text: `Hello ${p.name} team,\n\nA short, last follow-up.\n\n- **A share of our fee** on completed deals from your clients, agreed deal by deal.\n- **We send what we've found within 24-48 hours.** Free to join.\n\n${join}\n\nWe won't email again unless you reply.${footer}` };
+    // Owner 23 Dec 09:02 UTC ("sales coordinators / agents in different countries"): local agents hear what we are sourcing for
+    // their country right now (our real needs and open tenders there, never a buyer's name). Not a job: no %, targets or exclusivity.
+    const join = `[[Join free as a partner|${site(env)}/partners/consultants]]`;
+    const country = WORLD_COUNTRIES.find(([c]) => c === String(p.country_code ?? '').toUpperCase())?.[1] ?? null;
+    const needs = (p.needs ?? []).map((x) => String(x).replace(/[\r\n*\[\]|]+/g, ' ').trim()).filter((x) => x.length >= 3).slice(0, 3);
+    const list = needs.length > 1 ? `${needs.slice(0, -1).join(', ')} and ${needs[needs.length - 1]}` : needs[0];
+    const where = country ? ` in ${country}` : '';
+    const subject = needs.length && country ? `Partner with us in ${country}: we're sourcing ${needs[0]} and more` : `Earn on your clients' sourcing: we find their suppliers`;
+    if (step === 0) return { stop, subject,
+      text: `Hello ${p.name} team,\n\n**BuySense** (${host}) is an online procurement desk run by Shashwatek Innovations Pvt Ltd, a DPIIT-recognised startup in Lucknow, India. We find and compare suppliers for business buyers, in any trade.\n\n${needs.length ? `**What we're sourcing${where} right now:** ${list}.\n\n` : ''}We'd like to work with established local firms that already serve importers and buyers${where}:\n- **You introduce a client with a real requirement**, with your own referral link or by forwarding it to us.\n- **We start searching right away** and send what we've found within 24-48 hours; quotes follow as suppliers reply, compared by landed cost (price, shipping, duties and fees).\n- **If a deal completes, you receive a share of our fee**, agreed in writing with our founder for that deal. Your client never pays more.\n\nFree to join, no targets, no exclusivity. A per-deal partnership, not employment.\n\n${join}\n\nOr simply **reply** with a requirement one of your clients has now.\n\n${intro}${footer}` };
+    return { stop, subject: `Re: ${subject}`,
+      text: `Hello ${p.name} team,\n\nA short, last follow-up.\n\n${needs.length ? `- **We're sourcing${where}:** ${list}.\n` : ''}- **A share of our fee** on completed deals from your clients, agreed deal by deal.\n- **We send what we've found within 24-48 hours.** Free to join.\n\n${join}\n\nWe won't email again unless you reply.${footer}` };
   }
   if (campaign) {
     if (step === 0) return { stop, subject: honestTiming(campaign.subject),
@@ -343,7 +363,9 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean; d
     const testing = !award && !asked && p.audience !== 'channel_partner' && (Number(p.next_step) > 0 ? p.campaign === 'testing' : testingRoom) ? testingFamily(p) : null;
     if (testing && Number(p.next_step) === 0 && testingSent + sent >= TESTING_DAILY) testingRoom = false;
     const variant = award ? 'award' : asked ? 'asked' : testing ? 'testing' : camp || p.audience === 'channel_partner' ? null : Number(p.next_step) > 0 ? (AB_VARIANTS.includes(p.campaign) ? p.campaign : null) : abVariant(p.id);
-    const m = composeBuyerOutreach({ name: p.name, audience: p.audience, needs: p.needs, sells: p.sells }, Number(p.next_step), s, ctx.env, to, award || testing || asked ? null : camp, variant, award ?? null, award ? null : testing, asked);
+    // 23 Dec: a partner with no needs of its own hears what is being bought in its country now (open tenders there).
+    const needs = p.audience === 'channel_partner' && !(p.needs ?? []).length ? await partnerCountryNeeds(ctx.db, p.country_code) : p.needs;
+    const m = composeBuyerOutreach({ name: p.name, audience: p.audience, needs, sells: p.sells, country_code: p.country_code }, Number(p.next_step), s, ctx.env, to, award || testing || asked ? null : camp, variant, award ?? null, award ? null : testing, asked);
     const log = (await ctx.db.query(`INSERT INTO outreach_log (buyer_prospect_id, direction, subject, body, status, created_by, to_email, step, campaign) VALUES ($1,'out',$2,$3,'draft','A37',$4,$5,$6) RETURNING id`,
       [p.id, m.subject, m.text, to, p.next_step, award ? 'award' : asked ? 'asked' : testing ? 'testing' : camp?.id ?? variant])).rows[0].id;
     const r = await sendMail(ctx.db, ctx.env, { kind: 'buyer_outreach', to, subject: outreachSubject(m.subject, p.country_code), text: m.text, replyTo: ctx.env.SMTP_USER, relatedId: log, listUnsubscribe: m.stop });
@@ -377,7 +399,7 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean; d
   const awards = await collectAwards(ctx).catch(async (e) => { await ctx.log('warn', 'contract awards failed', { error: (e as Error).message }); return null; });
   const winners = await resolveAwardWinners(ctx).catch(async (e) => { await ctx.log('warn', 'award winner lookup failed', { error: (e as Error).message }); return null; });
   const refill = await refillCandidates(ctx).catch(async (e) => { await ctx.log('warn', 'company source refill failed', { error: (e as Error).message }); return { added: 0 }; });
-  const crawl = await crawlCandidates(ctx).catch(async (e) => { await ctx.log('warn', 'company crawl failed', { error: (e as Error).message }); return { crawled: 0, found: 0, buyers: 0, suppliers: 0 }; });
+  const crawl = await crawlCandidates(ctx).catch(async (e) => { await ctx.log('warn', 'company crawl failed', { error: (e as Error).message }); return { crawled: 0, found: 0, buyers: 0, suppliers: 0, partners: 0 }; });
   discovered = crawl.buyers;
   crawlStats = { ...crawl, sourced: refill.added };
   const st = await ctx.getState<{ lastBuyerDiscoveryAt?: string }>();

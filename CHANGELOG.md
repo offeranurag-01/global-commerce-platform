@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — 23 Dec 2026 — Sales agents in every country (consultant programme)
+Migration 0086_partner_agents.
+- D22f Owner 23 Dec 09:02 UTC: "are you working on adding sales coordinators / agents in different different countries?" Live check before this change: 0 partner leads and 0 consultant sign-ups since 21 Dec (partner leads only ever came from the paid AI search, off since 22 Dec).
+- Admin → Procurement → "Add sales agents": paste agents found by hand (country | company | website | email | page on their own site | up to 3 needs). Each becomes a channel-partner lead for A37, inside the caps and country rules. Rejected: countries we don't email, an email page that isn't on the agent's own site, excluded trades. Skipped: opted-out addresses, anyone already emailed from info@ (owner outbox or outreach log), companies already listed. Audited.
+- Admin → Procurement → "Never email again": suppresses an address that replied "stop" to a hand-sent email (those replies aren't matched automatically).
+- Partner email names the country and what we're sourcing there right now (the agent's own needs line, else up to 3 open tenders in that country; never a buyer's name). Share of our fee agreed in writing with the founder per deal; no %, targets, exclusivity or employment.
+- Free finder: Wikidata companies whose industry is freight forwarding, customs brokerage, logistics, trading, import/export or sales agency are filed as partners (channel_partner), not buyers.
+
 ## Unreleased — 23 Dec 2026 — WhatsApp invitation in outreach emails
 No migration.
 - D22e Owner 23 Dec 07:45 UTC approved a "Chat on WhatsApp" button (+91 9151554418). Buyer, partner/consultant, award, tender and testing emails (buyer footer) and supplier emails (supplier footer) add one line "Prefer WhatsApp? Message us: wa.me link" with the shared prefills (I want to buy / I want to supply), from core `whatsappLink` (WHATSAPP_NUMBER, build thread PR 108). It only invites people to message us; we never send WhatsApp to anyone who hasn't agreed.
