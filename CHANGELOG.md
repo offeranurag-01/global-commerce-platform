@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.12.41 — 23 Dec 2026 — Contract winners become leads; no country over a quarter of buyer emails
+Migration 0084_award_winner_sites.
+- D22c Live Admin 23 Dec ~06:00 UTC: 247 contract awards collected (AusTender 217, Contracts Finder 30) but 0 winners became buyer leads, so the 50/50 split had no proven half. Cause: with paid search off, the winner's website came only from Wikidata, which lists large companies, not the small winners. Now, free: if Wikidata has nothing, A37 tries the domains the winner's name suggests (country endings) and accepts one only when the home page names the company and shows the postcode from the award notice (or, with no postcode, has the full name in its title). The email still has to be published on that site. The award's published address is stored (winner_address); winners marked 'no_website' by the Wikidata-only lookup are looked up again.
+- Live: 3,740 of 4,385 buyer leads are US (SAM.gov) and 85% of 22 Dec's buyer emails went to the US; partner and testing turns ran ahead of country turns. Now no country gets more than a quarter of the day's first buyer emails (at least 5); the rest go to other countries in turn. Follow-ups are unchanged.
+
 ## 0.12.40 — 23 Dec 2026 — No "quotes within 72 hours" promise in outreach
 No migration.
 - D22b Coordinator 23 Dec 05:05 UTC: no supplier quote has come back on this week's requests, so cold emails can't promise quotes in 72 hours. Every buyer, channel-partner, contract-winner and consultant email and the consultant page and form now use the owner's line: we start searching right away and send what we've found within 24-48 hours; quotes follow as suppliers reply. Supplier quote-request emails no longer mention a 72-hour window.

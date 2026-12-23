@@ -24,7 +24,7 @@ import { acceptableContactEmail } from './outreach.js';
 
 export interface Award {
   source: 'contracts_finder' | 'world_bank' | 'austender'; externalId: string; noticeUrl: string | null; buyerName: string | null;
-  winnerName: string; winnerCountry: string | null; title: string; category: 'goods' | 'works'; value: number | null; currency: string | null; awardedOn: string | null;
+  winnerName: string; winnerCountry: string | null; title: string; category: 'goods' | 'works'; value: number | null; currency: string | null; awardedOn: string | null; winnerAddress?: string | null;
 }
 
 /** Winners we never email: advisers (they don't buy goods for the contract), big IT resellers and brands that make the goods themselves, public bodies. */
@@ -56,7 +56,7 @@ export function parseContractsFinder(d: any): Award[] {
       for (const s of a.suppliers ?? []) {
         const party = (r.parties ?? []).find((p: any) => p.id === s.id);
         const country = parseCountry(String(party?.address?.countryName ?? '')) ?? 'GB';
-        out.push({ source: 'contracts_finder', externalId: `${a.id}|${s.id ?? s.name}`, noticeUrl: (a.documents ?? []).find((x: any) => /^https:\/\//.test(x?.url ?? ''))?.url ?? null,
+        out.push({ source: 'contracts_finder', winnerAddress: clean([party?.address?.streetAddress, party?.address?.postalCode].filter(Boolean).join(' '), 200) || null, externalId: `${a.id}|${s.id ?? s.name}`, noticeUrl: (a.documents ?? []).find((x: any) => /^https:\/\//.test(x?.url ?? ''))?.url ?? null,
           buyerName: clean(buyer?.name, 160) || null, winnerName: clean(s.name, 160), winnerCountry: country, title: clean(r.tender?.title ?? r.tender?.description), category: cat,
           value: num(a.value?.amount ?? r.tender?.value?.amount), currency: a.value?.currency ?? r.tender?.value?.currency ?? null, awardedOn: day(a.date) });
       }
@@ -90,7 +90,7 @@ export function parseAusTender(d: any): Award[] {
       const award = (r.awards ?? []).find((a: any) => a.id === c.awardID) ?? r.awards?.[0];
       for (const s of award?.suppliers ?? []) {
         const party = (r.parties ?? []).find((p: any) => p.id === s.id);
-        out.push({ source: 'austender', externalId: `${c.id}|${s.id ?? s.name}`, noticeUrl: `https://www.tenders.gov.au/cn/search?keyword=${encodeURIComponent(c.id)}`,
+        out.push({ source: 'austender', winnerAddress: clean([party?.address?.streetAddress, party?.address?.locality, party?.address?.region, party?.address?.postalCode].filter(Boolean).join(' '), 200) || null, externalId: `${c.id}|${s.id ?? s.name}`, noticeUrl: `https://www.tenders.gov.au/cn/search?keyword=${encodeURIComponent(c.id)}`,
           buyerName: clean(buyer?.name, 160) || null, winnerName: clean(s.name, 160), winnerCountry: parseCountry(String(party?.address?.countryName ?? '')) ?? 'AU',
           title: clean(c.description || c.title), category: cat, value: num(c.value?.amount), currency: c.value?.currency ?? 'AUD', awardedOn: day(c.dateSigned) });
       }
@@ -104,9 +104,9 @@ async function saveAwards(ctx: AgentContext, awards: Award[]): Promise<number> {
   for (const a of awards) {
     const skip = SKIP_WINNER.test(a.winnerName) ? 'adviser, big reseller or maker of the goods'
       : a.winnerCountry && !canEmailCountry(a.winnerCountry) ? `country ${a.winnerCountry} not emailed (outreach country policy)` : null;
-    const r = await ctx.db.query(`INSERT INTO contract_awards (source, external_id, notice_url, buyer_name, winner_name, winner_country, title, category, value, currency, awarded_on, status, note)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) ON CONFLICT (source, external_id) DO NOTHING`,
-      [a.source, a.externalId.slice(0, 300), a.noticeUrl, a.buyerName, a.winnerName, a.winnerCountry, a.title, a.category, a.value, a.currency, a.awardedOn, skip ? 'skipped' : 'new', skip]);
+    const r = await ctx.db.query(`INSERT INTO contract_awards (source, external_id, notice_url, buyer_name, winner_name, winner_country, title, category, value, currency, awarded_on, status, note, winner_address)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) ON CONFLICT (source, external_id) DO NOTHING`,
+      [a.source, a.externalId.slice(0, 300), a.noticeUrl, a.buyerName, a.winnerName, a.winnerCountry, a.title, a.category, a.value, a.currency, a.awardedOn, skip ? 'skipped' : 'new', skip, a.winnerAddress ?? null]);
     if (r.rowCount) added++;
   }
   return added;
@@ -175,6 +175,49 @@ export async function wikidataWebsite(name: string): Promise<string | null> {
   return sites.size === 1 ? [...sites][0]! : null;
 }
 
+const NAME_STOP = new Set(['the', 'and', 'of', 'group', 'holdings', 'services', 'solutions', 'uk', 'international', 'australia']);
+/** The words that make up a company's name, legal suffixes and filler removed ("TAYCARE MEDICAL LIMITED" -> taycare, medical). */
+export function nameWords(name: string): string[] {
+  return name.toLowerCase().replace(/&/g, ' and ').replace(LEGAL_SUFFIX, ' ').replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter((w) => w.length >= 2);
+}
+/** A UK or Australian postcode in a published address, compared without spaces. */
+export function postcodeOf(address: string | null | undefined, country: string | null | undefined): string | null {
+  const a = String(address ?? '').toUpperCase();
+  const uk = /\b([A-Z]{1,2}\d[A-Z\d]?)\s*(\d[A-Z]{2})\b/.exec(a); if (uk && (country ?? 'GB') === 'GB') return `${uk[1]}${uk[2]}`;
+  const au = /\b(\d{4})\b(?!.*\b\d{4}\b)/.exec(a); if (au && country === 'AU') return au[1]!;
+  return null;
+}
+/** Domains a company of this name would use: name words joined, and with hyphens, under the country's usual endings. */
+export function siteCandidates(name: string, country: string | null | undefined): string[] {
+  const w = nameWords(name); if (!w.length) return [];
+  const core = w.filter((x) => !NAME_STOP.has(x)); const words = core.length ? core : w;
+  const stems = [...new Set([words.join(''), words.join('-'), w.join('')])].filter((x) => x.length >= 4 && x.length <= 40);
+  const tlds = country === 'GB' ? ['co.uk', 'com', 'uk'] : country === 'AU' ? ['com.au', 'com'] : country ? ['com', country.toLowerCase()] : ['com'];
+  return stems.flatMap((st) => tlds.map((t) => `${st}.${t}`)).slice(0, 6);
+}
+/**
+ * 23 Dec, free: the winner's own website, found by trying the domains its name suggests and accepting one only when the home
+ * page names the company (every name word) AND shows the postcode from the award notice, or, with no postcode published, has
+ * the full name in its title. Nothing is guessed about emails: the address still has to be published on the site itself.
+ */
+export async function confirmedOwnSite(name: string, country: string | null | undefined, address: string | null | undefined): Promise<string | null> {
+  const words = nameWords(name); if (!words.length) return null;
+  const pc = postcodeOf(address, country);
+  for (const host of siteCandidates(name, country)) {
+    const r = await crawlerGet(`https://${host}/`, 600_000, 6000);
+    if (!r || r.status >= 400 || !r.text) continue;
+    let finalHost = host; try { finalHost = new URL(r.finalUrl).hostname.replace(/^www\./, '').toLowerCase(); } catch { /* keep */ }
+    const html = r.text.toLowerCase();
+    const text = html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/[^a-z0-9]+/g, ' ');
+    const hasName = words.every((x) => new RegExp(`\\b${x}\\b`).test(text));
+    if (!hasName) continue;
+    const title = (/<title[^>]*>([\s\S]*?)<\/title>/.exec(html)?.[1] ?? '').replace(/[^a-z0-9]+/g, ' ');
+    const ok = pc ? text.replace(/ /g, '').includes(pc.toLowerCase()) : words.every((x) => new RegExp(`\\b${x}\\b`).test(title));
+    if (ok) return `https://${finalHost}`;
+  }
+  return null;
+}
+
 /**
  * Winners' own websites and published emails, then the free crawler for the email. Owner 22 Dec 16:18 UTC: the website comes
  * from Wikidata (free); the AI web lookup (inside A37's AI share) runs only if PAID_AI_SEARCH is turned on with the owner's OK.
@@ -191,13 +234,14 @@ export async function resolveAwardWinners(ctx: AgentContext, limit = 8): Promise
   await ctx.db.query(`UPDATE contract_awards SET status='skipped', note='same winner as a newer award' WHERE status='new' AND lower(winner_name) = ANY($1)`, [rows.map((r: any) => String(r.winner_name).toLowerCase())]);
   type Found = { n?: number; website?: string; email?: string; page?: string };
   const items: Found[] = paid ? await aiWinnerLookup(ctx, rows) : [];
-  if (!paid) for (const [i, r] of rows.entries()) items.push({ n: i + 1, website: (await wikidataWebsite(String(r.winner_name))) ?? undefined });
+  // 23 Dec (0 of 247 winners found via Wikidata alone): then the company's own site, confirmed by its name and published postcode.
+  if (!paid) for (const [i, r] of rows.entries()) items.push({ n: i + 1, website: (await wikidataWebsite(String(r.winner_name))) ?? (await confirmedOwnSite(String(r.winner_name), r.winner_country, r.winner_address)) ?? undefined });
   let prospects = 0;
   for (const [i, r] of rows.entries()) {
     const it = items.find((x) => Number(x.n) === i + 1);
     let host: string | null = null; let website: string | null = null;
     try { const u = new URL(String(it?.website)); if (/^https?:$/.test(u.protocol)) { host = u.hostname.replace(/^www\./, '').toLowerCase(); website = `https://${host}`; } } catch { /* none */ }
-    if (!host || !website) { await ctx.db.query(`UPDATE contract_awards SET status='no_website', note=$2 WHERE id=$1`, [r.id, paid ? null : 'not found in free sources (Wikidata)']); continue; }
+    if (!host || !website) { await ctx.db.query(`UPDATE contract_awards SET status='no_website', note=$2 WHERE id=$1`, [r.id, paid ? null : 'not found in free sources (Wikidata, own-site check)']); continue; }
     let email = acceptableContactEmail(it?.email, host); let page: string | null = null;
     try { const u = new URL(String(it?.page)); if (u.protocol === 'https:' && (u.hostname.replace(/^www\./, '') === host || u.hostname.endsWith(`.${host}`))) page = u.toString(); } catch { /* none */ }
     if (!email || !page) { const c = await crawlCompany(website); email = c.status === 'found' ? acceptableContactEmail(c.email, host) : null; page = c.page ?? null; }

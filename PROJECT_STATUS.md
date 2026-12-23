@@ -1,5 +1,8 @@
 # Project status
 
+## 23 Dec 2026 — 0.12.41 winners and country spread (migration 0084)
+- Free own-site check (name + postcode) so contract winners become proven leads; earlier no-website winners retried. Max 25% of a day's first buyer emails per country.
+
 ## 23 Dec 2026 — 0.12.40 honest timing (no migration)
 - No outreach email or consultant page promises quotes within 72 hours; all say first results within 24-48 hours, quotes as suppliers reply. Saved campaign texts softened at send.
 
