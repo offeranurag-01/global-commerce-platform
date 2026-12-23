@@ -34,8 +34,14 @@ export const TESTING_FAMILIES: (TestingFamily & { re: RegExp })[] = [
 /** One regular expression for SQL (Postgres ~*): any family. */
 export const TESTING_SQL_RE = TESTING_FAMILIES.map((f) => f.re.source).join('|');
 
-export function testingFamily(p: { segment?: string | null; sells?: string[] | null; needs?: string[] | null }): TestingFamily | null {
+// 23 Dec audit: 40 "home and gift retailers" got "Testing for your electrical and electronic products" because what they
+// SELL (e.g. electrical goods wholesale) matched. Testing is for companies that MAKE things: a retailer, wholesaler,
+// distributor or reseller is skipped unless it also says it manufactures.
+export const MAKER_RE = /manufactur|fabricat|factory|\bmills?\b|assembl|foundr|\bproducers?\b|\bmakers?\b|machine shop|machining/i;
+export const TRADER_RE = /retail|wholesal|distribut|reseller|\bstores?\b|\bshops?\b|merchant|dealer|e-?commerce|trading/i;
+export function testingFamily(p: { name?: string | null; segment?: string | null; sells?: string[] | null; needs?: string[] | null }): TestingFamily | null {
   const text = [p.segment ?? '', ...(p.sells ?? []), ...(p.needs ?? [])].join(' ');
+  if (TRADER_RE.test(text) && !MAKER_RE.test(`${text} ${p.name ?? ''}`)) return null;
   const f = TESTING_FAMILIES.find((x) => x.re.test(text));
   return f ? { id: f.id, what: f.what, tests: f.tests } : null;
 }

@@ -127,10 +127,19 @@ export async function collectOpenTenders(ctx: AgentContext, perRun = 3): Promise
 }
 
 /** Open tenders → "asked now" buyer leads: one per buyer organisation (email domain), only while still open. */
+/**
+ * 23 Dec audit: 5 of 9 tender emails were local services an overseas sourcing desk can't deliver (litter-bin emptying, taxi
+ * passenger assistants, electrical rewiring, recycling collection, an economic study). Tenders for on-site services, works
+ * and studies are skipped; goods and equipment tenders stay.
+ */
+export const LOCAL_SERVICE_RE = /\b(emptying|collection services?|cleaning|caretak|grounds maintenance|landscap|grass cutting|gritting|winter maintenance|rewir|re-?roof|refurbish|decorat|repairs? and maintenance|maintenance (services?|works?|contract)|installation works?|construction works?|civil works|building works|highways? works|structural investigation|site investigation|demolition|taxis?|passenger assist|home to school transport|transport services?|bus services?|minibus|escort|care services?|home care|domiciliary|supported living|foster|advocacy|counselling|catering services?|meals on wheels|security services?|guarding|cctv monitoring|waste (collection|management services?)|recycling (collection|services?)|study|studies|consultanc|evaluation of|research into|survey(s|ing)?\b|feasibility|audit services?|legal services?|recruitment services?|training services?|staffing|agency workers?|interpret|translation services?|events? management|venue hire)/i;
+export const localServiceTender = (t: { title?: string | null; category?: string | null }) => LOCAL_SERVICE_RE.test(`${t.title ?? ''} ${t.category ?? ''}`);
+
 export async function promoteOpenTenders(ctx: AgentContext, limit = 50): Promise<number> {
   const rows = (await ctx.db.query(`SELECT * FROM open_tenders WHERE status='new' AND closes_at > now() + interval '3 days' ORDER BY created_at LIMIT $1`, [limit])).rows;
   let n = 0;
   for (const t of rows) {
+    if (localServiceTender(t)) { await ctx.db.query(`UPDATE open_tenders SET status='skipped', note='local service or works: we source goods and equipment' WHERE id=$1`, [t.id]); continue; }
     const host = String(t.contact_email).split('@')[1]!.toLowerCase();
     const seen = await ctx.db.query(`SELECT 1 WHERE EXISTS (SELECT 1 FROM buyer_prospects WHERE host=$1) OR EXISTS (SELECT 1 FROM outreach_suppressions WHERE email=$2)
         OR EXISTS (SELECT 1 FROM owner_outbox WHERE lower(split_part(to_email, '@', 2))=$1)`, [host, t.contact_email]);

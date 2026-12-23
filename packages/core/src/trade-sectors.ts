@@ -41,6 +41,8 @@ export const TRADE_SECTORS_EXCLUDED = ['arms and ammunition', 'explosives and fi
  * is on the excluded list; null otherwise. Financial products are excluded as something we source, not banks as buyers of goods. */
 const EXCLUDED_RE: [typeof TRADE_SECTORS_EXCLUDED[number], RegExp][] = [
   ['arms and ammunition', /\b(firearms?|ammunition|munitions?|small arms|ordnance|weapons?|rifles?|pistols?|handguns?)\b/i],
+  // 23 Dec audit: "OPTIMUS ARMS LLC" (filed as a home and gift retailer) got an India sourcing email. A company NAMED "... Arms" is treated as arms.
+  ['arms and ammunition', /\barms,?\s+(llc|inc\.?|co\.?|corp\.?|company|ltd\.?|usa|international|manufacturing)\b|\bguns?\s+(llc|inc|shop|store|co)\b|\b(gunsmith|armou?ry)\b/i],
   ['explosives and fireworks', /\b(explosives?|fireworks?|pyrotechnics?|detonators?|blasting caps?)\b/i],
   ['CITES-protected wildlife', /\b(ivory|rhino horn|endangered species|exotic (animals|pets)|wildlife trad(e|ing))\b/i],
   ['furskins', /\b(furs|furskins?|fur (farm|farming|skins?|trade|garments?))\b/i],

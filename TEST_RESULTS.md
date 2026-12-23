@@ -1,5 +1,9 @@
 # Test results
 
+## 23 Dec 2026 — Buyer email audit fixes (D22i)
+- apps/worker/test/audit-fixes.int.test.ts 4/4: testing only for makers, "OPTIMUS ARMS LLC" excluded (robotic arms and pub names not), 6 audit local-service tenders skipped and 5 goods tenders kept, follow-ups held for 3 wrong leads while 2 right ones go.
+- Worker 281/281, core 118/118.
+
 ## 23 Dec 2026 — Honest supplier welcome email (D22h)
 - apps/worker/test/supplier-welcome.int.test.ts (2): requests vs public-source companies worded differently; "app"/"system"/"design" no longer match apparel, IT hardware or agencies; whole-word matching keeps real fits (AI teacher training → school).
 

@@ -23,6 +23,7 @@ import { crawlCandidates, pageShowsEmail, refillCandidates, crawlPaused } from '
 import { awardEmail, type AwardInfo } from './contract-awards.js';
 import { runIsolated } from '../isolated.js';
 import { TESTING_DAILY, TESTING_SQL_RE, testingEmail, testingFamily, type TestingFamily } from './testing-stream.js';
+import { localServiceTender } from './open-tenders.js';
 import { domainAcceptsMail, sendRunsLeft, holdRamp, linearCap, mailboxRoom, rampHealthProblem, sentYesterday, streamHealth, THROTTLE, type LinearRamp, type RampHealth, type RampHold } from './ramp.js';
 import { acceptableContactEmail, dailyCap, type OutreachSettings } from './outreach.js';
 
@@ -349,11 +350,19 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean; d
   const proven = provenRoom ? spread((await ctx.db.query(freshSql, [provenRoom * 4, s.countries, campaignKeys, partnerRoom, testingRoom, TESTING_SQL_RE, true, full()])).rows, provenRoom) : [];
   const general = spread((await ctx.db.query(freshSql, [(freshQuota - proven.length) * 4, s.countries, campaignKeys, partnerRoom, testingRoom, TESTING_SQL_RE, false, full()])).rows, freshQuota - proven.length);
   let fresh = interleave(proven, general);
-  let sent = 0, failed = 0, noMx = 0, excluded = 0;
+  let sent = 0, failed = 0, noMx = 0, excluded = 0, heldFollowUps = 0;
   for (const p of [...follow, ...fresh].slice(0, quota)) {
     const to = String(p.contact_email);
     // Owner 22 Dec 13:46 UTC: every trade except the excluded (hazardous) ones.
     if (Number(p.next_step) === 0 && excludedTrade([p.name, p.segment, ...(p.sells ?? []), ...(p.needs ?? [])].join(' '))) { excluded++; await ctx.db.query(`UPDATE buyer_prospects SET status='not_suitable', updated_at=now() WHERE id=$1 AND status IN ('prospect','contacted')`, [p.id]); continue; }
+    // 23 Dec audit: before a follow-up, never repeat a first email that went to the wrong company: an excluded trade (now also
+    // a company named "... Arms"), a testing offer to a retailer or wholesaler, or a tender for a local service we can't deliver.
+    if (Number(p.next_step) > 0) {
+      const hold = excludedTrade([p.name, p.segment, ...(p.sells ?? []), ...(p.needs ?? [])].join(' ')) ? 'excluded trade'
+        : p.campaign === 'testing' && !testingFamily(p) ? 'testing offer sent to a company that does not make products'
+        : p.tender_id && localServiceTender({ title: p.need_product }) ? 'tender for a local service' : null;
+      if (hold) { heldFollowUps++; await ctx.db.query(`UPDATE buyer_prospects SET status='not_suitable', updated_at=now() WHERE id=$1 AND status='contacted'`, [p.id]); await ctx.log('info', 'follow-up held', { to, reason: hold }); continue; }
+    }
     if (Number(p.next_step) === 0 && !(await domainAcceptsMail(to))) { noMx++; await ctx.db.query(`UPDATE buyer_prospects SET status='not_suitable', updated_at=now() WHERE id=$1 AND status IN ('prospect','contacted')`, [p.id]); continue; }
     // A follow-up stays in the campaign of the first email; a first email joins a live campaign that matches the prospect.
     const camp = Number(p.next_step) > 0 ? (p.campaign ? allCampaigns.find((c) => c.id === p.campaign) ?? null : null) : campaignFor(campaigns, p);
@@ -397,7 +406,7 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean; d
   // Free first (owner 17 Dec 17:49 UTC): open company data + each company's own contact page, no AI cost. 21 Dec: the crawler
   // runs on EVERY run (it used to wait for the AI discovery gate, so 30,000 queued companies got ~40 crawls in 3 days).
   // Owner 22 Dec: companies that just won a public goods or works contract (known, current need) come before registry companies.
-  if (!discover) return { cap, sentToday: sentToday + sent, sent, failed, followUps: follow.length, newProspects: fresh.length, provenFirst: proven.length, generalFirst: general.length, skippedNoMailDomain: noMx, skippedExcludedTrade: excluded };
+  if (!discover) return { cap, sentToday: sentToday + sent, sent, failed, followUps: follow.length, heldFollowUps, newProspects: fresh.length, provenFirst: proven.length, generalFirst: general.length, skippedNoMailDomain: noMx, skippedExcludedTrade: excluded };
   // 23 Dec: Admin can pause only the crawling/downloading part (it runs inside the website process); emails above keep going.
   if (await crawlPaused(ctx.db as never)) return { cap, sentToday: sentToday + sent, sent, failed, followUps: follow.length, crawlPaused: true };
   // 23 Dec: posted buyer requirements (open tenders) from open-licence sources become "asked now" leads.
