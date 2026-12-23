@@ -89,7 +89,7 @@ export function draftReply(r: Reply): string {
   if (r.kind === 'buyer') return [hello, '',
     'Thank you for your reply. To get you supplier quotes, could you tell us:', '',
     '- what you need (item, specification or brand),', '- the quantity,', '- the delivery country and city,', '- when you need it by.', '',
-    'We aim to send first options quickly and 3 or more verified supplier quotes within 72 hours. It is free for buyers: you pay only if you decide to buy.', '',
+    'We start searching suppliers worldwide right away and send you what we have found within 24-48 hours (a search update, not a quote); supplier quotes follow as suppliers reply. It is free for buyers: you pay only if you decide to buy.', '',
     'You can also post the request here: https://buysense.online/business/rfq', '', 'Best regards,', 'BuySense team'].join('\n');
   return [hello, '',
     'Thank you for your reply. To match you with buyer enquiries, could you send:', '',
@@ -105,7 +105,7 @@ export function draftRequestReply(r: Request): string {
     'If you have a preferred brand, size, colour or budget, just reply and we will use it.', '', 'Best regards,', 'BuySense team'].join('\n');
   return [`Hello${r.company ? ` ${r.company} team` : ''},`, '',
     `Thank you for your request for ${r.quantity ? `${r.quantity} x ` : ''}"${what}"${r.country ? ` delivered to ${r.country}` : ''}.`, '',
-    'We are contacting suppliers now and aim to send 3 or more verified quotes within 72 hours, compared by total delivered cost.', '',
+    'We have started searching suppliers worldwide and will send you what we have found within 24-48 hours (a search update, not a quote); supplier quotes follow as suppliers reply, compared by total delivered cost.', '',
     'To make the quotes exact, could you confirm the specification, any certifications needed and your delivery deadline?', '',
     'Best regards,', 'BuySense team'].join('\n');
 }

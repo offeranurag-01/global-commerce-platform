@@ -87,7 +87,7 @@ export class DivisionsController {
     const site = process.env.SITE_URL ?? 'https://buysense.online'; const brand = process.env.BRAND_NAME ?? 'BuySense';
     const sent = await sendMail(this.db, process.env, { kind: 'request_confirm', to: p.data.email, relatedId: id,
       subject: `Confirm your ${brand} RFQ: ${p.data.quantity} × ${p.data.product.slice(0, 50)}`,
-      text: `Someone (hopefully you) posted a request for quotation on ${brand}: ${p.data.quantity} × "${p.data.product}", up to ${p.data.maxUnitPrice} ${p.data.currency} per unit.\n\nConfirm it: ${site}/api/requests/confirm?token=${confirm}\n\nAfter you confirm, we look for suppliers and aim to send quotes within 72 hours, compared by total landed cost. You can compare them at ${site}/account/rfqs. We never buy or accept a quote for you.\n\nStop at any time: ${site}/api/requests/stop?token=${stop}\n\nIf this was not you, ignore this email.\n\n${brand}`,
+      text: `Someone (hopefully you) posted a request for quotation on ${brand}: ${p.data.quantity} × "${p.data.product}", up to ${p.data.maxUnitPrice} ${p.data.currency} per unit.\n\nConfirm it: ${site}/api/requests/confirm?token=${confirm}\n\nAfter you confirm, we start searching suppliers worldwide right away and email you what we have found within 24-48 hours (a search update, not a quote). Supplier quotes follow as suppliers reply, compared by total landed cost. You can compare them at ${site}/account/rfqs. We never buy or accept a quote for you.\n\nStop at any time: ${site}/api/requests/stop?token=${stop}\n\nIf this was not you, ignore this email.\n\n${brand}`,
     });
     return { id, status: sent.status === 'sent' ? 'confirmation_sent' : 'confirmation_not_sent' };
   }

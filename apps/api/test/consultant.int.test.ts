@@ -58,7 +58,7 @@ describe('consultant programme', () => {
     const b = await request(http).post('/rfq').send({ ...rfq, ref: 'NOSUCH99' }).expect(201);
     expect((await db.query(`SELECT consultant_id FROM shopping_requests WHERE id=$1`, [b.body.id])).rows[0].consultant_id).toBeNull();
     const confirm = sent.find((m) => m.to === 'buyer@gulf-foods.test');
-    expect(confirm.text).toContain('72 hours');
+    expect(confirm.text).toContain('within 24-48 hours');
     expect(confirm.text).not.toMatch(/20 minutes/);
   });
 
