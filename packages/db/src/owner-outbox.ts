@@ -22,7 +22,9 @@ export async function ownerOutboxStatus(db: pg.Pool, perRun = 20) {
 
 export async function sendOwnerOutbox(db: pg.Pool, env: Record<string, string | undefined>, limit = 20): Promise<{ sent: number; failed: number }> {
   const rows = (await db.query(`UPDATE owner_outbox SET status='failed', error='sending' WHERE id IN (
-      SELECT id FROM owner_outbox WHERE status='queued' ORDER BY ${OUTBOX_ORDER} LIMIT $1 FOR UPDATE SKIP LOCKED) RETURNING id, to_email, cc, subject, body`, [limit])).rows;
+      SELECT id FROM owner_outbox WHERE status='queued' ORDER BY ${OUTBOX_ORDER} LIMIT $1 FOR UPDATE SKIP LOCKED) RETURNING id, to_email, cc, subject, body, priority, created_at`, [limit])).rows
+    // RETURNING has no order of its own, so send in priority order here too.
+    .sort((a, b) => OUTBOX_PRIORITIES.indexOf(a.priority) - OUTBOX_PRIORITIES.indexOf(b.priority) || +new Date(a.created_at) - +new Date(b.created_at));
   let sent = 0, failed = 0;
   for (const r of rows) {
     const all = [r.to_email, ...(r.cc as string[])].map((e: string) => e.toLowerCase());
