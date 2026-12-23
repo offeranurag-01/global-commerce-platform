@@ -19,7 +19,7 @@ import { TRADE_SECTORS, tradeSectorBuyers, OUTREACH_EMAIL_COUNTRIES, OUTREACH_MA
 import type { AgentContext } from '../context.js';
 import { a37AiShare, awardsWaiting } from './ai-share.js';
 import { demandTopics, EXPLORE } from './demand-topics.js';
-import { crawlCandidates, pageShowsEmail, refillCandidates } from './company-crawler.js';
+import { crawlCandidates, pageShowsEmail, refillCandidates, crawlPaused } from './company-crawler.js';
 import { awardEmail, collectAwards, resolveAwardWinners, type AwardInfo } from './contract-awards.js';
 import { collectOpenTenders, promoteOpenTenders } from './open-tenders.js';
 import { TESTING_DAILY, TESTING_SQL_RE, testingEmail, testingFamily, type TestingFamily } from './testing-stream.js';
@@ -393,6 +393,8 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean; d
   // runs on EVERY run (it used to wait for the AI discovery gate, so 30,000 queued companies got ~40 crawls in 3 days).
   // Owner 22 Dec: companies that just won a public goods or works contract (known, current need) come before registry companies.
   if (!discover) return { cap, sentToday: sentToday + sent, sent, failed, followUps: follow.length, newProspects: fresh.length, provenFirst: proven.length, generalFirst: general.length, skippedNoMailDomain: noMx, skippedExcludedTrade: excluded };
+  // 23 Dec: Admin can pause only the crawling/downloading part (it runs inside the website process); emails above keep going.
+  if (await crawlPaused(ctx.db as never)) return { cap, sentToday: sentToday + sent, sent, failed, followUps: follow.length, crawlPaused: true };
   // 23 Dec: posted buyer requirements (open tenders) from open-licence sources become "asked now" leads.
   const tenders = await collectOpenTenders(ctx).catch(async (e) => { await ctx.log('warn', 'open tenders failed', { error: (e as Error).message }); return null; });
   const tenderLeads = await promoteOpenTenders(ctx).catch(async (e) => { await ctx.log('warn', 'open tender leads failed', { error: (e as Error).message }); return null; });
