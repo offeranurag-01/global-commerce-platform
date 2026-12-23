@@ -15,7 +15,7 @@ import { plainCategories } from './naics.js';
 import { a37AiShare, awardsWaiting } from './ai-share.js';
 import { domainAcceptsMail, sendRunsLeft, holdRamp, linearCap, mailboxRoom, rampHealthProblem, sentYesterday, streamHealth, THROTTLE, type LinearRamp, type RampHealth, type RampHold } from './ramp.js';
 import { llmComplete, llmConfigured, routinePaidSearch, outreachStopToken, parseJsonFromText, sendMail, smtpConfig, syncDueCatalogFeeds } from '@gacp/db';
-import { OUTREACH_BLOCKED_TLDS, OUTREACH_EMAIL_COUNTRIES, excludedTrade, outreachSubject } from '@gacp/core';
+import { OUTREACH_BLOCKED_TLDS, OUTREACH_EMAIL_COUNTRIES, excludedTrade, outreachSubject, closedCountries, workingCountries } from '@gacp/core';
 import type { AgentContext } from '../context.js';
 import { crawlCompany } from './company-crawler.js';
 import { demandFor, isRequest, openDemand, type Demand } from './supplier-demand.js';
@@ -199,6 +199,11 @@ export async function supplierOutreach(ctx: AgentContext, opts: { lookUp?: boole
   const quota = Math.max(0, Math.min(cap - sentToday, Math.ceil((cap - sentToday) / runsLeft)));
   if (quota <= 0) return { cap, sentToday, sent: 0 };
 
+  // Owner 23 Dec 13:45 UTC: no supplier emails to countries on their Christmas and New Year break; a prospect without a
+  // country is held too when its web address ends in that country's domain.
+  const holidayHeld = closedCountries(OUTREACH_EMAIL_COUNTRIES, ctx.now);
+  const openCountries = workingCountries(OUTREACH_EMAIL_COUNTRIES, ctx.now);
+  const skipTlds = [...OUTREACH_BLOCKED_TLDS, ...holidayHeld.map((c) => (c === 'GB' ? 'uk' : c.toLowerCase()))];
   // Follow-ups first (due, no reply, not suppressed), then new prospects with a published business email, one country at a time in turn so every region gets mail (owner: worldwide).
   const follow = (await ctx.db.query(`
     SELECT p.id, p.name, p.host, p.kind, p.categories, p.country_code, p.contact_email, p.discovered_by, last.step + 1 next_step
@@ -208,7 +213,7 @@ export async function supplierOutreach(ctx: AgentContext, opts: { lookUp?: boole
        AND NOT EXISTS (SELECT 1 FROM outreach_log i WHERE i.prospect_id=p.id AND i.direction='in')
        AND NOT EXISTS (SELECT 1 FROM outreach_suppressions x WHERE x.email=p.contact_email)
        AND last.sent_at <= now() - make_interval(days => (($2::int[])[last.step + 1] - coalesce(($2::int[])[last.step], 0)))
-     ORDER BY last.sent_at LIMIT $1`, [quota, s.followUpDays, OUTREACH_EMAIL_COUNTRIES, OUTREACH_BLOCKED_TLDS])).rows;
+     ORDER BY last.sent_at LIMIT $1`, [quota, s.followUpDays, openCountries, skipTlds])).rows;
   let fresh = (await ctx.db.query(`
     SELECT * FROM (SELECT p.id, p.name, p.host, p.kind, p.categories, p.country_code, p.contact_email, 0 next_step, p.created_at, p.discovered_by,
            row_number() OVER (PARTITION BY coalesce(p.country_code, '--') ORDER BY p.created_at) turn FROM partner_prospects p
@@ -216,7 +221,7 @@ export async function supplierOutreach(ctx: AgentContext, opts: { lookUp?: boole
        AND NOT EXISTS (SELECT 1 FROM outreach_suppressions x WHERE x.email=p.contact_email)
        AND NOT EXISTS (SELECT 1 FROM outreach_log l WHERE l.prospect_id=p.id AND l.direction='out')
        AND NOT EXISTS (SELECT 1 FROM owner_outbox o WHERE lower(split_part(o.to_email, '@', 2)) = p.host)) q
-     ORDER BY (discovered_by = 'A37-rfq-match') DESC, turn, created_at LIMIT $1`, [Math.max(0, quota - follow.length) * 4, OUTREACH_EMAIL_COUNTRIES, OUTREACH_BLOCKED_TLDS])).rows; // sellers matched to a real RFQ first
+     ORDER BY (discovered_by = 'A37-rfq-match') DESC, turn, created_at LIMIT $1`, [Math.max(0, quota - follow.length) * 4, openCountries, skipTlds])).rows; // sellers matched to a real RFQ first
   // D22g: suppliers with open demand in their trade go ahead of the rest (within the same daily cap).
   const demand = await openDemand(ctx.db).catch(async (e) => { await ctx.log('warn', 'open demand lookup failed', { error: (e as Error).message }); return [] as Demand[]; });
   const need = (x: { categories?: string[] | null }) => demandFor(demand, plainCategories(x.categories ?? []));
@@ -231,7 +236,7 @@ export async function supplierOutreach(ctx: AgentContext, opts: { lookUp?: boole
       WHERE p.status='prospect' AND p.contact_email IS NOT NULL AND NOT (p.id = ANY($2)) AND p.kind NOT IN ('affiliate_network','affiliate_programme') AND (p.country_code = ANY($3) OR (p.country_code IS NULL AND coalesce(substring(lower(p.host) from '\\.([a-z]{2})$'), '') <> ALL($4)))
         AND NOT EXISTS (SELECT 1 FROM outreach_suppressions x WHERE x.email=p.contact_email)
         AND NOT EXISTS (SELECT 1 FROM outreach_log l WHERE l.prospect_id=p.id AND l.direction='out')
-      ORDER BY p.created_at LIMIT $1`, [quota - follow.length - fresh.length, fresh.map((f) => f.id), OUTREACH_EMAIL_COUNTRIES, OUTREACH_BLOCKED_TLDS])).rows);
+      ORDER BY p.created_at LIMIT $1`, [quota - follow.length - fresh.length, fresh.map((f) => f.id), openCountries, skipTlds])).rows);
   }
 
   let sent = 0, failed = 0, noMx = 0, excluded = 0, withDemand = 0;
@@ -269,7 +274,7 @@ export async function supplierOutreach(ctx: AgentContext, opts: { lookUp?: boole
     }
   }
   await ctx.setState({ lastOutreachAt: ctx.now.toISOString(), cap, sentToday: sentToday + sent });
-  return { cap, sentToday: sentToday + sent, sent, failed, followUps: follow.length, newProspects: fresh.length, contactsFound: looked, skippedNoMailDomain: noMx, skippedExcludedTrade: excluded, ledWithDemand: withDemand, openDemand: demand.length };
+  return { cap, sentToday: sentToday + sent, sent, failed, followUps: follow.length, holidayHeld, newProspects: fresh.length, contactsFound: looked, skippedNoMailDomain: noMx, skippedExcludedTrade: excluded, ledWithDemand: withDemand, openDemand: demand.length };
 }
 
 /** Called by A18 for each inbound email: a reply from a contacted supplier is logged, marks it "replied" and stops follow-ups. */
