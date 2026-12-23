@@ -7,6 +7,7 @@ No migration.
 - A20 under PAID_AI_SEARCH=fallback: on odd days its one paid search goes to a demand topic, on even days to countries without a free source. Same cost.
 - A01 now checks every link of the chain (`chain.ts`): replies waiting over 24 h, requests without a first answer or a quote, quotes waiting for the owner, reply products without a supplier, unforwarded paid orders. A60's daily email carries the "TEAM CHAIN" lines and the demand topics.
 - A05 puts business demand and the quote form first; A51 reports the /rfq/new form (views, starts, posts, errors) over 28 days.
+
 ## Unreleased — 23 Dec 2026 — Christmas and New Year sending calendar
 No migration.
 - D22j Owner 23 Dec ("Start sending us emails from 2nd Jan", "Untill then try other all countries"): automatic buyer and supplier first emails and follow-ups to the US wait until 2 Jan. From 2 Jan, US buyer emails restart slowly, at 20 a day on the weekend, then 60, 100 and 140 a day, then normal, so held follow-ups spread over several days.
