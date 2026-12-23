@@ -275,6 +275,15 @@ describe('A30 page posts', () => {
       // Owner 23 Dec: the 24-48 hour supplier finder leads the rotation.
       const rfq = (await db.query(`SELECT content FROM social_posts WHERE content->>'page'='/rfq/new' AND platform='facebook'`)).rows[0].content;
       expect(rfq.text).toMatch(/24-48 hours/); expect(rfq.link).toMatch(/utm_campaign=a30-b2b-find/);
+      expect(rfq.text).not.toMatch(/For example/); // no demand topics yet: the copy is unchanged
+      // 24 Dec (agents as one team): the buyer post names what the team is sourcing now, trade words only.
+      await db.query(`INSERT INTO system_settings (key, value) VALUES ('demand_focus', $1) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value`, [JSON.stringify({ topics: ['Basmati rice', 'Spices', 'Fresh vegetables', 'Packaged food'] })]);
+      await db.query(`DELETE FROM social_posts WHERE content->>'page'='/rfq/new'`);
+      await db.query(`UPDATE social_posts SET created_at = now() - interval '1 day'`);
+      await run('A30');
+      const rfq2 = (await db.query(`SELECT content FROM social_posts WHERE content->>'page'='/rfq/new' AND platform='facebook'`)).rows[0].content;
+      expect(rfq2.text).toContain('For example: basmati rice, spices, fresh vegetables, or anything else your business buys.');
+      await db.query(`DELETE FROM system_settings WHERE key='demand_focus'`);
       // Next day the next business page in the rotation, with the worldwide supplier copy and its own image.
       await db.query(`UPDATE social_posts SET created_at = now() - interval '1 day'`);
       await run('A30');

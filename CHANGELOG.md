@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — 24 Dec 2026 — Guides and business posts follow the team's demand (traffic thread, H6)
+No migration.
+- A25 picks its guide topic from A24's open Search Console queries first (most impressions), then the shared demand topics, then the hottest category. A guide is still written only from catalogue products; matching products come first, the prompt names the search, and each query used is remembered for 30 days.
+- A30's /rfq/new and /business posts add "For example: <up to 3 demand topics>, or anything else your business buys." Trade words only (screened), no names, prices or promises; unchanged when there are no topics.
+
 ## Unreleased — 24 Dec 2026 — Agents work as one chain (owner 23 Dec: "all agents work as a team")
 No migration.
 - Buyer reply → buyer need: when the AI read of a buyer's reply names a product, the buyer's need is saved (need_level 'asked'), so supplier emails, seller matching and the demand topics use it. A reply product also counts in `demandTopics()` like a request.

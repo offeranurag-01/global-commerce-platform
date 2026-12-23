@@ -46,20 +46,39 @@ export const contentWriting: AgentHandler = async (ctx) => {
   // 2) One new guide per run, for the category with the most live products and no guide in 30 days.
   // Owner 22 Dec: not one country. Guides rotate daily through every market with live offers (never an excluded one).
   const market = await marketOfTheDay(ctx);
-  const cat = (await ctx.db.query(`SELECT c.id, c.name, c.slug, count(DISTINCT p.id)::int n FROM categories c JOIN products p ON p.category_id=c.id AND p.status='active' AND NOT p.is_synthetic
-      JOIN offers o ON o.product_id=p.id AND o.status='active' AND o.country_code=$1
-     WHERE NOT EXISTS (SELECT 1 FROM articles a WHERE a.generated_by='A25' AND a.verification->>'categoryId' = c.id::text AND a.updated_at > now() - interval '30 days')
-     GROUP BY c.id HAVING count(DISTINCT p.id) >= 3 ORDER BY (c.id = ANY($2::uuid[])) DESC, n DESC LIMIT 1`, [market, (await readSignals(ctx.db)).hotCategoryIds])).rows[0];
+  // 24 Dec (agents as one team; traffic thread): the guide answers what people really look for. First A24's open Search Console
+  // queries (most impressions first), then the shared demand topics (real asks, then the Admin market list), and only then the
+  // hottest category. A guide is still written only from our own catalogue, so a topic we have no products for is skipped.
+  const st = await ctx.getState<{ usedQueries?: Record<string, string> }>();
+  const monthAgo = new Date(ctx.now.getTime() - 30 * 86_400_000).toISOString().slice(0, 10);
+  const used = Object.fromEntries(Object.entries(st.usedQueries ?? {}).filter(([, d]) => d >= monthAgo));
+  const queries = (await ctx.db.query(`SELECT query FROM search_queries WHERE opportunity IS NOT NULL ORDER BY impressions DESC, opportunity_score DESC NULLS LAST LIMIT 20`)).rows.map((r) => String(r.query));
+  const wanted: { topic: string; from: 'search_console' | 'demand' }[] = [
+    ...queries.filter((q) => !used[q.toLowerCase()]).map((topic) => ({ topic, from: 'search_console' as const })),
+    ...(await demandTopics(ctx.db)).filter((q) => !used[q.toLowerCase()]).map((topic) => ({ topic, from: 'demand' as const })),
+  ];
+  let cat: { id: string; name: string; slug: string; n: number } | undefined; let topic: (typeof wanted)[number] | null = null; let words: string[] = [];
+  for (const w of wanted) {
+    const ws = guideWords(w.topic);
+    if (!ws.length) continue;
+    cat = (await ctx.db.query(`${GUIDE_CATEGORY_SQL} AND NOT EXISTS (SELECT 1 FROM unnest($3::text[]) w WHERE (p.title || ' ' || c.name) NOT ILIKE '%' || w || '%')
+       GROUP BY c.id HAVING count(DISTINCT p.id) >= 3 ORDER BY n DESC LIMIT 1`, [market, [], ws])).rows[0];
+    if (cat) { topic = w; words = ws; break; }
+  }
+  cat ??= (await ctx.db.query(`${GUIDE_CATEGORY_SQL} GROUP BY c.id HAVING count(DISTINCT p.id) >= 3 ORDER BY (c.id = ANY($2::uuid[])) DESC, n DESC LIMIT 1`,
+    [market, (await readSignals(ctx.db)).hotCategoryIds])).rows[0];
   if (!cat) return { published, written: 0, note: `no category with 3+ live ${market} products left without a recent guide` };
+  if (topic) await ctx.setState({ ...st, usedQueries: { ...used, [topic.topic.toLowerCase()]: day(ctx.now) } });
   const products = (await ctx.db.query(`SELECT p.id, p.slug, p.title, left(coalesce(p.description,''), 600) description, coalesce(b.name,'') brand,
         coalesce((SELECT string_agg(s.key || ': ' || s.value || coalesce(' ' || s.unit,''), '; ') FROM (SELECT * FROM product_specs s WHERE s.product_id=p.id LIMIT 8) s), '') specs,
         bool_or(o.model IN ('affiliate','software_affiliate','lead_gen')) aff, string_agg(DISTINCT coalesce(o.source_merchant,''), ', ') sellers
       FROM products p LEFT JOIN brands b ON b.id=p.brand_id JOIN offers o ON o.product_id=p.id AND o.status='active' AND o.country_code=$2
-     WHERE p.category_id=$1 AND p.status='active' AND NOT p.is_synthetic GROUP BY p.id, b.name ORDER BY p.featured_rank NULLS LAST, p.opportunity_score DESC NULLS LAST LIMIT 8`, [cat.id, market])).rows;
+     WHERE p.category_id=$1 AND p.status='active' AND NOT p.is_synthetic GROUP BY p.id, b.name
+     ORDER BY (cardinality($3::text[]) > 0 AND NOT EXISTS (SELECT 1 FROM unnest($3::text[]) w WHERE p.title NOT ILIKE '%' || w || '%')) DESC, p.featured_rank NULLS LAST, p.opportunity_score DESC NULLS LAST LIMIT 8`, [cat.id, market, words])).rows;
   const anyAff = products.some((p) => p.aff);
   const data = products.map((p) => `<product path="/p/${p.slug}">\nName: ${clean(p.title, 200)}\nBrand: ${clean(p.brand, 80)}\nSold by: ${clean(p.sellers, 200)}\nSpecs: ${clean(p.specs, 600)}\nDescription: ${clean(p.description, 600)}\n</product>`).join('\n');
   const res = await llmComplete(ctx.db, ctx.env, 'A25', { runId: ctx.runId, effort: 'medium', maxTokens: 6000, system: WRITER_SYSTEM,
-    prompt: `Write a buying guide for shoppers in ${market} looking at ${cat.name}.\n<data>\n${data}\n</data>` });
+    prompt: `Write a buying guide for shoppers in ${market} looking at ${cat.name}.${topic ? ` Readers searched for "${clean(topic.topic, 80)}": answer that search first.` : ''}\n<data>\n${data}\n</data>` });
   let body = res.text.replace(/^```(?:markdown)?\s*|```\s*$/g, '').trim();
   const title = clean(body.match(/^#\s+(.+)$/m)?.[1] ?? `${cat.name}: what to look for`, 120);
   body = body.replace(/^#\s+.+\n+/, '');
@@ -72,8 +91,18 @@ export const contentWriting: AgentHandler = async (ctx) => {
   await ctx.db.query(`INSERT INTO articles (slug, kind, title, body_md, product_ids, status, generated_by, verification) VALUES ($1,'buying_guide',$2,$3,$4,'verifying','A25',$5)
      ON CONFLICT (slug, language_code) DO NOTHING`, [slug, title, body, products.map((p) => p.id), JSON.stringify({ categoryId: cat.id, model: res.model, costUsd: res.costUsd })]);
   await ctx.enqueueTask('A26', 'run_now', {}, `a25-a26-${slug}`);
-  return { published, written: 1, title, category: cat.name, products: products.length, costUsd: Math.round(res.costUsd * 10000) / 10000 };
+  return { published, written: 1, title, category: cat.name, ...(topic ? { topic: topic.topic, topicFrom: topic.from } : {}), products: products.length, costUsd: Math.round(res.costUsd * 10000) / 10000 };
 };
+
+const GUIDE_CATEGORY_SQL = `SELECT c.id, c.name, c.slug, count(DISTINCT p.id)::int n FROM categories c JOIN products p ON p.category_id=c.id AND p.status='active' AND NOT p.is_synthetic
+      JOIN offers o ON o.product_id=p.id AND o.status='active' AND o.country_code=$1
+     WHERE NOT EXISTS (SELECT 1 FROM articles a WHERE a.generated_by='A25' AND a.verification->>'categoryId' = c.id::text AND a.updated_at > now() - interval '30 days')
+       AND cardinality($2::uuid[]) >= 0`;
+/** The words of a search or demand topic a guide's products must contain (3+ letters, no filler, at most 4). */
+export function guideWords(topic: string): string[] {
+  const stop = new Set(['the', 'and', 'for', 'with', 'best', 'buy', 'cheap', 'online', 'near', 'from', 'what', 'how', 'price', 'prices', 'review', 'reviews', 'top']);
+  return [...new Set(topic.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, ' ').split(/\s+/).filter((w) => w.length >= 3 && !stop.has(w)))].slice(0, 4);
+}
 
 const RESEARCH_SYSTEM = `You are a research assistant for BuySense, an online store (affiliate links plus dropshipping to the United States).
 Use web search. Report only organisations you found on real web pages, each with the URL where you found it. Never guess contact details.
