@@ -49,7 +49,7 @@ describe('tick mode', () => {
 
   it('runs an agent again once its next cron occurrence passes', async () => {
     const before = await runs('A52');
-    const r = await runTick(db, env, { now: new Date(Date.now() + 6 * 60_000) }); // A52 is every 5 min
+    const r = await runTick(db, env, { now: new Date(Date.now() + 16 * 60_000) }); // A52 is every 15 min (23 Dec grid)
     expect(r.ran.some((x) => x.agent === 'A52' && x.trigger === 'schedule')).toBe(true);
     expect(await runs('A52')).toBe(before + 1);
   });
