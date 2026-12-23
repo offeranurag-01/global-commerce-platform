@@ -167,6 +167,9 @@ export function provenShare(provenToday: number, generalToday: number, freshQuot
   return Math.max(0, Math.min(freshQuota, Math.ceil((provenToday + generalToday + freshQuota) / 2) - provenToday));
 }
 
+/** 23 Dec: the most first emails one country may get in a day: a quarter of the day's cap (at least 5). */
+export function countryDailyMax(cap: number): number { return Math.max(5, Math.ceil(cap * 0.25)); }
+
 /** Alternate two lists (proven, general, proven, ...) so a stop part-way through a run never starves one half. */
 export function interleave<T>(a: T[], b: T[]): T[] { const out: T[] = []; for (let i = 0; i < Math.max(a.length, b.length); i++) { if (i < a.length) out.push(a[i]!); if (i < b.length) out.push(b[i]!); } return out; }
 
@@ -286,7 +289,7 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean; d
   const freshSql = `SELECT * FROM (SELECT p.id, p.name, p.audience, p.contact_email, p.country_code, p.segment, p.needs, p.sells, p.award_id, p.need_level, p.need_product, p.need_quantity, p.need_source_url, p.need_seen_on, 0 next_step, p.created_at,
         row_number() OVER (PARTITION BY p.country_code ORDER BY (p.audience <> 'channel_partner' AND (p.country_code || '|' || p.segment) = ANY($3::text[])) DESC, p.created_at) turn FROM buyer_prospects p
       WHERE p.status='prospect' AND p.contact_email IS NOT NULL AND p.country_code = ANY($2)
-        AND (p.need_level <> 'general') = $7::boolean
+        AND (p.need_level <> 'general') = $7::boolean AND NOT (p.country_code = ANY($8::text[]))
         AND NOT EXISTS (SELECT 1 FROM outreach_suppressions x WHERE x.email=p.contact_email)
         AND NOT EXISTS (SELECT 1 FROM outreach_log l WHERE l.buyer_prospect_id=p.id AND l.direction='out')
         AND NOT EXISTS (SELECT 1 FROM owner_outbox o WHERE lower(split_part(o.to_email, '@', 2)) = p.host)) q
@@ -305,8 +308,15 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean; d
   const firstToday = (await ctx.db.query(`SELECT count(*) FILTER (WHERE p.need_level <> 'general')::int proven, count(*) FILTER (WHERE p.need_level = 'general')::int general
       FROM outreach_log l JOIN buyer_prospects p ON p.id=l.buyer_prospect_id WHERE l.direction='out' AND l.status='sent' AND l.step=0 AND l.sent_at >= date_trunc('day', now())`)).rows[0];
   const provenRoom = provenShare(Number(firstToday.proven), Number(firstToday.general), freshQuota);
-  const proven = provenRoom ? (await ctx.db.query(freshSql, [provenRoom, s.countries, campaignKeys, partnerRoom, testingRoom, TESTING_SQL_RE, true])).rows : [];
-  const general = (await ctx.db.query(freshSql, [freshQuota - proven.length, s.countries, campaignKeys, partnerRoom, testingRoom, TESTING_SQL_RE, false])).rows;
+  // 23 Dec live check: 85% of 22 Dec's buyer emails went to the US (3,740 of 4,385 leads are US SAM.gov companies, and the
+  // partner and testing turns ran ahead of the country turns). No country gets more than a quarter of the day's first emails.
+  const countryMax = countryDailyMax(cap);
+  const byCountry = new Map<string, number>((await ctx.db.query(`SELECT p.country_code, count(*)::int n FROM outreach_log l JOIN buyer_prospects p ON p.id=l.buyer_prospect_id
+      WHERE l.direction='out' AND l.status='sent' AND l.step=0 AND l.sent_at >= date_trunc('day', now()) GROUP BY 1`)).rows.map((r) => [String(r.country_code), Number(r.n)]));
+  const spread = (rows: any[], n: number) => { const out: any[] = []; for (const r of rows) { if (out.length >= n) break; const k = String(r.country_code); const c = byCountry.get(k) ?? 0; if (c >= countryMax) continue; byCountry.set(k, c + 1); out.push(r); } return out; };
+  const full = () => [...byCountry].filter(([, n]) => n >= countryMax).map(([k]) => k);
+  const proven = provenRoom ? spread((await ctx.db.query(freshSql, [provenRoom * 4, s.countries, campaignKeys, partnerRoom, testingRoom, TESTING_SQL_RE, true, full()])).rows, provenRoom) : [];
+  const general = spread((await ctx.db.query(freshSql, [(freshQuota - proven.length) * 4, s.countries, campaignKeys, partnerRoom, testingRoom, TESTING_SQL_RE, false, full()])).rows, freshQuota - proven.length);
   let fresh = interleave(proven, general);
   let sent = 0, failed = 0, noMx = 0, excluded = 0;
   for (const p of [...follow, ...fresh].slice(0, quota)) {

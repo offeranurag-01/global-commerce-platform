@@ -119,7 +119,7 @@ describe('contract-award winners (owner 22 Dec)', () => {
     expect(r).toEqual({ looked: 2, prospects: 1, free: true });
     expect(aiCalls).toBe(0);
     const rows = (await db.query(`SELECT winner_name, status, note FROM contract_awards WHERE external_id LIKE 'free-%' ORDER BY external_id`)).rows;
-    expect(rows).toEqual([{ winner_name: 'Pumpco Ltd', status: 'prospect', note: null }, { winner_name: 'Tiny Local Traders', status: 'no_website', note: 'not found in free sources (Wikidata)' }]);
+    expect(rows).toEqual([{ winner_name: 'Pumpco Ltd', status: 'prospect', note: null }, { winner_name: 'Tiny Local Traders', status: 'no_website', note: 'not found in free sources (Wikidata, own-site check)' }]);
     expect((await db.query(`SELECT contact_email FROM buyer_prospects WHERE host='pumpco.example'`)).rows[0].contact_email).toBe('sales@pumpco.example');
     expect(urls.every((u) => !/anthropic/.test(u))).toBe(true);
   });

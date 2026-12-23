@@ -1,5 +1,8 @@
 # Test results
 
+## 23 Dec 2026 — 0.12.41 Winners and country spread
+- Local (Postgres 16): worker 259/259 (new award-sites-country-spread: postcode/candidates, site accepted only with name + postcode, wrong postcode rejected, US capped at 25% with others filled), api 116/116, web tsc clean. Live effect not yet measured.
+
 ## 23 Dec 2026 — 0.12.40 Honest timing
 - Local (Postgres 16): worker 256/256, api 116/116, web tsc clean. Tests now require "24-48 hours" and forbid "72 hours" in buyer, partner, award and consultant emails, and check a saved campaign subject is softened.
 
