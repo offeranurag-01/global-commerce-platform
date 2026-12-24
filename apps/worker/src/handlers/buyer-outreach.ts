@@ -18,7 +18,7 @@ import { llmComplete, llmConfigured, routinePaidSearch, outreachStopToken, parse
 import { TRADE_SECTORS, tradeSectorBuyers, OUTREACH_EMAIL_COUNTRIES, OUTREACH_MAJOR_MARKETS, canEmailCountry, excludedTrade, outreachSubject } from '@gacp/core';
 import type { AgentContext } from '../context.js';
 import { a37AiShare, awardsWaiting } from './ai-share.js';
-import { demandTopics, EXPLORE } from './demand-topics.js';
+import { demandFocus, demandTopics, EXPLORE } from './demand-topics.js';
 import { crawlCandidates, pageShowsEmail, refillCandidates, crawlPaused } from './company-crawler.js';
 import { awardEmail, type AwardInfo } from './contract-awards.js';
 import { runIsolated } from '../isolated.js';
@@ -95,7 +95,7 @@ export async function partnerCountryNeeds(db: AgentContext['db'], country: strin
   }
   return out;
 }
-export function composeBuyerOutreach(p: { name: string; audience?: string; needs?: string[] | null; sells?: string[] | null; country_code?: string | null }, step: number, s: BuyerOutreachSettings, env: Record<string, string | undefined>, to: string, campaign?: BuyerCampaign | null, variant: string | null = 'ab-items', award?: AwardInfo | null, testing?: TestingFamily | null, asked?: AskedNeed | null) {
+export function composeBuyerOutreach(p: { name: string; audience?: string; needs?: string[] | null; sells?: string[] | null; country_code?: string | null; segment?: string | null }, step: number, s: BuyerOutreachSettings, env: Record<string, string | undefined>, to: string, campaign?: BuyerCampaign | null, variant: string | null = 'ab-items', award?: AwardInfo | null, testing?: TestingFamily | null, asked?: AskedNeed | null) {
   const stop = `${site(env)}/api/outreach/stop?e=${encodeURIComponent(to)}&t=${outreachStopToken(env, to)}`;
   const host = site(env).replace(/^https?:\/\//, '');
   // Owner 19 Dec: formatted HTML (bold highlights, gaps, a button) with plain-text fallback; markup in email-html.ts.
@@ -104,7 +104,8 @@ export function composeBuyerOutreach(p: { name: string; audience?: string; needs
   const wa = whatsappLink(WHATSAPP_BUY_TEXT);
   const footer = `\n\nRegistering your business on BuySense is free and includes your own business page: ${site(env)}/supplier${wa ? `\n\nPrefer WhatsApp? Message us: ${wa}` : ''}\n\n--\n${s.signature}\nBuySense · info@buysense.online · ${host}\n${s.postalAddress}\n\nIf this isn't useful, reply "stop" or use this link and we won't write again: ${stop}`;
   const rfqButton = `[[Send your request (free)|${site(env)}/rfq/new]]`;
-  const intro = `We found your company on your website. This is a one-off introduction from an early-stage company.`;
+  // D22l (credibility): only provable facts about us: the company, its CIN, DPIIT recognition and address. No invented people or numbers.
+  const intro = `We found your company on your website. This is a one-off introduction from BuySense, run by Shashwatek Innovations Pvt Ltd (CIN ${COMPANY_CIN}), a DPIIT-recognised startup in Lucknow, India.`;
   // Owner 19 Dec 21:10 UTC: a clean message, in a few lines: what we do for them, what we want from them.
   const weDo = `**What we do for you**\n- **We start searching right away** and send you what we've found **within 24-48 hours**; supplier quotes follow as suppliers reply, compared by landed cost (price, shipping, duties and fees).\n- **It costs you nothing.** You only pay the supplier, and only if you decide to buy.`;
   const weNeed = `**What we need from you**\n- One thing you buy (any product, machine, material, software or service): what it is, how many, and where to deliver.`;
@@ -140,11 +141,18 @@ export function composeBuyerOutreach(p: { name: string; audience?: string; needs
   const clean = (a?: string[] | null) => (a ?? []).map((x) => String(x).replace(/[\r\n*\[\]|]+/g, ' ').trim()).filter((x) => x.length >= 3 && !/^explored demand$/i.test(x));
   const needs = clean(p.needs).slice(0, 3); const does = plainCategories(clean(p.sells))[0];
   const list = (a: string[]) => a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}` : a[0]!;
-  const subject0 = needs.length ? `Finding suppliers for ${needs[0]}, free` : does ? `Cutting purchasing costs for ${does} companies` : 'Free sourcing pilot: we find your suppliers';
+  // D22l: food and FMCG importers, distributors and retailers hear about the food lines we actually source (owner 23 Dec: rice,
+  // vegetables, FMCG); other companies without a known need hear about their own trade, not "anything you buy".
+  const food = !needs.length && foodTrade(`${p.segment ?? ''} ${(p.sells ?? []).join(' ')}`);
+  const trade = plainCategories(clean(p.segment ? [p.segment] : []))[0] ?? null;
+  const subject0 = needs.length ? `Finding suppliers for ${needs[0]}, free` : food ? 'Rice, spices, fresh vegetables and packaged food: supplier prices, free'
+    : does ? `Cutting purchasing costs for ${does} companies` : trade ? `Supplier prices for ${trade} companies, free` : 'Free sourcing pilot: we find your suppliers';
   const opener = needs.length
     ? `We understand ${p.name} buys **${list(needs)}**. We can get you **competing supplier quotes for these** (or anything else you buy), free.`
+    : food ? `We source **rice (basmati and non-basmati), spices, fresh vegetables, packaged food and FMCG** from exporters in India and other origins for importers, distributors and retailers like ${p.name}, and compare them by landed cost.`
     : does ? `We help **${does}** companies like ${p.name} pay less for what they buy: materials, equipment, supplies, software and services.`
-    : `**BuySense** finds and compares suppliers worldwide for **anything your business buys**: goods, machinery, raw materials, software, AI tools or services.`;
+    : trade ? `We help **${trade}** companies like ${p.name} find and compare suppliers for the materials, equipment and supplies their trade buys.`
+    : `**BuySense** finds and compares suppliers worldwide for the goods, materials, equipment and services your business buys.`;
   if (variant === 'ab-invoice') {
     // "Beat my invoice": one concrete, risk-free ask that turns straight into a sourcing request.
     const item = needs[0] ?? (does ? `anything your ${does} business buys` : 'anything you buy');
@@ -191,6 +199,13 @@ export function askedEmail(name: string, n: AskedNeed, step: number, o: { rfqBut
     text: `Hello ${name} team,\n\nYou are looking for **${what}**${qty ? ` (**${qty}**)` : ''}. We can get you **competing supplier quotes**, compared by landed cost (price, shipping, duties and fees). **It costs you nothing**; you only pay the supplier you choose.\n\n${where}\n\n**What we need from you**\n- Your specification, quantity and delivery place, if they are not already in the notice.\n\n${o.rfqButton}\n\nOr simply **reply to this email** with it.\n\n${o.intro}${o.footer}` };
   return { subject: `Re: ${subject}`,
     text: `Hello ${name} team,\n\nA short, last follow-up about your **${what}** requirement: we can still collect supplier quotes for you, free.\n\n${o.rfqButton}\n\nWe won't email again unless you reply.${o.footer}` };
+}
+
+/** Shashwatek Innovations Pvt Ltd's registered CIN (public MCA record). */
+export const COMPANY_CIN = 'U78100UP2025PTC227044';
+/** D22l: food, grocery and FMCG buyers (importers, distributors, wholesalers, retailers, hotels and caterers). */
+export function foodTrade(text: string): boolean {
+  return /\b(food|foods|grocer|grocery|supermarket|hypermarket|fmcg|consumer goods|rice|spices?|beverage|bakery|confection|snack|catering|caterers?|restaurant|hotel|frozen|dairy|fruit|vegetable|produce|edible oil|halal)\b/i.test(text);
 }
 
 /** Owner 23 Dec 04:45 UTC: first buyer emails split 50/50 between leads with proof of need and general companies.
@@ -401,7 +416,7 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean; d
     const variant = award ? 'award' : asked ? 'asked' : testing ? 'testing' : camp || p.audience === 'channel_partner' ? null : Number(p.next_step) > 0 ? (AB_VARIANTS.includes(p.campaign) ? p.campaign : null) : abVariant(p.id);
     // 23 Dec: a partner with no needs of its own hears what is being bought in its country now (open tenders there).
     const needs = p.audience === 'channel_partner' && !(p.needs ?? []).length ? await partnerCountryNeeds(ctx.db, p.country_code) : p.needs;
-    const m = composeBuyerOutreach({ name: p.name, audience: p.audience, needs, sells: p.sells, country_code: p.country_code }, Number(p.next_step), s, ctx.env, to, award || testing || asked ? null : camp, variant, award ?? null, award ? null : testing, asked);
+    const m = composeBuyerOutreach({ name: p.name, audience: p.audience, needs, sells: p.sells, country_code: p.country_code, segment: p.segment }, Number(p.next_step), s, ctx.env, to, award || testing || asked ? null : camp, variant, award ?? null, award ? null : testing, asked);
     const log = (await ctx.db.query(`INSERT INTO outreach_log (buyer_prospect_id, direction, subject, body, status, created_by, to_email, step, campaign) VALUES ($1,'out',$2,$3,'draft','A37',$4,$5,$6) RETURNING id`,
       [p.id, m.subject, m.text, to, p.next_step, award ? 'award' : asked ? 'asked' : testing ? 'testing' : camp?.id ?? variant])).rows[0].id;
     const r = await sendMail(ctx.db, ctx.env, { kind: 'buyer_outreach', to, subject: outreachSubject(m.subject, p.country_code), text: m.text, replyTo: ctx.env.SMTP_USER, relatedId: log, listUnsubscribe: m.stop });
@@ -475,10 +490,22 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean; d
  * 0 (and whenever there is no demand topic) the next trade sector of the whole economy (TRADE_SECTORS, one per hour).
  * Campaign prospects come from these searches too; campaigns no longer get their own search turn.
  */
+/** D22l: countries where the owner's demand_focus list steers two in three buyer searches. */
+export const DEMAND_FOCUS_COUNTRIES = ['AE', 'SA', 'QA', 'OM', 'KW', 'BH', 'KE', 'BD', 'IN'];
+
 export async function openFocus(ctx: Pick<AgentContext, 'db' | 'now'>, s: { countries: string[] }, _campaigns: BuyerCampaign[] = []): Promise<{ country: string; segment: string; audience: 'buyer' | 'channel_partner' } | null> {
   const turn = ctx.now.getUTCHours() % 3;
   const f = buyerFocus(ctx.now, s.countries);
   if (f.audience === 'channel_partner') return f; // owner 21 Dec 13:27 UTC: consultants and partners searched every 4th hour, every day
+  // D22l (coordinator 23-24 Dec): in the GCC, Kenya, Bangladesh and India the owner's market list (Admin demand_focus, read through
+  // demandFocus(), no second list) takes the demand-topic turn and one sector turn in three: half of those countries' searches.
+  // FLOOR: the other half still goes to every trade sector in turn and to open exploration. The country rotation, caps and
+  // every other country are unchanged.
+  const sectorTurnForFocus = turn === 0 && Math.floor(ctx.now.getTime() / 10_800_000) % 3 === 0;
+  if ((turn === 1 || sectorTurnForFocus) && DEMAND_FOCUS_COUNTRIES.includes(f.country)) {
+    const focus = await demandFocus(ctx.db);
+    if (focus.length) return { country: f.country, segment: focus[Math.floor(ctx.now.getTime() / 3_600_000) % focus.length]!, audience: 'buyer' };
+  }
   if (turn === 1) {
     const topics = await demandTopics(ctx.db, 12, 'business');
     if (topics.length) return { country: f.country, segment: topics[Math.floor(ctx.now.getTime() / 10_800_000) % topics.length]!, audience: 'buyer' };

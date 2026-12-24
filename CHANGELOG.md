@@ -14,6 +14,14 @@ Migration 0095: `affiliate_accounts`, `affiliate_visits_daily`, `affiliate_sales
 - A38 moves commissions to "due" 30 days after payment and voids refunded ones. Nothing is paid by code: the owner pays and marks it paid.
 - Referral, consultant and creator terms are unchanged. A refer-a-friend order earns the referral reward, not a commission.
 
+## Unreleased — 24 Dec 2026 — D22l: cleaner addresses, food pitch, focus countries
+No migration.
+- Crawled addresses: free checks drop placeholders (example@, yourname@, test@), image and file names (logo@2x.png), hashes and long number ids, webmaster/postmaster/hostmaster boxes, site-builder and disposable-mail domains. No paid verification.
+- "This email address is not monitored" counts as an automatic reply (Eastland Group NZ, 24 Dec), never a supplier or buyer response.
+- General buyer emails: food, grocery, hotel and FMCG buyers with no known need hear about the food lines we source (rice, spices, fresh vegetables, packaged food, FMCG); other companies hear about their own trade, not "anything your business buys". A stated need still leads.
+- Every buyer email states only provable facts about us: Shashwatek Innovations Pvt Ltd, its CIN, DPIIT recognition, Lucknow. No invented person; a named sender waits for a real name from the owner.
+- A37 buyer search: in AE, SA, QA, OM, KW, BH, KE, BD and IN, half the searches use the owner's market list (Admin demand_focus); the other half (floor) keeps every trade sector and open exploration. Country rotation, caps and other countries unchanged.
+
 ## Unreleased — 24 Dec 2026 — Creator applications listed, never counted as replies
 No migration.
 - A18: an email whose subject is "1 January Reel" (the owner's creator open call, until 28 Dec 6 PM IST) is listed in system_settings.creator_applications (sender, subject, date; never the text, each sender once) and is never logged as a buyer or supplier reply.

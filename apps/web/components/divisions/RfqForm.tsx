@@ -61,10 +61,12 @@ export function RfqForm({ defaultProduct, defaultDetails }: { defaultProduct?: s
     <form className="card space-y-5 p-6" onInput={start} onSubmit={async (e) => {
       e.preventDefault(); setState('sending');
       const f = new FormData(e.currentTarget); const s = (k: string) => String(f.get(k) ?? '').trim() || undefined;
+      const q = new URLSearchParams(window.location.search); // source tags from the link the buyer clicked
       const res = await formFetch('/api/rfq', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
         email: s('email'), company: s('company'), product: s('product'), details: s('details'), quantity: Number(f.get('quantity')),
         maxUnitPrice: Number(f.get('maxUnitPrice')) > 0 ? Number(f.get('maxUnitPrice')) : undefined, currency: s('currency'), neededBy: s('neededBy'), country: s('country')?.toUpperCase(), website: s('website'), ref,
-        whatsapp: s('whatsapp'), whatsappConsent: f.get('whatsappConsent') === 'on' }) })
+        whatsapp: s('whatsapp'), whatsappConsent: f.get('whatsappConsent') === 'on',
+        utmSource: q.get('utm_source') ?? undefined, utmCampaign: q.get('utm_campaign') ?? undefined }) })
         .catch((x: Error) => { setState('err'); setMsg(x.message); countStep('rfq_submit_error', country); return null; });
       if (!res) return;
       const d = await res.json().catch(() => null);

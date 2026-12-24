@@ -83,7 +83,8 @@ export function stripQuoted(text: string): string {
 }
 
 const AUTO_BODY = /^(this is an? auto(matic|mated)?|this (e-?mail|message) (is|was) (sent )?auto|auto-?generated|i am (currently )?(out of|away|on (annual |sick |maternity )?(leave|holiday|vacation))|i('m| am) (out of|away from) (the )?office|your (message|e-?mail|request|enquiry|inquiry) has been (received|logged)|thank you for (your )?(e-?mail|message|enquiry|inquiry)[.!,]? (this is an automatic|we have received))/i;
-const AUTO_SHORT = /(do not reply to this|ticket (number|no\.?|#|id)|we (will|'ll) (get back|respond|reply) to you (shortly|soon|as soon as|within))/i;
+// D22l (24 Dec, Eastland Group NZ): "this email address is not monitored" is an automatic reply, not a supplier response.
+const AUTO_SHORT = /(do not reply to this|(e-?mail )?address is (not|no longer) monitored|mailbox is (not|no longer) monitored|ticket (number|no\.?|#|id)|we (will|'ll) (get back|respond|reply) to you (shortly|soon|as soon as|within))/i;
 /** 24 Dec: subject, then the start of the body; a short note that is only an acknowledgement or ticket receipt counts too. */
 export function isAutoReply(subject: string, body = ''): boolean {
   const b = body.trim();
