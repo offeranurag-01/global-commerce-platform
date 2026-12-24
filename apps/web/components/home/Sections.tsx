@@ -84,7 +84,7 @@ export function BusinessBand() {
     <div className="overflow-hidden rounded-2xl bg-ink-900 text-white">
       <div className="grid items-center gap-8 p-8 md:grid-cols-[1.4fr_1fr] md:p-10">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[.12em] text-teal-400">BuySense Business · Beta</p>
+          <p className="text-xs font-semibold uppercase tracking-[.12em] text-teal-400">BuySense Business</p>
           <h2 className="mt-2 text-2xl text-white md:text-3xl">Buying for your business?</h2>
           <p className="mt-2 max-w-xl text-ink-200">Post what you need once, get supplier quotations and compare them on total cost, delivery and terms. Posting a request is free; you decide every purchase.</p>
           <div className="mt-6 flex flex-wrap gap-3">

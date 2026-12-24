@@ -14,7 +14,7 @@ export default function Integrations() {
   return (
     <>
       <PageHero parent={{ href: '/developers', label: 'BuySense API' }} status="beta" title="BuySense inside other AI platforms and tools"
-        lead="Product search with live offers, buy-now-or-wait verdicts, supplier quote comparison, RFQs and Price Watch, wherever you work. Free beta: 1,000 calls a day per key." />
+        lead="Product search with live offers, buy-now-or-wait verdicts, supplier quote comparison, RFQs and Price Watch, wherever you work. Free: 1,000 calls a day per key." />
       <div className="container-page max-w-4xl space-y-10 py-10 text-sm text-ink-700">
         <p>Every option needs your own free API key: <Link className="link" href="/developers/keys">create one here</Link>. Tools that post an RFQ or start a Price Watch only act after the person confirms by email; nothing is ever bought or charged.</p>
 

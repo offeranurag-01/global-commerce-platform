@@ -16,7 +16,7 @@ const DIV: { code: Plan['division']; title: string; lead: string }[] = [
   { code: 'ai', title: 'BuySense AI', lead: 'A permanent free plan. Optional plans for more AI help.' },
   { code: 'business', title: 'BuySense Business', lead: 'Free registration, listings, supplier search and bulk requests.' },
   { code: 'rfq', title: 'BuySense RFQ', lead: 'Free RFQs for buyers, free quoting for suppliers.' },
-  { code: 'api', title: 'BuySense API and MCP', lead: `Free beta now: ${API_BETA.dailyCalls.toLocaleString('en')} calls a day per key. Planned tiers after the beta are below; we will announce any change in advance.` },
+  { code: 'api', title: 'BuySense API and MCP', lead: `Free now: ${API_BETA.dailyCalls.toLocaleString('en')} calls a day per key. Planned paid tiers are below; we will announce any change in advance.` },
 ];
 const price = (p: P) => (p.custom ? 'Custom terms' : p.priceUsd === 0 ? 'Free' : `$${p.priceUsd.toFixed(2)} / month`);
 const badge = (s: PlanStatus) => (s === 'planned' ? 'Planned, not charged yet' : s === 'live' ? 'Available' : 'Free now');
