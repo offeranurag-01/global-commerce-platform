@@ -1,7 +1,7 @@
 # Test results
 
 ## 24 Dec 2026 — D22m named sender
-- apps/worker/test/d22m-named-sender.int.test.ts: 3/3 pass. outreach + buyer-outreach suites pass with the new signature (52/53 in the 4-file run; the 1 failure is referral-apply A38 "due" count, from the affiliate work, and fails the same way without this change). Worker tsc clean after building @gacp/db. Live: not yet verified.
+- apps/worker/test/d22m-named-sender.int.test.ts: 3/3 pass. With packages/core and packages/db freshly built, outreach, buyer-outreach, referral-apply and d22m together: 53/53 pass (an earlier referral-apply failure came from a stale local core build, not this change). Worker tsc clean. Live: not yet verified.
 
 ## 24 Dec 2026 — D22l address checks, food pitch, focus countries
 - apps/worker/test/d22l-address-pitch-focus.int.test.ts: 7/7 (placeholder, image, hash, role and disposable addresses rejected, real boxes kept; "not monitored" = auto-reply; food importer gets the food pitch with CIN and DPIIT; non-food company gets its own trade; stated need still leads; focus list used in at most half of the 18 daily buyer search hours in IN (floor: the rest keeps sectors and exploration), not in NG or with an empty list).
