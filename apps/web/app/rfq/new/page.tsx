@@ -4,6 +4,7 @@ import { PageHero } from '@/components/ui/PageHero';
 import { Icon } from '@/components/ui/Icon';
 import { MatestBand } from '@/components/partners/MatestBand';
 import { WhatsAppButton } from '@/components/WhatsAppButton';
+import { EngagedView } from '@/components/EngagedView';
 
 export const metadata = { title: 'Post a request for quotation (RFQ)', description: 'Tell BuySense what your business needs, how many and by when. We start searching suppliers worldwide right away and email you what we have found within 24-48 hours. Free for buyers.', alternates: { canonical: '/rfq/new' } };
 
@@ -13,6 +14,7 @@ export default function NewRfq() {
       <PageHero parent={{ href: '/rfq', label: 'BuySense RFQ' }} status="beta" title="Tell us what your business needs" lead="Post your requirement free. Once you confirm your email, we start searching suppliers worldwide right away and email you what we have found within 24-48 hours: a search update, not a quote or an offer. Approved suppliers may then quote you, and you decide." />
       <div className="container-page grid gap-8 py-10 lg:grid-cols-[1fr_340px]">
         <RfqForm />
+        <EngagedView step="rfq_page_engaged" />
         <aside className="space-y-4">
           <div className="panel">
             <h2 className="text-base">Prefer WhatsApp?</h2>
