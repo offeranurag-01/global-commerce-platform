@@ -143,6 +143,23 @@ describe('admin directory (owner 18 Dec 2026)', () => {
     expect((await db.query(`SELECT count(*)::int n FROM audit_logs WHERE action LIKE 'directory_%' AND action <> 'directory_export'`)).rows[0].n).toBeGreaterThanOrEqual(4);
   });
 
+  it('counts visits and requests per own product page (24 Dec 2026)', async () => {
+    await db.query(`INSERT INTO page_views_daily (day, path, source, country_code, views) VALUES (current_date, '/our-products/moringa-powder', 'direct', 'IN', 3),
+      (current_date, '/our-products/moringa-powder', 'google', 'IN', 2), (current_date, '/our-products', 'direct', 'IN', 9)`);
+    const ins = (email: string, text: string, details: string, src: string | null, camp: string | null, confirmed: boolean) => db.query(`INSERT INTO shopping_requests
+      (email, request_text, terms, currency_code, kind, quantity, details, utm_source, utm_campaign, confirm_token, stop_token, confirmed_at)
+      VALUES ($1,$2,$2,'INR','business',10,$3,$4,$5,md5(random()::text),md5(random()::text),$6)`, [email, text, details, src, camp, confirmed ? new Date() : null]);
+    await ins('a@shop.test', 'Moringa Powder', 'Quantity: 20 kg\nCity: Pune\nProduct page: /our-products/moringa-powder', 'our-products', 'moringa-powder', true);
+    await ins('b@shop.test', 'Moringa Powder', 'Quantity: 10 kg\nCity: Delhi\nProduct page: /our-products/moringa-powder', 'facebook', 'c04-post', false);
+    await ins('c@shop.test', 'TEST moringa', 'Product page: /our-products/moringa-powder', 'our-products', 'moringa-powder', false);
+    const r = (await request(http).get('/admin/own-product-pages?days=7').set(auth).expect(200)).body;
+    expect(r.views).toEqual([{ slug: 'moringa-powder', views: 5, from_outside: 2 }]);
+    expect(r.requests).toEqual([expect.objectContaining({ slug: 'moringa-powder', requests: 2, confirmed: 1 })]);
+    await request(http).get('/admin/own-product-pages').expect(401);
+    const list = (await request(http).get('/admin/directory/rfqs?q=Moringa').set(auth).expect(200)).body;
+    expect(list.rows.map((x: { utm_campaign: string }) => x.utm_campaign)).toContain('moringa-powder');
+  });
+
   it('evening agent report: one line per agent, numbers only, no-result agents first (owner 24 Dec 2026)', async () => {
     const codes = (await db.query(`SELECT code FROM agent_definitions WHERE enabled AND NOT paused AND state NOT IN ('disabled','waiting_dependency') ORDER BY code LIMIT 3`)).rows.map((r: { code: string }) => r.code);
     expect(codes.length).toBe(3);

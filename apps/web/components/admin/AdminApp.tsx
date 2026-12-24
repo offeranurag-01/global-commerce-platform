@@ -494,6 +494,7 @@ function Growth() {
       <p className="text-xs text-ink-500">Chosen on real price drops, availability, listing quality and shopper interest. Commission is never used.</p>
       <ol className="mt-2 list-decimal pl-5 text-sm">{d.featured.map((f: Json) => <li key={f.slug}><a className="underline" href={`/p/${f.slug}`} target="_blank" rel="noreferrer">{f.title}</a>{f.deal_pct ? ` · ${f.deal_pct}% below 30-day high` : ''}</li>)}</ol></div>
     <ShopFunnel />
+    <OwnProductPages />
     <ProductReview />
   </div>);
 }
@@ -522,6 +523,25 @@ function ShopFunnel() {
         {d.topProducts.map((p: Json) => <tr key={p.slug} className="border-t border-ink-100"><td><a className="underline" href={`/p/${p.slug}`} target="_blank" rel="noreferrer">{p.title ?? p.slug}</a></td>
           <td className="tabular">{p.views}</td><td>{p.model === 'affiliate' ? 'partner' : p.model ?? '-'}</td><td className="tabular">{p.price != null ? `${p.currency} ${Number(p.price).toFixed(2)}` : '-'}</td>
           <td className="text-xs">{Object.entries(p.countries ?? {}).map(([c, n]) => `${c} ${n}`).join(', ')}</td></tr>)}</tbody></table> : <p className="text-sm text-ink-600">None.</p>}</div>
+  </div>);
+}
+
+/** Our own product pages (24 Dec): visits and requests per /our-products/<slug> page. */
+function OwnProductPages() {
+  const [d, setD] = useState<Json>(null); const [days, setDays] = useState(30);
+  useEffect(() => { setD(null); void call(`/admin/own-product-pages?days=${days}`).then((r) => r.ok && setD(r.data)); }, [days]);
+  if (!d) return <div className="card"><p className="text-sm text-ink-600">Loading our product pages…</p></div>;
+  const req = new Map<string, Json>(d.requests.map((r: Json) => [r.slug ?? '', r]));
+  const slugs = Array.from(new Set<string>([...d.views.map((v: Json) => v.slug), ...d.requests.map((r: Json) => r.slug ?? '')]));
+  return (<div className="card space-y-2">
+    <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-base">Our product pages, last {d.days} days</h3>
+      <select className="rounded border px-2 py-1 text-sm" value={days} onChange={(e) => setDays(Number(e.target.value))}>{[7, 30, 90].map((n) => <option key={n} value={n}>{n} days</option>)}</select></div>
+    {slugs.length ? <table className="w-full text-sm"><thead><tr className="text-left"><th>Page</th><th>Views</th><th>From outside</th><th>Requests</th><th>Confirmed</th></tr></thead><tbody>
+      {slugs.map((s) => { const v = d.views.find((x: Json) => x.slug === s); const r = req.get(s);
+        return <tr key={s || 'none'} className="border-t border-ink-100"><td>{s ? <a className="underline" href={`/our-products/${s}`} target="_blank" rel="noreferrer">{s}</a> : '(page not known)'}</td>
+          <td className="tabular">{v?.views ?? 0}</td><td className="tabular">{v?.from_outside ?? 0}</td><td className="tabular">{r?.requests ?? 0}</td><td className="tabular">{r?.confirmed ?? 0}</td></tr>; })}
+    </tbody></table> : <p className="text-sm text-ink-600">No visits or requests on these pages yet.</p>}
+    <p className="text-xs text-ink-500">{d.note} Each request is also in Directory, Business RFQs (columns utm_source and utm_campaign).</p>
   </div>);
 }
 

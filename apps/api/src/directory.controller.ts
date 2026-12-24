@@ -62,7 +62,7 @@ export const DIRECTORY: Record<string, ListType> = {
   },
   rfqs: {
     label: 'Business RFQs', division: 'business', description: 'Purchase requests from businesses (RFQ form, API). Confirmed means the buyer clicked the email link.',
-    base: `SELECT r.id::text id, r.company, r.email, r.request_text, r.quantity, r.max_price::float max_price, r.currency_code, r.country_code, r.needed_by, r.details, r.source,
+    base: `SELECT r.id::text id, r.company, r.email, r.request_text, r.quantity, r.max_price::float max_price, r.currency_code, r.country_code, r.needed_by, r.details, r.source, r.utm_source, r.utm_campaign,
         CASE WHEN r.confirmed_at IS NULL THEN 'unconfirmed' WHEN r.active THEN 'active' ELSE 'closed' END AS status,
         (SELECT count(*)::int FROM rfq_quotes q WHERE q.request_id=r.id) supplier_quotes,
         (SELECT count(*)::int FROM business_quotes q WHERE q.request_id=r.id) buysense_quotes,

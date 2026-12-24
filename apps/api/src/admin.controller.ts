@@ -469,6 +469,26 @@ export class AdminController {
   async campaignVisitCounts(@Query('days') days?: string) { return campaignVisits(this.db, Number(days)); }
 
   /**
+   * Own product pages (24 Dec 2026): visits per /our-products/<slug> page (cookie-free daily counts) and the business requests
+   * sent from each page's form. A request is credited to a page by its link tag (utm_source 'our-products') or, when the visitor
+   * came from a tagged post, by the page line the form writes into the request details. Our own test requests are left out.
+   */
+  @Get('own-product-pages')
+  async ownProductPages(@Query('days') days?: string) {
+    const d = Math.min(Math.max(Number(days) || 30, 1), 90);
+    const views = (await this.db.query(`SELECT substring(path from '^/our-products/([a-z0-9-]+)$') slug, sum(views)::int views,
+        sum(views) FILTER (WHERE source NOT IN ('direct','internal',''))::int from_outside
+      FROM page_views_daily WHERE day > current_date - $1::int AND path ~ '^/our-products/[a-z0-9-]+$' GROUP BY 1 ORDER BY 2 DESC`, [d])).rows;
+    const requests = (await this.db.query(`SELECT COALESCE(CASE WHEN utm_source='our-products' THEN utm_campaign END,
+          substring(details from 'Product page: /our-products/([a-z0-9-]+)')) slug,
+        count(*)::int requests, count(*) FILTER (WHERE confirmed_at IS NOT NULL)::int confirmed, max(created_at) last_at
+      FROM shopping_requests WHERE created_at > now() - make_interval(days => $1::int) AND kind='business'
+        AND (utm_source='our-products' OR details LIKE '%Product page: /our-products/%') AND request_text NOT ILIKE 'TEST%'
+      GROUP BY 1 ORDER BY 2 DESC`, [d])).rows;
+    return { days: d, views, requests, note: 'Views are cookie-free server counts with known bots removed. Requests are counted before and after the buyer confirms by email.' };
+  }
+
+  /**
    * 24 Dec (a TEST quote request's confirmation never showed in info@): the confirmation emails the site created for
    * quote and find-it requests, last `days` (default 7): sent / failed / skipped with the mail server's error, and
    * whether the person then confirmed. "sent" means the mail server accepted it, not that it reached the inbox. Read only.

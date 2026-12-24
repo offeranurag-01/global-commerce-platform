@@ -4,6 +4,7 @@ import { CATEGORIES } from '@gacp/core';
 import { TOOLS, toolHref } from '@/lib/tools';
 import { LEGAL } from '@/lib/legal';
 import { GUIDES } from '@/lib/guides';
+import { ownProductPages } from '@/lib/own-product-pages';
 import { GIFT_COLLECTIONS, NEW_YEAR_COLLECTIONS } from '@/lib/christmas';
 
 export const dynamic = 'force-dynamic'; // data pages render per request (api() caches the data); build-time renders had no API and stayed empty
@@ -16,6 +17,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const u = (p: string, lastModified?: string) => ({ url: `${SITE_URL}${p}`, lastModified: lastModified ? new Date(lastModified) : undefined });
   return [
     u('/'), u('/categories'), u('/tools'), u('/assistant'), u('/sell'), u('/guides'), u('/refer'), u('/affiliates'), u('/our-products'), u('/business'), u('/ai'), u('/ai/budget'), u('/rfq'), u('/rfq/new'), u('/rfq/analyse'), u('/developers'), u('/supplier'), u('/developers/docs'), u('/pricing'), u('/supplier/terms'), u('/watch'), u('/widgets'), u('/extension'), u('/developers/integrations'), u('/partners'), u('/partners/matestlab'), u('/companies'),
+    ...ownProductPages().map((p) => u(`/our-products/${p.slug}`)),
     ...GUIDES.map((g) => u(`/guides/${g.slug}`, g.reviewed)),
     u('/christmas'), ...GIFT_COLLECTIONS.map((g) => u(`/christmas/${g.slug}`)),
     u('/new-year'), ...NEW_YEAR_COLLECTIONS.map((g) => u(`/new-year/${g.slug}`)),
