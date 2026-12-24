@@ -118,3 +118,16 @@ describe('import notice and shipping policy for Singapore and Canada (24 Dec)', 
     expect(body).toMatch(/Canadian GST\/HST/);
   });
 });
+
+import { STUDIO_PRODUCTS, studioLink } from '../lib/own-products';
+describe('owner studio shop on /our-products (24 Dec 2026)', () => {
+  it('lists the 19 distinct catalogue items with their shop links and real prices, no duplicate', () => {
+    expect(STUDIO_PRODUCTS).toHaveLength(19);
+    expect(new Set(STUDIO_PRODUCTS.map((p) => p.id)).size).toBe(19);
+    expect(STUDIO_PRODUCTS.some((p) => p.id.startsWith('2852d2e5'))).toBe(false); // duplicate moss wall terrarium left out
+    for (const p of STUDIO_PRODUCTS) {
+      expect(p.priceInr).toBeGreaterThanOrEqual(350); expect(p.priceInr).toBeLessThanOrEqual(4500);
+      expect(studioLink(p.id)).toMatch(/^https:\/\/petite-forest-studio\.ownmy\.shop\/p\/[0-9a-f-]{36}\?c=terrarium&utm_source=buysense/);
+    }
+  });
+});

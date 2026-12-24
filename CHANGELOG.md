@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — 24 Dec 2026 — Owner's studio shop on /our-products
+No migration.
+- /our-products adds a second section, "More from Petite Forest Studio, Lucknow": the 19 distinct items of the owner's catalogue (one duplicate left out), with the name and INR price the shop showed on 24 Dec 2026 and a "View in our shop" link (utm_source=buysense). India only. No stock, delivery or descriptions are stated, because the shop page gave none. Amazon.in listings unchanged; the footer note now applies to them only.
+
 ## Unreleased — 24 Dec 2026 — D22k buyer emails follow the evidence (coordinator on the 23 Dec report)
 No migration.
 - "Asked now" and "won a contract" leads now come FIRST for automatic first emails and may take every slot; general companies get what is left. This replaces the 23 Dec 50/50 split (owner's card needed). In one country these leads may take up to half the day's cap (general stays at a quarter): 50 of 328 waiting asked-now leads were sent on 23 Dec, almost exactly the 51 per-country limit.
