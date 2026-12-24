@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — 24 Dec 2026 — Database idle gaps (Neon free plan)
+No migration. Nothing runs less often and no agent is paused.
+- The self-tick starts on the clock grid (20 s after each 5-minute mark), so the quarter-hour agents start together, not up to 5 minutes late and spread out.
+- Page-view counts are written 30 s after each quarter hour instead of every minute (PAGEVIEW_FLUSH_MINUTES, default 15), and at shutdown.
 ## Unreleased — 24 Dec 2026 — D22l: cleaner addresses, food pitch, focus countries
 No migration.
 - Crawled addresses: free checks drop placeholders (example@, yourname@, test@), image and file names (logo@2x.png), hashes and long number ids, webmaster/postmaster/hostmaster boxes, site-builder and disposable-mail domains. No paid verification.
