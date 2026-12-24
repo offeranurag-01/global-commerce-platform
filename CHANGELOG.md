@@ -5,6 +5,11 @@ No migration.
 - /our-products, /affiliates, the affiliate panel, the affiliate terms (version 2026-12-24d) and the affiliate email no longer name a studio, maker or supplier. The heading is "Our products", with the kind of product under it. The seller's legal name stays in the Amazon.in note and the footer.
 - Product addresses, prices, photos, order messages and commissions are unchanged. A test fails if a name comes back.
 
+## Unreleased — 24 Dec 2026 — Two reels a day on Facebook and Instagram (owner: "make reels and post twice a day") (S17.4)
+Migration 0105 (the first two reels, 24 Dec at 7 PM and 9 PM IST: creators for 1 January, affiliates).
+- The videos have a Hinglish voiceover (Kokoro, open source, Apache 2.0), captions, and music made for them. They are served from /reels.
+- A33 posts at most 6 a day on Facebook and Instagram each (was 3), so the reels do not push out the photo posts.
+
 ## Unreleased — 24 Dec 2026 — Affiliates sign up and sign in on the account pages, and get their own panel (owner: "at sign up page and login page also") (S18.1a)
 Migration 0103 (accounts may register as an affiliate).
 - Sign-up has an "Affiliate" choice with the affiliate terms; the person joins only after confirming the emailed code. Sign-in has "Customer or business" or "Affiliate" and opens the panel. People who joined with the short form keep their code when they make an account with the same email.

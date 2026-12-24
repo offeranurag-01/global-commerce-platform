@@ -110,7 +110,7 @@ describe('marketing agents', () => {
     const env = { ...base, SOCIAL_PUBLISHING_ENABLED: 'true', META_PAGE_ID: '42', META_PAGE_ACCESS_TOKEN: 'page-token-secret' };
     const pub = await run('A33', env);
     const fb = Number((await db.query(`SELECT count(*) n FROM social_posts WHERE platform='facebook' AND status='published' AND published_at > now() - interval '1 day'`)).rows[0].n);
-    expect(fb).toBeLessThanOrEqual(3);
+    expect(fb).toBeLessThanOrEqual(6);
     expect(pub.published).toBeGreaterThan(0);
     await db.query(`DELETE FROM social_posts`);
   });
