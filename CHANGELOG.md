@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — 24 Dec 2026 — Creator applications listed, never counted as replies
+No migration.
+- A18: an email whose subject is "1 January Reel" (the owner's creator open call, until 28 Dec 6 PM IST) is listed in system_settings.creator_applications (sender, subject, date; never the text, each sender once) and is never logged as a buyer or supplier reply.
+- A60 morning email: CREATOR APPLICATIONS line with the total and the last 24 hours by sender.
+
 ## Unreleased — 24 Dec 2026 — D22k buyer emails follow the evidence (coordinator on the 23 Dec report)
 No migration.
 - "Asked now" and "won a contract" leads now come FIRST for automatic first emails and may take every slot; general companies get what is left. This replaces the 23 Dec 50/50 split (owner's card needed). In one country these leads may take up to half the day's cap (general stays at a quarter): 50 of 328 waiting asked-now leads were sent on 23 Dec, almost exactly the 51 per-country limit.
