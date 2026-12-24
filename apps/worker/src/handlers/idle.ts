@@ -15,7 +15,7 @@ import { saveProspects } from './procurement.js';
 import { recordOutreachReply, recordBounceReport } from './outreach.js';
 import { recordBuyerReply } from './buyer-outreach.js';
 import { isCreatorApplication, recordCreatorApplication } from './creator-applications.js';
-import { alertNewReplies, alertNewRequests, extractPlainText, isAutoReply, hasAutoReplyHeaders, stripQuoted, purgeAutoReplies } from './owner-alerts.js';
+import { alertNewReplies, alertNewRequests, extractPlainText, isAutoReply, isReportSender, hasAutoReplyHeaders, stripQuoted, purgeAutoReplies } from './owner-alerts.js';
 import { queueReplySearches, runReplySearches } from './reply-supplier-search.js';
 import { createRequire } from 'node:module';
 
@@ -156,7 +156,7 @@ export const approvalMonitor: AgentHandler = async (ctx) => {
         // Supplier outreach replies (A37): log them, mark the prospect replied, stop follow-ups.
         // 23 Dec: out-of-office notes and helpdesk ticket receipts are not replies. They are not logged as replies, so the
         // prospect stays "contacted" (follow-ups continue) and reply counts in Admin and the reports stay real.
-        if (addr.includes('@') && isAutoReply(subject)) { autoReplies++; continue; }
+        if (addr.includes('@') && (isAutoReply(subject) || isReportSender(addr))) { autoReplies++; continue; }
         // 24 Dec (owner's creator open call for the 1 January videos): applications arrive with the subject "1 January Reel".
         // They are listed for the owner (A60 email) and are never logged as a buyer or supplier reply.
         if (addr.includes('@') && isCreatorApplication(subject)) { await recordCreatorApplication(ctx.db, addr, subject, m.envelope?.date ?? ctx.now); creatorApplications++; continue; }

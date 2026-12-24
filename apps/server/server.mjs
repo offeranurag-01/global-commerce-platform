@@ -9,6 +9,8 @@ import { fileURLToPath } from 'node:url';
 import next from 'next';
 import { createPool, migrate, seed } from '@gacp/db';
 import { buildServer } from './app.mjs';
+import { alignedEvery } from './aligned.mjs';
+let pageViews = null; // set once the app is built; flushed at shutdown
 import { bootstrapAdmin } from './bootstrap-admin.mjs';
 import { refreshStatesFromEnv, runTick, tickNeeded } from '@gacp/worker';
 
@@ -81,7 +83,8 @@ async function boot() {
   const webDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../web');
   const web = next({ dev: false, dir: webDir });
   await web.prepare();
-  const { app } = await buildServer({ db, env, nextHandler: web.getRequestHandler() });
+  const built = await buildServer({ db, env, nextHandler: web.getRequestHandler() });
+  const { app } = built; pageViews = built.pageViews;
   handler = app; phase = 'ready'; bootError = null;
   console.log(`[server] BuySense ready on ${port}`);
 }
@@ -102,7 +105,9 @@ for (let attempt = 1; !handler; attempt++) {
 let selfTickBusy = false;
 let lastTick = null;
 const selfTickMs = Math.max(1, Number(env.SELF_TICK_MINUTES ?? 5)) * 60_000;
-const selfTimer = env.SELF_TICK === 'false' ? null : setInterval(async () => {
+// 24 Dec: the self-tick runs on the clock grid (20 s after each 5-minute mark), so the quarter-hour agents all start in the
+// same minute instead of up to 5 minutes late and spread out, and the database gets idle gaps to sleep in.
+const selfTimer = env.SELF_TICK === 'false' ? null : alignedEvery(selfTickMs, 20_000, async () => {
   if (selfTickBusy) return;
   const now = new Date();
   const requested = globalThis.__gacpTickRequested === true;
@@ -115,8 +120,7 @@ const selfTimer = env.SELF_TICK === 'false' ? null : setInterval(async () => {
     if (r.ran.length || r.skipped) console.log(`[self-tick] ran ${r.ran.length}, failed ${r.ran.filter((x) => !x.ok).length}, deferred ${r.deferred.length}${r.skipped ? `, skipped: ${r.skipped}` : ''}`);
   } catch (e) { console.error('[self-tick]', scrub(e instanceof Error ? e.message : e)); }
   finally { selfTickBusy = false; }
-}, selfTickMs);
-selfTimer?.unref?.();
+});
 // Keep-awake (owner 16 Dec, agents 24x7): shared hosting puts an app to sleep when no request comes in, and a sleeping app
 // runs no agents. Every KEEPALIVE_MINUTES (default 4) the app requests its own public health URL, which arrives through the
 // host's front door like a visitor and keeps it awake. KEEPALIVE=false turns it off. Not counted as a visit (/api is skipped).
@@ -126,6 +130,6 @@ const keepTimer = env.KEEPALIVE === 'false' || !/^https:\/\//.test(keepAliveUrl)
   fetch(keepAliveUrl, { headers: { 'user-agent': 'BuySense-keepalive' }, signal: AbortSignal.timeout(20_000) }).catch(() => undefined);
 }, Math.max(1, Number(env.KEEPALIVE_MINUTES ?? 4)) * 60_000);
 keepTimer?.unref?.();
-const shutdown = () => { if (selfTimer) clearInterval(selfTimer); if (keepTimer) clearInterval(keepTimer); internal.close(); server.close(async () => { await db.end(); process.exit(0); }); };
+const shutdown = () => { selfTimer?.stop(); pageViews?.stop(); if (keepTimer) clearInterval(keepTimer); internal.close(); server.close(async () => { await pageViews?.flush().catch(() => undefined); await db.end(); process.exit(0); }); };
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);

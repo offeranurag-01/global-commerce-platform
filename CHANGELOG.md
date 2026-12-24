@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased — 24 Dec 2026 — Database idle gaps (Neon free plan)
+No migration. Nothing runs less often and no agent is paused.
+- The self-tick starts on the clock grid (20 s after each 5-minute mark), so the quarter-hour agents start together, not up to 5 minutes late and spread out.
+- Page-view counts are written 30 s after each quarter hour instead of every minute (PAGEVIEW_FLUSH_MINUTES, default 15), and at shutdown.
+## Unreleased — 24 Dec 2026 — D22l: cleaner addresses, food pitch, focus countries
+No migration.
+- Crawled addresses: free checks drop placeholders (example@, yourname@, test@), image and file names (logo@2x.png), hashes and long number ids, webmaster/postmaster/hostmaster boxes, site-builder and disposable-mail domains. No paid verification.
+- "This email address is not monitored" counts as an automatic reply (Eastland Group NZ, 24 Dec), never a supplier or buyer response.
+- General buyer emails: food, grocery, hotel and FMCG buyers with no known need hear about the food lines we source (rice, spices, fresh vegetables, packaged food, FMCG); other companies hear about their own trade, not "anything your business buys". A stated need still leads.
+- Every buyer email states only provable facts about us: Shashwatek Innovations Pvt Ltd, its CIN, DPIIT recognition, Lucknow. No invented person; a named sender waits for a real name from the owner.
+- A37 buyer search: in AE, SA, QA, OM, KW, BH, KE, BD and IN, half the searches use the owner's market list (Admin demand_focus); the other half (floor) keeps every trade sector and open exploration. Country rotation, caps and other countries unchanged.
+
+## Unreleased — 24 Dec 2026 — Creator applications listed, never counted as replies
+No migration.
+- A18: an email whose subject is "1 January Reel" (the owner's creator open call, until 28 Dec 6 PM IST) is listed in system_settings.creator_applications (sender, subject, date; never the text, each sender once) and is never logged as a buyer or supplier reply.
+- A60 morning email: CREATOR APPLICATIONS line with the total and the last 24 hours by sender.
+
 ## Unreleased — 24 Dec 2026 — Affiliate dashboard (owner: "add in dashboard also for affiliate marketers details and clicks generated and payout")
 No migration.
 - Admin has its own Affiliates tab (moved out of Procurement): totals, clicks today, commission waiting / due / paid per currency, and every affiliate with clicks, last 7 days, last click, sales and payouts. Search, pages of 50, and a Details view (contact, channel, terms, clicks per day, each sale and payout reference).
@@ -13,19 +30,6 @@ Migration 0095: `affiliate_accounts`, `affiliate_visits_daily`, `affiliate_sales
 - Order on WhatsApp buttons carry the affiliate's code; the owner records the paid sale in Admin → Affiliates.
 - A38 moves commissions to "due" 30 days after payment and voids refunded ones. Nothing is paid by code: the owner pays and marks it paid.
 - Referral, consultant and creator terms are unchanged. A refer-a-friend order earns the referral reward, not a commission.
-
-## Unreleased — 24 Dec 2026 — D22l: cleaner addresses, food pitch, focus countries
-No migration.
-- Crawled addresses: free checks drop placeholders (example@, yourname@, test@), image and file names (logo@2x.png), hashes and long number ids, webmaster/postmaster/hostmaster boxes, site-builder and disposable-mail domains. No paid verification.
-- "This email address is not monitored" counts as an automatic reply (Eastland Group NZ, 24 Dec), never a supplier or buyer response.
-- General buyer emails: food, grocery, hotel and FMCG buyers with no known need hear about the food lines we source (rice, spices, fresh vegetables, packaged food, FMCG); other companies hear about their own trade, not "anything your business buys". A stated need still leads.
-- Every buyer email states only provable facts about us: Shashwatek Innovations Pvt Ltd, its CIN, DPIIT recognition, Lucknow. No invented person; a named sender waits for a real name from the owner.
-- A37 buyer search: in AE, SA, QA, OM, KW, BH, KE, BD and IN, half the searches use the owner's market list (Admin demand_focus); the other half (floor) keeps every trade sector and open exploration. Country rotation, caps and other countries unchanged.
-
-## Unreleased — 24 Dec 2026 — Creator applications listed, never counted as replies
-No migration.
-- A18: an email whose subject is "1 January Reel" (the owner's creator open call, until 28 Dec 6 PM IST) is listed in system_settings.creator_applications (sender, subject, date; never the text, each sender once) and is never logged as a buyer or supplier reply.
-- A60 morning email: CREATOR APPLICATIONS line with the total and the last 24 hours by sender.
 
 ## Unreleased — 24 Dec 2026 — 1 January launch: top bar and launch post (owner approved "100 requirements")
 Migration 0094: the launch post for the Facebook Page and Instagram, approved and scheduled for 1 Jan 2027 05:00 UTC (10:30 AM IST); A33 publishes it at its next hourly run (about 11:00 AM IST). Cancel in Admin → Marketing if plans change.

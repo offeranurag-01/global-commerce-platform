@@ -4,7 +4,7 @@ import pg from 'pg';
 import { migrate, seed, setMailTransportForTests } from '@gacp/db';
 import { AGENTS } from '@gacp/core';
 import { makeContext } from '../src/context.js';
-import { extractPlainText, stripQuoted, isAutoReply, hasAutoReplyHeaders, purgeAutoReplies, alertNewReplies, alertNewRequests, draftReply } from '../src/handlers/owner-alerts.js';
+import { extractPlainText, stripQuoted, isAutoReply, isReportSender, hasAutoReplyHeaders, purgeAutoReplies, alertNewReplies, alertNewRequests, draftReply } from '../src/handlers/owner-alerts.js';
 import { recordBuyerReply } from '../src/handlers/buyer-outreach.js';
 
 const DB = process.env.TEST_DATABASE_URL!;
@@ -33,6 +33,11 @@ describe('owner alerts', () => {
     expect(extractPlainText(b64)).toBe('Send prices please');
     expect(extractPlainText(['Content-Type: text/html', '', '<div>Hi<br>there</div>'].join('\n'))).toBe('Hi\nthere');
     expect(isAutoReply('Automatic reply: Re: sourcing')).toBe(true);
+    // 24 Dec: a DMARC aggregate report was counted as a buyer reply.
+    expect(isAutoReply('Report Domain: buysense.online Submitter: eastsussex.gov.uk Report-ID: <6a85@eastsussex.gov.uk>')).toBe(true);
+    expect(isReportSender('dmarc@eastsussex.gov.uk')).toBe(true);
+    expect(isReportSender('purchasing@eastsussex.gov.uk')).toBe(false);
+    expect(isAutoReply('Re: sourcing rice for January')).toBe(false);
     expect(isAutoReply('Re: sourcing', 'I am out of the office until 4 January')).toBe(true);
     expect(isAutoReply('Re: sourcing', 'We need chairs')).toBe(false);
     // 24 Dec: auto replies with a normal subject, caught by their text or headers.

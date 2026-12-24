@@ -18,7 +18,12 @@ export function sourceOf(url, referer, host) {
   return h.replace(/^www\./, '').slice(0, 60);
 }
 
-export function pageViewCounter(db, { host = 'buysense.online', flushMs = 60_000 } = {}) {
+import { alignedEvery } from './aligned.mjs';
+
+// 24 Dec: counts are written on the quarter hours (30 s after :00/:15/:30/:45, with the agents' window) instead of every
+// minute, so a visit no longer wakes the database on its own. PAGEVIEW_FLUSH_MINUTES changes it; the buffer is also
+// written at shutdown, so a deploy loses nothing.
+export function pageViewCounter(db, { host = 'buysense.online', flushMs = Math.max(1, Number(process.env.PAGEVIEW_FLUSH_MINUTES ?? 15)) * 60_000, offsetMs = 30_000 } = {}) {
   let buf = new Map();
   const flush = async () => {
     if (!buf.size) return;
@@ -30,7 +35,7 @@ export function pageViewCounter(db, { host = 'buysense.online', flushMs = 60_000
         .catch((e) => console.error('[pageviews]', e.message));
     }
   };
-  const timer = setInterval(() => { void flush(); }, flushMs); timer.unref?.();
+  const timer = alignedEvery(flushMs, offsetMs, flush);
   const middleware = (req, _res, next) => {
     try {
       if (req.method === 'GET' && !SKIP.test(req.path) && (req.get('accept') ?? '').includes('text/html') && !BOT.test(req.get('user-agent') ?? '')
@@ -44,5 +49,5 @@ export function pageViewCounter(db, { host = 'buysense.online', flushMs = 60_000
     } catch { /* never block a page for counting */ }
     next();
   };
-  return { middleware, flush, stop: () => clearInterval(timer) };
+  return { middleware, flush, stop: () => timer.stop() };
 }

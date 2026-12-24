@@ -16,7 +16,12 @@ const AUTO_REPLY = new RegExp([
   // 23 Dec: helpdesk receipts, e.g. "A new ticket has been received [##206114##]".
   'ticket (has been |was )?(received|created|opened|logged)', '(new|your) (support )?(ticket|case|request) (#|no\\.?|number|id:?)\\s*\\[?#?\\d', '\\[#+\\d+#+\\]',
   '\\b(ticket|case|request) (#|id:?)\\s*\\d{3,}', 'we have received your (e-?mail|message|request|enquiry|inquiry)',
+  // 24 Dec: DMARC and TLS reports that receiving servers mail back about our domain (e.g. "Report Domain: buysense.online").
+  'report domain:', '\\bdmarc\\b', 'tls(-rpt| report)', 'aggregate report',
 ].join('|'), 'i');
+/** 24 Dec: mailboxes that only send machine reports (DMARC, TLS-RPT); their mail is never a buyer or supplier reply. */
+const REPORT_SENDER = /^(dmarc|tls-?rpt|tlsrpt|noreply-dmarc|dmarc[-_.]?reports?|rua|ruf)[^@]*@/i;
+export function isReportSender(addr: string): boolean { return REPORT_SENDER.test(addr.trim()); }
 
 function decodeQp(s: string): string {
   const bytes: number[] = [];
@@ -95,10 +100,10 @@ export function isAutoReply(subject: string, body = ''): boolean {
  * taken out of the reply counts; the prospect goes back to "contacted" when it has no other reply. Returns how many were removed.
  */
 export async function purgeAutoReplies(db: AgentContext['db']): Promise<number> {
-  const rows = (await db.query(`SELECT id, subject, body FROM outreach_log WHERE direction='in' AND body IS NOT NULL AND created_at > now() - interval '30 days' LIMIT 500`)).rows;
+  const rows = (await db.query(`SELECT id, subject, body, to_email FROM outreach_log WHERE direction='in' AND created_at > now() - interval '30 days' LIMIT 500`)).rows;
   let n = 0;
   for (const r of rows) {
-    if (!isAutoReply(r.subject ?? '', stripQuoted(r.body ?? ''))) continue;
+    if (!isReportSender(r.to_email ?? '') && !isAutoReply(r.subject ?? '', stripQuoted(r.body ?? ''))) continue;
     const gone = (await db.query(`DELETE FROM outreach_log WHERE id=$1 RETURNING prospect_id, buyer_prospect_id`, [r.id])).rows[0];
     if (!gone) continue;
     n++;
