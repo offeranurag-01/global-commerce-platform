@@ -4,6 +4,10 @@
 Migration 0094: the launch post for the Facebook Page and Instagram, approved and scheduled for 1 Jan 2027 05:00 UTC (10:30 AM IST); A33 publishes it at its next hourly run (about 11:00 AM IST). Cancel in Admin → Marketing if plans change.
 - After Christmas ends (26 Dec 08:00 UTC) the top bar says "Tell us one thing your business needs to buy. We search free →" and links to /rfq/new (utm_campaign=launch-100), instead of "New Year 2027 picks".
 - Launch picture served at /launch/launch-1080x1350.png (for LinkedIn) and /launch/launch-100-1080x1350.jpg (JPEG for Instagram).
+## Unreleased — 24 Dec 2026 — Owner's Petite Forest Studio products on /our-products
+No migration.
+- /our-products adds "Handmade at Petite Forest Studio, Lucknow": the 19 distinct items of the owner's catalogue (one duplicate left out), each with the studio's own photo, our price (the studio's price on 24 Dec 2026 plus 10%, rounded up to the next ₹10; owner: "add 10% our margin") and an "Order on WhatsApp" button that starts a chat with the item and price filled in. No link to the studio shop (owner: "Don't show the link").
+- Shipping: anywhere in India and abroad (e.g. Nepal); delivery abroad depends on the destination's live-plant import rules, and cost and timing are confirmed on WhatsApp before payment. Prices exclude delivery. No stock or delivery dates are stated. Amazon.in listings unchanged (India only); the footer note applies to them only.
 
 ## Unreleased — 24 Dec 2026 — D22k buyer emails follow the evidence (coordinator on the 23 Dec report)
 No migration.
