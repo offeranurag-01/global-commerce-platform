@@ -61,7 +61,8 @@ export const productDiscovery: AgentHandler = async (ctx) => {
   const dropship = !!ctx.flags.DROPSHIPPING_ENABLED; // same parsing as every other flag (true/1/yes/on)
   const feeds = (await ctx.db.query(`SELECT * FROM product_feeds WHERE enabled
       AND ($2 OR source = 'url')
-      AND NOT (source <> 'url' AND resume_offset = 0 AND coalesce(last_run_at > now() - interval '6 hours', false))
+      AND NOT (source <> 'url' AND resume_offset = 0 AND coalesce(last_run_at > now() - interval '6 hours', false)
+               AND NOT (coalesce(last_status,'') ~ '^(ok: 0 rows|failed: .*empty product list)' AND last_run_at < now() - interval '30 minutes'))
       AND NOT (coalesce(last_status,'') LIKE 'failed: feed too large%' AND last_run_at > now() - interval '1 day')
     ORDER BY (source = 'url'), last_run_at NULLS FIRST LIMIT $1`, [Number(ctx.env.FEEDS_PER_RUN ?? 2), dropship])).rows;
   if (!feeds.length) return { feeds: 0, note: 'no feeds registered (Admin → Feeds)' };
@@ -78,6 +79,10 @@ export const productDiscovery: AgentHandler = async (ctx) => {
         startAt = f.resume_offset;
         let page = await supplierItems(f.source.slice(4) as SupplierCode, ctx.env, f.country_code, startAt, f.max_rows_per_run);
         if (startAt > 0 && startAt >= page.total) { startAt = 0; page = await supplierItems(f.source.slice(4) as SupplierCode, ctx.env, f.country_code, 0, f.max_rows_per_run); }
+        // 24 Dec: CJ once answered "no products" for an account that holds 261. It counted as a complete pass and took every
+        // CJ item off sale. An empty list from a feed that has offers is a failed read: keep the offers, try again in 30 minutes.
+        if (page.total === 0 && (await ctx.db.query(`SELECT 1 FROM offers o JOIN import_batches b ON b.id=o.import_batch_id WHERE b.feed_id=$1 LIMIT 1`, [f.id])).rowCount)
+          throw new Error(`${f.merchant_name} returned an empty product list, although we have its products; nothing was changed`);
         slice = page.items; total = page.total;
       } else {
         const text = await fetchFeed(resolveFeedUrl(f.url, ctx.env), f.auth_header_env ? ctx.env[f.auth_header_env] : undefined, lim);
