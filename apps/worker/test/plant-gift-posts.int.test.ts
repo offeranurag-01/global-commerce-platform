@@ -29,9 +29,9 @@ describe('plant gift posts', () => {
       expect(t).not.toMatch(/ownmy\.shop|petite|₹|rs\.?\s?\d|\$\d|discount|% off|minimum order|days? deliver|lasts? for|christmas|new year/i);
     }
     expect(rows.filter((r) => r.content.campaign === 'c59-corporate-gifting').map((r) => r.ist)).toEqual(['2026-12-29 12:30', '2026-12-29 12:30']);
-    // Inside A33's 3 a day: no day has more than 3 posts per platform.
+    // Inside A33's 6 a day: no day has more than 6 posts per platform.
     const busy = (await db.query(`SELECT platform, (scheduled_for AT TIME ZONE 'Asia/Kolkata')::date d, count(*)::int n FROM social_posts
-      WHERE status='approved' AND scheduled_for IS NOT NULL GROUP BY 1, 2 HAVING count(*) > 3`)).rows;
+      WHERE status='approved' AND scheduled_for IS NOT NULL GROUP BY 1, 2 HAVING count(*) > 6`)).rows;
     expect(busy).toEqual([]);
   });
 });
