@@ -16,7 +16,7 @@ import { ChromeSwitch } from '@/components/layout/ChromeSwitch';
 import { MainNav, MobileMenu } from '@/components/layout/MainNav';
 import { Icon } from '@/components/ui/Icon';
 import { DIVISIONS } from '@gacp/core';
-import { christmasActive, CHRISTMAS_YEAR, newYearActive, NEW_YEAR } from '@/lib/christmas';
+import { christmasActive, CHRISTMAS_YEAR } from '@/lib/christmas';
 
 // Redesign 17 Dec 2026: Manrope headings, Inter text (owner brief). The logo wordmark is an outlined SVG, so it is unchanged.
 // Fonts ship with the repo (latin variable woff2 from Fontsource, SIL OFL; licences in ./fonts). Builds used to fetch them from
@@ -89,7 +89,8 @@ function UtilityBar() {
         <p><span className="sm:hidden">We may earn a commission; it never changes rankings. </span><span className="hidden sm:inline">We may earn a commission when you buy through links on {BRAND}. It never changes our rankings. </span><Link href="/legal/affiliate-disclosure" className="text-ink-100 underline underline-offset-2">How we make money</Link></p>
         {christmasActive()
           ? <Link href="/christmas" className="hidden font-medium text-teal-400 sm:inline hover:text-teal-300">Christmas gift guide {CHRISTMAS_YEAR} →</Link>
-          : newYearActive() ? <Link href="/new-year" className="hidden font-medium text-teal-400 sm:inline hover:text-teal-300">New Year {NEW_YEAR} picks →</Link> : null}
+          // 24 Dec (owner's 1 Jan launch, "100 requirements"): after Christmas the top bar points businesses to the quote form.
+          : <Link href="/rfq/new?utm_source=site&utm_medium=topbar&utm_campaign=launch-100" className="hidden font-medium text-teal-400 sm:inline hover:text-teal-300">Tell us one thing your business needs to buy. We search free →</Link>}
       </div>
     </div>
   );
