@@ -166,4 +166,12 @@ describe('admin directory (owner 18 Dec 2026)', () => {
     expect(r.agents.length).toBe(Number((await db.query(`SELECT count(*)::int n FROM agent_definitions`)).rows[0].n));
     await request(http).get('/admin/agents/evening-report').expect(401);
   });
+
+  it('campaign visits by tag and source (24 Dec 2026)', async () => {
+    await db.query(`INSERT INTO page_views_campaign_daily (day, campaign, source, path, views) VALUES (current_date,'c01-beat-my-quotation','instagram','/rfq/new',2),
+      (current_date,'c01-beat-my-quotation','facebook','/rfq/new',1), (current_date - 30,'c48-emergency-supplier','facebook','/rfq/new',5)`);
+    const r = (await request(http).get('/admin/campaign-visits?days=7').set(auth).expect(200)).body;
+    expect(r.rows.map((x: { campaign: string; source: string; views: number }) => [x.campaign, x.source, x.views])).toEqual([['c01-beat-my-quotation', 'instagram', 2], ['c01-beat-my-quotation', 'facebook', 1]]);
+    await request(http).get('/admin/campaign-visits').expect(401);
+  });
 });

@@ -1,7 +1,7 @@
 import { CronExpressionParser } from 'cron-parser';
 import { gapKeyword } from './finder.js';
 import { readGrowthResearch } from './growth-research.js';
-import { financeSummary, catalogueCounts, trafficSummary, agentSummary, ownerActionSummary, sendMail, smtpConfig, agentEveningReport, agentEveningLines } from '@gacp/db';
+import { financeSummary, catalogueCounts, trafficSummary, agentSummary, ownerActionSummary, sendMail, smtpConfig, agentEveningReport, agentEveningLines, campaignVisitLine } from '@gacp/db';
 import { chainGaps, chainLines, chainOpen } from './chain.js';
 import { campaignReport, campaignUpkeep } from './campaigns.js';
 import { creatorApplicationLines } from './creator-applications.js';
@@ -262,6 +262,7 @@ export const ownerReporting: AgentHandler = async (ctx) => {
       ...(await chainGaps(ctx.db).then(chainLines).catch(() => ['TEAM CHAIN: not available (check failed).'])),
       '',
       ...(await campaignReport(ctx.db, ctx.now).catch(() => ['GLOBAL CAMPAIGN PERFORMANCE: not available (check failed).'])),
+      await campaignVisitLine(ctx.db, p.label).catch(() => 'CAMPAIGN VISITS: not available (check failed).'),
       ...(await creatorApplicationLines(ctx.db, ctx.now).catch(() => [] as string[])),
       '',
       ...ideasBlock,

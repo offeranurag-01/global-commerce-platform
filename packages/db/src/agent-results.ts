@@ -71,3 +71,18 @@ export function agentEveningLines(r: Awaited<ReturnType<typeof agentEveningRepor
       + `${fig(a.backlog) ? ` Work waiting: ${fig(a.backlog)}.` : ''}`),
   ];
 }
+
+/** Visits from tagged links by campaign and source (24 Dec 2026, owner's 75 campaigns). Cookie-free daily counts. */
+export async function campaignVisits(db: Q, days: number) {
+  const d = Math.min(Math.max(Math.floor(days) || 7, 1), 90);
+  const rows = (await db.query(`SELECT campaign, source, sum(views)::int views, min(day)::text first_day, max(day)::text last_day
+      FROM page_views_campaign_daily WHERE day > current_date - $1::int GROUP BY 1, 2 ORDER BY 1, 3 DESC`, [d])).rows as { campaign: string; source: string; views: number; first_day: string; last_day: string }[];
+  return { days: d, rows, note: 'Visits that arrived on a link with a utm_campaign tag, by campaign and source; known bots removed. Counting started 24 Dec 2026 (after PR 159 went live).' };
+}
+
+/** One line for the daily email: yesterday's tagged visits per campaign. */
+export async function campaignVisitLine(db: Q, day: string): Promise<string> {
+  const rows = (await db.query(`SELECT campaign, string_agg(source || ' ' || v, ', ' ORDER BY v DESC) s, sum(v)::int t FROM
+      (SELECT campaign, source, sum(views)::int v FROM page_views_campaign_daily WHERE day=$1::date GROUP BY 1, 2) x GROUP BY 1 ORDER BY 3 DESC`, [day])).rows;
+  return `CAMPAIGN VISITS ${day} (tagged links only): ${rows.map((r) => `${r.campaign} ${r.t} (${r.s})`).join('; ') || 'none recorded'}.`;
+}
