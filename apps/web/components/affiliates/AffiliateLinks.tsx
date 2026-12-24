@@ -42,19 +42,16 @@ export function AffiliateLinks({ code, products, country, mine = null }: { code:
         <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-ink-700">{mine.rates.map((r) => <li key={r}>{r}</li>)}</ul>
         <p className="mt-2 text-sm text-ink-600">The amounts below are estimates for one item at today&apos;s price.</p></section>}
       <section className="card">
-        <h2 className="text-lg">Petite Forest Studio</h2>
+        <h2 className="text-lg">Our products</h2>
+        <h3 className="mt-4 text-base">Bonsai, terrariums and succulents</h3>
         <p className="mt-1 text-sm text-ink-600">Handmade in Lucknow, ordered on WhatsApp, shipped across India and abroad where plant import rules allow.</p>
         <ul className="mt-3">{STUDIO_PRODUCTS.map((p) => { const price = studioPrice(p.priceInr); return row(p.id, p.name, `${money(price, 'INR')} plus delivery`, mine ? money(Math.floor(price * mine.studioRate * 100 + 1e-6) / 100, 'INR') : null, `/our-products#${p.id}`); })}</ul>
-      </section>
-      <section className="card">
-        <h2 className="text-lg">Fruit, vegetable and spice powders</h2>
+        <h3 className="mt-8 text-base">Fruit, vegetable and spice powders</h3>
         <p className="mt-1 text-sm text-ink-600">Ordered on WhatsApp, delivery in India only. Bulk orders start at {POWDER_MIN_KG} kg in total; delivery and GST are extra. Please make no health or medical claims about them.</p>
         <ul className="mt-3">{BULK_POWDERS.map((p) => row(p.id, `${p.name}, bulk`, `${money(p.pricePerKg, 'INR')} per kg`, mine?.powderRates ? `${share(p.pricePerKg, mine.powderRates.bulk)} per kg` : null, `/our-products#${p.id}`))}</ul>
-        <h3 className="mt-5 text-base">In jars</h3>
+        <h4 className="mt-5 text-sm">In jars</h4>
         <ul className="mt-1">{POWDER_JARS.map((p) => row(p.id, `${p.name}, ${p.grams} g`, powderPriceText(p), mine?.powderRates ? share(p.priceInr, mine.powderRates.jar) : null, `/our-products#${p.id}`))}</ul>
-      </section>
-      <section className="card">
-        <h2 className="text-lg">Items we sell and ship ourselves</h2>
+        <h3 className="mt-8 text-base">Gifts, home, fashion and more</h3>
         {!products.length ? <p className="mt-2 text-sm text-ink-600">This list could not be loaded right now. Your main link works for every item we sell ourselves.</p> : <>
           <p className="mt-1 text-sm text-ink-600">{products.length} {products.length === 1 ? 'item' : 'items'} on sale for delivery to {country}.</p>
           <input className="input mt-3" type="search" value={q} onChange={(e) => { setQ(e.target.value); setShown(12); }} placeholder="Search these items" aria-label="Search these items" />

@@ -119,7 +119,7 @@ describe('import notice and shipping policy for Singapore and Canada (24 Dec)', 
   });
 });
 
-import { STUDIO_PRODUCTS, studioLink, studioPrice, studioOrderText, studioPhoto } from '../lib/own-products';
+import { STUDIO_PRODUCTS, studioPrice, studioOrderText, studioPhoto } from '../lib/own-products';
 describe('owner studio shop on /our-products (24 Dec 2026)', () => {
   it('lists the 19 distinct catalogue items with their shop links and real prices, no duplicate', () => {
     expect(STUDIO_PRODUCTS).toHaveLength(19);
@@ -127,7 +127,7 @@ describe('owner studio shop on /our-products (24 Dec 2026)', () => {
     expect(STUDIO_PRODUCTS.some((p) => p.id.startsWith('2852d2e5'))).toBe(false); // duplicate moss wall terrarium left out
     for (const p of STUDIO_PRODUCTS) {
       expect(p.priceInr).toBeGreaterThanOrEqual(350); expect(p.priceInr).toBeLessThanOrEqual(4500);
-      expect(studioLink(p.id)).toMatch(/^https:\/\/petite-forest-studio\.ownmy\.shop\/p\/[0-9a-f-]{36}\?c=terrarium$/);
+      expect(p.id).toMatch(/^[0-9a-f-]{36}$/);
       expect(studioPhoto(p.photo)).toMatch(/^https:\/\/res\.cloudinary\.com\/dumfb836q\/image\/upload\/c_fill,w_600,h_600,q_auto,f_auto\/v\d+\/myshop\/[a-z0-9]+\.jpg$/);
       expect(studioPrice(p.priceInr)).toBeGreaterThanOrEqual(Math.round(p.priceInr * 110) / 100);
       expect(studioPrice(p.priceInr) - p.priceInr * 1.1).toBeLessThan(10);
@@ -140,6 +140,17 @@ describe('owner studio shop on /our-products (24 Dec 2026)', () => {
 
 import { BULK_POWDERS, bulkOrderText, POWDER_JARS, powderOrderText, powderPriceText } from '../lib/own-products';
 import { existsSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { AFFILIATE_RATES, AFFILIATE_TERMS } from '@gacp/core';
+describe('no studio, maker or supplier name in public product text (owner 24 Dec 2026)', () => {
+  it('neither the pages nor the affiliate wording name one; the heading is "Our products"', () => {
+    const src = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const f of ['../app/our-products/page.tsx', '../app/affiliates/page.tsx', '../components/affiliates/AffiliateLinks.tsx', '../lib/own-products.ts'])
+      expect(src(f)).not.toMatch(/petite|ownmy\.shop/i);
+    for (const f of ['../app/our-products/page.tsx', '../components/affiliates/AffiliateLinks.tsx']) expect(src(f)).toContain('>Our products</h');
+    expect(JSON.stringify([AFFILIATE_TERMS, AFFILIATE_RATES])).not.toMatch(/petite/i);
+  });
+});
 describe('owner powders on /our-products (24 Dec 2026)', () => {
   it('lists the 25 bulk powders with a whole-rupee price per kg and the 10 kg minimum in the order text', () => {
     expect(BULK_POWDERS).toHaveLength(25);
