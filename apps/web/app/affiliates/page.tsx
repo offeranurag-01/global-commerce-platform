@@ -9,7 +9,7 @@ import { api, market } from '@/lib/api';
 export const metadata = { title: 'Affiliate programme: free to join', description: 'Join the BuySense affiliate programme free. Share links to our products, from bonsai and terrariums to powders and gifts, and earn a commission on sales.', alternates: { canonical: '/affiliates' } };
 export const dynamic = 'force-dynamic';
 
-type List = { country: string; products: AffiliateProduct[] };
+type List = { country: string; firstPlacesOpen?: boolean; products: AffiliateProduct[] };
 export default async function AffiliatesPage() {
   const country = await market();
   let list = await api<List>(`/affiliates/products?country=${country}`, { revalidate: 900 }).catch(() => null);
@@ -23,7 +23,7 @@ export default async function AffiliatesPage() {
       <div className="container-page grid gap-8 py-10 lg:grid-cols-[minmax(0,1fr)_340px]">
         <AffiliateJoin products={products} country={list?.country ?? 'US'} />
         <aside className="space-y-3 text-sm text-ink-700">
-          {[['Free, no targets', 'You earn only when someone buys. We promise no earnings.'], ['30 days', 'Your link is remembered in the visitor’s browser for 30 days.'], ['Paid from real sales', 'A commission becomes due 30 days after the customer paid, if the order was not refunded. Our founder approves each payout.'], ['Only our own items', 'Products sold by other stores, such as Amazon, do not earn. We cannot share commission from those stores.'], ['Be open about it', 'Say next to your link that it is an affiliate link or an ad.']].map(([h, x]) => (
+          {[...(list?.firstPlacesOpen ? [['Better terms for the first 100', 'The first 100 people to join get better terms for their first 90 days. You see them as soon as you join.']] : []), ['Free, no targets', 'You earn only when someone buys. We promise no earnings.'], ['30 days', 'Your link is remembered in the visitor’s browser for 30 days.'], ['Paid from real sales', 'A commission becomes due 30 days after the customer paid, if the order was not refunded. Our founder approves each payout.'], ['Only our own items', 'Products sold by other stores, such as Amazon, do not earn. We cannot share commission from those stores.'], ['Be open about it', 'Say next to your link that it is an affiliate link or an ad.']].map(([h, x]) => (
             <div key={h} className="panel flex gap-3"><Icon name="check" size={18} className="mt-0.5 text-teal-700" /><span><strong className="block text-ink-900">{h}</strong>{x}</span></div>
           ))}
         </aside>

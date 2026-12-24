@@ -7,8 +7,8 @@ import { Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
 import type pg from 'pg';
 import { z } from 'zod';
-import { activeAffiliate } from '@gacp/db';
-import { AFFILIATE_HOLD_DAYS, AFFILIATE_STUDIO_RATE, AFFILIATE_TERMS, CURRENCY_MINOR_UNITS, isCountryCode, marginCommission, studioCommission, AFFILIATE_POWDER_KEY, powderCommission, type AffiliatePowderRates } from '@gacp/core';
+import { activeAffiliate, foundingRates, foundingState } from '@gacp/db';
+import { AFFILIATE_FOUNDING_KEY, AFFILIATE_FOUNDING_SEATS, AFFILIATE_HOLD_DAYS, AFFILIATE_STUDIO_RATE, AFFILIATE_TERMS, CURRENCY_MINOR_UNITS, foundingRateLines, isCountryCode, marginCommission, studioCommission, AFFILIATE_POWDER_KEY, powderCommission, type AffiliateFoundingRates, type AffiliatePowderRates } from '@gacp/core';
 import { InjectPool } from './db.js';
 import { AdminGuard, audit, loadSession, type SessionUser } from './auth.js';
 import { unitCost } from './checkout.controller.js';
@@ -56,14 +56,14 @@ export class AffiliateController {
   }
 
   /** In-stock items we sell ourselves, with the estimated commission on one unit. `earn` is private: only `me` may send it. */
-  private async ownItems(country: string) {
+  private async ownItems(country: string, share?: number) {
     const rows = (await this.db.query(`SELECT DISTINCT ON (p.id) p.slug, p.title, o.price::float price, trim(o.currency_code) currency, o.cost_breakdown
         FROM products p JOIN offers o ON o.product_id=p.id JOIN countries c ON c.code=o.country_code
        WHERE p.status='active' AND p.merged_into IS NULL AND NOT p.is_synthetic AND NOT o.is_synthetic AND c.direct_sales_enabled AND o.country_code=$1
          AND o.model IN ('dropship','print_on_demand','digital') AND o.status='active' AND o.availability='in_stock' AND o.price > 0 AND o.cost_breakdown IS NOT NULL
        ORDER BY p.id, o.price LIMIT 2000`, [country])).rows;
     return rows.map((r) => ({ slug: r.slug, title: r.title, price: r.price, currency: r.currency,
-      earn: marginCommission(r.price, unitCost(r.cost_breakdown, r.price), CURRENCY_MINOR_UNITS[r.currency] ?? 2) }))
+      earn: marginCommission(r.price, unitCost(r.cost_breakdown, r.price), CURRENCY_MINOR_UNITS[r.currency] ?? 2, share) }))
       .filter((r) => r.earn != null && r.earn > 0).sort((a, b) => a.title.localeCompare(b.title));
   }
 
@@ -71,7 +71,8 @@ export class AffiliateController {
   @Get('affiliates/products')
   async products(@Query('country') countryQ?: string) {
     const country = /^[A-Z]{2}$/.test(countryQ ?? '') ? countryQ! : 'US';
-    return { country, products: (await this.ownItems(country)).map(({ earn: _private, ...p }) => p) };
+    const joined = Number((await this.db.query(`SELECT count(*) n FROM affiliate_accounts`)).rows[0].n);
+    return { country, firstPlacesOpen: joined < AFFILIATE_FOUNDING_SEATS && (await foundingRates(this.db)) != null, products: (await this.ownItems(country)).map(({ earn: _private, ...p }) => p) };
   }
 
   /** Counts one visit from an affiliate link: a daily number per code, nothing about the visitor. Known bots and scripts are not counted. */
@@ -148,11 +149,13 @@ export class AffiliateController {
         FROM affiliate_sales WHERE affiliate_id=$1 ORDER BY received_at DESC LIMIT 200`, [a.id])).rows;
     const totals = (await this.db.query(`SELECT trim(currency_code) currency, status, count(*)::int sales, coalesce(sum(sale_amount),0)::float sale, coalesce(sum(commission),0)::float commission
         FROM affiliate_sales WHERE affiliate_id=$1 AND status<>'void' GROUP BY 1,2 ORDER BY 1,2`, [a.id])).rows;
-    let country = a.country ?? 'US'; let products = await this.ownItems(country);
-    if (!products.length && country !== 'US') { country = 'US'; products = await this.ownItems(country); }
+    const f = await foundingState(this.db, a.id); const share = f?.active ? f.rates.share : undefined;
+    let country = a.country ?? 'US'; let products = await this.ownItems(country, share);
+    if (!products.length && country !== 'US') { country = 'US'; products = await this.ownItems(country, share); }
     const powder = await powderRates(this.db);
     return { name: a.name, code: a.code, status: a.status, joined: a.created_at, visits, progress: { copiedAt: g.link_copied_at, postUrl: g.first_post_url, postChecked: g.first_post_checked_at != null, realVisitors: real }, visitDays: await visitDays(this.db, a.id), sales, totals,
-      rates: rateLines(powder), studioRate: AFFILIATE_STUDIO_RATE, powderRates: powder, country, products };
+      rates: rateLines(powder), studioRate: f?.active ? f.rates.plants : AFFILIATE_STUDIO_RATE, powderRates: powder, country, products,
+      better: f && (f.active || !f.startedOn) ? { lines: foundingRateLines(f.rates), active: f.active, endsOn: f.endsOn } : null };
   }
 }
 
@@ -195,7 +198,7 @@ export class AffiliateAdminController {
     const payouts = (await this.db.query(`SELECT a.name, a.email, a.code, trim(s.currency_code) currency, s.payout_reference reference, count(*)::int sales, sum(s.commission)::float amount, max(s.paid_at) paid_at
       FROM affiliate_sales s JOIN affiliate_accounts a ON a.id=s.affiliate_id WHERE s.status='paid' GROUP BY a.id, s.currency_code, s.payout_reference ORDER BY max(s.paid_at) DESC LIMIT 200`)).rows;
     const powder = await powderRates(this.db);
-    return { toPay, payouts, counts, stages, byDay, money, accounts: accounts.map(({ matching: _m, ...a }) => a), matching: accounts[0]?.matching ?? 0, page, pageSize: PAGE, sales, rates: rateLines(powder), powderRates: powder };
+    return { toPay, payouts, counts, stages, byDay, money, accounts: accounts.map(({ matching: _m, ...a }) => a), matching: accounts[0]?.matching ?? 0, page, pageSize: PAGE, sales, rates: rateLines(powder), powderRates: powder, foundingRates: await foundingRates(this.db) };
   }
 
   /** One affiliate in full: details, visits per day, and every sale and payout. */
@@ -205,7 +208,7 @@ export class AffiliateAdminController {
     if (!a) throw new NotFoundException();
     const sales = (await this.db.query(`SELECT source, reference, order_id, item, sale_amount::float sale, commission::float commission, trim(currency_code) currency, status, note, received_at, ${DUE_ON} due_on, payout_reference, paid_at
         FROM affiliate_sales WHERE affiliate_id=$1 ORDER BY received_at DESC LIMIT 500`, [id])).rows;
-    return { ...a, visitDays: await visitDays(this.db, id), sales };
+    return { ...a, visitDays: await visitDays(this.db, id), sales, founding: await foundingState(this.db, id) };
   }
 
   /** The owner's powder rates in percent. They apply to sales recorded from now on; recorded sales keep their amount. */
@@ -219,21 +222,33 @@ export class AffiliateAdminController {
     return { ok: true };
   }
 
+  /** The owner's better terms for the first to join, in percent. Never more than we keep: under all of our margin, and at most 9% of a plant's price. */
+  @Post('founding-rates') @HttpCode(200)
+  async setFoundingRates(@Body() body: unknown, @Req() req: AReq) {
+    const p = z.object({ share: z.number().min(50).max(90), plants: z.number().min(5).max(9) }).safeParse(body);
+    if (!p.success) throw new BadRequestException('Give both rates in percent: margin from 50 to 90, plants from 5 to 9.');
+    const v: AffiliateFoundingRates = { share: Math.round(p.data.share * 100) / 10_000, plants: Math.round(p.data.plants * 100) / 10_000 };
+    await this.db.query(`INSERT INTO system_settings (key, value, updated_by) VALUES ($1,$2,$3) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now(), updated_by=EXCLUDED.updated_by`, [AFFILIATE_FOUNDING_KEY, JSON.stringify(v), req.user.id]);
+    await audit(this.db, req.user.id, 'affiliate_founding_rates_set', 'system_setting', AFFILIATE_FOUNDING_KEY, v, req.ip);
+    return { ok: true };
+  }
+
   /** An order taken on WhatsApp, recorded only after the customer paid: a flat share of the item price (studio, powder jar or bulk powder). */
   @Post('sales') @HttpCode(201)
   async recordSale(@Body() body: unknown, @Req() req: AReq) {
     const p = z.object({ code: z.string().trim().max(20), item: z.string().trim().min(2).max(300), amount: z.number().positive().max(10_000_000),
-      currency: z.enum(['INR', 'USD']).default('INR'), kind: z.enum(['studio', 'jar', 'bulk']).default('studio'), reference: z.string().trim().min(4).max(120), receivedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }).safeParse(body);
+      currency: z.enum(['INR', 'USD']).default('INR'), kind: z.enum(['studio', 'jar', 'bulk']).default('studio'), abroad: z.boolean().default(false), reference: z.string().trim().min(4).max(120), receivedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }).safeParse(body);
     if (!p.success) throw new BadRequestException('Give the affiliate code, item, item price paid, payment reference and the date you received the money.');
     const d = p.data; const received = new Date(`${d.receivedOn}T00:00:00+05:30`);
     if (Number.isNaN(received.getTime()) || received.getTime() > Date.now()) throw new BadRequestException('The payment date must be today or earlier: record a sale only after the money has arrived.');
     const a = await activeAffiliate(this.db, d.code);
     if (!a) throw new BadRequestException('That affiliate code was not found or is suspended.');
-    const commission = d.kind === 'studio' ? studioCommission(d.amount) : powderCommission(d.amount, (await powderRates(this.db))?.[d.kind]);
+    const f = d.kind === 'studio' && !d.abroad && d.currency === 'INR' ? await foundingState(this.db, a.id, received) : null; // better plant terms: India only
+    const commission = d.kind === 'studio' ? studioCommission(d.amount, 2, f?.active ? f.rates.plants : undefined) : powderCommission(d.amount, (await powderRates(this.db))?.[d.kind]);
     const r = (await this.db.query(`INSERT INTO affiliate_sales (affiliate_id, source, reference, item, sale_amount, commission, currency_code, received_at)
         VALUES ($1,'whatsapp',$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING RETURNING id`, [a.id, d.reference, d.item, d.amount, commission, d.currency, received])).rows[0];
     if (!r) throw new BadRequestException('A sale with this payment reference is already recorded.');
-    await audit(this.db, req.user.id, 'affiliate_sale_recorded', 'affiliate_sale', r.id, { code: a.code, kind: d.kind, amount: d.amount, commission, currency: d.currency, reference: d.reference }, req.ip);
+    await audit(this.db, req.user.id, 'affiliate_sale_recorded', 'affiliate_sale', r.id, { code: a.code, kind: d.kind, abroad: d.abroad, betterTerms: !!f?.active, amount: d.amount, commission, currency: d.currency, reference: d.reference }, req.ip);
     return { ok: true, id: r.id, commission };
   }
 

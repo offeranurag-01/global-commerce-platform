@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — 24 Dec 2026 — Better terms for the first 100 affiliates (owner's choice on a card) (S18.1a)
+No migration.
+- The first 100 to join get better terms for 90 days from the day Admin confirmed their first post. The figures are set in Admin → Affiliates and kept in the database; until then everyone has the normal terms. Affiliates see theirs privately; public pages say only that the terms are better.
+- Plants sent abroad and powders keep the normal rates. Recorded sales never change. Affiliate terms version 2026-12-24e.
+
 ## Unreleased — 24 Dec 2026 — First post, first real visitor, first sale for every affiliate (owner: "Track each stage independently") (S18.1a)
 Migration 0107.
 - The affiliate panel shows four first steps (link copied, post published, real visitor, sale) and what comes next. The affiliate pastes the link of their post; it can be changed until Admin has checked it.

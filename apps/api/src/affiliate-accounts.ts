@@ -1,8 +1,8 @@
 /** Creating affiliates (owner 24 Dec 2026), shared by the affiliate form, the account sign-up and the signed-in panel. */
 import type pg from 'pg';
 import { randomBytes } from 'node:crypto';
-import { newCode, sendMail, smtpConfig } from '@gacp/db';
-import { AFFILIATE_POWDER_KEY, AFFILIATE_RATES, AFFILIATE_TERMS, affiliateLink, powderRateLine, type AffiliatePowderRates } from '@gacp/core';
+import { foundingState, newCode, sendMail, smtpConfig } from '@gacp/db';
+import { AFFILIATE_FOUNDING_DAYS, AFFILIATE_POWDER_KEY, AFFILIATE_RATES, AFFILIATE_TERMS, affiliateLink, foundingRateLines, powderRateLine, type AffiliatePowderRates } from '@gacp/core';
 
 const site = () => (process.env.SITE_URL ?? 'https://buysense.online').replace(/\/$/, '');
 const brand = () => process.env.BRAND_NAME ?? 'BuySense';
@@ -22,8 +22,10 @@ export async function sendWelcome(db: pg.Pool, a: { id: string; name: string; em
   const claim = await db.query(`UPDATE affiliate_accounts SET last_emailed_at=now() WHERE id=$1 AND (last_emailed_at IS NULL OR last_emailed_at < now() - interval '1 hour')`, [a.id]);
   if (!claim.rowCount) return false;
   const powder = await powderRates(db);
+  const f = await foundingState(db, a.id);
+  const better = f && !f.startedOn ? `**You are one of the first to join, so you get better terms for ${AFFILIATE_FOUNDING_DAYS} days**\n${foundingRateLines(f.rates).map((r) => `- ${r}`).join('\n')}\n- The days start when we have seen your first public post. Paste its link on your private page.\n\n` : '';
   const r = await sendMail(db, process.env, { kind: 'affiliate_notice', to: a.email, relatedId: a.id, subject: `Your ${brand()} affiliate link and code ${a.code}`,
-    text: `Hello ${a.name},\n\nWelcome to the **${brand()} affiliate programme**.\n\n**Your code: ${a.code}**\n**Your link:** ${affiliateLink(site(), '/', a.code)}\n\n**What you earn**\n${rateLines(powder).map((r) => `- ${r}`).join('\n')}\n- Products sold by other stores, such as Amazon, do not earn.\n\n**Please remember**\n- Say next to your link that it is an affiliate link or an ad.\n- A commission becomes due 30 days after the customer's payment, if the order was not refunded.\n\n[[See your links and results|${site()}/affiliates/me#t=${a.stats_token}]]\n\nKeep that page private. You can also see your results after signing in with this email: ${site()}/account/login?as=affiliate\n\nIf you did not ask to join, ignore this email or reply and we will remove you.\n\n--\n${brand()} · info@buysense.online\nTerms: ${site()}/affiliates#terms` }).catch(() => null);
+    text: `Hello ${a.name},\n\nWelcome to the **${brand()} affiliate programme**.\n\n**Your code: ${a.code}**\n**Your link:** ${affiliateLink(site(), '/', a.code)}\n\n**What you earn**\n${rateLines(powder).map((r) => `- ${r}`).join('\n')}\n- Products sold by other stores, such as Amazon, do not earn.\n\n${better}**Please remember**\n- Say next to your link that it is an affiliate link or an ad.\n- A commission becomes due 30 days after the customer's payment, if the order was not refunded.\n\n[[See your links and results|${site()}/affiliates/me#t=${a.stats_token}]]\n\nKeep that page private. You can also see your results after signing in with this email: ${site()}/account/login?as=affiliate\n\nIf you did not ask to join, ignore this email or reply and we will remove you.\n\n--\n${brand()} · info@buysense.online\nTerms: ${site()}/affiliates#terms` }).catch(() => null);
   if (r?.status !== 'sent') await db.query(`UPDATE affiliate_accounts SET last_emailed_at=NULL WHERE id=$1`, [a.id]);
   return r?.status === 'sent';
 }

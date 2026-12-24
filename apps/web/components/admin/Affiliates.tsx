@@ -59,7 +59,7 @@ export function Affiliates() {
             </tr>
             {open?.id === a.id && <tr><td colSpan={10} className="space-y-2 bg-ink-50 p-3">
               <p>{open.email} · {a.has_login ? 'has a password login' : 'no password yet, uses the private email link'} · promotes on: {open.channel ?? 'not given'} · accepted terms {open.terms_version} on {day(open.terms_accepted_at)}{open.status_note ? ` · note: ${open.status_note}` : ''}</p>
-              <p><b>Link copied:</b> {open.link_copied_at ? day(open.link_copied_at) : 'not yet'} · <b>First post:</b> {open.first_post_url ? <><a className="break-all underline" href={open.first_post_url} target="_blank" rel="noopener noreferrer nofollow">{open.first_post_url}</a> given on {day(open.first_post_at)}{open.first_post_checked_at ? `, checked on ${day(open.first_post_checked_at)}` : ''}</> : 'none given yet'}</p>
+              <p><b>Link copied:</b> {open.link_copied_at ? day(open.link_copied_at) : 'not yet'} · <b>Better terms:</b> {!open.founding ? 'no' : open.founding.active ? `until ${day(open.founding.endsOn)}` : open.founding.startedOn ? `ended ${day(open.founding.endsOn)}` : 'start when you confirm their first post'} · <b>First post:</b> {open.first_post_url ? <><a className="break-all underline" href={open.first_post_url} target="_blank" rel="noopener noreferrer nofollow">{open.first_post_url}</a> given on {day(open.first_post_at)}{open.first_post_checked_at ? `, checked on ${day(open.first_post_checked_at)}` : ''}</> : 'none given yet'}</p>
               {open.first_post_url && !open.first_post_checked_at && <div className="flex flex-wrap gap-2"><button className="btn-ghost" onClick={() => void post(`${a.id}/first-post`, { url: open.first_post_url, live: true })}>I saw this post, it is live</button><button className="btn-ghost" onClick={() => void post(`${a.id}/first-post`, { url: open.first_post_url, live: false })}>The link does not work, clear it</button></div>}
               <p><b>Clicks per day (IST, last 30 days):</b> {open.visitDays.length ? open.visitDays.map((v: Json) => `${v.day.slice(5)}: ${v.visits} (${v.qualified} real)`).join(' · ') : 'none'}</p>
               <div><b>Sales and payouts</b>{!open.sales.length ? <p>None yet.</p> : <ul>{open.sales.map((s: Json, i: number) => <li key={i}>{day(s.received_at)} · {s.item} · sale {cash(s.sale, s.currency)} · commission {cash(s.commission, s.currency)} · {s.status === 'waiting' ? `payable from ${day(s.due_on)}` : LABEL[s.status]}{s.paid_at ? ` on ${day(s.paid_at)}, ref ${s.payout_reference}` : ''}{s.note ? ` · ${s.note}` : ''}</li>)}</ul>}</div>
@@ -85,7 +85,7 @@ export function Affiliates() {
         <tbody>{d.payouts.map((x: Json, i: number) => <tr key={i} className="border-t border-ink-100"><td className="py-2 pr-3">{day(x.paid_at)}</td><td className="py-2 pr-3"><b>{x.name}</b> <span className="text-xs text-ink-600">{x.code}</span></td><td className="tabular py-2 pr-3">{cash(x.amount, x.currency)}</td><td className="tabular py-2 pr-3">{x.sales}</td><td className="py-2">{x.reference}</td></tr>)}</tbody></table></div>}
 
       <form className="mt-4 flex flex-wrap items-end gap-2 border-t border-ink-100 pt-3" onSubmit={async (e) => { e.preventDefault(); const el = e.currentTarget; const f = new FormData(el); const s = (k: string) => String(f.get(k) ?? '').trim();
-        if (await post('sales', { code: s('code'), item: s('item'), amount: Number(s('amount')), kind: s('kind'), currency: s('currency'), reference: s('reference'), receivedOn: s('receivedOn') })) el.reset(); }}>
+        if (await post('sales', { code: s('code'), item: s('item'), amount: Number(s('amount')), kind: s('kind'), abroad: f.get('abroad') === 'on', currency: s('currency'), reference: s('reference'), receivedOn: s('receivedOn') })) el.reset(); }}>
         <p className="w-full font-semibold">Record a paid WhatsApp order</p>
         <select name="kind" className="input w-48 py-1" aria-label="Kind of item"><option value="studio">Petite Forest Studio</option><option value="jar">Powder jar</option><option value="bulk">Bulk powder</option></select>
         <input name="code" required className="input w-32 py-1" placeholder="Affiliate code" aria-label="Affiliate code" maxLength={8} />
@@ -94,6 +94,7 @@ export function Affiliates() {
         <select name="currency" className="input w-24 py-1" aria-label="Currency"><option>INR</option><option>USD</option></select>
         <input name="reference" required className="input w-44 py-1" placeholder="Payment reference" aria-label="Payment reference" minLength={4} maxLength={120} />
         <input name="receivedOn" required type="date" className="input w-40 py-1" aria-label="Date the money arrived" />
+        <label className="flex items-center gap-1 text-xs text-ink-600"><input type="checkbox" name="abroad" /> Sent abroad</label>
         <button className="btn-ghost">Record sale</button>
         <p className="w-full text-xs text-ink-500">Only after the customer&apos;s money has arrived. Enter the item price without delivery or tax; the commission is worked out for you.</p>
       </form>
@@ -103,6 +104,13 @@ export function Affiliates() {
         {(['jar', 'bulk'] as const).map((k) => <label key={k} className="text-xs text-ink-600">{k === 'jar' ? 'Jars' : 'Bulk'}<input key={d.powderRates?.[k]} name={k} required type="number" min="0" max="30" step="0.01" defaultValue={d.powderRates ? +(d.powderRates[k] * 100).toFixed(2) : undefined} className="input ml-2 w-24 py-1" /></label>)}
         <button className="btn-ghost">Save rates</button>
         <p className="w-full text-xs text-ink-500">Shown only to affiliates who joined. Sales already recorded keep their amount.</p>
+      </form>
+
+      <form className="mt-4 flex flex-wrap items-end gap-2 border-t border-ink-100 pt-3" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); void post('founding-rates', { share: Number(f.get('share')), plants: Number(f.get('plants')) }); }}>
+        <p className="w-full font-semibold">Better terms for the first 100 to join, in % {!d.foundingRates && <span className="font-normal text-danger">not set yet: everyone has the normal terms</span>}</p>
+        {(['share', 'plants'] as const).map((k) => <label key={k} className="text-xs text-ink-600">{k === 'share' ? 'Of our margin, items we ship' : 'Of the price, plants sold in India'}<input key={d.foundingRates?.[k]} name={k} required type="number" min={k === 'share' ? 50 : 5} max={k === 'share' ? 90 : 9} step="0.01" defaultValue={d.foundingRates ? +(d.foundingRates[k] * 100).toFixed(2) : undefined} className="input ml-2 w-24 py-1" /></label>)}
+        <button className="btn-ghost">Save better terms</button>
+        <p className="w-full text-xs text-ink-500">For 90 days from the day you confirm their first post. Powders and plants sent abroad keep the normal rates. Shown only to affiliates who joined; sales already recorded keep their amount.</p>
       </form>
 
       <h4 className="mt-4 text-sm font-semibold">Commissions</h4>

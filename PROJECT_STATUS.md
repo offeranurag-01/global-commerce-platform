@@ -1,5 +1,8 @@
 # Project status
 
+## 24 Dec 2026 — better terms for the first 100 affiliates (no migration)
+- Off until the owner's figures are saved in Admin → Affiliates → "Better terms for the first 100 to join". affiliate.int.test.ts 17/17.
+
 ## 24 Dec 2026 — affiliate first steps (migration 0107)
 - Panel and Admin track link copied, first post, first real visitor and first sale separately; ready-made reels, posters and captions are in the panel (apps/web/public/affiliate-kit). Checked with test data in a local browser; no real affiliate has joined yet. Next: creator storefronts (migration 0108).
 

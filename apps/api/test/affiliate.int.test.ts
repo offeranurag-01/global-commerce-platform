@@ -183,6 +183,33 @@ describe('results and admin', () => {
     await progress({ token, postUrl: 'https://www.instagram.com/p/other' }).expect(400);
     expect(await mine()).toMatchObject({ postUrl: 'https://www.instagram.com/p/new', postChecked: true }); expect((await get()).stages.post_checked).toBe(1);
   });
+  it('better terms for the first to join: only once set, only for 90 days from the confirmed post, plants in India only', async () => {
+    // Test figures, not the owner's. Meera's first post was confirmed in the test above.
+    const id = (await db.query(`SELECT id FROM affiliate_accounts WHERE code=$1`, [code])).rows[0].id; const undo: string[] = [];
+    const admin = (path: string, body: object) => request(http).post(`/admin/affiliates/${path}`).set(auth).send(body);
+    const plant = async (reference: string, receivedOn: string, over: object = {}) => { const r = await admin('sales', { code, item: 'Jade plant', amount: 1000, reference, receivedOn, ...over }).expect(201); undo.push(r.body.id); return r.body.commission; };
+    const me = async () => (await request(http).post('/affiliates/me').send({ token }).expect(200)).body;
+    const open = async () => (await request(http).get('/affiliates/products')).body;
+    const ist = (d: number) => new Date(Date.now() + 5.5 * 3600_000 - d * 86400_000).toISOString().slice(0, 10);
+    expect((await me()).better).toBeNull(); expect((await open()).firstPlacesOpen).toBe(false); expect(await plant('UPI-F-0', ist(0))).toBe(50);
+    await request(http).post('/admin/affiliates/founding-rates').send({ share: 80, plants: 8 }).expect(401);
+    await admin('founding-rates', { share: 100, plants: 8 }).expect(400); await admin('founding-rates', { share: 80, plants: 10 }).expect(400);
+    await admin('founding-rates', { share: 80, plants: 8 }).expect(200);
+    const pub = await open(); expect(pub.firstPlacesOpen).toBe(true); expect(JSON.stringify(pub)).not.toMatch(/share|rate|%/i);
+    // Margin on one lamp is 6.72.
+    expect(await me()).toMatchObject({ better: { active: true }, studioRate: 0.08, products: [{ slug: 'lamp', earn: 5.37 }] });
+    const o = await buy({ affiliateCode: code }); const s = await sale(o.id); expect(s.commission).toBe(5.37); undo.push(s.id);
+    expect(await plant('UPI-F-1', ist(0))).toBe(80); expect(await plant('UPI-F-2', ist(0), { abroad: true })).toBe(50); expect(await plant('UPI-F-3', ist(0), { currency: 'USD' })).toBe(50); expect(await plant('UPI-F-4', ist(2))).toBe(50); // before the post
+    // Day 90 still counts, day 91 does not.
+    await db.query(`UPDATE affiliate_accounts SET first_post_checked_at=now() - interval '89 days' WHERE id=$1`, [id]); expect(await plant('UPI-F-5', ist(0))).toBe(80);
+    await db.query(`UPDATE affiliate_accounts SET first_post_checked_at=now() - interval '90 days' WHERE id=$1`, [id]); expect(await plant('UPI-F-6', ist(0))).toBe(50); expect(await me()).toMatchObject({ better: null, studioRate: 0.05, products: [{ earn: 3.36 }] });
+    // Without a confirmed post nothing has started; the 101st to join never gets it.
+    await db.query(`UPDATE affiliate_accounts SET first_post_checked_at=NULL WHERE id=$1`, [id]); expect(await plant('UPI-F-7', ist(0))).toBe(50); expect((await me()).better).toMatchObject({ active: false, endsOn: null });
+    await db.query(`UPDATE affiliate_accounts SET first_post_checked_at=now() WHERE id=$1`, [id]);
+    await db.query(`INSERT INTO affiliate_accounts (code, stats_token, name, email, terms_version, created_at) SELECT 'ZZZZZ'||translate(lpad(n::text,3,'0'),'01','XY'), 'early'||n, 'Early', 'early'||n||'@creators.test', 'x', now() - interval '1 year' FROM generate_series(1,100) n`);
+    expect((await me()).better).toBeNull(); expect((await open()).firstPlacesOpen).toBe(false); expect(await plant('UPI-F-8', ist(0))).toBe(50);
+    await db.query(`DELETE FROM affiliate_accounts WHERE stats_token LIKE 'early%'`); await db.query(`DELETE FROM affiliate_sales WHERE id = ANY($1::uuid[])`, [undo]); await db.query(`DELETE FROM system_settings WHERE key='affiliate_founding_rates'`);
+  });
   it('admin sees real counts; a suspended code earns nothing', async () => {
     await request(http).get('/admin/affiliates').expect(401);
     const r = await request(http).get('/admin/affiliates').set(auth).expect(200);

@@ -15,13 +15,13 @@ export const AFFILIATE_CODE = /^[A-HJ-NP-Z2-9]{8}$/;
 /** Rounds DOWN to the currency's minor unit, so a commission is never more than its share. */
 const floorTo = (n: number, mu: number) => { const f = 10 ** mu; return Math.floor(n * f + 1e-6) / f; };
 
-/** Half of what we keep on a sale after its costs. Null when a cost is unknown (a person then sets the amount); never negative. */
-export function marginCommission(sale: number, cost: number | null, minorUnits = 2): number | null {
+/** Our share-out of what we keep on a sale after its costs (half, unless a better share is given). Null when a cost is unknown (a person then sets the amount); never negative. */
+export function marginCommission(sale: number, cost: number | null, minorUnits = 2, share = AFFILIATE_MARGIN_SHARE): number | null {
   if (cost == null || !Number.isFinite(cost) || !Number.isFinite(sale)) return null;
-  return floorTo(Math.max(0, sale - cost) * AFFILIATE_MARGIN_SHARE, minorUnits);
+  return floorTo(Math.max(0, sale - cost) * share, minorUnits);
 }
-export function studioCommission(itemPrice: number, minorUnits = 2): number {
-  return floorTo(Math.max(0, itemPrice) * AFFILIATE_STUDIO_RATE, minorUnits);
+export function studioCommission(itemPrice: number, minorUnits = 2, rate = AFFILIATE_STUDIO_RATE): number {
+  return floorTo(Math.max(0, itemPrice) * rate, minorUnits);
 }
 /**
  * Powders (owner 24 Dec 2026): a flat share of the selling price, one for jars and one for bulk. The owner's figures are kept in the
@@ -34,6 +34,20 @@ export function powderCommission(itemPrice: number, rate: number | null | undefi
 }
 export const powderRateLine = (r: AffiliatePowderRates): string =>
   `Powders: ${+(r.jar * 100).toFixed(2)}% of the item price on jars and ${+(r.bulk * 100).toFixed(2)}% on bulk orders, not counting delivery or tax.`;
+/**
+ * Better terms for the first 100 to join (owner 24 Dec 2026), for 90 days from the day we saw their first post live. The owner's
+ * figures are kept in the database (Admin → Affiliates), not in this public code; until they are set, everyone has the normal terms.
+ * `share` is the part of our margin on items we ship; `plants` is the part of the price on plants sold in India.
+ */
+export const AFFILIATE_FOUNDING_KEY = 'affiliate_founding_rates';
+export const AFFILIATE_FOUNDING_SEATS = 100;
+export const AFFILIATE_FOUNDING_DAYS = 90;
+export interface AffiliateFoundingRates { share: number; plants: number }
+export const foundingRateLines = (r: AffiliateFoundingRates): string[] => [
+  `Items BuySense sells and ships itself: ${+(r.share * 100).toFixed(2)}% of our margin on the sale.`,
+  `Our bonsai, terrariums and succulents sold in India: ${+(r.plants * 100).toFixed(2)}% of the item price, not counting delivery.`,
+  'Plants sent abroad and powders keep the normal rates.',
+];
 /** A site path with the affiliate's code, keeping any #anchor. */
 export function affiliateLink(site: string, path: string, code: string): string {
   const [p, hash] = path.split('#');
@@ -56,12 +70,13 @@ export const AFFILIATE_RATES = [
 
 /** Public terms, without the rates. Any change to the rates or the wording needs a new version. */
 export const AFFILIATE_TERMS = {
-  version: '2026-12-24d',
+  version: '2026-12-24e',
   title: 'BuySense affiliate terms',
   sections: [
     { heading: 'What you earn', body: [
       'You earn a commission on items BuySense sells and ships itself, on powders ordered on WhatsApp, and on our bonsai, terrariums and succulents.',
       'Your commission rates are part of these terms. You see them on your private page and in your welcome email as soon as you join. If they do not suit you, do not use your link, or ask us to delete your details.',
+      `The first ${AFFILIATE_FOUNDING_SEATS} people to join may get better terms for ${AFFILIATE_FOUNDING_DAYS} days, counted from the day we have seen their first public post. If this applies to you, your private page shows the terms and the dates. After that the normal terms apply; sales already credited do not change.`,
       'The amounts on your private page are estimates for one item at today\'s price. The amount recorded for the actual order is the one that counts.'] },
     { heading: 'What does not earn', body: [
       'Products sold by other stores, including Amazon and any item with a "Buy from seller" button. We cannot share commission we earn from those stores.',
