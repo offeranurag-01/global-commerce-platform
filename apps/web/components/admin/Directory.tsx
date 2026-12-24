@@ -16,7 +16,7 @@ const COLUMNS: Record<string, string[]> = {
   customers: ['email', 'name', 'country_code', 'status', 'paid_orders', 'spent', 'last_order_at', 'requests', 'created_at'],
   newsletter: ['email', 'status', 'confirmed_at', 'created_at'],
   programmes: ['name', 'network', 'country_code', 'commission', 'status', 'discovered_by', 'created_at'],
-  rfqs: ['company', 'email', 'request_text', 'quantity', 'max_price', 'currency_code', 'country_code', 'status', 'supplier_quotes', 'created_at'],
+  rfqs: ['company', 'email', 'request_text', 'quantity', 'max_price', 'currency_code', 'country_code', 'status', 'utm_source', 'utm_campaign', 'supplier_quotes', 'created_at'],
   buyer_leads: ['name', 'website', 'country_code', 'segment', 'contact_email', 'status', 'emails_sent', 'replies', 'last_contacted_at'],
   ai_requests: ['email', 'request_text', 'max_price', 'currency_code', 'source', 'status', 'matches_emailed', 'created_at'],
   suppliers: ['company', 'email', 'contact_name', 'phone', 'country_code', 'kind', 'status', 'catalogue_items', 'quotes', 'created_at'],

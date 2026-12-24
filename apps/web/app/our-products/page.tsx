@@ -3,6 +3,8 @@ import { WhatsAppButton } from '@/components/WhatsAppButton';
 import { BRAND } from '@/lib/api';
 import { BUSINESS } from '@/lib/business';
 import { breadcrumbLd, ldJson } from '@/lib/seo';
+import { ownProductHref } from '@/lib/own-product-pages';
+import Link from 'next/link';
 
 export const metadata = {
   title: 'Our products: bonsai, terrariums and powders (India)',
@@ -53,7 +55,7 @@ export default function OurProducts() {
             <li key={p.id} id={p.id} className="card scroll-mt-40 flex flex-col items-start gap-3">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={studioPhoto(p.photo)} alt={p.name} width={600} height={600} loading="lazy" className="aspect-square w-full rounded-lg object-cover" />
-              <h3 className="text-base">{p.name}</h3>
+              <h3 className="text-base"><Link className="hover:underline" href={ownProductHref(p.id)!}>{p.name}</Link></h3>
               <p className="text-sm text-ink-600">₹{studioPrice(p.priceInr).toLocaleString('en-IN')} plus delivery</p>
               <WhatsAppButton text={studioOrderText(p)} label="Order on WhatsApp" className="mt-auto" creditAffiliate />
             </li>
@@ -68,7 +70,7 @@ export default function OurProducts() {
         <ul className="mt-4 grid gap-x-8 lg:grid-cols-2">
           {BULK_POWDERS.map((p) => (
             <li key={p.id} id={p.id} className="scroll-mt-40 flex flex-wrap items-center justify-between gap-3 border-t border-line py-3">
-              <span><span className="block font-semibold text-ink-900">{p.name}</span><span className="text-sm text-ink-600">₹{p.pricePerKg.toLocaleString('en-IN')} per kg</span></span>
+              <span><Link className="block font-semibold text-ink-900 hover:underline" href={ownProductHref(p.id)!}>{p.name}</Link><span className="text-sm text-ink-600">₹{p.pricePerKg.toLocaleString('en-IN')} per kg</span></span>
               <WhatsAppButton text={bulkOrderText(p)} label="Order on WhatsApp" creditAffiliate />
             </li>
           ))}
@@ -80,7 +82,7 @@ export default function OurProducts() {
             <li key={p.id} id={p.id} className="card scroll-mt-40 flex flex-col items-start gap-3">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={p.photo} alt={`Jar of ${p.name}`} width={400} height={400} loading="lazy" className="aspect-square w-full rounded-lg object-cover" />
-              <h4 className="text-base">{p.name}</h4>
+              <h4 className="text-base"><Link className="hover:underline" href={ownProductHref(p.id)!}>{p.name}</Link></h4>
               <p className="text-sm text-ink-600">{p.grams} g jar · {powderPriceText(p)}</p>
               <WhatsAppButton text={powderOrderText(p)} label="Order on WhatsApp" className="mt-auto" creditAffiliate />
             </li>
