@@ -4,7 +4,7 @@
  * result says so explicitly instead of inventing a value.
  */
 import { SELF_LIMITED_AGENTS } from './ai-share.js';
-import { sendMail, smtpConfig } from '@gacp/db';
+import { sendMail, smtpConfig, syncCountryOffers } from '@gacp/db';
 import { spawn } from 'node:child_process';
 import { mkdir, stat, readdir, unlink } from 'node:fs/promises';
 import path from 'node:path';
@@ -435,6 +435,11 @@ export const duplicateDetection: AgentHandler = async (ctx) => {
 
 // ─── A15 Dynamic pricing ───
 export const dynamicPricing: AgentHandler = async (ctx) => {
+  // 24 Dec (owner: Singapore and Canada go ahead): own-product offers for every country the owner opened, from real freight quotes.
+  // A failure here never stops the US repricing below.
+  let countryOffers: Awaited<ReturnType<typeof syncCountryOffers>> | { error: string };
+  try { countryOffers = await syncCountryOffers(ctx.db, ctx.env); }
+  catch (e) { countryOffers = { error: (e as Error).message.slice(0, 200) }; await ctx.log('error', 'country offers failed', countryOffers); }
   const { rows } = await ctx.db.query(
     `SELECT o.id, o.product_id, o.model, o.price::float price, o.cost_breakdown, c.margin_key,
             (SELECT min(x.price)::float FROM offers x WHERE x.product_id=o.product_id AND x.id<>o.id AND x.status='active' AND x.country_code=o.country_code) competitor,
@@ -479,8 +484,8 @@ export const dynamicPricing: AgentHandler = async (ctx) => {
       await ctx.log('error', 'pricing failed', { offerId: o.id, error: (e as Error).message });
     }
   }
-  if (results.repriced > 0) await ctx.enqueueTask('A09', 'run_now', {}, `a09-after-a15-${ctx.now.toISOString().slice(0, 16)}`);
-  return results;
+  if (results.repriced > 0 || ('listed' in countryOffers && countryOffers.listed > 0)) await ctx.enqueueTask('A09', 'run_now', {}, `a09-after-a15-${ctx.now.toISOString().slice(0, 16)}`);
+  return { ...results, countryOffers };
 };
 
 // ─── A23 Technical SEO: indexability (S16.5) ───

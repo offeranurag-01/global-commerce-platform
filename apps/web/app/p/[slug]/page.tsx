@@ -6,6 +6,7 @@ import { ProductGrid } from '@/components/ProductGrid';
 import { PriceAlertForm } from '@/components/PriceAlertForm';
 import { Gallery } from '@/components/product/Gallery';
 import { Icon } from '@/components/ui/Icon';
+import { importNotice } from '@/lib/import-notice';
 import { BuyNowButton } from '@/components/product/BuyNowButton';
 import { breadcrumbLd, ldJson } from '@/lib/seo';
 
@@ -109,6 +110,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
               <dl className="mt-5 space-y-3 border-t border-line pt-5 text-sm">
                 <div className="flex gap-3"><dt className="sr-only">Seller</dt><Icon name="store" className="text-ink-400" /><dd>{PARTNER(best) ? <>Sold by <strong>{best.merchant ?? 'partner store'}</strong> on their own site</> : <>Sold by <strong>BuySense</strong>, shipped by our supplier{best.merchant ? ` (${best.merchant})` : ''}</>}{best.merchant_rating ? ` · rated ${best.merchant_rating}/5` : ''}</dd></div>
                 <div className="flex gap-3"><dt className="sr-only">Shipping</dt><Icon name="truck" className="text-ink-400" /><dd>{shippingText(best)}</dd></div>
+                {!PARTNER(best) && importNotice(best.country_code) && <div className="flex gap-3"><dt className="sr-only">Import taxes</dt><Icon name="info" className="text-ink-400" /><dd>{importNotice(best.country_code)}</dd></div>}
                 <div className="flex gap-3"><dt className="sr-only">Estimated delivery</dt><Icon name="clock" className="text-ink-400" /><dd>Delivery: {deliveryText(best)}</dd></div>
                 <div className="flex gap-3"><dt className="sr-only">Returns</dt><Icon name="returns" className="text-ink-400" /><dd>{PARTNER(best) ? <>Returns and warranty handled by {best.merchant ?? 'the store'}</> : <>Returns accepted · <Link href="/legal/returns" className="link">Return policy</Link> · <Link href="/legal/shipping" className="link">Shipping policy</Link></>}</dd></div>
               </dl>
