@@ -8,6 +8,8 @@ process.env.NODE_ENV = 'test';
 process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
 process.env.APP_ENCRYPTION_KEY = randomBytes(32).toString('base64');
 process.env.RATE_LIMIT_PER_MINUTE = '10000';
+// The tick runs A30, which otherwise reads the video feed from GitHub over the internet (up to 15 s, against this test's 5 s).
+process.env.VIDEO_FEED_URL = 'off';
 const SECRET = randomBytes(24).toString('hex');
 const env = { ...process.env, CRON_SECRET: SECRET, BACKUP_MODE: 'external' };
 
