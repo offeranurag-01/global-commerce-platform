@@ -137,3 +137,24 @@ describe('owner studio shop on /our-products (24 Dec 2026)', () => {
     expect(studioOrderText({ name: 'Dwarf jade bonsai', priceInr: 800 })).toBe("Hi BuySense, I'd like to order: Dwarf jade bonsai (₹880). Delivery to (city, country): ");
   });
 });
+
+import { BULK_POWDERS, bulkOrderText, POWDER_JARS, powderOrderText, powderPriceText } from '../lib/own-products';
+import { existsSync } from 'node:fs';
+describe('owner powders on /our-products (24 Dec 2026)', () => {
+  it('lists the 25 bulk powders with a whole-rupee price per kg and the 10 kg minimum in the order text', () => {
+    expect(BULK_POWDERS).toHaveLength(25);
+    expect(new Set(BULK_POWDERS.map((p) => p.id)).size).toBe(25);
+    for (const p of BULK_POWDERS) { expect(p.id).toMatch(/^bulk-[a-z0-9-]+$/); expect(Number.isInteger(p.pricePerKg) && p.pricePerKg > 0).toBe(true); }
+    expect(bulkOrderText(BULK_POWDERS[3]!)).toMatch(/^Hi BuySense, I'd like to order: Beetroot powder in bulk \(₹\d+ per kg, smallest order 10 kg in total\)/);
+  });
+  it('lists the 10 jars with a photo, net weight and whole-rupee price each', () => {
+    expect(POWDER_JARS).toHaveLength(10);
+    expect(new Set(POWDER_JARS.map((p) => p.id)).size).toBe(10);
+    for (const p of POWDER_JARS) {
+      expect(existsSync(new URL(`../public${p.photo}`, import.meta.url))).toBe(true);
+      expect(Number.isInteger(p.priceInr) && p.priceInr > 0).toBe(true);
+    }
+    expect(powderPriceText(POWDER_JARS[1]!)).toBe('₹58 plus GST and delivery');
+    expect(powderOrderText(POWDER_JARS[1]!)).toBe("Hi BuySense, I'd like to order: Beetroot powder, 100 g jar (₹58). Number of jars and delivery to (city in India, PIN code): ");
+  });
+});

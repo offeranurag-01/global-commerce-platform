@@ -111,6 +111,20 @@ describe('WhatsApp sales and payouts', () => {
     await request(http).post('/admin/affiliates/sales').set(auth).send({ ...body, reference: 'upi-test-1' }).expect(400);
     await request(http).post('/admin/affiliates/sales').set(auth).send({ ...body, reference: 'UPI-TEST-2', receivedOn: '2999-01-01' }).expect(400);
   });
+  it('powders: empty until the rates are set in Admin, then a flat share for jars and for bulk; rates only for people who joined', async () => {
+    const add = async (kind: string, amount: number, reference: string) => { const r = await request(http).post('/admin/affiliates/sales').set(auth).send({ code, item: 'Test powder', amount, kind, reference, receivedOn: today }).expect(201); ids.push(r.body.id); return r.body.commission; };
+    const ids: string[] = [];
+    expect(await add('jar', 200, 'UPI-P-1')).toBeNull();
+    await request(http).post('/admin/affiliates/powder-rates').send({ jar: 4, bulk: 3 }).expect(401);
+    await request(http).post('/admin/affiliates/powder-rates').set(auth).send({ jar: 40, bulk: 3 }).expect(400);
+    await request(http).post('/admin/affiliates/powder-rates').set(auth).send({ jar: 4, bulk: 3 }).expect(200);
+    expect(await add('jar', 200, 'UPI-P-2')).toBe(8); expect(await add('bulk', 5000, 'UPI-P-3')).toBe(150);
+    const me = await request(http).post('/affiliates/me').send({ token }).expect(200);
+    expect(me.body.powderRates).toEqual({ jar: 0.04, bulk: 0.03 }); expect(me.body.rates.at(-1)).toMatch(/^Powders: 4% .* 3% on bulk/);
+    expect(JSON.stringify((await request(http).get('/affiliates/products')).body)).not.toMatch(/powder|rate/i);
+    await request(http).post('/admin/affiliates/sales').set(auth).send({ code, item: 'Test', amount: 10, kind: 'other', reference: 'UPI-P-4', receivedOn: today }).expect(400);
+    await db.query(`DELETE FROM affiliate_sales WHERE id = ANY($1::uuid[])`, [ids]); await db.query(`DELETE FROM system_settings WHERE key='affiliate_powder_rates'`);
+  });
   it('is due only after 30 days, a refund cancels it, and only a due commission can be marked paid', async () => {
     const good = await buy({ affiliateCode: code }); const refunded = await buy({ affiliateCode: code });
     const s = await sale(good.id);

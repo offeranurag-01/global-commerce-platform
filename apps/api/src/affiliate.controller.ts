@@ -9,7 +9,7 @@ import type pg from 'pg';
 import { z } from 'zod';
 import { randomBytes } from 'node:crypto';
 import { activeAffiliate, newCode, sendMail, smtpConfig } from '@gacp/db';
-import { AFFILIATE_RATES, AFFILIATE_STUDIO_RATE, AFFILIATE_TERMS, affiliateLink, CURRENCY_MINOR_UNITS, isCountryCode, marginCommission, studioCommission } from '@gacp/core';
+import { AFFILIATE_RATES, AFFILIATE_STUDIO_RATE, AFFILIATE_TERMS, affiliateLink, CURRENCY_MINOR_UNITS, isCountryCode, marginCommission, studioCommission, AFFILIATE_POWDER_KEY, powderCommission, powderRateLine, type AffiliatePowderRates } from '@gacp/core';
 import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
 import { unitCost } from './checkout.controller.js';
@@ -24,6 +24,12 @@ const BOT = /bot|crawl|spider|slurp|preview|facebookexternalhit|headless|lightho
 const IST_TODAY = `(now() AT TIME ZONE 'Asia/Kolkata')::date`;
 /** Visits per day (IST) for the last 30 days, newest first; days without visits are left out. */
 const visitDays = async (db: pg.Pool, id: string) => (await db.query(`SELECT to_char(day,'YYYY-MM-DD') AS day, visits FROM affiliate_visits_daily WHERE affiliate_id=$1 AND day > ${IST_TODAY} - 30 ORDER BY 1 DESC`, [id])).rows;
+/** The owner's powder rates, as shares (0.05 = 5%); null until set in Admin → Affiliates. */
+const powderRates = async (db: pg.Pool): Promise<AffiliatePowderRates | null> => {
+  const v = (await db.query(`SELECT value FROM system_settings WHERE key=$1`, [AFFILIATE_POWDER_KEY])).rows[0]?.value;
+  return typeof v?.jar === 'number' && typeof v?.bulk === 'number' ? { jar: v.jar, bulk: v.bulk } : null;
+};
+const rateLines = (p: AffiliatePowderRates | null) => (p ? [...AFFILIATE_RATES, powderRateLine(p)] : AFFILIATE_RATES);
 type AReq = { user: SessionUser; ip?: string };
 
 @Controller()
@@ -37,8 +43,9 @@ export class AffiliateController {
     if (n >= Number(process.env.AFFILIATE_EMAILS_PER_HOUR ?? 200)) return false;
     const claim = await this.db.query(`UPDATE affiliate_accounts SET last_emailed_at=now() WHERE id=$1 AND (last_emailed_at IS NULL OR last_emailed_at < now() - interval '1 hour')`, [a.id]);
     if (!claim.rowCount) return false;
+    const powder = await powderRates(this.db);
     const r = await sendMail(this.db, process.env, { kind: 'affiliate_notice', to: a.email, relatedId: a.id, subject: `Your ${brand()} affiliate link and code ${a.code}`,
-      text: `Hello ${a.name},\n\nWelcome to the **${brand()} affiliate programme**.\n\n**Your code: ${a.code}**\n**Your link:** ${affiliateLink(site(), '/', a.code)}\n\n**What you earn**\n${AFFILIATE_RATES.map((r) => `- ${r}`).join('\n')}\n- Products sold by other stores, such as Amazon, do not earn.\n\n**Please remember**\n- Say next to your link that it is an affiliate link or an ad.\n- A commission becomes due 30 days after the customer's payment, if the order was not refunded.\n\n[[See your links and results|${site()}/affiliates/me#t=${a.stats_token}]]\n\nKeep that page private. If you did not ask to join, ignore this email or reply and we will remove you.\n\n--\n${brand()} · info@buysense.online\nTerms: ${site()}/affiliates#terms` }).catch(() => null);
+      text: `Hello ${a.name},\n\nWelcome to the **${brand()} affiliate programme**.\n\n**Your code: ${a.code}**\n**Your link:** ${affiliateLink(site(), '/', a.code)}\n\n**What you earn**\n${rateLines(powder).map((r) => `- ${r}`).join('\n')}\n- Products sold by other stores, such as Amazon, do not earn.\n\n**Please remember**\n- Say next to your link that it is an affiliate link or an ad.\n- A commission becomes due 30 days after the customer's payment, if the order was not refunded.\n\n[[See your links and results|${site()}/affiliates/me#t=${a.stats_token}]]\n\nKeep that page private. If you did not ask to join, ignore this email or reply and we will remove you.\n\n--\n${brand()} · info@buysense.online\nTerms: ${site()}/affiliates#terms` }).catch(() => null);
     if (r?.status !== 'sent') await this.db.query(`UPDATE affiliate_accounts SET last_emailed_at=NULL WHERE id=$1`, [a.id]);
     return r?.status === 'sent';
   }
@@ -108,8 +115,9 @@ export class AffiliateController {
         FROM affiliate_sales WHERE affiliate_id=$1 AND status<>'void' GROUP BY 1,2 ORDER BY 1,2`, [a.id])).rows;
     let country = a.country ?? 'US'; let products = await this.ownItems(country);
     if (!products.length && country !== 'US') { country = 'US'; products = await this.ownItems(country); }
+    const powder = await powderRates(this.db);
     return { name: a.name, code: a.code, status: a.status, joined: a.created_at, visits, visitDays: await visitDays(this.db, a.id), sales, totals,
-      rates: AFFILIATE_RATES, studioRate: AFFILIATE_STUDIO_RATE, country, products };
+      rates: rateLines(powder), studioRate: AFFILIATE_STUDIO_RATE, powderRates: powder, country, products };
   }
 }
 
@@ -141,7 +149,8 @@ export class AffiliateAdminController {
     const sales = (await this.db.query(`SELECT s.id, s.source, s.order_id, s.reference, s.item, s.sale_amount::float sale, s.commission::float commission, trim(s.currency_code) currency,
         s.received_at, s.status, s.note, s.payout_reference, s.paid_at, a.code, a.name, a.email
       FROM affiliate_sales s JOIN affiliate_accounts a ON a.id=s.affiliate_id ORDER BY (s.status='due') DESC, (s.status='waiting') DESC, s.received_at DESC LIMIT 200`)).rows;
-    return { counts, byDay, money, accounts: accounts.map(({ matching: _m, ...a }) => a), matching: accounts[0]?.matching ?? 0, page, pageSize: PAGE, sales, rates: AFFILIATE_RATES };
+    const powder = await powderRates(this.db);
+    return { counts, byDay, money, accounts: accounts.map(({ matching: _m, ...a }) => a), matching: accounts[0]?.matching ?? 0, page, pageSize: PAGE, sales, rates: rateLines(powder), powderRates: powder };
   }
 
   /** One affiliate in full: details, visits per day, and every sale and payout. */
@@ -154,21 +163,32 @@ export class AffiliateAdminController {
     return { ...a, visitDays: await visitDays(this.db, id), sales };
   }
 
-  /** A Petite Forest Studio order taken on WhatsApp, recorded only after the customer paid: 5% of the item price. */
+  /** The owner's powder rates in percent. They apply to sales recorded from now on; recorded sales keep their amount. */
+  @Post('powder-rates') @HttpCode(200)
+  async setPowderRates(@Body() body: unknown, @Req() req: AReq) {
+    const p = z.object({ jar: z.number().min(0).max(30), bulk: z.number().min(0).max(30) }).safeParse(body);
+    if (!p.success) throw new BadRequestException('Give both rates in percent, from 0 to 30.');
+    const v: AffiliatePowderRates = { jar: Math.round(p.data.jar * 100) / 10_000, bulk: Math.round(p.data.bulk * 100) / 10_000 };
+    await this.db.query(`INSERT INTO system_settings (key, value, updated_by) VALUES ($1,$2,$3) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now(), updated_by=EXCLUDED.updated_by`, [AFFILIATE_POWDER_KEY, JSON.stringify(v), req.user.id]);
+    await audit(this.db, req.user.id, 'affiliate_powder_rates_set', 'system_setting', AFFILIATE_POWDER_KEY, v, req.ip);
+    return { ok: true };
+  }
+
+  /** An order taken on WhatsApp, recorded only after the customer paid: a flat share of the item price (studio, powder jar or bulk powder). */
   @Post('sales') @HttpCode(201)
   async recordSale(@Body() body: unknown, @Req() req: AReq) {
     const p = z.object({ code: z.string().trim().max(20), item: z.string().trim().min(2).max(300), amount: z.number().positive().max(10_000_000),
-      currency: z.enum(['INR', 'USD']).default('INR'), reference: z.string().trim().min(4).max(120), receivedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }).safeParse(body);
+      currency: z.enum(['INR', 'USD']).default('INR'), kind: z.enum(['studio', 'jar', 'bulk']).default('studio'), reference: z.string().trim().min(4).max(120), receivedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }).safeParse(body);
     if (!p.success) throw new BadRequestException('Give the affiliate code, item, item price paid, payment reference and the date you received the money.');
     const d = p.data; const received = new Date(`${d.receivedOn}T00:00:00+05:30`);
     if (Number.isNaN(received.getTime()) || received.getTime() > Date.now()) throw new BadRequestException('The payment date must be today or earlier: record a sale only after the money has arrived.');
     const a = await activeAffiliate(this.db, d.code);
     if (!a) throw new BadRequestException('That affiliate code was not found or is suspended.');
-    const commission = studioCommission(d.amount);
+    const commission = d.kind === 'studio' ? studioCommission(d.amount) : powderCommission(d.amount, (await powderRates(this.db))?.[d.kind]);
     const r = (await this.db.query(`INSERT INTO affiliate_sales (affiliate_id, source, reference, item, sale_amount, commission, currency_code, received_at)
         VALUES ($1,'whatsapp',$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING RETURNING id`, [a.id, d.reference, d.item, d.amount, commission, d.currency, received])).rows[0];
     if (!r) throw new BadRequestException('A sale with this payment reference is already recorded.');
-    await audit(this.db, req.user.id, 'affiliate_sale_recorded', 'affiliate_sale', r.id, { code: a.code, amount: d.amount, commission, currency: d.currency, reference: d.reference }, req.ip);
+    await audit(this.db, req.user.id, 'affiliate_sale_recorded', 'affiliate_sale', r.id, { code: a.code, kind: d.kind, amount: d.amount, commission, currency: d.currency, reference: d.reference }, req.ip);
     return { ok: true, id: r.id, commission };
   }
 
