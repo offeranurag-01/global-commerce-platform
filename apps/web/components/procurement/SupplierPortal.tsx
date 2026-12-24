@@ -5,6 +5,7 @@ import { ApiError, api, day, money } from './api';
 import { CountrySelect, CountryMultiSelect } from '../ui/CountryPicker';
 import { WHATSAPP_CONSENT_TEXT } from '@gacp/core';
 import { FormDraft } from '@/lib/form-draft';
+import { utmFromUrl, withUtm } from '@/lib/utm';
 
 /** Supplier portal: register → owner verification → catalogue upload, open RFQs and quotes. Everything shown is real data. */
 
@@ -48,8 +49,8 @@ export function SupplierPortal() {
       <h2 className="text-lg">Sign in to continue</h2>
       <p className="text-sm text-ink-600">Suppliers use a normal BuySense account. Sign in or create one, then come back here to register your company.</p>
       <div className="flex flex-wrap gap-2">
-        <Link href="/account/login?next=/supplier" className="btn-primary">Sign in</Link>
-        <Link href="/account/signup?next=/supplier" className="btn-ghost">Create an account</Link>
+        <Link href={`/account/login?next=${encodeURIComponent(withUtm('/supplier'))}`} className="btn-primary">Sign in</Link>
+        <Link href={`/account/signup?next=${encodeURIComponent(withUtm('/supplier'))}`} className="btn-ghost">Create an account</Link>
       </div>
     </div>
   );
@@ -118,7 +119,7 @@ function Register({ email, onDone }: { email: string; onDone: () => void }) {
     setBusy(true);
     try {
       await api('supplier/register', { body: { company: s('company'), contactName: s('contactName'), website: s('website'), country: s('country'), phone: s('phone'), kind: s('kind'),
-        categories: list(s('categories')), shipsTo: list(s('shipsTo')), description: s('description'), buys: list(s('buys')), publicPage: f.get('publicPage') === 'on', whatsappConsent: f.get('whatsappConsent') === 'on', acceptTerms: f.get('acceptTerms') === 'on' } });
+        categories: list(s('categories')), shipsTo: list(s('shipsTo')), description: s('description'), buys: list(s('buys')), publicPage: f.get('publicPage') === 'on', whatsappConsent: f.get('whatsappConsent') === 'on', acceptTerms: f.get('acceptTerms') === 'on', ...utmFromUrl() } });
       onDone();
     } catch (e2) { setErr((e2 as Error).message); } finally { setBusy(false); }
   }

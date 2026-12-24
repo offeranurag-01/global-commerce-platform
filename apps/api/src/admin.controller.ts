@@ -623,6 +623,32 @@ export class AdminController {
     return { ok: true, topics };
   }
 
+  /** 24 Dec (owner's 75 permanent campaigns): the register with its hand-recorded runs. Results are counted by the worker (campaigns.ts). */
+  @Get('marketing/campaigns')
+  async marketingCampaigns() {
+    return { campaigns: (await this.db.query(`SELECT c.*, (SELECT coalesce(jsonb_agg(jsonb_build_object('at', r.ran_at, 'channel', r.channel, 'evidence', r.evidence) ORDER BY r.ran_at DESC), '[]')
+        FROM marketing_campaign_runs r WHERE r.campaign_id=c.id AND NOT r.is_synthetic) runs FROM marketing_campaigns c ORDER BY c.id`)).rows };
+  }
+
+  /** Status, next date, lesson or review of one campaign. The daily check flags ACTIVE without recorded work; nothing can be deleted. */
+  @Patch('marketing/campaigns/:id')
+  async marketingCampaignSet(@Param('id') id: string, @Body() body: unknown, @Req() req: AReq) {
+    const p = z.object({ status: z.enum(['REGISTERED', 'RESEARCHING', 'READY', 'ACTIVE', 'AWAITING_DEPENDENCY', 'PAUSED', 'UNDER_REVIEW', 'VERIFIED_COMPLETE']).optional(),
+      promoted: z.boolean().optional(), dependency: z.string().trim().min(3).max(500).nullable().optional(), nextAction: z.string().trim().min(3).max(500).optional(), nextRunAt: z.iso.datetime({ offset: true }).optional(),
+      lessons: z.string().trim().max(1000).optional(), reviewed: z.literal(true).optional() }).strict().safeParse(body);
+    if (!/^([1-9]|[1-6][0-9]|7[0-5])$/.test(id) || !p.success || !Object.keys(p.data).length) throw new BadRequestException('Give a campaign from 1 to 75 and at least one valid change.');
+    const d = p.data;
+    const cur = (await this.db.query(`SELECT dependency FROM marketing_campaigns WHERE id=$1`, [id])).rows[0];
+    if (!cur) throw new BadRequestException('Campaign not found.');
+    if (d.status === 'AWAITING_DEPENDENCY' && !(d.dependency ?? cur.dependency)) throw new BadRequestException('Say what the campaign is waiting for.');
+    if (d.promoted && Number((await this.db.query(`SELECT count(*) n FROM marketing_campaigns WHERE promoted AND id<>$1`, [id])).rows[0].n) >= 8) throw new BadRequestException('8 campaigns are already promoted: stop one first.');
+    await this.db.query(`UPDATE marketing_campaigns SET status=coalesce($2,status), promoted=coalesce($3,promoted), dependency=CASE WHEN $4 THEN $5 ELSE dependency END, next_action=coalesce($6,next_action),
+      next_run_at=coalesce($7,next_run_at), lessons=coalesce($8,lessons), last_reviewed_at=CASE WHEN $9 THEN now() ELSE last_reviewed_at END, updated_at=now() WHERE id=$1`,
+      [id, d.status ?? null, d.promoted ?? null, d.dependency !== undefined, d.dependency ?? null, d.nextAction ?? null, d.nextRunAt ?? null, d.lessons ?? null, d.reviewed === true]);
+    await audit(this.db, req.user.id, 'marketing_campaign', 'marketing_campaign', id, d, req.ip);
+    return { ok: true };
+  }
+
   @Post('marketing/posts/:id/:action') @HttpCode(200)
   async postAction(@Param('id') id: string, @Param('action') action: string, @Body() body: unknown, @Req() req: AReq) {
     if (!/^[0-9a-f-]{36}$/.test(id) || !['approve', 'reject', 'posted'].includes(action)) throw new BadRequestException();

@@ -1,5 +1,8 @@
 # Project status
 
+## 24 Dec 2026 — 75 permanent marketing campaigns (migration 0099)
+- Register, daily A01 audit, A60 report section, campaign tags on supplier and consultant sign-ups. Not verified live until merged and deployed. The site does not start new campaigns by itself: agents keep their existing duties, and the project's campaign thread schedules the rest. Not built: file or photo upload on the quote form (campaigns 19, 49, 50), group orders, auctions, voice input. No Admin page yet (API only). Next free migration: 0100 (0098 is the campaign posts).
+
 ## 23 Dec 2026 — sales agents per country (migration 0087)
 - D22h: new-supplier welcome email no longer calls public-source companies "buyer matches"; stricter matching. Next migration 0089.
 - D22i: buyer email audit fixes: testing offer only to makers, "... Arms" companies excluded, local-service tenders skipped, follow-ups held for wrongly targeted leads.
