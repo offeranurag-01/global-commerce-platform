@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased — 24 Dec 2026 — Real views of the quote and supplier pages
+- Facebook and Instagram get the campaign register's first 8 business posts, one a day 24-31 Dec (migration 0098), each with its own utm_campaign.
 Migration 0097 (funnel steps). /rfq/new and /supplier count a view only when a person scrolls, taps, types or keeps the page open and visible for 5 s (EngagedView; known bots and headless browsers are skipped). Admin evidence shows `realViews` (raw beside engaged). The affiliate page uses step affiliate_page_engaged.
 ## Unreleased — 24 Dec 2026 — Database idle gaps (Neon free plan)
 No migration. Nothing runs less often and no agent is paused.
