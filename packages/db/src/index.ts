@@ -50,4 +50,5 @@ export * from './supplier-shop.js';
 export * from './supplier-catalog.js';
 export * from './owner-outbox.js';
 export * from './shipping-dry-run.js';
+export * from './country-offers.js';
 export * from './whatsapp.js';

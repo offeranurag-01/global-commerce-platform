@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — 24 Dec 2026 — Shop checkout opens in Singapore and Canada (owner: "Singapore canada .. go ahead")
+Migration 0092: `countries.direct_sales_enabled` on for SG and CA, with an audit row each.
+- New `syncCountryOffers()` (packages/db/src/country-offers.ts), run at the start of every A15 run: for each opened country (never US or India), one USD offer per top own product (60 by views), from the supplier's real freight quote to that country and the same margin rule as the US offer. Delivery estimate and ships-from on each offer. No offer when the supplier has no rate, the margin fails, or the price would be above 1.5x the US price (`COUNTRY_OFFER_MAX_PRICE_RATIO`). At most 24 quotes a run; re-quoted after 20 h; 48 h freshness. Supplier cost and stock follow the US offer every run; the country offer closes when the US one does, or when the owner switches the country off. US offers and prices unchanged.
+- Shipping policy: "Where we ship", "Delivery cost" and "Duties and taxes" now cover Singapore (S$400 parcels normally free of GST/duty) and Canada (GST/HST, duty and courier fee may be charged on delivery).
+- Canadian product pages and checkout show the import-taxes notice before payment (`apps/web/lib/import-notice.ts`).
+
 ## Unreleased — 24 Dec 2026 — Guides and business posts follow the team's demand (traffic thread, H6)
 No migration.
 - A25 picks its guide topic from A24's open Search Console queries first (most impressions), then the shared demand topics, then the hottest category. A guide is still written only from catalogue products; matching products come first, the prompt names the search, and each query used is remembered for 30 days.

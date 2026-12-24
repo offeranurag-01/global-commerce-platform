@@ -102,3 +102,19 @@ describe('quote comparison export (owner item 12)', async () => {
     expect(csv).toMatch(/Total = unit price x quantity/);
   });
 });
+
+describe('import notice and shipping policy for Singapore and Canada (24 Dec)', () => {
+  it('warns Canadian buyers about import taxes on delivery, and nobody else', async () => {
+    const { importNotice } = await import('../lib/import-notice');
+    expect(importNotice('CA')).toMatch(/GST\/HST.*courier/);
+    expect(importNotice('ca')).toBe(importNotice('CA'));
+    for (const c of ['US', 'SG', 'GB', null, undefined]) expect(importNotice(c)).toBeNull();
+  });
+  it('the shipping policy lists Singapore and Canada and the Canadian duties', async () => {
+    const { LEGAL } = await import('../lib/legal');
+    const body = (LEGAL as Record<string, { body: string[] }>).shipping!.body.join(' ');
+    expect(body).toContain('United States, Singapore and Canada');
+    expect(body).toMatch(/S\$400/);
+    expect(body).toMatch(/Canadian GST\/HST/);
+  });
+});

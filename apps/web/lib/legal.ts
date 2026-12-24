@@ -52,13 +52,14 @@ export const LEGAL: Record<string, LegalDoc> = {
     'Analytics cookies: used only after you agree. You can change your choice at any time.',
     'Partner stores set their own cookies after you leave our site.'] },
   // Shipping and returns: final text approved by the owner on 17 Dec 2026 (decision card, "Approve as written").
+  // 24 Dec 2026: Singapore and Canada added to "Where we ship", "Delivery cost" and "Duties and taxes" (owner opened both; merge card).
   shipping: { title: 'Shipping policy', body: [
     'This policy applies only to products sold directly by BuySense. Orders placed on a partner store follow that store’s shipping terms.',
-    'Where we ship. We currently ship BuySense orders to the United States. Checkout only offers the countries we can deliver to.',
-    'Delivery cost. Delivery is included in the price you see. Checkout shows the item price, delivery, any tax and the total before you pay, and nothing is added afterwards.',
+    'Where we ship. We currently ship BuySense orders to the United States, Singapore and Canada. Checkout only offers the countries we can deliver to.',
+    'Delivery cost. Delivery is included in the price you see. Checkout shows the item price, delivery, any tax and the total before you pay, and we add nothing afterwards. For Canada, see Duties and taxes below.',
     'Delivery time. Each product page and checkout shows the supplier’s delivery estimate before you pay. Items shipped from a US warehouse usually arrive in about 3-7 days. Items shipped from the supplier abroad usually take about 7-15 days, and longer around holidays. These are supplier estimates, not guarantees.',
     'Processing and tracking. We send your order to our fulfilment partner once your payment is confirmed by PayPal. We email tracking as soon as the order ships. The first tracking scan can take 1-3 days to appear.',
-    'Duties and taxes. For US orders no import duty is charged to you. Any tax due is shown at checkout.',
+    'Duties and taxes. For US orders no import duty is charged to you. For Singapore orders, parcels worth S$400 or less are normally delivered without GST or duty to pay. For Canadian orders, Canadian GST/HST, any duty and a courier handling fee may be charged to you by the courier on delivery; we cannot collect them at checkout, and the product page and checkout say so before you pay. Any tax we charge is shown at checkout.',
     'Late or lost orders. If your order has not arrived 10 days after the latest estimated delivery date, contact us with your order number. We will trace it and, if it is lost, reship it or refund you in full, whichever you prefer.',
     'Wrong address. Please check your address at checkout. If a parcel is returned because the address was wrong, we can reship it once the new delivery cost is paid, or refund the item price.',
     'Cancellations. You can cancel free of charge until your order has been sent to our fulfilment partner. Email us with your order number and we will refund you in full.',
