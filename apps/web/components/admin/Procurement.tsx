@@ -48,6 +48,12 @@ export function Procurement() {
             void post(`/admin/consultants/${c.id}/${d}`, { note: String(f.get('note') || '') }); }}>
             <input name="note" className="input w-64 py-1" placeholder="What you checked (needed to verify)" maxLength={1000} />
             <button className="btn-ghost" value="verify">Verify</button><button className="btn-ghost" value="reject">Reject</button></form>}
+          {(c.status === 'verified' || c.status === 'suspended') && <form className="mt-1 flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); const d = ((e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value ?? 'suspend';
+            if (d === 'remove' && !window.confirm(`Remove ${c.name} for good? Their code stops working. Their requests stay on record. This can't be undone.`)) return;
+            void post(`/admin/consultants/${c.id}/${d}`, { note: String(f.get('note') || '') }); }}>
+            <input name="note" className="input w-64 py-1" placeholder="Reason (needed to remove)" maxLength={1000} />
+            {c.status === 'verified' ? <button className="btn-ghost" value="suspend">Pause (suspend)</button> : <button className="btn-ghost" value="resume">Resume</button>}
+            <button className="btn-ghost text-danger" value="remove">Remove for good</button></form>}
         </li>))}</ul>}
     </section>
     <section className="card">

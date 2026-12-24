@@ -98,15 +98,21 @@ export class ConsultantAdminController {
 
   @Post('consultants/:id/:decision') @HttpCode(200)
   async decide(@Param('id') id: string, @Param('decision') decision: string, @Body() body: unknown, @Req() req: { user: SessionUser; ip?: string }) {
-    const status = ({ verify: 'verified', reject: 'rejected', suspend: 'suspended' } as Record<string, string>)[decision];
+    // Owner 24 Dec 2026: pause (suspend), resume, or remove for good. Removing keeps their RFQs and enquiries on record.
+    const status = ({ verify: 'verified', reject: 'rejected', suspend: 'suspended', resume: 'verified', remove: 'removed' } as Record<string, string>)[decision];
     if (!z.string().uuid().safeParse(id).success || !status) throw new BadRequestException();
     const note = z.object({ note: z.string().trim().max(1000).optional() }).parse(body ?? {}).note ?? '';
-    if (status === 'verified' && note.length < 5) throw new BadRequestException('Write what you checked (e.g. website, LinkedIn, call) before verifying.');
-    const c = (await this.db.query(`UPDATE consultant_accounts SET status=$2, status_note=$3, decided_at=now() WHERE id=$1 RETURNING id, name, email, code`, [id, status, note || null])).rows[0];
+    if (decision === 'verify' && note.length < 5) throw new BadRequestException('Write what you checked (e.g. website, LinkedIn, call) before verifying.');
+    if (decision === 'remove' && note.length < 5) throw new BadRequestException('Write why this consultant is removed (at least 5 characters).');
+    const cur = (await this.db.query(`SELECT status FROM consultant_accounts WHERE id=$1`, [id])).rows[0];
+    if (!cur) throw new NotFoundException();
+    if (cur.status === 'removed') throw new BadRequestException('This consultant was removed. Removing is final.');
+    if (decision === 'resume' && cur.status !== 'suspended') throw new BadRequestException('Only a paused (suspended) consultant can be resumed.');
+    const c = (await this.db.query(`UPDATE consultant_accounts SET status=$2, status_note=coalesce($3, status_note), decided_at=now() WHERE id=$1 RETURNING id, name, email, code`, [id, status, note || null])).rows[0];
     if (!c) throw new NotFoundException();
     await this.db.query(`UPDATE owner_actions SET status='done', resolved_at=now() WHERE dedupe_key=$1 AND status IN ('open','in_progress')`, [`consultant-verify-${id}`]);
     await audit(this.db, req.user.id, `consultant_${decision}`, 'consultant_account', id, { note }, req.ip);
-    if (status === 'verified' && smtpConfig(process.env)) await sendMail(this.db, process.env, { kind: 'consultant_notice', to: c.email, relatedId: id,
+    if (decision === 'verify' && smtpConfig(process.env)) await sendMail(this.db, process.env, { kind: 'consultant_notice', to: c.email, relatedId: id,
       subject: `${brand()}: your consultant account is verified`,
       text: `Hello ${c.name},\n\nYour ${brand()} consultant account is **verified**. Your code is **${c.code}**.\n\n[[Send a client request|${site()}/rfq/new?ref=${c.code}]]\n\n--\n${brand()} · info@buysense.online` }).catch(() => null);
     return { ok: true, status };
