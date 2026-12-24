@@ -59,3 +59,60 @@ export const STUDIO_PRODUCTS: StudioProduct[] = [
   { id: '919de478-7943-58b9-a25a-dcd0a5f9dcb8', name: 'Ficus bonsai plant in ceramic pot', priceInr: 1200, kind: 'bonsai', photo: 'v1797869099/myshop/g4mhgozwh3aink0xx4zh.jpg' },
   { id: 'ccbd1f2c-de78-5d36-b553-c6322b994866', name: 'Miniature bonsai plant with rabbit figurine', priceInr: 1500, kind: 'bonsai', photo: 'v1797874662/myshop/n2kdqodzgtc3tmtt42kb.jpg' },
 ];
+
+/**
+ * Bulk powders for buyers in India (owner 24 Dec 2026). Final selling prices per kg in INR, set by the owner; delivery and GST are extra.
+ * Smallest order 10 kg in total, any mix. Ordered on WhatsApp. How the prices are made up is kept out of this public file.
+ */
+export const POWDER_MIN_KG = 10;
+export interface BulkPowder { id: string; name: string; pricePerKg: number }
+export const BULK_POWDERS: BulkPowder[] = ([
+  ['moringa', 'Moringa powder', 385],
+  ['dry-mango', 'Dry mango (aamchur) powder', 198],
+  ['amla-seedless', 'Amla powder, seedless', 506],
+  ['beetroot', 'Beetroot powder', 330],
+  ['carrot', 'Carrot powder', 407],
+  ['curry-leaf', 'Curry leaf powder', 297],
+  ['coriander-leaf', 'Coriander leaf (dhaniya) powder', 363],
+  ['ginger', 'Ginger powder', 572],
+  ['garlic', 'Garlic powder', 275],
+  ['green-chilli', 'Green chilli powder', 330],
+  ['jamun-seed', 'Jamun seed powder', 220],
+  ['bitter-gourd', 'Bitter gourd (karela) powder', 429],
+  ['lemon-sp', 'Lemon powder (SP)', 429],
+  ['mint', 'Mint (pudina) powder', 341],
+  ['neem-leaf', 'Neem leaf powder', 176],
+  ['orange-peel', 'Orange peel powder', 198],
+  ['raw-banana', 'Raw banana powder', 594],
+  ['rose-petal', 'Rose petal powder', 1320],
+  ['red-onion', 'Red onion powder', 308],
+  ['spinach', 'Spinach powder', 308],
+  ['tomato-sp', 'Tomato powder (SP)', 330],
+  ['tomato-dehydrated', 'Tomato powder (dehydrated)', 484],
+  ['turmeric', 'Turmeric (haldi) powder', 660],
+  ['white-onion', 'White onion powder', 341],
+  ['multani-mitti', "Multani mitti (fuller's earth)", 83],
+] as [string, string, number][]).map(([id, name, pricePerKg]) => ({ id: `bulk-${id}`, name, pricePerKg }));
+export const bulkOrderText = (p: BulkPowder) => `Hi BuySense, I'd like to order: ${p.name} in bulk (₹${p.pricePerKg.toLocaleString('en-IN')} per kg, smallest order ${POWDER_MIN_KG} kg in total). Quantity in kg and delivery to (city in India, PIN code): `;
+
+/**
+ * Powder jars (owner 24 Dec 2026: photo of the jars, then "yes make it available for affiliates too"). Names and net weights as printed
+ * on the labels in the owner's photo. India only, ordered on WhatsApp. Final selling prices per jar in INR, set by the owner; delivery and
+ * GST are extra. Never say that we make the powders ourselves.
+ */
+export interface PowderJar { id: string; name: string; grams: number; priceInr: number; photo: string }
+const jar = (id: string, name: string, priceInr: number, grams = 100): PowderJar => ({ id: `powder-${id}`, name, grams, priceInr, photo: `/powders/${id}.jpg` });
+export const POWDER_JARS: PowderJar[] = [
+  jar('karela', 'Bitter gourd (karela) powder', 68),
+  jar('beetroot', 'Beetroot powder', 58),
+  jar('amla', 'Amla powder', 76),
+  jar('coriander-leaf', 'Coriander leaf (dhaniya) powder', 61),
+  jar('raw-banana', 'Raw banana powder', 86),
+  jar('turmeric', 'Turmeric (haldi) powder', 92),
+  jar('rose', 'Rose powder', 92, 50),
+  jar('mint', 'Mint (pudina) powder', 59),
+  jar('curry-leaf', 'Curry leaf powder', 55),
+  jar('spinach', 'Spinach powder', 56),
+];
+export const powderPriceText = (p: PowderJar) => `₹${p.priceInr.toLocaleString('en-IN')} plus GST and delivery`;
+export const powderOrderText = (p: PowderJar) => `Hi BuySense, I'd like to order: ${p.name}, ${p.grams} g jar (₹${p.priceInr.toLocaleString('en-IN')}). Number of jars and delivery to (city in India, PIN code): `;

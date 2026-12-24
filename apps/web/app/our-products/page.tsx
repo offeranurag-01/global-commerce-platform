@@ -1,12 +1,12 @@
-import { liveOwnProducts, amazonInLink, type OwnProduct, STUDIO_PRODUCTS, STUDIO_SHOP, studioPrice, studioOrderText, studioPhoto } from '@/lib/own-products';
+import { liveOwnProducts, amazonInLink, type OwnProduct, STUDIO_PRODUCTS, STUDIO_SHOP, studioPrice, studioOrderText, studioPhoto, BULK_POWDERS, POWDER_MIN_KG, bulkOrderText, POWDER_JARS, powderPriceText, powderOrderText } from '@/lib/own-products';
 import { WhatsAppButton } from '@/components/WhatsAppButton';
 import { BRAND } from '@/lib/api';
 import { BUSINESS } from '@/lib/business';
 import { breadcrumbLd, ldJson } from '@/lib/seo';
 
 export const metadata = {
-  title: `Bonsai and terrariums by ${BRAND} (India)`,
-  description: `Jade and ficus bonsai, succulents and terrariums from ${BRAND}'s own range, on Amazon.in (India) and from our ${STUDIO_SHOP.name} studio, shipped across India and abroad.`,
+  title: `Bonsai, terrariums and powders from ${BRAND} (India)`,
+  description: `Jade and ficus bonsai, succulents and terrariums from ${BRAND}'s own range, on Amazon.in (India) and from our ${STUDIO_SHOP.name} studio, shipped across India and abroad. Fruit, vegetable and spice powders in bulk and in jars, India only.`,
   alternates: { canonical: '/our-products' },
 };
 
@@ -55,6 +55,33 @@ export default function OurProducts() {
               <h3 className="text-base">{p.name}</h3>
               <p className="text-sm text-ink-600">₹{studioPrice(p.priceInr).toLocaleString('en-IN')} plus delivery</p>
               <WhatsAppButton text={studioOrderText(p)} label="Order on WhatsApp" className="mt-auto" creditAffiliate />
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section className="mt-12" aria-labelledby="powders">
+        <p className="text-sm font-medium text-teal-700">India only · Order on WhatsApp</p>
+        <h2 id="powders" className="mt-1 scroll-mt-40 text-2xl">Fruit, vegetable and spice powders</h2>
+        <h3 className="mt-4 text-lg">In bulk, from {POWDER_MIN_KG} kg</h3>
+        <p className="mt-1 max-w-2xl text-ink-600">Prices are per kg in Indian rupees. Delivery and GST are extra. The smallest order is {POWDER_MIN_KG} kg in total, and you can mix powders. Prices can change, so we confirm the price, stock, tax and delivery cost before you pay.</p>
+        <ul className="mt-4 grid gap-x-8 lg:grid-cols-2">
+          {BULK_POWDERS.map((p) => (
+            <li key={p.id} id={p.id} className="scroll-mt-40 flex flex-wrap items-center justify-between gap-3 border-t border-line py-3">
+              <span><span className="block font-semibold text-ink-900">{p.name}</span><span className="text-sm text-ink-600">₹{p.pricePerKg.toLocaleString('en-IN')} per kg</span></span>
+              <WhatsAppButton text={bulkOrderText(p)} label="Order on WhatsApp" creditAffiliate />
+            </li>
+          ))}
+        </ul>
+        <h3 className="mt-8 text-lg">In jars</h3>
+        <p className="mt-1 max-w-2xl text-ink-600">Prices are per jar in Indian rupees. Delivery and GST are extra. We confirm the price, stock, tax and delivery cost before you pay. You can ask us for the full label before you order.</p>
+        <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {POWDER_JARS.map((p) => (
+            <li key={p.id} id={p.id} className="card scroll-mt-40 flex flex-col items-start gap-3">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={p.photo} alt={`Jar of ${p.name}`} width={400} height={400} loading="lazy" className="aspect-square w-full rounded-lg object-cover" />
+              <h4 className="text-base">{p.name}</h4>
+              <p className="text-sm text-ink-600">{p.grams} g jar · {powderPriceText(p)}</p>
+              <WhatsAppButton text={powderOrderText(p)} label="Order on WhatsApp" className="mt-auto" creditAffiliate />
             </li>
           ))}
         </ul>

@@ -30,8 +30,9 @@ export function Affiliates() {
       {d.byDay.length > 0 && <p className="text-xs text-ink-600">Joined per day (IST): {d.byDay.map((x: Json) => `${x.day.slice(5)}: ${x.joined}`).join(' · ')}</p>}
 
       <form className="mt-4 flex flex-wrap items-end gap-2 border-t border-ink-100 pt-3" onSubmit={async (e) => { e.preventDefault(); const el = e.currentTarget; const f = new FormData(el); const s = (k: string) => String(f.get(k) ?? '').trim();
-        if (await post('sales', { code: s('code'), item: s('item'), amount: Number(s('amount')), currency: s('currency'), reference: s('reference'), receivedOn: s('receivedOn') })) el.reset(); }}>
-        <p className="w-full font-semibold">Record a paid WhatsApp order (Petite Forest Studio)</p>
+        if (await post('sales', { code: s('code'), item: s('item'), amount: Number(s('amount')), kind: s('kind'), currency: s('currency'), reference: s('reference'), receivedOn: s('receivedOn') })) el.reset(); }}>
+        <p className="w-full font-semibold">Record a paid WhatsApp order</p>
+        <select name="kind" className="input w-48 py-1" aria-label="Kind of item"><option value="studio">Petite Forest Studio</option><option value="jar">Powder jar</option><option value="bulk">Bulk powder</option></select>
         <input name="code" required className="input w-32 py-1" placeholder="Affiliate code" aria-label="Affiliate code" maxLength={8} />
         <input name="item" required className="input w-56 py-1" placeholder="Item" aria-label="Item" maxLength={300} />
         <input name="amount" required type="number" min="1" step="0.01" className="input w-36 py-1" placeholder="Item price paid" aria-label="Item price paid, without delivery" />
@@ -39,7 +40,14 @@ export function Affiliates() {
         <input name="reference" required className="input w-44 py-1" placeholder="Payment reference" aria-label="Payment reference" minLength={4} maxLength={120} />
         <input name="receivedOn" required type="date" className="input w-40 py-1" aria-label="Date the money arrived" />
         <button className="btn-ghost">Record sale</button>
-        <p className="w-full text-xs text-ink-500">Only after the customer&apos;s money has arrived. Enter the item price without delivery; the commission is worked out for you.</p>
+        <p className="w-full text-xs text-ink-500">Only after the customer&apos;s money has arrived. Enter the item price without delivery or tax; the commission is worked out for you.</p>
+      </form>
+
+      <form className="mt-4 flex flex-wrap items-end gap-2 border-t border-ink-100 pt-3" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); void post('powder-rates', { jar: Number(f.get('jar')), bulk: Number(f.get('bulk')) }); }}>
+        <p className="w-full font-semibold">Powder commission, in % of the selling price {!d.powderRates && <span className="font-normal text-danger">not set yet: powder commissions stay empty</span>}</p>
+        {(['jar', 'bulk'] as const).map((k) => <label key={k} className="text-xs text-ink-600">{k === 'jar' ? 'Jars' : 'Bulk'}<input key={d.powderRates?.[k]} name={k} required type="number" min="0" max="30" step="0.01" defaultValue={d.powderRates ? +(d.powderRates[k] * 100).toFixed(2) : undefined} className="input ml-2 w-24 py-1" /></label>)}
+        <button className="btn-ghost">Save rates</button>
+        <p className="w-full text-xs text-ink-500">Shown only to affiliates who joined. Sales already recorded keep their amount.</p>
       </form>
 
       <h4 className="mt-4 text-sm font-semibold">Commissions</h4>

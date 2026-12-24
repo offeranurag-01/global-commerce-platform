@@ -1,5 +1,8 @@
 # Project status
 
+## 24 Dec 2026 — 25 bulk powders and 10 jars on /our-products and for affiliates (no migration)
+India only, ordered on WhatsApp, delivery and GST extra. Awaiting the owner: full cost of a filled jar, and MRP, batch, packing and expiry dates on the labels before any jar ships (OWNER_ACTIONS).
+
 ## 24 Dec 2026 — empty CJ answers no longer hide products (no migration)
 CJ answered one list request with nothing and A06 marked all 261 CJ products stale. An empty list is now a failed read, retried after 30 minutes; offers are left alone (suppliers.int.test.ts). After the deploy the CJ list is read again on the next A06 runs, 25 items per 15 minutes.
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — 24 Dec 2026 — Powders to order on WhatsApp, for affiliates too (owner: "make it available for affilates too") (S18.1a)
+No migration.
+- /our-products lists 25 bulk powders for India at the owner's prices per kg (smallest order 10 kg in total; delivery and GST extra), and 10 jars with the owner's price each (delivery and GST extra). The jar pictures come from the owner's photo with the brand covered.
+- No health claim, stock or label detail is stated.
+- Affiliates get a link for each powder. Public terms version 2026-12-24c names powders and forbids health claims; no rates are shown. Admin → Affiliates has the owner's powder commission (jars, bulk), kept in the database and not in this public code; until it is set, a powder commission stays empty.
+
 ## Unreleased — 24 Dec 2026 — An empty supplier answer no longer hides our products (S7.2)
 No migration.
 - 24 Dec, 12:00 PM IST: CJdropshipping answered one product-list request with an empty list. A06 took it as a complete pass and marked every CJ offer stale, so the US shop fell to 1 item we sell ourselves, although the account holds 261.

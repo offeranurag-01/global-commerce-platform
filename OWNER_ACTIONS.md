@@ -99,6 +99,11 @@ Accounts exist (14 Dec) for CJdropshipping, Printful and Printify under info@buy
 | 7.4 🟠 | After each key: redeploy, then Admin → Settings → **Test CJdropshipping / Printful / Printify**; send me the result lines | Admin | — |
 | 7.5 🟠 | Products import only after `DROPSHIPPING_ENABLED=true` (needs 4.3 and 4.3a first). Selling prices are set by the pricing agent from cost + delivery; products with unknown delivery cost stay unpriced | Hostinger env | `DROPSHIPPING_ENABLED`, optional `SUPPLIER_SHIP_TO` (default US) |
 
+### 7a. Powder jars (24 Dec 2026): needed before the first jar is sold
+- [ ] What a filled jar costs us (jar, label, packing), to check the jar prices.
+- [ ] Jars in stock, and who packs and ships them.
+- [ ] MRP, batch number, packing date and expiry date filled in on every label.
+
 ## 8. Distribution: extension, AI platforms (owner 18 Dec 2026)
 | # | Action | Why | Where | Cost |
 |---|---|---|---|---|

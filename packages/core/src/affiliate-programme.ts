@@ -23,6 +23,17 @@ export function marginCommission(sale: number, cost: number | null, minorUnits =
 export function studioCommission(itemPrice: number, minorUnits = 2): number {
   return floorTo(Math.max(0, itemPrice) * AFFILIATE_STUDIO_RATE, minorUnits);
 }
+/**
+ * Powders (owner 24 Dec 2026): a flat share of the selling price, one for jars and one for bulk. The owner's figures are kept in the
+ * database (Admin → Affiliates), not in this public code. Until they are set, a powder commission stays empty and is set by hand.
+ */
+export const AFFILIATE_POWDER_KEY = 'affiliate_powder_rates';
+export interface AffiliatePowderRates { jar: number; bulk: number }
+export function powderCommission(itemPrice: number, rate: number | null | undefined, minorUnits = 2): number | null {
+  return rate == null ? null : floorTo(Math.max(0, itemPrice) * rate, minorUnits);
+}
+export const powderRateLine = (r: AffiliatePowderRates): string =>
+  `Powders: ${+(r.jar * 100).toFixed(2)}% of the item price on jars and ${+(r.bulk * 100).toFixed(2)}% on bulk orders, not counting delivery or tax.`;
 /** A site path with the affiliate's code, keeping any #anchor. */
 export function affiliateLink(site: string, path: string, code: string): string {
   const [p, hash] = path.split('#');
@@ -45,11 +56,11 @@ export const AFFILIATE_RATES = [
 
 /** Public terms, without the rates. Any change to the rates or the wording needs a new version. */
 export const AFFILIATE_TERMS = {
-  version: '2026-12-24b',
+  version: '2026-12-24c',
   title: 'BuySense affiliate terms',
   sections: [
     { heading: 'What you earn', body: [
-      'You earn a commission on items BuySense sells and ships itself, and on Petite Forest Studio bonsai, terrariums and succulents.',
+      'You earn a commission on items BuySense sells and ships itself, on powders ordered on WhatsApp, and on Petite Forest Studio bonsai, terrariums and succulents.',
       'Your commission rates are part of these terms. You see them on your private page and in your welcome email as soon as you join. If they do not suit you, do not use your link, or ask us to delete your details.',
       'The amounts on your private page are estimates for one item at today\'s price. The amount recorded for the actual order is the one that counts.'] },
     { heading: 'What does not earn', body: [
@@ -64,7 +75,7 @@ export const AFFILIATE_TERMS = {
       'Tax is deducted where the law requires it, and you are responsible for your own taxes.'] },
     { heading: 'Rules', body: [
       'Say clearly that your link is an affiliate link or an ad, next to the link, as advertising rules in India, the US and elsewhere require.',
-      'No spam, bulk unsolicited messages, fake reviews, false claims about products or prices, or paid ads on the BuySense name. Do not present yourself as BuySense staff.',
+      'No spam, bulk unsolicited messages, fake reviews, false claims about products or prices, health or medical claims about food, or paid ads on the BuySense name. Do not present yourself as BuySense staff.',
       'You must be at least 18. We may suspend a code used against these rules and cancel commissions that came from breaking them.'] },
     { heading: 'Good to know', body: [
       'Joining is free. There are no targets, no recruitment rewards and no promised earnings: you earn only when someone buys.',

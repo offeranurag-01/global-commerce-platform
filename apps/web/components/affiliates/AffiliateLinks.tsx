@@ -1,13 +1,15 @@
 'use client';
 import { useMemo, useState } from 'react';
 import { affiliateLink, cleanTitle } from '@gacp/core';
-import { STUDIO_PRODUCTS, studioPrice } from '@/lib/own-products';
+import { BULK_POWDERS, POWDER_JARS, POWDER_MIN_KG, powderPriceText, STUDIO_PRODUCTS, studioPrice } from '@/lib/own-products';
 
 export interface AffiliateProduct { slug: string; title: string; price: number; currency: string; earn?: number }
 /** Only for people who joined; it comes from the private results API and is never written in the page or its script files. */
-export interface AffiliateEarnings { rates: string[]; studioRate: number; country: string; products: AffiliateProduct[] }
+export interface AffiliateEarnings { rates: string[]; studioRate: number; powderRates: { jar: number; bulk: number } | null; country: string; products: AffiliateProduct[] }
 const SITE = 'https://buysense.online';
 const money = (n: number, c: string) => new Intl.NumberFormat(c === 'INR' ? 'en-IN' : 'en-US', { style: 'currency', currency: c }).format(n);
+
+const share = (price: number, rate: number) => money(Math.floor(price * rate * 100 + 1e-6) / 100, 'INR');
 
 function ShareButtons({ name, url }: { name: string; url: string }) {
   const [copied, setCopied] = useState(false);
@@ -43,6 +45,13 @@ export function AffiliateLinks({ code, products, country, mine = null }: { code:
         <h2 className="text-lg">Petite Forest Studio</h2>
         <p className="mt-1 text-sm text-ink-600">Handmade in Lucknow, ordered on WhatsApp, shipped across India and abroad where plant import rules allow.</p>
         <ul className="mt-3">{STUDIO_PRODUCTS.map((p) => { const price = studioPrice(p.priceInr); return row(p.id, p.name, `${money(price, 'INR')} plus delivery`, mine ? money(Math.floor(price * mine.studioRate * 100 + 1e-6) / 100, 'INR') : null, `/our-products#${p.id}`); })}</ul>
+      </section>
+      <section className="card">
+        <h2 className="text-lg">Fruit, vegetable and spice powders</h2>
+        <p className="mt-1 text-sm text-ink-600">Ordered on WhatsApp, delivery in India only. Bulk orders start at {POWDER_MIN_KG} kg in total; delivery and GST are extra. Please make no health or medical claims about them.</p>
+        <ul className="mt-3">{BULK_POWDERS.map((p) => row(p.id, `${p.name}, bulk`, `${money(p.pricePerKg, 'INR')} per kg`, mine?.powderRates ? `${share(p.pricePerKg, mine.powderRates.bulk)} per kg` : null, `/our-products#${p.id}`))}</ul>
+        <h3 className="mt-5 text-base">In jars</h3>
+        <ul className="mt-1">{POWDER_JARS.map((p) => row(p.id, `${p.name}, ${p.grams} g`, powderPriceText(p), mine?.powderRates ? share(p.priceInr, mine.powderRates.jar) : null, `/our-products#${p.id}`))}</ul>
       </section>
       <section className="card">
         <h2 className="text-lg">Items we sell and ship ourselves</h2>
