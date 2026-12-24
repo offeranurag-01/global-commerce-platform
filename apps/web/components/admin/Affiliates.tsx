@@ -18,16 +18,61 @@ export function Affiliates() {
   };
   const show = async (id: string) => { if (open?.id === id) return setOpen(null); const r = await fetch(`/api/admin/affiliates/${id}`, { credentials: 'same-origin' }).catch(() => null); if (r?.ok) setOpen(await r.json()); else setMsg('Could not open this affiliate. Please try again.'); };
   if (!d) return <section className="card"><h3 className="text-base">Affiliates</h3><p className="mt-1 text-ink-600">Loading…</p></section>;
+  const totals = (key: 'sale' | 'commission', status?: string) => { const by: Record<string, number> = {}; for (const m of d.money) if (!status || m.status === status) by[m.currency] = (by[m.currency] ?? 0) + m[key];
+    return Object.entries(by).filter(([, n]) => n > 0).map(([c, n]) => cash(n, c)).join(' + ') || '0'; };
   const due = d.sales.filter((s: Json) => s.status === 'due').length;
   return (
     <section className="card text-sm">
       <h3 className="text-base">Affiliates{due ? <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-900">{due} waiting for your approval</span> : null}</h3>
-      <p className="mt-1 text-xs text-ink-500">People who joined at /affiliates. Each commission waits 30 days after the customer paid. You pay the affiliate yourself, then press Paid.</p>
+      <p className="mt-1 text-xs text-ink-500">Everyone who joined on the <a href="/affiliates" className="underline">affiliate page</a> or chose Affiliate at <a href="/account/signup?as=affiliate" className="underline">sign-up</a>. Each commission waits 30 days after the customer paid. You pay the affiliate yourself, then press Paid.</p>
       {d.rates && <p className="mt-1 text-xs text-ink-500">What they earn (shown only to affiliates, never on public pages): {d.rates.join(' ')}</p>}
       {msg && <p role="status" className="mt-2">{msg}</p>}
-      <p className="mt-3"><b>{d.counts.total}</b> joined · {d.counts.last_24h} in the last 24 hours · {d.counts.with_visits} brought at least one click · {d.counts.visits} clicks ({d.counts.visits_today} today){d.counts.suspended ? ` · ${d.counts.suspended} suspended` : ''}</p>
-      <p className="text-xs text-ink-600">Commission: {d.money.length ? d.money.map((m: Json) => `${LABEL[m.status]} ${cash(m.commission, m.currency)} (${m.sales})`).join(' · ') : 'none yet'}. A click is one visit a day per browser from an affiliate link; known bots are left out.</p>
+      <dl className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">{([
+        ['Affiliates joined', d.counts.total, `${d.counts.last_24h} in the last 24 hours`], ['Clicks', d.counts.visits, `${d.counts.visits_today} today, from ${d.counts.with_visits} affiliates`],
+        ['Sales', d.money.reduce((n: number, m: Json) => n + m.sales, 0), totals('sale')], ['Commission earned', totals('commission'), 'by all affiliates to date'],
+        ['To pay now', totals('commission', 'due'), 'the 30-day wait is over'], ['In the 30-day wait', totals('commission', 'waiting'), 'not payable yet'],
+        ['Paid by you', totals('commission', 'paid'), `${d.payouts.length} ${d.payouts.length === 1 ? 'payment' : 'payments'}`], ['Suspended', d.counts.suspended, 'earn nothing new'],
+      ] as [string, string | number, string][]).map(([k, v, note]) => <div key={k} className="rounded-lg border border-ink-100 p-3"><dt className="text-xs text-ink-600">{k}</dt><dd className="tabular mt-1 text-lg font-semibold">{v}<span className="block text-xs font-normal text-ink-600">{note}</span></dd></div>)}</dl>
+      <p className="mt-2 text-xs text-ink-600">A click is one visit a day per browser from an affiliate link; known bots are left out.</p>
       {d.byDay.length > 0 && <p className="text-xs text-ink-600">Joined per day (IST): {d.byDay.map((x: Json) => `${x.day.slice(5)}: ${x.joined}`).join(' · ')}</p>}
+
+      <h4 id="all-affiliates" className="mt-6 text-sm font-semibold">All affiliates ({d.counts.total})</h4>
+      <form className="mt-2 flex flex-wrap gap-2" role="search" onSubmit={(e) => { e.preventDefault(); setPage(1); setOpen(null); setQ(String(new FormData(e.currentTarget).get('q') ?? '').trim()); }}>
+        <input name="q" className="input w-64 py-1" placeholder="Name, email, code or channel" aria-label="Search affiliates" maxLength={100} /><button className="btn-ghost">Search</button></form>
+      {!d.accounts.length ? <p className="mt-2 text-ink-600">{q ? 'No affiliate matches this search.' : 'Nobody has joined yet. Each affiliate will show here with their name, email, code, clicks, sales, and what is waiting, due and paid.'}</p> : <>
+        <div className="relative mt-2 overflow-x-auto"><table className="w-full min-w-[820px] text-left">
+          <thead><tr className="text-xs text-ink-600">{['Affiliate', 'Joined', 'Clicks', 'Last 7 days', 'Last click', 'Sales', 'Waiting', 'Due to pay', 'Paid out', ''].map((h, i) => <th key={i} className="py-1 pr-3 font-semibold">{h || <span className="sr-only">Open</span>}</th>)}</tr></thead>
+          <tbody>{d.accounts.map((a: Json) => (<Fragment key={a.id}>
+            <tr className="border-t border-ink-100 align-top">
+              <td className="py-2 pr-3"><b>{a.name}</b>{a.status !== 'active' ? <span className="text-danger"> {a.status}</span> : null}<span className="block text-xs text-ink-600">{a.email}</span><span className="block text-xs text-ink-600">{a.code} · {a.country_code ?? 'country not given'}</span></td>
+              <td className="py-2 pr-3">{day(a.created_at)}</td><td className="tabular py-2 pr-3">{a.visits}</td><td className="tabular py-2 pr-3">{a.visits_7d}</td><td className="py-2 pr-3">{a.last_visit ? day(a.last_visit) : 'none'}</td><td className="tabular py-2 pr-3">{a.sales}</td>
+              {['waiting', 'due', 'paid'].map((k) => <td key={k} className="tabular py-2 pr-3">{a.money.filter((m: Json) => m[k] > 0).map((m: Json) => cash(m[k], m.currency)).join(', ') || '0'}</td>)}
+              <td className="py-2"><button className="btn-ghost" aria-expanded={open?.id === a.id} onClick={() => void show(a.id)}>{open?.id === a.id ? 'Close' : 'Details'}</button></td>
+            </tr>
+            {open?.id === a.id && <tr><td colSpan={10} className="space-y-2 bg-ink-50 p-3">
+              <p>{open.email} · {a.has_login ? 'has a password login' : 'no password yet, uses the private email link'} · promotes on: {open.channel ?? 'not given'} · accepted terms {open.terms_version} on {day(open.terms_accepted_at)}{open.status_note ? ` · note: ${open.status_note}` : ''}</p>
+              <p><b>Clicks per day (IST, last 30 days):</b> {open.visitDays.length ? open.visitDays.map((v: Json) => `${v.day.slice(5)}: ${v.visits}`).join(' · ') : 'none'}</p>
+              <div><b>Sales and payouts</b>{!open.sales.length ? <p>None yet.</p> : <ul>{open.sales.map((s: Json, i: number) => <li key={i}>{day(s.received_at)} · {s.item} · sale {cash(s.sale, s.currency)} · commission {cash(s.commission, s.currency)} · {s.status === 'waiting' ? `payable from ${day(s.due_on)}` : LABEL[s.status]}{s.paid_at ? ` on ${day(s.paid_at)}, ref ${s.payout_reference}` : ''}{s.note ? ` · ${s.note}` : ''}</li>)}</ul>}</div>
+              {a.status === 'removed' ? <p><b>Removed.</b> Their link no longer counts or earns. Sales already recorded stay, and what is due can still be paid.</p> : <div className="flex flex-wrap gap-2">
+              <button className="btn-ghost" onClick={() => void post(`${a.id}/${a.status === 'active' ? 'suspend' : 'activate'}`, {})}>{a.status === 'active' ? 'Pause (suspend) this affiliate' : 'Activate this affiliate'}</button>
+              <button className="btn-ghost text-danger" onClick={() => { const note = window.prompt(`Remove ${a.name} for good? Their link stops counting and earning; recorded sales and commission stay. Why are they removed?`);
+                if (note && note.trim().length >= 5) void post(`${a.id}/remove`, { note: note.trim() }); }}>Remove for good</button></div>}
+            </td></tr>}
+          </Fragment>))}</tbody></table></div>
+        <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-ink-600">{d.matching} affiliates, page {d.page} of {Math.max(1, Math.ceil(d.matching / d.pageSize))}
+          <button className="btn-ghost" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button><button className="btn-ghost" disabled={page * d.pageSize >= d.matching} onClick={() => setPage(page + 1)}>Next</button></p></>}
+
+      <h4 className="mt-6 text-sm font-semibold">To pay now</h4>
+      {!d.toPay.length ? <p className="text-ink-600">Nothing is due.</p> : <>
+        <p className="text-xs text-ink-600">Pay the affiliate yourself first (the terms say once a month, from ₹500 or US$10). Then enter your payment reference here; the affiliate sees the date and reference in their panel.</p>
+        <ul className="mt-2 space-y-2">{d.toPay.map((t: Json) => <li key={t.id + t.currency} className="flex flex-wrap items-center justify-between gap-2 border-t border-ink-100 pt-2">
+          <span><b>{t.name}</b> <span className="text-ink-600">{t.code} · {t.email}</span> · <b>{cash(t.amount, t.currency)}</b> for {t.sales} {t.sales === 1 ? 'sale' : 'sales'}</span>
+          <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void post(`${t.id}/payout`, { currency: t.currency, amount: t.amount, reference: String(new FormData(e.currentTarget).get('reference')) }); }}>
+            <input name="reference" required minLength={4} maxLength={120} className="input w-48 py-1" placeholder="Your payment reference" aria-label={`Your payment reference for ${t.name}`} /><button className="btn-ghost">I have paid this</button></form></li>)}</ul></>}
+      <h4 className="mt-6 text-sm font-semibold">Payments you made</h4>
+      {!d.payouts.length ? <p className="text-ink-600">None yet.</p> : <div className="relative overflow-x-auto"><table className="mt-1 w-full min-w-[560px] text-left">
+        <thead><tr className="text-xs text-ink-600">{['Paid on', 'Affiliate', 'Amount', 'Sales covered', 'Your reference'].map((h) => <th key={h} className="py-1 pr-3 font-semibold">{h}</th>)}</tr></thead>
+        <tbody>{d.payouts.map((x: Json, i: number) => <tr key={i} className="border-t border-ink-100"><td className="py-2 pr-3">{day(x.paid_at)}</td><td className="py-2 pr-3"><b>{x.name}</b> <span className="text-xs text-ink-600">{x.code}</span></td><td className="tabular py-2 pr-3">{cash(x.amount, x.currency)}</td><td className="tabular py-2 pr-3">{x.sales}</td><td className="py-2">{x.reference}</td></tr>)}</tbody></table></div>}
 
       <form className="mt-4 flex flex-wrap items-end gap-2 border-t border-ink-100 pt-3" onSubmit={async (e) => { e.preventDefault(); const el = e.currentTarget; const f = new FormData(el); const s = (k: string) => String(f.get(k) ?? '').trim();
         if (await post('sales', { code: s('code'), item: s('item'), amount: Number(s('amount')), kind: s('kind'), currency: s('currency'), reference: s('reference'), receivedOn: s('receivedOn') })) el.reset(); }}>
@@ -53,7 +98,7 @@ export function Affiliates() {
       <h4 className="mt-4 text-sm font-semibold">Commissions</h4>
       {!d.sales.length ? <p className="text-ink-600">No sales from affiliates yet.</p> : <ul className="mt-2 space-y-3">{d.sales.map((s: Json) => (
         <li key={s.id} className="border-t border-ink-100 pt-3">
-          <div className="flex flex-wrap justify-between gap-2"><b>{s.name} <span className="font-normal text-ink-500">{s.code}</span> · {s.item}</b><span>{LABEL[s.status]}</span></div>
+          <div className="flex flex-wrap justify-between gap-2"><b>{s.name} <span className="font-normal text-ink-500">{s.code}</span> · {s.item}</b><span>{s.status === 'waiting' ? `payable from ${day(s.due_on)}` : LABEL[s.status]}</span></div>
           <p className="text-xs text-ink-600">{s.email} · sale {cash(s.sale, s.currency)} · commission <b>{cash(s.commission, s.currency)}</b> · customer paid {day(s.received_at)} · {s.source === 'order' ? `order ${String(s.order_id).slice(0, 8).toUpperCase()}` : `WhatsApp, ref ${s.reference}`}{s.payout_reference ? ` · you paid ${day(s.paid_at)}, ref ${s.payout_reference}` : ''}{s.note ? ` · ${s.note}` : ''}</p>
           {(s.status === 'waiting' || s.status === 'due') && <div className="mt-1 flex flex-wrap gap-2">
             {s.commission == null && <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void post(`sales/${s.id}/amount`, { amount: Number(new FormData(e.currentTarget).get('amount')) }); }}>
@@ -64,32 +109,6 @@ export function Affiliates() {
               <input name="note" required minLength={5} className="input w-48 py-1" placeholder="Why it is cancelled" aria-label="Why it is cancelled" /><button className="btn-ghost">Cancel commission</button></form>
           </div>}
         </li>))}</ul>}
-
-      <h4 className="mt-6 text-sm font-semibold">All affiliates</h4>
-      <form className="mt-2 flex flex-wrap gap-2" role="search" onSubmit={(e) => { e.preventDefault(); setPage(1); setOpen(null); setQ(String(new FormData(e.currentTarget).get('q') ?? '').trim()); }}>
-        <input name="q" className="input w-64 py-1" placeholder="Name, email, code or channel" aria-label="Search affiliates" maxLength={100} /><button className="btn-ghost">Search</button></form>
-      {!d.accounts.length ? <p className="mt-2 text-ink-600">{q ? 'No affiliate matches this search.' : 'Nobody has joined yet.'}</p> : <>
-        <div className="relative mt-2 overflow-x-auto"><table className="w-full min-w-[820px] text-left">
-          <thead><tr className="text-xs text-ink-600">{['Affiliate', 'Joined', 'Clicks', 'Last 7 days', 'Last click', 'Sales', 'Waiting', 'Due to pay', 'Paid out', ''].map((h, i) => <th key={i} className="py-1 pr-3 font-semibold">{h || <span className="sr-only">Open</span>}</th>)}</tr></thead>
-          <tbody>{d.accounts.map((a: Json) => (<Fragment key={a.id}>
-            <tr className="border-t border-ink-100 align-top">
-              <td className="py-2 pr-3"><b>{a.name}</b>{a.status !== 'active' ? <span className="text-danger"> {a.status}</span> : null}<span className="block text-xs text-ink-600">{a.code} · {a.country_code ?? 'country not given'}</span></td>
-              <td className="py-2 pr-3">{day(a.created_at)}</td><td className="tabular py-2 pr-3">{a.visits}</td><td className="tabular py-2 pr-3">{a.visits_7d}</td><td className="py-2 pr-3">{a.last_visit ? day(a.last_visit) : 'none'}</td><td className="tabular py-2 pr-3">{a.sales}</td>
-              {['waiting', 'due', 'paid'].map((k) => <td key={k} className="tabular py-2 pr-3">{a.money.filter((m: Json) => m[k] > 0).map((m: Json) => cash(m[k], m.currency)).join(', ') || '0'}</td>)}
-              <td className="py-2"><button className="btn-ghost" aria-expanded={open?.id === a.id} onClick={() => void show(a.id)}>{open?.id === a.id ? 'Close' : 'Details'}</button></td>
-            </tr>
-            {open?.id === a.id && <tr><td colSpan={10} className="space-y-2 bg-ink-50 p-3">
-              <p>{open.email} · promotes on: {open.channel ?? 'not given'} · accepted terms {open.terms_version} on {day(open.terms_accepted_at)}{open.status_note ? ` · note: ${open.status_note}` : ''}</p>
-              <p><b>Clicks per day (IST, last 30 days):</b> {open.visitDays.length ? open.visitDays.map((v: Json) => `${v.day.slice(5)}: ${v.visits}`).join(' · ') : 'none'}</p>
-              <div><b>Sales and payouts</b>{!open.sales.length ? <p>None yet.</p> : <ul>{open.sales.map((s: Json, i: number) => <li key={i}>{day(s.received_at)} · {s.item} · sale {cash(s.sale, s.currency)} · commission {cash(s.commission, s.currency)} · {LABEL[s.status]}{s.paid_at ? ` on ${day(s.paid_at)}, ref ${s.payout_reference}` : ''}{s.note ? ` · ${s.note}` : ''}</li>)}</ul>}</div>
-              {a.status === 'removed' ? <p><b>Removed.</b> Their link no longer counts or earns. Sales already recorded stay, and what is due can still be paid.</p> : <div className="flex flex-wrap gap-2">
-              <button className="btn-ghost" onClick={() => void post(`${a.id}/${a.status === 'active' ? 'suspend' : 'activate'}`, {})}>{a.status === 'active' ? 'Pause (suspend) this affiliate' : 'Activate this affiliate'}</button>
-              <button className="btn-ghost text-danger" onClick={() => { const note = window.prompt(`Remove ${a.name} for good? Their link stops counting and earning; recorded sales and commission stay. Why are they removed?`);
-                if (note && note.trim().length >= 5) void post(`${a.id}/remove`, { note: note.trim() }); }}>Remove for good</button></div>}
-            </td></tr>}
-          </Fragment>))}</tbody></table></div>
-        <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-ink-600">{d.matching} affiliates, page {d.page} of {Math.max(1, Math.ceil(d.matching / d.pageSize))}
-          <button className="btn-ghost" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button><button className="btn-ghost" disabled={page * d.pageSize >= d.matching} onClick={() => setPage(page + 1)}>Next</button></p></>}
     </section>
   );
 }

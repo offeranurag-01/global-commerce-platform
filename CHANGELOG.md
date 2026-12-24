@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — 24 Dec 2026 — Affiliates sign up and sign in on the account pages, and get their own panel (owner: "at sign up page and login page also") (S18.1a)
+Migration 0103 (accounts may register as an affiliate).
+- Sign-up has an "Affiliate" choice with the affiliate terms; the person joins only after confirming the emailed code. Sign-in has "Customer or business" or "Affiliate" and opens the panel. People who joined with the short form keep their code when they make an account with the same email.
+- /affiliates/me is the affiliate's panel: clicks, sales, commission earned, in the 30-day wait, due and paid, each sale with its status, payment date and reference, and all links. Asking with email and code still works.
+- Admin → Affiliates lists everyone who joined with email, clicks, sales, commission waiting, due and paid; "To pay now" with one payment per affiliate and currency; and "Payments you made" with date, amount and reference. The amount must equal what is due, and each payment is audited. The tab shows the number joined, and Overview has two affiliate tiles.
+- No rates on any public page.
+
 ## Unreleased — 24 Dec 2026 — Powders to order on WhatsApp, for affiliates too (owner: "make it available for affilates too") (S18.1a)
 No migration.
 - /our-products lists 25 bulk powders for India at the owner's prices per kg (smallest order 10 kg in total; delivery and GST extra), and 10 jars with the owner's price each (delivery and GST extra). The jar pictures come from the owner's photo with the brand covered.

@@ -1,36 +1,92 @@
 'use client';
-import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useCallback, useEffect, useState } from 'react';
+import { AFFILIATE_TERMS } from '@gacp/core';
+import { formFetch } from '@/lib/form-errors';
 import { AffiliateLinks, type AffiliateEarnings } from './AffiliateLinks';
 
-interface Me extends AffiliateEarnings { name: string; code: string; status: string; visits: number; visitDays: { day: string; visits: number }[];
-  sales: { item: string; sale: number; commission: number | null; currency: string; status: string; received_at: string; paid_at: string | null }[];
-  totals: { currency: string; status: string; sales: number; commission: number }[] }
-const LABEL: Record<string, string> = { waiting: 'In the 30-day wait', due: 'Due, waiting for approval', paid: 'Paid', void: 'Cancelled' };
+interface Me extends AffiliateEarnings { name: string; code: string; status: string; joined: string; visits: number; visitDays: { day: string; visits: number }[];
+  sales: { item: string; sale: number; commission: number | null; currency: string; status: string; received_at: string; due_on: string; paid_at: string | null; payout_reference: string | null }[];
+  totals: { currency: string; status: string; sales: number; sale: number; commission: number }[] }
+type State = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'signedOut' } | { kind: 'notJoined'; email: string } | { kind: 'ok'; me: Me };
+const day = (s: string) => new Date(s).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+const cash = (n: number, c: string) => new Intl.NumberFormat(c === 'INR' ? 'en-IN' : 'en-US', { style: 'currency', currency: c }).format(n);
+const GONE = 'This page is not available right now. Please try again in a minute.';
 
-/** The affiliate's private page. The key sits after "#", so it never reaches server logs or other sites. */
+/** The affiliate's panel (owner 24 Dec 2026): opened by signing in, or with the private link from the welcome email. That link's
+ *  key sits after "#", so it never reaches server logs or other sites. */
 export function AffiliateResults() {
-  const [me, setMe] = useState<Me | null>(null); const [err, setErr] = useState('');
-  useEffect(() => {
-    const token = new URLSearchParams(location.hash.slice(1)).get('t') ?? '';
-    void fetch('/api/affiliates/me', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token }) })
-      .then(async (r) => { const d = await r.json().catch(() => null); if (r.ok) setMe(d); else setErr(d?.message ?? 'This page is not available right now.'); }).catch(() => setErr('This page is not available right now. Please try again in a minute.'));
+  const [s, setS] = useState<State>({ kind: 'loading' });
+  const load = useCallback(async () => {
+    const token = new URLSearchParams(location.hash.slice(1)).get('t');
+    try {
+      const r = token ? await fetch('/api/affiliates/me', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token }) })
+        : await fetch('/api/affiliates/mine', { credentials: 'same-origin', cache: 'no-store' });
+      const d = await r.json().catch(() => null);
+      if (!token && r.status === 401) return setS({ kind: 'signedOut' });
+      if (!r.ok || !d) return setS({ kind: 'error', message: d?.message ?? GONE });
+      setS(!token && !d.isAffiliate ? { kind: 'notJoined', email: d.email } : { kind: 'ok', me: d });
+    } catch { setS({ kind: 'error', message: GONE }); }
   }, []);
-  if (err) return <p role="alert" className="card">{err} <a href="/affiliates" className="underline">Affiliate page</a></p>;
-  if (!me) return <p role="status" className="text-ink-600">Loading your results…</p>;
-  const cash = (n: number, c: string) => new Intl.NumberFormat(c === 'INR' ? 'en-IN' : 'en-US', { style: 'currency', currency: c }).format(n);
+  useEffect(() => { void load(); }, [load]);
+  if (s.kind === 'loading') return <p role="status" className="text-ink-600">Loading your results…</p>;
+  if (s.kind === 'error') return <p role="alert" className="card">{s.message} <Link href="/affiliates" className="underline">Affiliate page</Link></p>;
+  if (s.kind === 'signedOut') return (
+    <div className="card max-w-xl space-y-4"><p>Sign in to see your clicks, sales and commission.</p>
+      <div className="flex flex-wrap gap-3"><Link href="/account/login?as=affiliate" className="btn-primary">Sign in</Link><Link href="/account/signup?as=affiliate" className="btn-ghost">Join as an affiliate</Link></div>
+      <p className="text-sm text-ink-600">Joined earlier without a password? Create an account with the same email. Your code and results stay the same.</p></div>);
+  if (s.kind === 'notJoined') return <JoinSignedIn email={s.email} onJoined={load} />;
+  return <Panel me={s.me} />;
+}
+
+function JoinSignedIn({ email, onJoined }: { email: string; onJoined: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  return (
+    <form className="card max-w-xl space-y-4" onSubmit={async (e) => {
+      e.preventDefault(); setBusy(true); setErr(''); const f = new FormData(e.currentTarget);
+      const r = await formFetch('/api/affiliates/mine', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ channel: String(f.get('channel') ?? '').trim() || undefined, acceptTerms: f.get('accept') === 'on', termsVersion: AFFILIATE_TERMS.version }) }).catch(() => null);
+      if (r?.ok) return onJoined();
+      const d = await r?.json().catch(() => null); setErr(d?.message ?? GONE); setBusy(false);
+    }}>
+      <h2 className="text-lg">Join as an affiliate</h2>
+      <p className="text-sm text-ink-700">You are signed in as {email}, but this account is not an affiliate yet. Joining is free and your link works at once.</p>
+      <div><label className="label" htmlFor="j-channel">Where will you share? (optional)</label><input id="j-channel" name="channel" maxLength={300} placeholder="Instagram page, blog, WhatsApp…" className="input" /></div>
+      <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="accept" required className="mt-1" /><span>I am 18 or older and accept the <Link href="/affiliates#terms" className="underline">affiliate terms</Link>.</span></label>
+      <button className="btn-primary" disabled={busy}>{busy ? 'Joining…' : 'Join free and get my link'}</button>
+      {err && <p role="alert" className="text-sm text-danger">{err}</p>}
+    </form>
+  );
+}
+
+function Panel({ me }: { me: Me }) {
+  const currencies = [...new Set(me.totals.map((t) => t.currency))];
+  const sum = (key: 'sales' | 'sale' | 'commission', c?: string, status?: string) => me.totals.filter((t) => (!c || t.currency === c) && (!status || t.status === status)).reduce((n, t) => n + t[key], 0);
+  const amounts = (key: 'sale' | 'commission', status?: string) => currencies.map((c) => [c, sum(key, c, status)] as const).filter(([, n]) => n > 0).map(([c, n]) => cash(n, c)).join(' + ') || '0';
+  const tiles: [string, string | number, string][] = [
+    ['Clicks', me.visits, 'on your links'], ['Sales', sum('sales'), currencies.length ? `worth ${amounts('sale')}` : 'paid by customers'],
+    ['Earned to date', amounts('commission'), 'all your commission'], ['In the 30-day wait', amounts('commission', 'waiting'), 'not payable yet'],
+    ['Due to you', amounts('commission', 'due'), 'waiting for our payment'], ['Paid to you', amounts('commission', 'paid'), 'already sent']];
+  const status = (s: Me['sales'][number]) => s.status === 'paid' && s.paid_at ? `Paid on ${day(s.paid_at)}, ref ${s.payout_reference}` : s.status === 'due' ? 'Due, waiting for our payment' : s.status === 'void' ? 'Cancelled' : `Due after ${day(s.due_on)}`;
   return (
     <div className="space-y-8">
-      <section className="card">
+      <section>
         <h2 className="text-lg">{me.name}, code <span className="font-mono">{me.code}</span></h2>
-        {me.status !== 'active' && <p className="mt-2 text-danger">Your code is suspended, so new sales are not credited. Write to info@buysense.online.</p>}
-        <dl className="mt-3 flex flex-wrap gap-8 text-sm">
-          <div><dt className="text-ink-600">Clicks on your links</dt><dd className="text-2xl font-bold">{me.visits}</dd></div>
-          {me.totals.map((t) => <div key={t.currency + t.status}><dt className="text-ink-600">{LABEL[t.status]} ({t.sales} {t.sales === 1 ? 'sale' : 'sales'})</dt><dd className="text-2xl font-bold">{cash(t.commission, t.currency)}</dd></div>)}
-        </dl>
-        <p className="mt-4 text-sm text-ink-600">{me.visitDays.length ? <>Clicks per day, last 30 days: {me.visitDays.map((v) => `${new Date(`${v.day}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}: ${v.visits}`).join(' · ')}</> : 'No clicks in the last 30 days.'}</p>
+        <p className="text-sm text-ink-600">Affiliate since {day(me.joined)}</p>
+        {me.status !== 'active' && <p className="mt-2 text-danger">Your code is {me.status === 'removed' ? 'closed' : 'paused'}, so new sales are not credited. Write to info@buysense.online.</p>}
+        <dl className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-3">{tiles.map(([k, v, note]) => (
+          <div key={k} className="card py-4"><dt className="text-sm text-ink-600">{k}</dt><dd className="tabular mt-1 text-xl font-bold">{v}<span className="block text-xs font-normal text-ink-600">{note}</span></dd></div>))}</dl>
+      </section>
+      <section className="card">
+        <h2 className="text-lg">Your sales</h2>
+        {!me.sales.length ? <p className="mt-2 text-sm text-ink-600">No sales yet. A sale shows here once the customer has paid.</p> :
+          <div className="relative mt-3 overflow-x-auto"><table className="w-full min-w-[620px] text-left text-sm">
+            <thead><tr className="text-xs text-ink-600">{['Customer paid', 'Item', 'Sale', 'Your commission', 'Status'].map((h) => <th key={h} className="py-1 pr-3 font-semibold">{h}</th>)}</tr></thead>
+            <tbody>{me.sales.map((s, i) => <tr key={i} className="border-t border-line align-top"><td className="whitespace-nowrap py-2 pr-3">{day(s.received_at)}</td><td className="py-2 pr-3">{s.item}</td><td className="tabular py-2 pr-3">{cash(s.sale, s.currency)}</td>
+              <td className="tabular py-2 pr-3">{s.commission == null ? 'being worked out' : cash(s.commission, s.currency)}</td><td className="py-2">{status(s)}</td></tr>)}</tbody></table></div>}
+        <h2 className="mt-6 text-lg">Your clicks</h2>
+        <p className="mt-1 text-sm text-ink-600">{me.visitDays.length ? <>Last 30 days: {me.visitDays.map((v) => `${new Date(`${v.day}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}: ${v.visits}`).join(' · ')}</> : 'No clicks in the last 30 days.'}</p>
         <p className="text-xs text-ink-600">We count one click a day per browser, and leave out known bots.</p>
-        {!me.sales.length ? <p className="mt-4 text-sm text-ink-600">No sales yet. A sale shows here once the customer has paid.</p> :
-          <ul className="mt-4 text-sm">{me.sales.map((s, i) => <li key={i} className="border-t border-line py-2"><strong>{s.item}</strong><span className="block text-ink-600">{new Date(s.received_at).toLocaleDateString()} · sale {cash(s.sale, s.currency)} · commission {s.commission == null ? 'being worked out' : cash(s.commission, s.currency)} · {LABEL[s.status]}{s.paid_at ? ` on ${new Date(s.paid_at).toLocaleDateString()}` : ''}</span></li>)}</ul>}
       </section>
       <AffiliateLinks code={me.code} products={me.products} country={me.country} mine={me} />
     </div>

@@ -65,7 +65,9 @@ export class AdminController {
         (SELECT count(*) FROM affiliate_programmes WHERE status IN ('approved','integrated')) networks_registered,
         (SELECT count(*) FROM programme_applications WHERE status IN ('submitted','pending','awaiting_owner')) pending_approvals,
         (SELECT count(DISTINCT merchant_id) FROM offers WHERE status='active' AND NOT is_synthetic) active_merchants,
-        (SELECT value FROM system_settings WHERE key='emergency_pause') emergency_pause`)).rows[0];
+        (SELECT value FROM system_settings WHERE key='emergency_pause') emergency_pause,
+        (SELECT count(*) FROM affiliate_accounts) our_affiliates,
+        (SELECT coalesce(json_object_agg(c, n), '{}') FROM (SELECT trim(currency_code) c, sum(commission)::float n FROM affiliate_sales WHERE status='due' AND commission > 0 GROUP BY 1) t) affiliates_due`)).rows[0];
     const topCountries = (await this.db.query(`SELECT o.country_code, count(*) clicks FROM affiliate_clicks k JOIN offers o ON o.id=k.offer_id WHERE k.clicked_at >= $1 GROUP BY 1 ORDER BY 2 DESC LIMIT 5`, [monthStart])).rows;
     const topProducts = (await this.db.query(`SELECT p.title, count(*) clicks FROM affiliate_clicks k JOIN offers o ON o.id=k.offer_id JOIN products p ON p.id=o.product_id WHERE k.clicked_at >= $1 GROUP BY 1 ORDER BY 2 DESC LIMIT 5`, [monthStart])).rows;
     return {
@@ -73,6 +75,7 @@ export class AdminController {
       catalogue, finance: { today, monthToDate: month },
       traffic: { today: trafficToday, monthToDate: trafficMonth },
       partners: { networksRegistered: Number(x.networks_registered), pendingApprovals: Number(x.pending_approvals), activeMerchants: Number(x.active_merchants) },
+      affiliates: { joined: Number(x.our_affiliates), due: x.affiliates_due }, // people who joined our own programme
       agents, ownerActions: { outstanding: ownerActions.outstanding },
       topCountries, topProducts,
     };

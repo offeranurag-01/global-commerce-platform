@@ -181,3 +181,63 @@ describe('results and admin', () => {
     expect(Number((await db.query(`SELECT count(*) n FROM affiliate_sales WHERE affiliate_id=$1`, [a.id])).rows[0].n)).toBe(before);
   });
 });
+
+describe('affiliate sign-up and sign-in on the account pages (owner 24 Dec 2026)', () => {
+  const PW = 'a long enough password'; const BINA = 'bina@creators.test';
+  const lastCode = (to: string) => { const all = sent.filter((x) => x.to === to && /code is: \d{6}/.test(x.text)); return all[all.length - 1].text.match(/code is: (\d{6})/)[1]; };
+  const cookieOf = (r: any) => (r.headers['set-cookie'] as string[]).find((c) => c.startsWith('bsid='))!.split(';')[0]!;
+  const form = (over: Record<string, unknown> = {}) => ({ name: 'Bina [x](https://spam.test) Blogger', email: BINA, password: PW, country: 'IN', registeringAs: 'affiliate', affiliateChannel: 'Blog', acceptAffiliateTerms: true, affiliateTermsVersion: core.AFFILIATE_TERMS.version, ...over });
+  const signUp = async (over: Record<string, unknown> = {}) => { const f = form(over); const r = await request(http).post('/account/signup').send(f).expect(200);
+    return request(http).post('/account/signup/verify').send({ challengeId: r.body.challengeId, code: lastCode(f.email as string) }).expect(200); };
+  const signIn = async (email: string) => { const r = await request(http).post('/account/login').send({ email, password: PW }).expect(200);
+    return request(http).post('/account/login/verify').send({ challengeId: r.body.challengeId, code: lastCode(email) }).expect(200); };
+  let bina = '';
+
+  it('needs the affiliate terms; no affiliate exists before the emailed code; then the panel opens', async () => {
+    await request(http).post('/account/signup').send(form({ acceptAffiliateTerms: false })).expect(400);
+    await request(http).post('/account/signup').send(form({ affiliateTermsVersion: 'old' })).expect(400);
+    await request(http).post('/account/signup').send(form({ email: 'unproved@creators.test' })).expect(200);
+    expect((await db.query(`SELECT 1 FROM affiliate_accounts WHERE email='unproved@creators.test'`)).rowCount).toBe(0);
+    const v = await signUp(); expect(v.body.next).toBe('/affiliates/me');
+    const mine = (await request(http).get('/affiliates/mine').set('Cookie', cookieOf(v)).expect(200)).body;
+    expect(mine).toMatchObject({ isAffiliate: true, email: BINA, status: 'active', visits: 0, sales: [], totals: [] });
+    expect(mine.name).not.toMatch(/https?:|\[|\]/); expect(mine).not.toHaveProperty('stats_token'); bina = mine.code;
+    expect(sent.some((x) => x.to === BINA && x.text.includes(bina))).toBe(true);
+  });
+  it('signs in later to the same panel; signed out or a plain customer sees no results and can join with one click', async () => {
+    const back = await signIn(BINA); expect(back.body.next).toBe('/affiliates/me');
+    expect((await request(http).get('/affiliates/mine').set('Cookie', cookieOf(back)).expect(200)).body.code).toBe(bina);
+    await request(http).get('/affiliates/mine').expect(401); await request(http).post('/affiliates/mine').send({ acceptTerms: true, termsVersion: core.AFFILIATE_TERMS.version }).expect(401);
+    const plain = cookieOf(await signUp({ email: 'shopper@creators.test', name: 'Plain Shopper', registeringAs: 'customer' }));
+    expect((await request(http).get('/affiliates/mine').set('Cookie', plain).expect(200)).body).toEqual({ isAffiliate: false, email: 'shopper@creators.test' });
+    await request(http).post('/affiliates/mine').set('Cookie', plain).send({ acceptTerms: false }).expect(400);
+    expect((await request(http).post('/affiliates/mine').set('Cookie', plain).send({ acceptTerms: true, termsVersion: core.AFFILIATE_TERMS.version }).expect(200)).body).toMatchObject({ isAffiliate: true, name: 'Plain Shopper' });
+  });
+  it('someone who joined with the form keeps their code and sales, and stays removed, when they add a password', async () => {
+    const v = await signUp({ email: 'meera@creators.test', name: 'Meera Creator' });
+    const mine = (await request(http).get('/affiliates/mine').set('Cookie', cookieOf(v)).expect(200)).body;
+    expect(mine).toMatchObject({ code, status: 'removed' }); expect(mine.sales.length).toBeGreaterThan(2);
+    const paid = mine.sales.find((s: any) => s.status === 'paid'); expect(paid.payout_reference).toBe('PAY-1');
+    const wait = mine.sales.find((s: any) => s.status === 'waiting'); if (wait) expect(new Date(wait.due_on).getTime() - new Date(wait.received_at).getTime()).toBe(core.AFFILIATE_HOLD_DAYS * 86400_000);
+    expect(mine.totals.every((t: any) => t.sale > 0)).toBe(true);
+  });
+  it('admin: what to pay now per affiliate, one payment for all of it, and the payment history on both sides', async () => {
+    const rec = (reference: string, amount: number) => request(http).post('/admin/affiliates/sales').set(auth).send({ code: bina, item: 'Jade plant', amount, reference, receivedOn: '2026-01-05' }).expect(201);
+    await rec('UPI-A1', 1000); await rec('UPI-A2', 500);
+    await matureAffiliateSales(db, new Date());
+    const before = (await request(http).get('/admin/affiliates').set(auth).expect(200)).body;
+    const t = before.toPay.find((x: any) => x.code === bina); expect(t).toMatchObject({ email: BINA, currency: 'INR', sales: 2, amount: 75 });
+    expect(before.accounts.find((a: any) => a.code === bina).has_login).toBe(true);
+    const ov = (await request(http).get('/admin/overview').set(auth).expect(200)).body.affiliates; expect(ov.joined).toBe(before.counts.total); expect(ov.due.INR).toBeGreaterThanOrEqual(75);
+    const pay = (over: Record<string, unknown> = {}) => request(http).post(`/admin/affiliates/${t.id}/payout`).set(auth).send({ currency: 'INR', amount: 75, reference: 'NEFT-9', ...over });
+    await request(http).post(`/admin/affiliates/${t.id}/payout`).send({ currency: 'INR', amount: 75, reference: 'NEFT-9' }).expect(401);
+    await pay({ amount: 70 }).expect(400); await pay({ reference: '' }).expect(400); await pay({ currency: 'USD' }).expect(400);
+    expect((await db.query(`SELECT count(*)::int n FROM affiliate_sales WHERE payout_reference='NEFT-9'`)).rows[0].n).toBe(0); // a wrong amount changes nothing
+    await pay().expect(200); await pay().expect(400);
+    const after = (await request(http).get('/admin/affiliates').set(auth).expect(200)).body;
+    expect(after.toPay.some((x: any) => x.code === bina)).toBe(false);
+    expect(after.payouts[0]).toMatchObject({ code: bina, currency: 'INR', amount: 75, sales: 2, reference: 'NEFT-9' }); expect(after.payouts[0].paid_at).toBeTruthy();
+    const mine = (await request(http).get('/affiliates/mine').set('Cookie', cookieOf(await signIn(BINA))).expect(200)).body;
+    expect(mine.totals).toEqual([{ currency: 'INR', status: 'paid', sales: 2, sale: 1500, commission: 75 }]);
+  });
+});
