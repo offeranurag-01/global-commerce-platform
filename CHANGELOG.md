@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — 24 Dec 2026 — 1 January launch: top bar and launch post (owner approved "100 requirements")
+Migration 0094: the launch post for the Facebook Page and Instagram, approved and scheduled for 1 Jan 2027 05:00 UTC (10:30 AM IST); A33 publishes it at its next hourly run (about 11:00 AM IST). Cancel in Admin → Marketing if plans change.
+- After Christmas ends (26 Dec 08:00 UTC) the top bar says "Tell us one thing your business needs to buy. We search free →" and links to /rfq/new (utm_campaign=launch-100), instead of "New Year 2027 picks".
+- Launch picture served at /launch/launch-1080x1350.png (for LinkedIn) and /launch/launch-100-1080x1350.jpg (JPEG for Instagram).
+
 ## Unreleased — 24 Dec 2026 — Daily report fixes (owner: "Check" on the 23 Dec report)
 Migration 0093: seeds the Admin market list `demand_focus` with the owner's 23 Dec list (rice, spices, fresh vegetables and fruit, FMCG packaged food, halal buffalo meat, hair care, beauty, ayurvedic wellness, machinery, steel, cotton/textiles, pharma, plastics/packaging, paper, moringa/vegetable powders) only if none is set; `business_targets.monthly_revenue_usd` = 0 (December $5,000 target closed); new `gmv_target_2027_01` = 300,000.
 - `demandTopics(db, limit, scope)`: scope 'business' (A20, A37, A05, A30, the TEAM CHAIN report line) takes only business RFQs, products named in buyers' replies and the market list. Shop searches, find-it requests, CJ gaps and A63 trend keywords stay in scope 'all' (A25 guides, A20 shop turn). In both, our own side (BuySense, our suppliers and registered supplier companies, Matest Labs) is never a demand topic.

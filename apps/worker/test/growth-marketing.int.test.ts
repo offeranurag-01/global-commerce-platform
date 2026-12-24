@@ -85,7 +85,7 @@ describe('marketing agents', () => {
     await db.query(`UPDATE system_settings SET value='false' WHERE key='social_auto_publish'`);
     const r = await run('A30');
     expect(r.drafted).toBeGreaterThanOrEqual(3);
-    const post = (await db.query(`SELECT id, content, disclosure_included FROM social_posts WHERE platform='facebook' ORDER BY created_at LIMIT 1`)).rows[0];
+    const post = (await db.query(`SELECT id, content, disclosure_included FROM social_posts WHERE platform='facebook' AND created_by='A30' ORDER BY created_at LIMIT 1`)).rows[0];
     expect(post.disclosure_included).toBe(true);
     expect(post.content.text).toMatch(/#ad/);
     expect(post.content.link).toMatch(/^https:\/\/buysense\.test\/p\/.+utm_source=facebook/);
