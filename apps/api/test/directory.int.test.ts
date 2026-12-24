@@ -142,4 +142,36 @@ describe('admin directory (owner 18 Dec 2026)', () => {
     expect((await request(http).get(`/admin/directory/customers/${encodeURIComponent('ann@buyer.test')}`).set(auth).expect(200)).body.action).toBeNull();
     expect((await db.query(`SELECT count(*)::int n FROM audit_logs WHERE action LIKE 'directory_%' AND action <> 'directory_export'`)).rows[0].n).toBeGreaterThanOrEqual(4);
   });
+
+  it('evening agent report: one line per agent, numbers only, no-result agents first (owner 24 Dec 2026)', async () => {
+    const codes = (await db.query(`SELECT code FROM agent_definitions WHERE enabled AND NOT paused AND state NOT IN ('disabled','waiting_dependency') ORDER BY code LIMIT 3`)).rows.map((r: { code: string }) => r.code);
+    expect(codes.length).toBe(3);
+    const [good, empty, broken] = codes;
+    await db.query(`INSERT INTO agent_runs (agent_code, trigger, status, finished_at, summary) VALUES
+      ($1,'schedule','succeeded',now(),'{"emailsSent":4,"durationMs":900,"remaining":12,"to":"x@y.test"}'),
+      ($1,'schedule','succeeded',now(),'{"emailsSent":3}'),
+      ($2,'schedule','succeeded',now(),'{"emailsSent":0}'),
+      ($3,'schedule','failed',now(),'{}')`, [good, empty, broken]);
+    await db.query(`UPDATE agent_runs SET error='SMTP 550 for buyer@shop.test at https://x.test/a?token=abc' WHERE agent_code=$1 AND status='failed'`, [broken]);
+    const r = (await request(http).get('/admin/agents/evening-report').set(auth).expect(200)).body;
+    const by = Object.fromEntries(r.agents.map((a: { code: string }) => [a.code, a]));
+    expect(by[good]).toMatchObject({ status: 'result', runs24: 2, results: { emailsSent: 7 }, backlog: { remaining: 12 } });
+    expect(by[good].results.durationMs).toBeUndefined();
+    expect(by[empty].status).toBe('no_result');
+    expect(by[broken]).toMatchObject({ status: 'failing', fails24: 1 });
+    expect(by[broken].lastError).not.toContain('buyer@shop.test'); expect(by[broken].lastError).not.toContain('abc');
+    expect(JSON.stringify(r)).not.toContain('x@y.test');
+    const order = r.agents.map((a: { status: string }) => a.status);
+    expect(order.indexOf('failing')).toBeLessThan(order.indexOf('result'));
+    expect(r.agents.length).toBe(Number((await db.query(`SELECT count(*)::int n FROM agent_definitions`)).rows[0].n));
+    await request(http).get('/admin/agents/evening-report').expect(401);
+  });
+
+  it('campaign visits by tag and source (24 Dec 2026)', async () => {
+    await db.query(`INSERT INTO page_views_campaign_daily (day, campaign, source, path, views) VALUES (current_date,'c01-beat-my-quotation','instagram','/rfq/new',2),
+      (current_date,'c01-beat-my-quotation','facebook','/rfq/new',1), (current_date - 30,'c48-emergency-supplier','facebook','/rfq/new',5)`);
+    const r = (await request(http).get('/admin/campaign-visits?days=7').set(auth).expect(200)).body;
+    expect(r.rows.map((x: { campaign: string; source: string; views: number }) => [x.campaign, x.source, x.views])).toEqual([['c01-beat-my-quotation', 'instagram', 2], ['c01-beat-my-quotation', 'facebook', 1]]);
+    await request(http).get('/admin/campaign-visits').expect(401);
+  });
 });

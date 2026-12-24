@@ -20,12 +20,26 @@ export function sourceOf(url, referer, host) {
 
 import { alignedEvery } from './aligned.mjs';
 
+/** The link's utm_campaign tag, cleaned to [a-z0-9_.-] and 60 characters, or null. */
+export function campaignOf(url) {
+  const c = (url.searchParams.get('utm_campaign') ?? '').toLowerCase().replace(/[^a-z0-9_.-]/g, '').slice(0, 60);
+  return c || null;
+}
+
 // 24 Dec: counts are written on the quarter hours (30 s after :00/:15/:30/:45, with the agents' window) instead of every
 // minute, so a visit no longer wakes the database on its own. PAGEVIEW_FLUSH_MINUTES changes it; the buffer is also
 // written at shutdown, so a deploy loses nothing.
 export function pageViewCounter(db, { host = 'buysense.online', flushMs = Math.max(1, Number(process.env.PAGEVIEW_FLUSH_MINUTES ?? 15)) * 60_000, offsetMs = 30_000 } = {}) {
-  let buf = new Map();
+  let buf = new Map(); let camp = new Map();
   const flush = async () => {
+    // 24 Dec 2026: visits from tagged links, by campaign and source, for the owner's 75 campaigns.
+    const crow = [...camp.entries()]; camp = new Map();
+    for (const [k, views] of crow) {
+      const [day, campaign, source, path] = JSON.parse(k);
+      await db.query(`INSERT INTO page_views_campaign_daily (day, campaign, source, path, views) VALUES ($1,$2,$3,$4,$5)
+          ON CONFLICT (day, campaign, source, path) DO UPDATE SET views = page_views_campaign_daily.views + EXCLUDED.views`, [day, campaign, source, path, views])
+        .catch((e) => console.error('[pageviews]', e.message));
+    }
     if (!buf.size) return;
     const rows = [...buf.entries()]; buf = new Map();
     for (const [k, views] of rows) {
@@ -45,6 +59,8 @@ export function pageViewCounter(db, { host = 'buysense.online', flushMs = Math.m
         const country = String(req.get('cf-ipcountry') ?? req.get('x-country-code') ?? '').toUpperCase().slice(0, 2);
         const k = JSON.stringify([new Date().toISOString().slice(0, 10), path, sourceOf(url, req.get('referer'), host), /^[A-Z]{2}$/.test(country) ? country : '']);
         buf.set(k, (buf.get(k) ?? 0) + 1);
+        const c = campaignOf(url);
+        if (c) { const ck = JSON.stringify([JSON.parse(k)[0], c, JSON.parse(k)[2], path]); camp.set(ck, (camp.get(ck) ?? 0) + 1); }
       }
     } catch { /* never block a page for counting */ }
     next();
