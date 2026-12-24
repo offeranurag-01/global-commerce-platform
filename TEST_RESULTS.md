@@ -1,5 +1,9 @@
 # Test results
 
+## 24 Dec 2026 — D22l address checks, food pitch, focus countries
+- apps/worker/test/d22l-address-pitch-focus.int.test.ts: 7/7 (placeholder, image, hash, role and disposable addresses rejected, real boxes kept; "not monitored" = auto-reply; food importer gets the food pitch with CIN and DPIIT; non-food company gets its own trade; stated need still leads; focus list used 2 turns in 3 in IN, not in NG or with an empty list).
+- Worker suite: 309/309 passed (53 files). Live not yet verified.
+
 ## 24 Dec 2026 — Buyer emails follow the evidence (D22k)
 - apps/worker/test/d22k-proven-first.int.test.ts 5/5: guard halves general first emails at 4% bounces and pauses them at 6% (proven leads still go); asked-now leads take 12 of 24 slots in one country, general goes to another country; opt-outs within 2 minutes counted apart; while the US is held a working country is crawled before US companies and refills read 6 pages instead of 3.
 - apps/worker/test/buyer-need-split.int.test.ts updated: proven first (4 of 6), general the rest.
