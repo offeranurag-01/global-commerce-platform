@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased — 24 Dec 2026 — First post, first real visitor, first sale for every affiliate (owner: "Track each stage independently") (S18.1a)
+Migration 0107.
+- The affiliate panel shows four first steps (link copied, post published, real visitor, sale) and what comes next. The affiliate pastes the link of their post; it can be changed until Admin has checked it.
+- Posts ready to copy: 2 reels, 4 posters and captions with the affiliate's own link and the disclosure.
+- A real visitor scrolled, tapped, typed or stayed 5 seconds. Known bots, the affiliate's own browser or sign-in, and browsers that opened Admin → Affiliates are left out. Never more than the clicks.
+- Admin → Affiliates counts each stage on its own, shows what each affiliate needs next, and has "I saw this post, it is live" or "clear it".
+
+## Unreleased — 24 Dec 2026 — "Our products" instead of studio names (owner: "insted of company name just write our products", "same for vegetable powder etc") (S18.1a)
+No migration.
+- /our-products, /affiliates, the affiliate panel, the affiliate terms (version 2026-12-24d) and the affiliate email no longer name a studio, maker or supplier. The heading is "Our products", with the kind of product under it. The seller's legal name stays in the Amazon.in note and the footer.
+- Product addresses, prices, photos, order messages and commissions are unchanged. A test fails if a name comes back.
+
 ## Unreleased — 24 Dec 2026 — Two reels a day on Facebook and Instagram (owner: "make reels and post twice a day") (S17.4)
 Migration 0105 (the first two reels, 24 Dec at 7 PM and 9 PM IST: creators for 1 January, affiliates). Migration 0106 (14 more, two different services a day, 25 to 31 Dec at 5 PM and 9 PM IST).
 - The videos have a Hinglish voiceover (Kokoro, open source, Apache 2.0), captions, and music made for them. They are served from /reels.

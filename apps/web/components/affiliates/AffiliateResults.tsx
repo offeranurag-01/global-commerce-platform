@@ -3,9 +3,10 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { AFFILIATE_TERMS } from '@gacp/core';
 import { formFetch } from '@/lib/form-errors';
+import { AffiliateSteps, rememberOwnCode, sendProgress, type AffiliateProgress } from './AffiliateSteps';
 import { AffiliateLinks, type AffiliateEarnings } from './AffiliateLinks';
 
-interface Me extends AffiliateEarnings { name: string; code: string; status: string; joined: string; visits: number; visitDays: { day: string; visits: number }[];
+interface Me extends AffiliateEarnings { name: string; code: string; status: string; joined: string; visits: number; progress: AffiliateProgress; visitDays: { day: string; visits: number }[];
   sales: { item: string; sale: number; commission: number | null; currency: string; status: string; received_at: string; due_on: string; paid_at: string | null; payout_reference: string | null }[];
   totals: { currency: string; status: string; sales: number; sale: number; commission: number }[] }
 type State = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'signedOut' } | { kind: 'notJoined'; email: string } | { kind: 'ok'; me: Me };
@@ -25,7 +26,7 @@ export function AffiliateResults() {
       const d = await r.json().catch(() => null);
       if (!token && r.status === 401) return setS({ kind: 'signedOut' });
       if (!r.ok || !d) return setS({ kind: 'error', message: d?.message ?? GONE });
-      setS(!token && !d.isAffiliate ? { kind: 'notJoined', email: d.email } : { kind: 'ok', me: d });
+      setS(!token && !d.isAffiliate ? { kind: 'notJoined', email: d.email } : { kind: 'ok', me: d }); if (d.code) rememberOwnCode(d.code);
     } catch { setS({ kind: 'error', message: GONE }); }
   }, []);
   useEffect(() => { void load(); }, [load]);
@@ -36,7 +37,7 @@ export function AffiliateResults() {
       <div className="flex flex-wrap gap-3"><Link href="/account/login?as=affiliate" className="btn-primary">Sign in</Link><Link href="/account/signup?as=affiliate" className="btn-ghost">Join as an affiliate</Link></div>
       <p className="text-sm text-ink-600">Joined earlier without a password? Create an account with the same email. Your code and results stay the same.</p></div>);
   if (s.kind === 'notJoined') return <JoinSignedIn email={s.email} onJoined={load} />;
-  return <Panel me={s.me} />;
+  return <Panel me={s.me} onChange={load} />;
 }
 
 function JoinSignedIn({ email, onJoined }: { email: string; onJoined: () => Promise<void> }) {
@@ -59,12 +60,13 @@ function JoinSignedIn({ email, onJoined }: { email: string; onJoined: () => Prom
   );
 }
 
-function Panel({ me }: { me: Me }) {
+const panelToken = () => new URLSearchParams(location.hash.slice(1)).get('t');
+function Panel({ me, onChange }: { me: Me; onChange: () => Promise<void> }) {
   const currencies = [...new Set(me.totals.map((t) => t.currency))];
   const sum = (key: 'sales' | 'sale' | 'commission', c?: string, status?: string) => me.totals.filter((t) => (!c || t.currency === c) && (!status || t.status === status)).reduce((n, t) => n + t[key], 0);
   const amounts = (key: 'sale' | 'commission', status?: string) => currencies.map((c) => [c, sum(key, c, status)] as const).filter(([, n]) => n > 0).map(([c, n]) => cash(n, c)).join(' + ') || '0';
   const tiles: [string, string | number, string][] = [
-    ['Clicks', me.visits, 'on your links'], ['Sales', sum('sales'), currencies.length ? `worth ${amounts('sale')}` : 'paid by customers'],
+    ['Clicks', me.visits, `on your links, ${me.progress.realVisitors} by real visitors`], ['Sales', sum('sales'), currencies.length ? `worth ${amounts('sale')}` : 'paid by customers'],
     ['Earned to date', amounts('commission'), 'all your commission'], ['In the 30-day wait', amounts('commission', 'waiting'), 'not payable yet'],
     ['Due to you', amounts('commission', 'due'), 'waiting for our payment'], ['Paid to you', amounts('commission', 'paid'), 'already sent']];
   const status = (s: Me['sales'][number]) => s.status === 'paid' && s.paid_at ? `Paid on ${day(s.paid_at)}, ref ${s.payout_reference}` : s.status === 'due' ? 'Due, waiting for our payment' : s.status === 'void' ? 'Cancelled' : `Due after ${day(s.due_on)}`;
@@ -77,6 +79,7 @@ function Panel({ me }: { me: Me }) {
         <dl className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-3">{tiles.map(([k, v, note]) => (
           <div key={k} className="card py-4"><dt className="text-sm text-ink-600">{k}</dt><dd className="tabular mt-1 text-xl font-bold">{v}<span className="block text-xs font-normal text-ink-600">{note}</span></dd></div>))}</dl>
       </section>
+      {me.status === 'active' && <AffiliateSteps code={me.code} progress={me.progress} sales={sum('sales')} token={panelToken()} onChange={onChange} />}
       <section className="card">
         <h2 className="text-lg">Your sales</h2>
         {!me.sales.length ? <p className="mt-2 text-sm text-ink-600">No sales yet. A sale shows here once the customer has paid.</p> :
@@ -86,9 +89,9 @@ function Panel({ me }: { me: Me }) {
               <td className="tabular py-2 pr-3">{s.commission == null ? 'being worked out' : cash(s.commission, s.currency)}</td><td className="py-2">{status(s)}</td></tr>)}</tbody></table></div>}
         <h2 className="mt-6 text-lg">Your clicks</h2>
         <p className="mt-1 text-sm text-ink-600">{me.visitDays.length ? <>Last 30 days: {me.visitDays.map((v) => `${new Date(`${v.day}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}: ${v.visits}`).join(' · ')}</> : 'No clicks in the last 30 days.'}</p>
-        <p className="text-xs text-ink-600">We count one click a day per browser, and leave out known bots.</p>
+        <p className="text-xs text-ink-600">We count one click a day per browser, and leave out known bots. A real visitor is someone who scrolled, tapped or stayed on the page for 5 seconds; your own visits don&apos;t count.</p>
       </section>
-      <AffiliateLinks code={me.code} products={me.products} country={me.country} mine={me} />
+      <AffiliateLinks code={me.code} products={me.products} country={me.country} mine={me} onShare={() => { if (!me.progress.copiedAt) void sendProgress({ copied: true }, panelToken()); }} />
     </div>
   );
 }

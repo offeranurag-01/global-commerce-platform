@@ -6,7 +6,7 @@ import { AffiliateJoin } from '@/components/affiliates/AffiliateJoin';
 import type { AffiliateProduct } from '@/components/affiliates/AffiliateLinks';
 import { api, market } from '@/lib/api';
 
-export const metadata = { title: 'Affiliate programme: free to join', description: 'Join the BuySense affiliate programme free. Share links to items we sell ourselves and to Petite Forest Studio bonsai and terrariums, and earn a commission on sales.', alternates: { canonical: '/affiliates' } };
+export const metadata = { title: 'Affiliate programme: free to join', description: 'Join the BuySense affiliate programme free. Share links to our products, from bonsai and terrariums to powders and gifts, and earn a commission on sales.', alternates: { canonical: '/affiliates' } };
 export const dynamic = 'force-dynamic';
 
 type List = { country: string; products: AffiliateProduct[] };
