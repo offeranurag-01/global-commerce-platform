@@ -30,7 +30,7 @@ beforeAll(async () => {
 });
 afterAll(async () => { await db?.end(); });
 
-describe('buyer leads by proof of need, 50/50 first emails (owner 23 Dec)', () => {
+describe('buyer leads by proof of need: proven first since D22k, general gets the rest (owner 23 Dec)', () => {
   it('half of the day goes to proven leads; what they cannot fill goes to general', () => {
     expect(provenShare(0, 0, 10)).toBe(5);
     expect(provenShare(5, 0, 10)).toBe(3);   // 15 for the day so far: 8 proven, 2 already sent, so 3 more
@@ -56,18 +56,19 @@ describe('buyer leads by proof of need, 50/50 first emails (owner 23 Dec)', () =
     for (let i = 0; i < 8; i++) await add(`general${i}.com`, i % 2 ? 'IN' : 'US', 'general');
     const r = await buyerOutreach(ctx(new Date('2026-12-23T22:50:00Z')), { discover: false }) as any;
     expect(r.sent).toBe(6);
-    expect(r.provenFirst).toBe(3); expect(r.generalFirst).toBe(3);
+    // D22k: proven leads first (all 4), general gets the 2 slots left.
+    expect(r.provenFirst).toBe(4); expect(r.generalFirst).toBe(2);
     const firsts = (await db.query(`SELECT b.need_level, b.country_code, l.campaign, l.subject FROM outreach_log l JOIN buyer_prospects b ON b.id=l.buyer_prospect_id WHERE l.step=0 ORDER BY l.sent_at`)).rows;
-    expect(firsts.map((x) => x.need_level)).toEqual(['asked', 'general', 'asked', 'general', 'asked', 'general']);
+    expect(firsts.map((x) => x.need_level)).toEqual(['asked', 'general', 'asked', 'general', 'asked', 'asked']);
     expect(new Set(firsts.filter((x) => x.need_level === 'general').map((x) => x.country_code)).size).toBe(2); // countries in turn
     expect(firsts.filter((x) => x.need_level === 'asked').every((x) => x.campaign === 'asked' && /requirement/.test(x.subject))).toBe(true);
     const mail = sent.find((m) => /requirement/.test(m.subject));
     expect(emailPlainText(mail.text ?? '')).toMatch(/notices\.example\.test/);
 
-    // Next day: only 1 proven lead left, so the other 5 slots go to general (nothing lost).
+    // Next day: no proven lead left, so all 6 slots go to general (nothing lost).
     await db.query(`UPDATE outreach_log SET sent_at = sent_at - interval '1 day'`);
     const r2 = await buyerOutreach(ctx(new Date('2026-12-24T22:50:00Z')), { discover: false }) as any;
-    expect(r2.provenFirst).toBe(1); expect(r2.generalFirst).toBe(5); expect(r2.sent).toBe(6);
+    expect(r2.provenFirst).toBe(0); expect(r2.generalFirst).toBe(6); expect(r2.sent).toBe(6);
 
     const st = await needLevelStats(db, new Date(Date.now() - 86_400_000), new Date(Date.now() + 60_000));
     expect(st.line).toContain('14. Buyer leads by proof of need');

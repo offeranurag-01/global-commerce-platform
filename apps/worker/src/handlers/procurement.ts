@@ -205,7 +205,7 @@ export async function procurementReport(db: pg.Pool, p: { from: Date; to: Date }
   const gmvMonth = await gmvTotals(db, monthStart, p.to);
   // Buyer-email campaigns (daily tactics): shown with the experiments so they are judged the same way.
   const campaigns = await buyerCampaignStats(db).catch(() => []);
-  const campaignText = campaigns.length ? ` Email campaigns: ${campaigns.map((c) => `${c.campaign} (${c.sent} sent to ${c.prospects} companies, ${c.replies} replies, ${c.stops} opt-outs, ${c.rfqs} RFQs)`).join('; ')}.` : '';
+  const campaignText = campaigns.length ? ` Email campaigns: ${campaigns.map((c) => `${c.campaign} (${c.sent} sent to ${c.prospects} companies, ${c.replies} replies, ${c.stops} opt-outs${c.quickStops ? `, ${c.quickStops} of them within 2 minutes of our email, likely link scanners` : ''}, ${c.rfqs} RFQs)`).join('; ')}.` : '';
   // 21 Dec (GMV thread): contact discovery is the bottleneck, so the two pipeline numbers are reported every day.
   const crawl = (await db.query(`SELECT count(*) FILTER (WHERE checked_at >= $1 AND checked_at < $2)::int crawled, count(*) FILTER (WHERE checked_at >= $1 AND checked_at < $2 AND status='found')::int found,
       count(*) FILTER (WHERE checked_at IS NOT NULL)::int crawled_all, count(*) FILTER (WHERE status='found')::int found_all, count(*) FILTER (WHERE status='queued')::int queued FROM company_candidates`, [p.from, p.to])).rows[0];

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — 24 Dec 2026 — D22k buyer emails follow the evidence (coordinator on the 23 Dec report)
+No migration.
+- "Asked now" and "won a contract" leads now come FIRST for automatic first emails and may take every slot; general companies get what is left. This replaces the 23 Dec 50/50 split (owner's card needed). In one country these leads may take up to half the day's cap (general stays at a quarter): 50 of 328 waiting asked-now leads were sent on 23 Dec, almost exactly the 51 per-country limit.
+- Bounce guard, re-checked on every run over the last 7 days: general first emails are halved above 3% bounces and paused above 5%, and back to full below 3%. Proven leads, follow-ups and replies are not cut. A37's result shows `generalBounceGuard`.
+- The daily report's campaign line separates link opt-outs that came within 2 minutes of our email (likely company link scanners) from the rest. They stay suppressed either way.
+- Crawler: countries on a holiday hold (US until 2 Jan) are crawled after the working countries, and each Wikidata refill reads twice the pages while a hold is on (23 Dec: 82% of the search was US).
+
 ## Unreleased — 24 Dec 2026 — Shop checkout opens in Singapore and Canada (owner: "Singapore canada .. go ahead")
 Migration 0092: `countries.direct_sales_enabled` on for SG and CA, with an audit row each.
 - New `syncCountryOffers()` (packages/db/src/country-offers.ts), run at the start of every A15 run: for each opened country (never US or India), one USD offer per top own product (60 by views), from the supplier's real freight quote to that country and the same margin rule as the US offer. Delivery estimate and ships-from on each offer. No offer when the supplier has no rate, the margin fails, or the price would be above 1.5x the US price (`COUNTRY_OFFER_MAX_PRICE_RATIO`). At most 24 quotes a run; re-quoted after 20 h; 48 h freshness. Supplier cost and stock follow the US offer every run; the country offer closes when the US one does, or when the owner switches the country off. US offers and prices unchanged.
