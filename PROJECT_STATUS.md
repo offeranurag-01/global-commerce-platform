@@ -1,5 +1,8 @@
 # Project status
 
+## 24 Dec 2026 — commission details private (no migration)
+- Public pages and APIs say only that a commission is paid on sales; rates and per-item estimates come from POST /affiliates/me after joining. AFFILIATE_RATES and the commission functions must not be imported in apps/web.
+
 ## 24 Dec 2026 — 75 permanent marketing campaigns (migration 0099)
 - Register, daily A01 audit, A60 report section, campaign tags on supplier and consultant sign-ups. Not verified live until merged and deployed. The site does not start new campaigns by itself: agents keep their existing duties, and the project's campaign thread schedules the rest. Not built: file or photo upload on the quote form (campaigns 19, 49, 50), group orders, auctions, voice input. No Admin page yet (API only). Next free migration: 0100 (0098 is the campaign posts).
 

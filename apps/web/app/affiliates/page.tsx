@@ -6,7 +6,7 @@ import { AffiliateJoin } from '@/components/affiliates/AffiliateJoin';
 import type { AffiliateProduct } from '@/components/affiliates/AffiliateLinks';
 import { api, market } from '@/lib/api';
 
-export const metadata = { title: 'Affiliate programme: earn half of our margin', description: 'Join the BuySense affiliate programme free. Share links to items we sell ourselves and earn half of our margin, or 5% on Petite Forest Studio bonsai and terrariums.', alternates: { canonical: '/affiliates' } };
+export const metadata = { title: 'Affiliate programme: free to join', description: 'Join the BuySense affiliate programme free. Share links to items we sell ourselves and to Petite Forest Studio bonsai and terrariums, and earn a commission on sales.', alternates: { canonical: '/affiliates' } };
 export const dynamic = 'force-dynamic';
 
 type List = { country: string; products: AffiliateProduct[] };
@@ -14,12 +14,14 @@ export default async function AffiliatesPage() {
   const country = await market();
   let list = await api<List>(`/affiliates/products?country=${country}`, { revalidate: 900 }).catch(() => null);
   if (!list?.products.length && country !== 'US') list = await api<List>('/affiliates/products?country=US', { revalidate: 900 }).catch(() => null);
+  // Only public fields go to the browser: what an item earns is for people who joined.
+  const products = (list?.products ?? []).map(({ slug, title, price, currency }) => ({ slug, title, price, currency }));
   return (
     <>
       <EngagedView step="affiliate_page_engaged" />
-      <PageHero title="Earn as a BuySense affiliate" lead="Share a link to our products. When someone buys, you get half of our margin, or 5% of the price on Petite Forest Studio bonsai and terrariums. Joining is free and your link works at once." />
+      <PageHero title="Earn as a BuySense affiliate" lead="Share a link to our products. When someone buys, you earn a commission. Joining is free, your link works at once, and you see your commission details as soon as you join." />
       <div className="container-page grid gap-8 py-10 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <AffiliateJoin products={list?.products ?? []} country={list?.country ?? 'US'} />
+        <AffiliateJoin products={products} country={list?.country ?? 'US'} />
         <aside className="space-y-3 text-sm text-ink-700">
           {[['Free, no targets', 'You earn only when someone buys. We promise no earnings.'], ['30 days', 'Your link is remembered in the visitor’s browser for 30 days.'], ['Paid from real sales', 'A commission becomes due 30 days after the customer paid, if the order was not refunded. Our founder approves each payout.'], ['Only our own items', 'Products sold by other stores, such as Amazon, do not earn. We cannot share commission from those stores.'], ['Be open about it', 'Say next to your link that it is an affiliate link or an ad.']].map(([h, x]) => (
             <div key={h} className="panel flex gap-3"><Icon name="check" size={18} className="mt-0.5 text-teal-700" /><span><strong className="block text-ink-900">{h}</strong>{x}</span></div>

@@ -9,7 +9,7 @@ import type pg from 'pg';
 import { z } from 'zod';
 import { randomBytes } from 'node:crypto';
 import { activeAffiliate, newCode, sendMail, smtpConfig } from '@gacp/db';
-import { AFFILIATE_TERMS, affiliateLink, CURRENCY_MINOR_UNITS, isCountryCode, marginCommission, studioCommission } from '@gacp/core';
+import { AFFILIATE_RATES, AFFILIATE_STUDIO_RATE, AFFILIATE_TERMS, affiliateLink, CURRENCY_MINOR_UNITS, isCountryCode, marginCommission, studioCommission } from '@gacp/core';
 import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
 import { unitCost } from './checkout.controller.js';
@@ -38,7 +38,7 @@ export class AffiliateController {
     const claim = await this.db.query(`UPDATE affiliate_accounts SET last_emailed_at=now() WHERE id=$1 AND (last_emailed_at IS NULL OR last_emailed_at < now() - interval '1 hour')`, [a.id]);
     if (!claim.rowCount) return false;
     const r = await sendMail(this.db, process.env, { kind: 'affiliate_notice', to: a.email, relatedId: a.id, subject: `Your ${brand()} affiliate link and code ${a.code}`,
-      text: `Hello ${a.name},\n\nWelcome to the **${brand()} affiliate programme**.\n\n**Your code: ${a.code}**\n**Your link:** ${affiliateLink(site(), '/', a.code)}\n\n**What you earn**\n- Items we sell and ship ourselves: **half of our margin** on the sale.\n- Petite Forest Studio bonsai and terrariums: **5% of the item price**.\n- Products sold by other stores, such as Amazon, do not earn.\n\n**Please remember**\n- Say next to your link that it is an affiliate link or an ad.\n- A commission becomes due 30 days after the customer's payment, if the order was not refunded.\n\n[[See your links and results|${site()}/affiliates/me#t=${a.stats_token}]]\n\nKeep that page private. If you did not ask to join, ignore this email or reply and we will remove you.\n\n--\n${brand()} · info@buysense.online\nTerms: ${site()}/affiliates#terms` }).catch(() => null);
+      text: `Hello ${a.name},\n\nWelcome to the **${brand()} affiliate programme**.\n\n**Your code: ${a.code}**\n**Your link:** ${affiliateLink(site(), '/', a.code)}\n\n**What you earn**\n${AFFILIATE_RATES.map((r) => `- ${r}`).join('\n')}\n- Products sold by other stores, such as Amazon, do not earn.\n\n**Please remember**\n- Say next to your link that it is an affiliate link or an ad.\n- A commission becomes due 30 days after the customer's payment, if the order was not refunded.\n\n[[See your links and results|${site()}/affiliates/me#t=${a.stats_token}]]\n\nKeep that page private. If you did not ask to join, ignore this email or reply and we will remove you.\n\n--\n${brand()} · info@buysense.online\nTerms: ${site()}/affiliates#terms` }).catch(() => null);
     if (r?.status !== 'sent') await this.db.query(`UPDATE affiliate_accounts SET last_emailed_at=NULL WHERE id=$1`, [a.id]);
     return r?.status === 'sent';
   }
@@ -67,19 +67,23 @@ export class AffiliateController {
     throw new BadRequestException('We could not create your code. Please try again.');
   }
 
-  /** What an affiliate can promote: in-stock items we sell ourselves, with the estimated commission on one unit. */
-  @Get('affiliates/products')
-  async products(@Query('country') countryQ?: string) {
-    const country = /^[A-Z]{2}$/.test(countryQ ?? '') ? countryQ! : 'US';
+  /** In-stock items we sell ourselves, with the estimated commission on one unit. `earn` is private: only `me` may send it. */
+  private async ownItems(country: string) {
     const rows = (await this.db.query(`SELECT DISTINCT ON (p.id) p.slug, p.title, o.price::float price, trim(o.currency_code) currency, o.cost_breakdown
         FROM products p JOIN offers o ON o.product_id=p.id JOIN countries c ON c.code=o.country_code
        WHERE p.status='active' AND p.merged_into IS NULL AND NOT p.is_synthetic AND NOT o.is_synthetic AND c.direct_sales_enabled AND o.country_code=$1
          AND o.model IN ('dropship','print_on_demand','digital') AND o.status='active' AND o.availability='in_stock' AND o.price > 0 AND o.cost_breakdown IS NOT NULL
        ORDER BY p.id, o.price LIMIT 2000`, [country])).rows;
-    const products = rows.map((r) => ({ slug: r.slug, title: r.title, price: r.price, currency: r.currency,
+    return rows.map((r) => ({ slug: r.slug, title: r.title, price: r.price, currency: r.currency,
       earn: marginCommission(r.price, unitCost(r.cost_breakdown, r.price), CURRENCY_MINOR_UNITS[r.currency] ?? 2) }))
       .filter((r) => r.earn != null && r.earn > 0).sort((a, b) => a.title.localeCompare(b.title));
-    return { country, products };
+  }
+
+  /** What an affiliate can promote. Public, so it never says what an item earns (owner 24 Dec 2026). */
+  @Get('affiliates/products')
+  async products(@Query('country') countryQ?: string) {
+    const country = /^[A-Z]{2}$/.test(countryQ ?? '') ? countryQ! : 'US';
+    return { country, products: (await this.ownItems(country)).map(({ earn: _private, ...p }) => p) };
   }
 
   /** Counts one visit from an affiliate link: a daily number per code, nothing about the visitor. Known bots and scripts are not counted. */
@@ -91,18 +95,21 @@ export class AffiliateController {
     if (a) await this.db.query(`INSERT INTO affiliate_visits_daily (affiliate_id, day, visits) VALUES ($1,${IST_TODAY},1) ON CONFLICT (affiliate_id, day) DO UPDATE SET visits=affiliate_visits_daily.visits+1`, [a.id]);
   }
 
-  /** The affiliate's private results page. No customer details. */
+  /** The affiliate's private results page, with their rates and what each item earns. No customer details. */
   @Post('affiliates/me') @HttpCode(200)
   async me(@Body() body: unknown) {
     const t = String((body as { token?: unknown } | null)?.token ?? '');
-    const a = TOKEN.test(t) ? (await this.db.query(`SELECT id, name, code, status, created_at FROM affiliate_accounts WHERE stats_token=$1`, [t])).rows[0] : null;
+    const a = TOKEN.test(t) ? (await this.db.query(`SELECT id, name, code, status, trim(country_code) country, created_at FROM affiliate_accounts WHERE stats_token=$1`, [t])).rows[0] : null;
     if (!a) throw new NotFoundException('This page link is not valid. Enter your email on the affiliate page and we will send it again.');
     const visits = Number((await this.db.query(`SELECT coalesce(sum(visits),0) n FROM affiliate_visits_daily WHERE affiliate_id=$1`, [a.id])).rows[0].n);
     const sales = (await this.db.query(`SELECT item, sale_amount::float sale, commission::float commission, trim(currency_code) currency, status, received_at, paid_at
         FROM affiliate_sales WHERE affiliate_id=$1 ORDER BY received_at DESC LIMIT 200`, [a.id])).rows;
     const totals = (await this.db.query(`SELECT trim(currency_code) currency, status, count(*)::int sales, coalesce(sum(commission),0)::float commission
         FROM affiliate_sales WHERE affiliate_id=$1 AND status<>'void' GROUP BY 1,2 ORDER BY 1,2`, [a.id])).rows;
-    return { name: a.name, code: a.code, status: a.status, joined: a.created_at, visits, visitDays: await visitDays(this.db, a.id), sales, totals };
+    let country = a.country ?? 'US'; let products = await this.ownItems(country);
+    if (!products.length && country !== 'US') { country = 'US'; products = await this.ownItems(country); }
+    return { name: a.name, code: a.code, status: a.status, joined: a.created_at, visits, visitDays: await visitDays(this.db, a.id), sales, totals,
+      rates: AFFILIATE_RATES, studioRate: AFFILIATE_STUDIO_RATE, country, products };
   }
 }
 
@@ -134,7 +141,7 @@ export class AffiliateAdminController {
     const sales = (await this.db.query(`SELECT s.id, s.source, s.order_id, s.reference, s.item, s.sale_amount::float sale, s.commission::float commission, trim(s.currency_code) currency,
         s.received_at, s.status, s.note, s.payout_reference, s.paid_at, a.code, a.name, a.email
       FROM affiliate_sales s JOIN affiliate_accounts a ON a.id=s.affiliate_id ORDER BY (s.status='due') DESC, (s.status='waiting') DESC, s.received_at DESC LIMIT 200`)).rows;
-    return { counts, byDay, money, accounts: accounts.map(({ matching: _m, ...a }) => a), matching: accounts[0]?.matching ?? 0, page, pageSize: PAGE, sales };
+    return { counts, byDay, money, accounts: accounts.map(({ matching: _m, ...a }) => a), matching: accounts[0]?.matching ?? 0, page, pageSize: PAGE, sales, rates: AFFILIATE_RATES };
   }
 
   /** One affiliate in full: details, visits per day, and every sale and payout. */

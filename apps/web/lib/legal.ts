@@ -44,7 +44,7 @@ export const LEGAL: Record<string, LegalDoc> = {
   'affiliate-disclosure': { title: 'Affiliate disclosure', body: [
     `${B} takes part in affiliate programmes. When you click a “Buy from seller” link and make a purchase, we may earn a commission. You do not pay more.`,
     'Commission never decides rankings. Products are ranked by relevance, quality, value, availability and your preferences.',
-    `Our own affiliates: people who recommend ${B} can earn a share of our margin when you buy an item we sell ourselves. The price you pay is the same.`,
+    `Our own affiliates: people who recommend ${B} can earn a commission when you buy an item we sell ourselves. The price you pay is the same.`,
     'Links to partner stores are marked as sponsored to search engines.'] },
   'advertising-disclosure': { title: 'Advertising disclosure', body: [
     'Any paid placement, featured seller listing or sponsored product is labelled “Sponsored” where it appears.',

@@ -22,7 +22,8 @@ export function Affiliates() {
   return (
     <section className="card text-sm">
       <h3 className="text-base">Affiliates{due ? <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-900">{due} waiting for your approval</span> : null}</h3>
-      <p className="mt-1 text-xs text-ink-500">People who joined at /affiliates. They earn half of our margin on items we sell ourselves, and 5% of the item price on Petite Forest Studio items. Each commission waits 30 days after the customer paid. You pay the affiliate yourself, then press Paid.</p>
+      <p className="mt-1 text-xs text-ink-500">People who joined at /affiliates. Each commission waits 30 days after the customer paid. You pay the affiliate yourself, then press Paid.</p>
+      {d.rates && <p className="mt-1 text-xs text-ink-500">What they earn (shown only to affiliates, never on public pages): {d.rates.join(' ')}</p>}
       {msg && <p role="status" className="mt-2">{msg}</p>}
       <p className="mt-3"><b>{d.counts.total}</b> joined · {d.counts.last_24h} in the last 24 hours · {d.counts.with_visits} brought at least one click · {d.counts.visits} clicks ({d.counts.visits_today} today){d.counts.suspended ? ` · ${d.counts.suspended} suspended` : ''}</p>
       <p className="text-xs text-ink-600">Commission: {d.money.length ? d.money.map((m: Json) => `${LABEL[m.status]} ${cash(m.commission, m.currency)} (${m.sales})`).join(' · ') : 'none yet'}. A click is one visit a day per browser from an affiliate link; known bots are left out.</p>
@@ -38,7 +39,7 @@ export function Affiliates() {
         <input name="reference" required className="input w-44 py-1" placeholder="Payment reference" aria-label="Payment reference" minLength={4} maxLength={120} />
         <input name="receivedOn" required type="date" className="input w-40 py-1" aria-label="Date the money arrived" />
         <button className="btn-ghost">Record sale</button>
-        <p className="w-full text-xs text-ink-500">Only after the customer&apos;s money has arrived. Enter the item price without delivery; 5% is worked out for you.</p>
+        <p className="w-full text-xs text-ink-500">Only after the customer&apos;s money has arrived. Enter the item price without delivery; the commission is worked out for you.</p>
       </form>
 
       <h4 className="mt-4 text-sm font-semibold">Commissions</h4>

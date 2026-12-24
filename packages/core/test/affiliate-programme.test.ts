@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { affiliateLink, AFFILIATE_TERMS, marginCommission, studioCommission, withAffiliateCode } from '../src/index.js';
+import { affiliateLink, AFFILIATE_RATES, AFFILIATE_TERMS, marginCommission, studioCommission, withAffiliateCode } from '../src/index.js';
 
 describe('affiliate programme (owner 24 Dec 2026)', () => {
   it('gives half of our margin: 5% kept means 2.5% paid', () => {
@@ -23,5 +23,9 @@ describe('affiliate programme (owner 24 Dec 2026)', () => {
   it('the terms exclude partner stores and promise no earnings', () => {
     const t = JSON.stringify(AFFILIATE_TERMS);
     expect(t).toContain('Amazon'); expect(t).toContain('no promised earnings');
+  });
+  it('the public terms never say how the commission is worked out (owner 24 Dec); the private rates do', () => {
+    expect(JSON.stringify(AFFILIATE_TERMS)).not.toMatch(/margin|half|%/i);
+    expect(JSON.stringify(AFFILIATE_RATES)).toMatch(/half of our margin.*5%/);
   });
 });

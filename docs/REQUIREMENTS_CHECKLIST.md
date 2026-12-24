@@ -307,7 +307,7 @@ Each tool must be functional, create genuine value, and recommend real catalogue
 | ID | Requirement | Status |
 |---|---|---|
 | S18.1 | Accounts, guest browsing, wishlists, saved comparisons, price alerts, back-in-stock, new product alerts, personalised recs, weekly summaries, renewal reminders, favourite brands/categories, deal notifications, referrals, premium features, history, preference management | ◐ guest browsing, price-drop and back-in-stock alerts (double opt-in email, one-click stop; SMTP + SPF/DKIM/DMARC verified live 13 Dec), renewal reminders (.ics); **buyer accounts (17 Dec): sign-up with profile, password + email-code login, forgot password, dashboard with orders, addresses, alerts, vouchers, account deletion (apps/api/test/account.int.test.ts, 19 tests)**; wishlists, weekly summaries pending |
-| S18.1a | Own affiliate programme (owner 24 Dec 2026): links to items we sell, half of our margin, 5% on Petite Forest Studio items, owner-approved payouts | ◐ built and tested (affiliate.int.test.ts); no real sale yet |
+| S18.1a | Own affiliate programme (owner 24 Dec 2026): links to items we sell; rates shown only to people who joined (owner, same day), never on public pages; owner-approved payouts | ◐ built and tested (affiliate.int.test.ts); no real sale yet |
 | S18.2 | Free membership programme; earn features via genuine referrals | ☐ |
 | S18.3 | No incentivising affiliate clicks/purchases against merchant rules | ☐ |
 | S18.4 | Browser extension architecture: user-initiated compare, alternatives, alerts, history, eligible coupons, wishlist sync | ☐ |

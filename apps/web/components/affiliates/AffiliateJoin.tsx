@@ -3,19 +3,20 @@ import { useState } from 'react';
 import { AFFILIATE_TERMS, WORLD_COUNTRIES } from '@gacp/core';
 import { Icon } from '@/components/ui/Icon';
 import { formFetch } from '@/lib/form-errors';
-import { AffiliateLinks, type AffiliateProduct } from './AffiliateLinks';
+import { AffiliateLinks, type AffiliateEarnings, type AffiliateProduct } from './AffiliateLinks';
 
-/** Free affiliate sign-up (POST /api/affiliates): the code and links appear at once and are emailed too. */
+/** Free affiliate sign-up (POST /api/affiliates): the code, links and commission details appear at once and are emailed too. */
 export function AffiliateJoin({ products, country }: { products: AffiliateProduct[]; country: string }) {
   const [state, setState] = useState<'idle' | 'sending' | 'ok' | 'err'>('idle'); const [msg, setMsg] = useState('');
   const [joined, setJoined] = useState<{ code?: string; token?: string; emailed?: boolean } | null>(null);
+  const [mine, setMine] = useState<AffiliateEarnings | null>(null);
   return (
     <div className="space-y-8">
       {state === 'ok' ? (
         <div className="card" role="status">
           <h2 className="flex items-center gap-2 text-xl"><Icon name="checkCircle" className="text-teal-700" />{joined?.code ? 'You’re in' : 'You already joined'}</h2>
           {joined?.code ? <>
-            <p className="mt-2">Your affiliate code is <strong className="font-mono text-lg">{joined.code}</strong>. Your links are below.</p>
+            <p className="mt-2">Your affiliate code is <strong className="font-mono text-lg">{joined.code}</strong>. Your links are below.{!mine && ' Your commission details are on your private results page.'}</p>
             <p className="mt-2 text-sm text-ink-600"><a className="underline" href={`/affiliates/me#t=${joined.token}`}>Open your private results page</a> and save its address. {joined.emailed ? 'We’ve emailed it to you too.' : 'We couldn’t email it just now, so please save it before you leave.'}</p>
           </> : <p className="mt-2">This email is already registered. We send your links to that mailbox, at most once an hour. If nothing arrives, write to info@buysense.online.</p>}
         </div>
@@ -26,7 +27,10 @@ export function AffiliateJoin({ products, country }: { products: AffiliateProduc
           const res = await formFetch('/api/affiliates', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
             name: s('name'), email: s('email'), country: s('country'), channel: s('channel'), acceptTerms: f.get('accept') === 'on', termsVersion: AFFILIATE_TERMS.version, hp: s('hp') }) });
           const d = await res.json().catch(() => null);
-          if (res.ok) { setJoined(d); setState('ok'); } else { setState('err'); setMsg(d?.message ?? 'Please check the form and try again.'); }
+          if (res.ok) {
+            setJoined(d); setState('ok');
+            if (d?.token) void fetch('/api/affiliates/me', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: d.token }) }).then((r) => (r.ok ? r.json() : null)).then((m) => m && setMine(m)).catch(() => {});
+          } else { setState('err'); setMsg(d?.message ?? 'Please check the form and try again.'); }
         }}>
           <h2 className="text-xl">Get your link</h2>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -41,7 +45,7 @@ export function AffiliateJoin({ products, country }: { products: AffiliateProduc
           {state === 'err' && <p role="alert" className="text-sm text-danger">{msg}</p>}
         </form>
       )}
-      <AffiliateLinks code={joined?.code ?? null} products={products} country={country} />
+      <AffiliateLinks code={joined?.code ?? null} products={mine?.products ?? products} country={mine?.country ?? country} mine={mine} />
     </div>
   );
 }
