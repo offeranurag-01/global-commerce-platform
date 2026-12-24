@@ -26,6 +26,20 @@ const site = (env: Record<string, string | undefined>) => (env.SITE_URL ?? 'http
 const KIND_WORD: Record<string, string> = { manufacturer: 'products', distributor: 'products', wholesaler: 'wholesale products', dropship: 'dropship products',
   print_on_demand: 'custom and print-on-demand products', digital: 'digital products', software: 'software', other: 'products' };
 
+/**
+ * D22l (bounce audit 23 Dec): free checks that catch addresses copied from page code rather than published for people:
+ * placeholders (example@, yourname@, test@, user@), image or file names (logo@2x.png), hashes and tracking ids,
+ * webmaster/postmaster/hostmaster role boxes, and domains of site builders and disposable mail. No paid verification.
+ */
+export function plausibleMailbox(email: string): boolean {
+  const [local = '', domain = ''] = email.split('@');
+  if (/\.(png|jpe?g|gif|webp|svg|css|js|ico|pdf)$/.test(domain) || /@\d+x\./.test(email)) return false;
+  if (/^(example|sample|test|testing|user|username|name|yourname|your-?email|youremail|email|mail@mail|someone|john\.?doe|jane\.?doe|firstname|first\.last|abc|xyz|demo|placeholder|webmaster|postmaster|hostmaster|root|admin@admin|wordpress|wix|sentry)$/.test(local)) return false;
+  if (/^[a-f0-9]{16,}$/.test(local) || /\d{6,}/.test(local)) return false;
+  if (/(^|\.)(example\.(com|org|net)|domain\.com|yourdomain\.com|email\.com|sentry\.io|wixpress\.com|sentry-next\.wixpress\.com|mailinator\.com|guerrillamail\.com|10minutemail\.com|tempmail\.com|yopmail\.com|sharklasers\.com|trashmail\.com)$/.test(domain)) return false;
+  return true;
+}
+
 /** A published business address on the supplier's own domain (or a subdomain of it), never a free-mail or personal-looking one. */
 export function acceptableContactEmail(email: unknown, host: string): string | null {
   const e = String(email ?? '').trim().toLowerCase();
@@ -34,6 +48,7 @@ export function acceptableContactEmail(email: unknown, host: string): string | n
   if (FREE_MAIL.test(domain)) return null;
   if (!(domain === h || domain.endsWith(`.${h}`) || h.endsWith(`.${domain}`))) return null;
   if (/^(no-?reply|donotreply|privacy|legal|abuse|security|careers|jobs|hr|press|media|billing|accounts?payable|investor)/.test(e)) return null;
+  if (!plausibleMailbox(e)) return null;
   return e;
 }
 
