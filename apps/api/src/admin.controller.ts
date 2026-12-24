@@ -461,6 +461,27 @@ export class AdminController {
   async ownerOutboxList(@Query('hours') hours?: string) { return { rows: await ownerOutboxRows(this.db, Number(hours ?? 48)) }; }
 
   /**
+   * 24 Dec (a TEST quote request's confirmation never showed in info@): the confirmation emails the site created for
+   * quote and find-it requests, last `days` (default 7): sent / failed / skipped with the mail server's error, and
+   * whether the person then confirmed. "sent" means the mail server accepted it, not that it reached the inbox. Read only.
+   */
+  @Get('emails/confirmations')
+  async confirmationEmails(@Query('days') days?: string) {
+    const d = Math.min(Math.max(Number(days) || 7, 1), 60);
+    const byStatus = (await this.db.query(`SELECT kind, status, count(*)::int n FROM email_log
+        WHERE kind IN ('request_confirm','alert_confirm','newsletter_confirm') AND sent_at > now() - make_interval(days => $1) GROUP BY 1, 2 ORDER BY 1, 2`, [d])).rows;
+    const recent = (await this.db.query(`SELECT l.kind, l.to_email, l.status, l.error, l.provider_message_id, l.sent_at, r.kind request_kind, r.source,
+          r.created_at request_at, r.confirmed_at, (r.id IS NULL) request_missing
+        FROM email_log l LEFT JOIN shopping_requests r ON r.id::text = l.related_id
+        WHERE l.kind='request_confirm' AND l.sent_at > now() - make_interval(days => $1) ORDER BY l.sent_at DESC LIMIT 30`, [d])).rows;
+    // A request with no confirmation email logged at all (the mail step never ran).
+    const noEmail = (await this.db.query(`SELECT r.id, r.kind, r.source, r.created_at FROM shopping_requests r
+        WHERE r.created_at > now() - make_interval(days => $1) AND NOT EXISTS (SELECT 1 FROM email_log l WHERE l.related_id = r.id::text AND l.kind='request_confirm')
+        ORDER BY r.created_at DESC LIMIT 30`, [d])).rows;
+    return { days: d, byStatus, recent, noEmail };
+  }
+
+  /**
    * 23 Dec (owner's section 2 and 11 evidence): figures Admin had no read for. Read only, nothing changes.
    * - pages: cookie-free page views (known bots removed; our own visits are NOT removed) by path, last `days`.
    * - requests: find-it (personal) and business RFQ requests by source, confirmed or not.
