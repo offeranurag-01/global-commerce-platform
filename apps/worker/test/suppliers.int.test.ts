@@ -10,6 +10,7 @@ const base: Record<string, string> = { DATABASE_URL: DB, CJ_API_KEY: CJ, PRINTFU
 const cjFreightFrom: string[] = [];
 let db: pg.Pool;
 let cjLogins = 0;
+let cjEmpty = false;
 const run = (e: Record<string, string>) => processJob(db, e, { id: `t-${Date.now()}-${Math.random()}`, data: { agentCode: 'A06', trigger: 'manual' }, attemptsMade: 0, opts: { attempts: 1 } } as never) as Promise<any>;
 
 beforeAll(async () => {
@@ -23,7 +24,7 @@ beforeAll(async () => {
     if (u.hostname === 'developers.cjdropshipping.com') {
       if (u.pathname.endsWith('/authentication/getAccessToken')) { cjLogins++; return JSON.parse(String(init?.body)).apiKey === CJ ? json({ result: true, data: { accessToken: 'cj-access' } }) : json({ result: false, message: `bad key ${JSON.parse(String(init?.body)).apiKey}` }, 401); }
       if (h['CJ-Access-Token'] !== 'cj-access') return json({ result: false, message: 'no token' }, 401);
-      if (u.pathname.endsWith('/product/myProduct/query')) return json({ result: true, data: { content: [{ productId: 'P1' }, { productId: 'P2' }] } });
+      if (u.pathname.endsWith('/product/myProduct/query')) return cjEmpty ? json({ result: true, data: {} }) : json({ result: true, data: { content: [{ productId: 'P1' }, { productId: 'P2' }] } });
       if (u.pathname.endsWith('/product/query')) {
         const pid = u.searchParams.get('pid');
         return json({ result: true, data: { pid, productNameEn: `LED desk lamp ${pid}`, productSku: `SKU-${pid}`, bigImage: `https://cf.cjdropshipping.com/${pid}.jpg`, description: '<p>Warm <b>light</b></p>', categoryName: 'Home / Lighting',
@@ -210,5 +211,31 @@ describe('Supplier APIs', () => {
       VALUES ('Printify twin','Printify',$1,'print_on_demand','json','https://api.printify.com/v1/shops','US','USD','test twin feed','api:printify') RETURNING *`, [f.supplier_id])).rows[0];
     expect(await markUnseenOffersStale(db, twin, new Date(Date.now() + 60_000))).toBe(0);
     expect(await markUnseenOffersStale(db, f, new Date(Date.now() + 60_000))).toBe(1);
+  });
+
+  it('24 Dec: an empty CJ answer never takes our CJ items off sale, and the list is read again after 30 minutes, not 6 hours', async () => {
+    const e = { ...base, DROPSHIPPING_ENABLED: 'true' };
+    const cj = async () => (await db.query(`SELECT last_status, resume_offset FROM product_feeds WHERE source='api:cj'`)).rows[0];
+    const cjOffers = async () => (await db.query(`SELECT o.status::text s, o.availability::text a FROM offers o JOIN import_batches b ON b.id=o.import_batch_id JOIN product_feeds f ON f.id=b.feed_id WHERE f.source='api:cj' ORDER BY o.id`)).rows;
+    await db.query(`UPDATE product_feeds SET enabled=(source='api:cj')`);
+    await db.query(`UPDATE offers SET status='active', last_verified_at=now() - interval '7 hours'`);
+    const before = await cjOffers();
+    expect(before).toHaveLength(2);
+    const age = (t: string) => db.query(`UPDATE product_feeds SET last_run_at=now() - $1::interval WHERE source='api:cj'`, [t]);
+    try {
+      cjEmpty = true; await age('7 hours');
+      expect((await run(e)).results[0].error).toMatch(/empty product list/);
+      expect(await cjOffers()).toEqual(before);
+      expect((await cj()).last_status).toMatch(/^failed: .*empty product list/);
+      expect((await run(e)).feeds).toBe(0); // not hammered: waits 30 minutes
+      cjEmpty = false; await age('31 minutes');
+      expect((await run(e)).results[0]).toMatchObject({ rows: 2 });
+      expect((await cj()).last_status).toBe('ok: 2 rows, pass complete');
+      await age('31 minutes');
+      expect((await run(e)).feeds).toBe(0); // a real complete pass still waits 6 hours
+      // The state the live site was left in on 24 Dec: an empty pass recorded as complete is read again too.
+      await db.query(`UPDATE product_feeds SET last_status='ok: 0 rows, pass complete' WHERE source='api:cj'`);
+      expect((await run(e)).results[0]).toMatchObject({ rows: 2 });
+    } finally { cjEmpty = false; }
   });
 });

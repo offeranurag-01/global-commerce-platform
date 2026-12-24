@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — 24 Dec 2026 — An empty supplier answer no longer hides our products (S7.2)
+No migration.
+- 24 Dec, 12:00 PM IST: CJdropshipping answered one product-list request with an empty list. A06 took it as a complete pass and marked every CJ offer stale, so the US shop fell to 1 item we sell ourselves, although the account holds 261.
+- An empty list from a supplier whose products we already have is now a failed read: offers stay as they were, the owner sees one action, and the list is read again after 30 minutes instead of 6 hours. Offers nobody has confirmed for days still go off sale (A14).
+
 ## Unreleased — 24 Dec 2026 — Commission details are private (owner: "dont disclose this to site") (S18.1a)
 No migration.
 - /affiliates, its title and description, the public terms (version 2026-12-24b), the affiliate disclosure, the public products API and the script files no longer say how the commission is worked out or what an item earns.

@@ -1,5 +1,8 @@
 # Project status
 
+## 24 Dec 2026 — empty CJ answers no longer hide products (no migration)
+CJ answered one list request with nothing and A06 marked all 261 CJ products stale. An empty list is now a failed read, retried after 30 minutes; offers are left alone (suppliers.int.test.ts). After the deploy the CJ list is read again on the next A06 runs, 25 items per 15 minutes.
+
 ## 24 Dec 2026 — commission details private (no migration)
 - Public pages and APIs say only that a commission is paid on sales; rates and per-item estimates come from POST /affiliates/me after joining. AFFILIATE_RATES and the commission functions must not be imported in apps/web.
 
