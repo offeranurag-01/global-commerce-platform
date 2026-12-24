@@ -22,7 +22,7 @@ No migration.
 - Product addresses, prices, photos, order messages and commissions are unchanged. A test fails if a name comes back.
 
 ## Unreleased — 24 Dec 2026 — Two reels a day on Facebook and Instagram (owner: "make reels and post twice a day") (S17.4)
-Migration 0105 (the first two reels, 24 Dec at 7 PM and 9 PM IST: creators for 1 January, affiliates).
+Migration 0105 (the first two reels, 24 Dec at 7 PM and 9 PM IST: creators for 1 January, affiliates). Migration 0106 (14 more, two different services a day, 25 to 31 Dec at 5 PM and 9 PM IST).
 - The videos have a Hinglish voiceover (Kokoro, open source, Apache 2.0), captions, and music made for them. They are served from /reels.
 - A33 posts at most 6 a day on Facebook and Instagram each (was 3), so the reels do not push out the photo posts.
 

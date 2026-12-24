@@ -10,7 +10,7 @@
 - Public pages, affiliate terms (2026-12-24d) and the affiliate email name no studio, maker or supplier. Admin keeps the internal names.
 
 ## 24 Dec 2026 — service reels on Facebook and Instagram (migration 0105)
-Two reels queued for 24 Dec (created_by 'service-reels'), published by A33 through the existing video path. Caps for Facebook and Instagram are now 6 a day. Tested against a stand-in for Meta; the first live run is 24 Dec, 7 PM IST.
+Two reels queued for 24 Dec (created_by 'service-reels'), published by A33 through the existing video path. Caps for Facebook and Instagram are now 6 a day. Tested against a stand-in for Meta; the first live run is 24 Dec, 7 PM IST. Migration 0106 queues 14 more for 25 to 31 Dec, 5 PM and 9 PM IST.
 
 ## 24 Dec 2026 — affiliate sign-up, sign-in and panel; Admin payments (migration 0103)
 - "Affiliate" on /account/signup and /account/login; the panel is /affiliates/me (session, or email and code). An affiliate and an account are matched by the verified email.
