@@ -6,7 +6,7 @@ No migration.
 - "This email address is not monitored" counts as an automatic reply (Eastland Group NZ, 24 Dec), never a supplier or buyer response.
 - General buyer emails: food, grocery, hotel and FMCG buyers with no known need hear about the food lines we source (rice, spices, fresh vegetables, packaged food, FMCG); other companies hear about their own trade, not "anything your business buys". A stated need still leads.
 - Every buyer email states only provable facts about us: Shashwatek Innovations Pvt Ltd, its CIN, DPIIT recognition, Lucknow. No invented person; a named sender waits for a real name from the owner.
-- A37 buyer search: in AE, SA, QA, OM, KW, BH, KE, BD and IN, two searches in three use the owner's market list (Admin demand_focus); the third still explores. Other countries unchanged.
+- A37 buyer search: in AE, SA, QA, OM, KW, BH, KE, BD and IN, half the searches use the owner's market list (Admin demand_focus); the other half (floor) keeps every trade sector and open exploration. Country rotation, caps and other countries unchanged.
 
 ## Unreleased — 24 Dec 2026 — Creator applications listed, never counted as replies
 No migration.

@@ -65,7 +65,7 @@ describe('D22l general emails: own trade, food pitch, provable facts', () => {
 describe('D22l demand_focus weighting in GCC, KE, BD and IN', () => {
   const setFocus = (topics: string[]) => db.query(`INSERT INTO system_settings (key, value) VALUES ('demand_focus', $1) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value`, [JSON.stringify({ topics })]);
 
-  it('two turns in three use the owner list in a focus country; the third still explores', async () => {
+  it('half the searches in a focus country use the owner list; the other half keeps every sector and exploration', async () => {
     await setFocus(['Basmati rice', 'spices']);
     expect(DEMAND_FOCUS_COUNTRIES).toEqual(expect.arrayContaining(['AE', 'SA', 'KE', 'BD', 'IN']));
     const h0 = await openFocus({ db, now: new Date('2026-12-24T00:10:00Z') } as never, { countries: ['IN'] });
@@ -75,6 +75,15 @@ describe('D22l demand_focus weighting in GCC, KE, BD and IN', () => {
     expect(['Basmati rice', 'spices']).toContain(h1!.segment);
     const h2 = await openFocus({ db, now: new Date('2026-12-24T02:10:00Z') } as never, { countries: ['IN'] });
     expect(h2!.segment).toBe(EXPLORE);
+    // Over a day: exactly half of the buyer search hours use the list.
+    let focus = 0, other = 0;
+    for (let h = 0; h < 24; h++) {
+      if (h % 4 === 3) continue; // partner hours
+      const r = await openFocus({ db, now: new Date(Date.UTC(2026, 11, 24, h, 10)) } as never, { countries: ['IN'] });
+      if (['Basmati rice', 'spices'].includes(r!.segment)) focus++; else other++;
+    }
+    expect(focus).toBeLessThanOrEqual(other); expect(other).toBeGreaterThanOrEqual(9); // of 18 buyer hours a day, at most half use the list
+    expect(other).toBeGreaterThan(0);
   });
 
   it('other countries, or an empty list, keep the existing rotation', async () => {

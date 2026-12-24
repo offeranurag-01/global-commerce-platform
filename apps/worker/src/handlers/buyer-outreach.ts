@@ -497,9 +497,12 @@ export async function openFocus(ctx: Pick<AgentContext, 'db' | 'now'>, s: { coun
   const turn = ctx.now.getUTCHours() % 3;
   const f = buyerFocus(ctx.now, s.countries);
   if (f.audience === 'channel_partner') return f; // owner 21 Dec 13:27 UTC: consultants and partners searched every 4th hour, every day
-  // D22l (coordinator 23 Dec): in the GCC, Kenya, Bangladesh and India the owner's market list (Admin demand_focus, read through
-  // demandFocus(), no second list) gets two turns in three. Weighting only: the other turn and every other country are unchanged.
-  if (turn !== 2 && DEMAND_FOCUS_COUNTRIES.includes(f.country)) {
+  // D22l (coordinator 23-24 Dec): in the GCC, Kenya, Bangladesh and India the owner's market list (Admin demand_focus, read through
+  // demandFocus(), no second list) takes the demand-topic turn and one sector turn in three: half of those countries' searches.
+  // FLOOR: the other half still goes to every trade sector in turn and to open exploration. The country rotation, caps and
+  // every other country are unchanged.
+  const sectorTurnForFocus = turn === 0 && Math.floor(ctx.now.getTime() / 10_800_000) % 3 === 0;
+  if ((turn === 1 || sectorTurnForFocus) && DEMAND_FOCUS_COUNTRIES.includes(f.country)) {
     const focus = await demandFocus(ctx.db);
     if (focus.length) return { country: f.country, segment: focus[Math.floor(ctx.now.getTime() / 3_600_000) % focus.length]!, audience: 'buyer' };
   }
