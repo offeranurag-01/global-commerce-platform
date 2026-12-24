@@ -118,3 +118,22 @@ describe('import notice and shipping policy for Singapore and Canada (24 Dec)', 
     expect(body).toMatch(/Canadian GST\/HST/);
   });
 });
+
+import { STUDIO_PRODUCTS, studioLink, studioPrice, studioOrderText, studioPhoto } from '../lib/own-products';
+describe('owner studio shop on /our-products (24 Dec 2026)', () => {
+  it('lists the 19 distinct catalogue items with their shop links and real prices, no duplicate', () => {
+    expect(STUDIO_PRODUCTS).toHaveLength(19);
+    expect(new Set(STUDIO_PRODUCTS.map((p) => p.id)).size).toBe(19);
+    expect(STUDIO_PRODUCTS.some((p) => p.id.startsWith('2852d2e5'))).toBe(false); // duplicate moss wall terrarium left out
+    for (const p of STUDIO_PRODUCTS) {
+      expect(p.priceInr).toBeGreaterThanOrEqual(350); expect(p.priceInr).toBeLessThanOrEqual(4500);
+      expect(studioLink(p.id)).toMatch(/^https:\/\/petite-forest-studio\.ownmy\.shop\/p\/[0-9a-f-]{36}\?c=terrarium$/);
+      expect(studioPhoto(p.photo)).toMatch(/^https:\/\/res\.cloudinary\.com\/dumfb836q\/image\/upload\/c_fill,w_600,h_600,q_auto,f_auto\/v\d+\/myshop\/[a-z0-9]+\.jpg$/);
+      expect(studioPrice(p.priceInr)).toBeGreaterThanOrEqual(Math.round(p.priceInr * 110) / 100);
+      expect(studioPrice(p.priceInr) - p.priceInr * 1.1).toBeLessThan(10);
+    }
+    // Owner 24 Dec: shop price plus 10%, rounded up to the next ₹10.
+    expect([350, 800, 1000, 1200, 1500, 1800, 3500, 4500].map(studioPrice)).toEqual([390, 880, 1100, 1320, 1650, 1980, 3850, 4950]);
+    expect(studioOrderText({ name: 'Dwarf jade bonsai', priceInr: 800 })).toBe("Hi BuySense, I'd like to order: Dwarf jade bonsai (₹880). Delivery to (city, country): ");
+  });
+});

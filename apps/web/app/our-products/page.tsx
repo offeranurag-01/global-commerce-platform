@@ -1,18 +1,19 @@
-import { liveOwnProducts, amazonInLink, type OwnProduct } from '@/lib/own-products';
+import { liveOwnProducts, amazonInLink, type OwnProduct, STUDIO_PRODUCTS, STUDIO_SHOP, studioPrice, studioOrderText, studioPhoto } from '@/lib/own-products';
+import { WhatsAppButton } from '@/components/WhatsAppButton';
 import { BRAND } from '@/lib/api';
 import { BUSINESS } from '@/lib/business';
 import { breadcrumbLd, ldJson } from '@/lib/seo';
 
 export const metadata = {
   title: `Bonsai and terrariums by ${BRAND} (India)`,
-  description: `Jade and ficus bonsai and glass terrariums from ${BRAND}'s own range, sold on Amazon.in with delivery in India.`,
+  description: `Jade and ficus bonsai, succulents and terrariums from ${BRAND}'s own range, on Amazon.in (India) and from our ${STUDIO_SHOP.name} studio, shipped across India and abroad.`,
   alternates: { canonical: '/our-products' },
 };
 
-function Icon({ kind }: { kind: OwnProduct['kind'] }) {
+function Icon({ kind }: { kind: OwnProduct['kind'] | 'succulent' }) {
   return (
     <svg viewBox="0 0 64 64" aria-hidden="true" className="h-16 w-16 text-teal-700">
-      {kind === 'bonsai' ? (<>
+      {kind !== 'terrarium' ? (<>
         <ellipse cx="32" cy="22" rx="20" ry="11" fill="currentColor" opacity=".25" />
         <path d="M32 44V28m0 6-8-6m8 2 7-5" stroke="currentColor" strokeWidth="3" fill="none" strokeLinecap="round" />
         <path d="M16 44h32l-4 10H20z" fill="currentColor" opacity=".6" />
@@ -42,7 +43,23 @@ export default function OurProducts() {
           </li>
         ))}
       </ul>
-      <p className="mt-8 text-xs text-ink-500">These products are sold by {BUSINESS.legalName}, the company that runs {BRAND}. Links include our Amazon Associates tag, so {BRAND} may earn a fee from Amazon at no extra cost to you. Amazon.in delivers to addresses in India only.</p>
+      <section className="mt-12" aria-labelledby="studio">
+        <p className="text-sm font-medium text-teal-700">Ships across India and abroad · Order on WhatsApp</p>
+        <h2 id="studio" className="mt-1 text-2xl">Handmade at {STUDIO_SHOP.name}, {STUDIO_SHOP.city}</h2>
+        <p className="mt-2 max-w-2xl text-ink-600">Bonsai, terrariums and succulents from our own studio. We ship anywhere in India and abroad, for example to Nepal. Delivery abroad depends on the destination country's rules for importing live plants, so we confirm whether we can send it, the delivery cost and the timing on WhatsApp before you pay. Prices are in Indian rupees and do not include delivery.</p>
+        <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {STUDIO_PRODUCTS.map((p) => (
+            <li key={p.id} className="card flex flex-col items-start gap-3">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={studioPhoto(p.photo)} alt={p.name} width={600} height={600} loading="lazy" className="aspect-square w-full rounded-lg object-cover" />
+              <h3 className="text-base">{p.name}</h3>
+              <p className="text-sm text-ink-600">₹{studioPrice(p.priceInr).toLocaleString('en-IN')} plus delivery</p>
+              <WhatsAppButton text={studioOrderText(p)} label="Order on WhatsApp" className="mt-auto" />
+            </li>
+          ))}
+        </ul>
+      </section>
+      <p className="mt-8 text-xs text-ink-500">The Amazon.in products are sold by {BUSINESS.legalName}, the company that runs {BRAND}. Amazon.in links include our Amazon Associates tag, so {BRAND} may earn a fee from Amazon at no extra cost to you. Amazon.in delivers to addresses in India only.</p>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(breadcrumbLd([{ name: 'Home', path: '/' }, { name: 'Our products', path: '/our-products' }])) }} />
     </div>
   );
