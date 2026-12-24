@@ -1,11 +1,12 @@
-import { liveOwnProducts, amazonInLink, type OwnProduct, STUDIO_PRODUCTS, STUDIO_SHOP, studioLink } from '@/lib/own-products';
+import { liveOwnProducts, amazonInLink, type OwnProduct, STUDIO_PRODUCTS, STUDIO_SHOP, studioPrice, studioOrderText, studioPhoto } from '@/lib/own-products';
+import { WhatsAppButton } from '@/components/WhatsAppButton';
 import { BRAND } from '@/lib/api';
 import { BUSINESS } from '@/lib/business';
 import { breadcrumbLd, ldJson } from '@/lib/seo';
 
 export const metadata = {
   title: `Bonsai and terrariums by ${BRAND} (India)`,
-  description: `Jade and ficus bonsai, succulents and terrariums from ${BRAND}'s own range, sold on Amazon.in and in our ${STUDIO_SHOP.name} shop, India only.`,
+  description: `Jade and ficus bonsai, succulents and terrariums from ${BRAND}'s own range, on Amazon.in (India) and from our ${STUDIO_SHOP.name} studio, shipped across India and abroad.`,
   alternates: { canonical: '/our-products' },
 };
 
@@ -43,16 +44,17 @@ export default function OurProducts() {
         ))}
       </ul>
       <section className="mt-12" aria-labelledby="studio">
-        <p className="text-sm font-medium text-teal-700">India only · Sold in our studio shop</p>
-        <h2 id="studio" className="mt-1 text-2xl">More from {STUDIO_SHOP.name}, {STUDIO_SHOP.city}</h2>
-        <p className="mt-2 max-w-2xl text-ink-600">Handmade bonsai, terrariums and succulents from our own studio shop. Prices below are as the shop showed them on {STUDIO_SHOP.pricesCheckedOn}; the shop page has the current price and how to order.</p>
+        <p className="text-sm font-medium text-teal-700">Ships across India and abroad · Order on WhatsApp</p>
+        <h2 id="studio" className="mt-1 text-2xl">Handmade at {STUDIO_SHOP.name}, {STUDIO_SHOP.city}</h2>
+        <p className="mt-2 max-w-2xl text-ink-600">Bonsai, terrariums and succulents from our own studio. We ship anywhere in India and abroad, for example to Nepal. Delivery abroad depends on the destination country's rules for importing live plants, so we confirm whether we can send it, the delivery cost and the timing on WhatsApp before you pay. Prices are in Indian rupees and do not include delivery.</p>
         <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {STUDIO_PRODUCTS.map((p) => (
             <li key={p.id} className="card flex flex-col items-start gap-3">
-              <Icon kind={p.kind} />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={studioPhoto(p.photo)} alt={p.name} width={600} height={600} loading="lazy" className="aspect-square w-full rounded-lg object-cover" />
               <h3 className="text-base">{p.name}</h3>
-              <p className="text-sm text-ink-600">₹{p.priceInr.toLocaleString('en-IN')} on {STUDIO_SHOP.pricesCheckedOn}</p>
-              <a href={studioLink(p.id)} rel="noopener" target="_blank" className="btn-primary mt-auto">View in our shop</a>
+              <p className="text-sm text-ink-600">₹{studioPrice(p.priceInr).toLocaleString('en-IN')} plus delivery</p>
+              <WhatsAppButton text={studioOrderText(p)} label="Order on WhatsApp" className="mt-auto" />
             </li>
           ))}
         </ul>

@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased — 24 Dec 2026 — Owner's studio shop on /our-products
+## Unreleased — 24 Dec 2026 — Owner's Petite Forest Studio products on /our-products
 No migration.
-- /our-products adds a second section, "More from Petite Forest Studio, Lucknow": the 19 distinct items of the owner's catalogue (one duplicate left out), with the name and INR price the shop showed on 24 Dec 2026 and a "View in our shop" link (utm_source=buysense). India only. No stock, delivery or descriptions are stated, because the shop page gave none. Amazon.in listings unchanged; the footer note now applies to them only.
+- /our-products adds "Handmade at Petite Forest Studio, Lucknow": the 19 distinct items of the owner's catalogue (one duplicate left out), each with the studio's own photo, our price (the studio's price on 24 Dec 2026 plus 10%, rounded up to the next ₹10; owner: "add 10% our margin") and an "Order on WhatsApp" button that starts a chat with the item and price filled in. No link to the studio shop (owner: "Don't show the link").
+- Shipping: anywhere in India and abroad (e.g. Nepal); delivery abroad depends on the destination's live-plant import rules, and cost and timing are confirmed on WhatsApp before payment. Prices exclude delivery. No stock or delivery dates are stated. Amazon.in listings unchanged (India only); the footer note applies to them only.
 
 ## Unreleased — 24 Dec 2026 — D22k buyer emails follow the evidence (coordinator on the 23 Dec report)
 No migration.
