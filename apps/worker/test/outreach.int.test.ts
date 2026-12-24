@@ -247,7 +247,8 @@ describe('owner-named supplier: testing lab (owner 18 Dec 2026, MATEST Labs)', (
     const script = new URL('../../../scripts/add-supplier.mjs', import.meta.url).pathname;
     const out = JSON.parse(execFileSync('node', [script, '--name', 'MATEST Labs', '--website', 'https://matestlabs.com/', '--email', 'connect@matestlabs.com', '--country', 'US',
       '--kind', 'other', '--categories', 'product testing and certification services'], { env: { ...process.env, DATABASE_URL: DB } }).toString());
-    expect(out).toMatchObject({ created: true, status: 'prospect', email: 'connect@matestlabs.com' });
+    expect(out).toMatchObject({ created: true, status: 'prospect' });
+    expect(JSON.stringify(out)).not.toContain('@'); // the public run log never shows the address
     expect((await db.query(`SELECT count(*)::int n FROM audit_logs WHERE action='supplier_prospect_added_by_owner'`)).rows[0].n).toBe(1);
 
     // A newer crawler find in the same country waits behind the owner-named lab.
@@ -268,8 +269,8 @@ describe('Send email from info@ (owner 19 Dec 2026: all emails from info@buysens
   it('queues one owner-requested email with cc, sends it from the site mailer, skips opted-out recipients', async () => {
     // @ts-expect-error plain .mjs script without types
     const { ownerEmail } = await import('../../../scripts/send-owner-email.mjs');
-    const base = { to: 'Ankit_ait@msn.com', cc: 'paperarizonadm@gmail.com, ankit_ait@msn.com', subject: 'Listing Paper Arizona on BuySense', body: 'Dear Ankitt ji,\nWe would like to list Paper Arizona on BuySense.' };
-    expect(ownerEmail(base).mail).toEqual({ to: 'ankit_ait@msn.com', cc: ['paperarizonadm@gmail.com'], subject: base.subject, body: base.body, priority: 'normal' });
+    const base = { to: 'Buyer.One@contact.test', cc: 'supplier.two@contact.test, buyer.one@contact.test', subject: 'Listing Paper Arizona on BuySense', body: 'Dear Ankitt ji,\nWe would like to list Paper Arizona on BuySense.' };
+    expect(ownerEmail(base).mail).toEqual({ to: 'buyer.one@contact.test', cc: ['supplier.two@contact.test'], subject: base.subject, body: base.body, priority: 'normal' });
     expect(ownerEmail({ ...base, priority: 'urgent' }).error).toMatch(/priority/);
     expect(ownerEmail({ ...base, to: 'a@x.com,b@y.com' }).error).toMatch(/one email/);
     expect(ownerEmail({ ...base, subject: 'a\nb' }).error).toMatch(/one line/);
@@ -280,16 +281,23 @@ describe('Send email from info@ (owner 19 Dec 2026: all emails from info@buysens
     writeFileSync('/tmp/owner-body.txt', base.body);
     const script = new URL('../../../scripts/send-owner-email.mjs', import.meta.url).pathname;
     const out = JSON.parse(execFileSync('node', [script, '--to', base.to, '--cc', base.cc, '--subject', base.subject, '--body-file', '/tmp/owner-body.txt'], { env: { ...process.env, DATABASE_URL: DB } }).toString());
-    expect(out.cc).toEqual(['paperarizonadm@gmail.com']);
+    expect(out.cc).toBe(1);
+    expect(JSON.stringify(out)).not.toMatch(/buyer\.one|supplier\.two|Listing Paper|Dear Ankitt/); // only the queue id and counts reach the public run log
+    // 24 Dec: the workflow passes only the event file, so the inputs never appear in the run log's env or command line.
+    writeFileSync('/tmp/owner-event.json', JSON.stringify({ inputs: { to: 'event@inputs.test', cc: '', subject: 'From the event file', body: 'Line one of the body\\nline two of it.', priority: 'reply' } }));
+    const ev = JSON.parse(execFileSync('node', [script, '--event-file', '/tmp/owner-event.json'], { env: { ...process.env, DATABASE_URL: DB } }).toString());
+    expect(JSON.stringify(ev)).not.toMatch(/event@inputs|From the event/);
+    expect((await db.query(`SELECT subject, body, priority FROM owner_outbox WHERE id=$1`, [ev.queued])).rows[0]).toEqual({ subject: 'From the event file', body: 'Line one of the body\nline two of it.', priority: 'reply' });
+    await db.query(`DELETE FROM owner_outbox WHERE id=$1`, [ev.queued]);
     await db.query(`INSERT INTO owner_outbox (to_email, subject, body, requested_by) VALUES ('gone@optout.test','Hello there','This person opted out earlier on.','test')`);
     await db.query(`INSERT INTO outreach_suppressions (email, reason) VALUES ('gone@optout.test','opt_out') ON CONFLICT DO NOTHING`);
     sent.length = 0;
     const { sendOwnerOutbox } = await import('@gacp/db');
     expect(await sendOwnerOutbox(db as never, env)).toEqual({ sent: 1, failed: 1 });
     expect(sent).toHaveLength(1);
-    expect(sent[0]).toMatchObject({ to: 'ankit_ait@msn.com', cc: ['paperarizonadm@gmail.com'], subject: base.subject });
-    expect((await db.query(`SELECT status FROM owner_outbox WHERE to_email='ankit_ait@msn.com'`)).rows[0].status).toBe('sent');
-    expect((await db.query(`SELECT kind FROM email_log WHERE to_email='ankit_ait@msn.com'`)).rows[0].kind).toBe('owner_message');
+    expect(sent[0]).toMatchObject({ to: 'buyer.one@contact.test', cc: ['supplier.two@contact.test'], subject: base.subject });
+    expect((await db.query(`SELECT status FROM owner_outbox WHERE to_email='buyer.one@contact.test'`)).rows[0].status).toBe('sent');
+    expect((await db.query(`SELECT kind FROM email_log WHERE to_email='buyer.one@contact.test'`)).rows[0].kind).toBe('owner_message');
     expect(await sendOwnerOutbox(db as never, env)).toEqual({ sent: 0, failed: 0 });
     // 23 Dec: replies and live-deal emails leave before older bulk invitations.
     await db.query(`INSERT INTO owner_outbox (to_email, subject, body, requested_by, priority, created_at) VALUES

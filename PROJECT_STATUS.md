@@ -1,8 +1,11 @@
 # Project status
 
+## 24 Dec 2026 — 75 permanent marketing campaigns (migration 0099)
+- Register, daily A01 audit, A60 report section, campaign tags on supplier and consultant sign-ups. Not verified live until merged and deployed. The site does not start new campaigns by itself: agents keep their existing duties, and the project's campaign thread schedules the rest. Not built: file or photo upload on the quote form (campaigns 19, 49, 50), group orders, auctions, voice input. No Admin page yet (API only). Next free migration: 0100 (0098 is the campaign posts).
+
 ## 24 Dec 2026 — affiliate programme (migration 0095)
 Admin → Affiliates (own tab): each affiliate's details, clicks without known bots, sales, commission waiting / due / paid. Affiliates see their clicks per day and payouts at /affiliates/me.
-- /affiliates sign-up with instant links, private results page, admin recording and payout approval. Not yet proven with a real sale. Next migration 0096.
+- /affiliates sign-up with instant links, private results page, admin recording and payout approval. Not yet proven with a real sale.
 
 ## 23 Dec 2026 — sales agents per country (migration 0087)
 - D22h: new-supplier welcome email no longer calls public-source companies "buyer matches"; stricter matching. Next migration 0089.
@@ -107,7 +110,7 @@ Owner: clean message, no download, what we do for them / what we want. Outreach 
 Owner: emails must be well formatted so buyers and suppliers read them. All site emails now HTML with plain-text fallback; outreach templates have bold highlights and a button. Previews: /mnt/project-files/marketing/email-preview/.
 
 ## 19 Dec 2026 — 0.12.10 emails from info@
-Owner: all emails from info@buysense.online, not Gmail. New workflow "Send email from info@" queues owner-requested emails; A36 sends them hourly. Next: Paper Arizona invite (to ankit_ait@msn.com, cc paperarizonadm@gmail.com) after merge.
+Owner: all emails from info@buysense.online, not Gmail. New workflow "Send email from info@" queues owner-requested emails; A36 sends them hourly. Next: Paper Arizona invite after merge.
 
 ## 19 Dec 2026 — 0.12.9 supplier verification + emails from info@
 Owner couldn't find where to confirm suppliers: Verify is now at the top of Admin → Procurement and emails the supplier. Registration sends a thank-you email. Owner wants all emails from info@buysense.online, not Gmail. Paper Arizona (paperarizona.com, Delhi) to be invited via Add supplier after merge.

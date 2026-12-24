@@ -29,12 +29,20 @@ function args(argv) {
   return o;
 }
 
+/** In GitHub Actions, inputs come from the event file, never from env or the command line, so they never appear in the public run log. */
+function fromEvent(a) {
+  if (!a['event-file']) return a;
+  const inputs = JSON.parse(readFileSync(String(a['event-file']), 'utf8')).inputs ?? {};
+  return { ...a, ...Object.fromEntries(Object.entries(inputs).filter(([, v]) => v !== '' && v != null)) };
+}
+
 async function main() {
-  const a = args(process.argv.slice(2));
+  const a = fromEvent(args(process.argv.slice(2)));
+  if (a.body && a['event-file']) a.body = String(a.body).replace(/\\n/g, '\n');
   if (a['body-file']) a.body = readFileSync(String(a['body-file']), 'utf8');
   const { error, mail } = ownerEmail(a);
   if (error) throw new Error(error);
-  if (a['dry-run'] || !process.env.DATABASE_URL) { console.log(JSON.stringify({ dryRun: true, mail })); return; }
+  if (a['dry-run'] || !process.env.DATABASE_URL) { console.log(JSON.stringify({ dryRun: true, ok: true, cc: mail.cc.length, bodyChars: mail.body.length })); return; }
   const pg = createRequire(process.env.DEPS_DIR ? `${process.env.DEPS_DIR.replace(/\/$/, '')}/` : import.meta.url)('pg');
   const db = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 1 });
   try {
@@ -42,7 +50,8 @@ async function main() {
     const r = await db.query(`INSERT INTO owner_outbox (to_email, cc, subject, body, requested_by, priority) VALUES ($1,$2,$3,$4,'owner via workflow',$5) RETURNING id`, [mail.to, mail.cc, mail.subject, mail.body, mail.priority]);
     await db.query(`INSERT INTO audit_logs (actor, action, subject_type, subject_id, data) VALUES ('workflow','owner_email_queued','owner_outbox',$1,$2)`,
       [r.rows[0].id, JSON.stringify({ to: mail.to, cc: mail.cc, subject: mail.subject })]);
-    console.log(JSON.stringify({ queued: r.rows[0].id, to: mail.to, cc: mail.cc, note: 'sent from info@ by the site mailer within the hour' }));
+    // Only the queue id: the run log of a public repository must never show addresses, subjects or bodies.
+    console.log(JSON.stringify({ queued: r.rows[0].id, cc: mail.cc.length, note: 'sent from info@ by the site mailer within the hour; details in Admin > Owner outbox' }));
   } finally { await db.end(); }
 }
 if (import.meta.url === `file://${process.argv[1]}`) main().catch((e) => { console.error(e.message); process.exit(1); });

@@ -1,0 +1,31 @@
+# Owner's 75 campaigns (24 Dec 2026): record work the site can't see itself, for example a published LinkedIn post.
+# This repository is public, so are its logs: public links only, no names, emails or results. Needs repository secret DATABASE_URL.
+name: Campaign run
+on:
+  workflow_dispatch:
+    inputs:
+      id: { description: 'Campaign number (1-75)', required: true }
+      channel:
+        description: 'Where the work was done'
+        type: choice
+        options: [linkedin, email, facebook, instagram, directory, website, research]
+      at: { description: 'When (2026-12-24T19:30:00+05:30)', required: true }
+      evidence: { description: 'Public link, or a plain reference to the register', required: true }
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      IN_ID: ${{ github.event.inputs.id }}
+      IN_CHANNEL: ${{ github.event.inputs.channel }}
+      IN_AT: ${{ github.event.inputs.at }}
+      IN_EVIDENCE: ${{ github.event.inputs.evidence }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Record
+        run: |
+          mkdir -p /tmp/deps && (cd /tmp/deps && npm init -y >/dev/null && npm install --silent pg@8)
+          DEPS_DIR=/tmp/deps node scripts/log-campaign-run.mjs --id "$IN_ID" --channel "$IN_CHANNEL" --at "$IN_AT" --evidence "$IN_EVIDENCE"

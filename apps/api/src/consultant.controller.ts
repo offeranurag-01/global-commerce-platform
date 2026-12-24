@@ -13,6 +13,7 @@ import { sendMail, smtpConfig } from '@gacp/db';
 import { CONSULTANT_TERMS, consultantTermsText, CONSULTANT_CODE, isCountryCode } from '@gacp/core';
 import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
+import { utmTag } from './utm.js';
 
 const FORM_LIMIT = { default: { limit: 5, ttl: 60_000 } };
 const site = () => (process.env.SITE_URL ?? 'https://buysense.online').replace(/\/$/, '');
@@ -33,6 +34,7 @@ export class ConsultantController {
       name: z.string().trim().min(2).max(120), company: z.string().trim().max(200).optional(), email: z.string().trim().toLowerCase().email().max(254),
       country: z.string().trim().toUpperCase().refine(isCountryCode).optional(), website: z.string().trim().url().max(300).refine((u) => /^https?:\/\//.test(u)).optional(),
       speciality: z.string().trim().max(500).optional(), acceptTerms: z.literal(true), termsVersion: z.literal(CONSULTANT_TERMS.version),
+      utmSource: z.string().max(200).optional(), utmCampaign: z.string().max(200).optional(), // link tags only
       hp: z.string().max(0).optional(), // honeypot
     }).safeParse(body);
     if (!p.success) throw new BadRequestException('Please give your name and a valid email, and accept the consultant terms.');
@@ -41,8 +43,8 @@ export class ConsultantController {
     if (existing) return { ok: true, alreadyRegistered: true }; // never reveal the code to whoever types someone's email
     let code = newConsultantCode();
     for (let i = 0; i < 3 && (await this.db.query(`SELECT 1 FROM consultant_accounts WHERE code=$1`, [code])).rowCount; i++) code = newConsultantCode();
-    const row = (await this.db.query(`INSERT INTO consultant_accounts (code, name, company, email, country_code, website, speciality, terms_version)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`, [code, d.name, d.company || null, d.email, d.country ?? null, d.website ?? null, d.speciality || null, CONSULTANT_TERMS.version])).rows[0];
+    const row = (await this.db.query(`INSERT INTO consultant_accounts (code, name, company, email, country_code, website, speciality, terms_version, utm_source, utm_campaign)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`, [code, d.name, d.company || null, d.email, d.country ?? null, d.website ?? null, d.speciality || null, CONSULTANT_TERMS.version, utmTag(d.utmSource), utmTag(d.utmCampaign)])).rows[0];
     await this.db.query(`INSERT INTO owner_actions (kind, title, reason, service, created_by, dedupe_key, recommended_response)
       VALUES ('authorisation',$1,$2,'consultants','consultant_portal',$3,$4) ON CONFLICT (dedupe_key) DO NOTHING`,
       [`New consultant to verify: ${d.name}${d.company ? ` (${d.company})` : ''}`, `${d.email} · ${d.country ?? '-'} · ${d.website ?? 'no website'}\n${d.speciality ?? ''}`.slice(0, 1900),

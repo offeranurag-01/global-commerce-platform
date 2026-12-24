@@ -1,4 +1,5 @@
 import { AFFILIATE_TERMS } from '@gacp/core';
+import { EngagedView } from '@/components/EngagedView';
 import { PageHero } from '@/components/ui/PageHero';
 import { Icon } from '@/components/ui/Icon';
 import { AffiliateJoin } from '@/components/affiliates/AffiliateJoin';
@@ -15,6 +16,7 @@ export default async function AffiliatesPage() {
   if (!list?.products.length && country !== 'US') list = await api<List>('/affiliates/products?country=US', { revalidate: 900 }).catch(() => null);
   return (
     <>
+      <EngagedView step="affiliate_page_engaged" />
       <PageHero title="Earn as a BuySense affiliate" lead="Share a link to our products. When someone buys, you get half of our margin, or 5% of the price on Petite Forest Studio bonsai and terrariums. Joining is free and your link works at once." />
       <div className="container-page grid gap-8 py-10 lg:grid-cols-[minmax(0,1fr)_340px]">
         <AffiliateJoin products={list?.products ?? []} country={list?.country ?? 'US'} />

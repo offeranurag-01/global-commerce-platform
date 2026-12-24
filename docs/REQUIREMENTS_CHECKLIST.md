@@ -719,6 +719,13 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 - [x] R9 Founder approval of the merge after before/after review (PR 20 merged 17 Dec)
 - [x] R10 Categorisation rules v2 + one-off re-check of existing products — packages/core/test/category-rules.test.ts, apps/worker/test/categorisation.int.test.ts
 
+## 75 permanent campaigns (owner, 24 Dec 2026)
+- [x] C75.1 Exactly 75 permanent records with agent, status, next date and dependency — apps/worker/test/campaigns.int.test.ts
+- [x] C75.2 Results counted from link tags and email logs only — same test
+- [x] C75.3 Daily audit (A01) and GLOBAL CAMPAIGN PERFORMANCE in the A60 email — same test
+- [ ] C75.4 Checked on the live site after deploy
+- [ ] C75.5 File and photo upload on the quote form (campaigns 19, 49, 50)
+
 ## Spec observations (found while reading)
 
 1. **S5 totals verified.** The 18 category targets sum to exactly 50,000 (checked in code). The planner rescales them proportionally for each milestone (1k, 5k, 10k, 25k).

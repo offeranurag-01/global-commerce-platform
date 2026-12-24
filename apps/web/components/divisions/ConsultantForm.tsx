@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { WORLD_COUNTRIES, CONSULTANT_TERMS } from '@gacp/core';
 import { Icon } from '@/components/ui/Icon';
+import { utmFromUrl } from '@/lib/utm';
 import { FormDraft } from '@/lib/form-draft';
 import { formFetch } from '@/lib/form-errors';
 
@@ -23,7 +24,7 @@ export function ConsultantForm() {
       const f = new FormData(e.currentTarget); const s = (k: string) => String(f.get(k) ?? '').trim() || undefined;
       const res = await formFetch('/api/consultants', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
         name: s('name'), company: s('company'), email: s('email'), country: s('country'), website: s('site'), speciality: s('speciality'),
-        acceptTerms: f.get('accept') === 'on', termsVersion: CONSULTANT_TERMS.version, hp: s('hp') }) });
+        acceptTerms: f.get('accept') === 'on', termsVersion: CONSULTANT_TERMS.version, hp: s('hp'), ...utmFromUrl() }) });
       const d = await res.json().catch(() => null);
       if (res.ok) { setCode(d?.code ?? null); setState('ok'); } else { setState('err'); setMsg(d?.message ?? 'Please check the form and try again.'); }
     }}>
