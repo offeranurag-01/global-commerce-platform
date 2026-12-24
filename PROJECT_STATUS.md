@@ -3,6 +3,7 @@
 ## 23 Dec 2026 — sales agents per country (migration 0087)
 - D22h: new-supplier welcome email no longer calls public-source companies "buyer matches"; stricter matching. Next migration 0089.
 - D22i: buyer email audit fixes: testing offer only to makers, "... Arms" companies excluded, local-service tenders skipped, follow-ups held for wrongly targeted leads.
+- D22k: asked-now leads first for buyer first emails (up to half the cap per country); general first emails halve above 3% bounces and pause above 5%; quick opt-outs shown apart; held countries crawled last.
 - D22j: holiday sending calendar: US emails wait until 2 Jan then restart slowly; other countries skip only their public holidays.
 - D22g: supplier emails lead with real open demand in the supplier's trade (RFQ, open tender, asked-now lead; contracts won worded as our sourcing); matched suppliers first; /supplier shows the honest open-request count. Next migration 0088.
 - D22f: Admin → Procurement → Add sales agents (+ Never email again); partner emails name the country's current needs; free finder files forwarders, agents and trading houses as partners. Before this: 0 partner leads, 0 consultant sign-ups live. Next migration 0088.
