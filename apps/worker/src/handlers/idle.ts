@@ -131,10 +131,50 @@ const NETWORKS: [RegExp, string][] = [[/awin\.com|zanox/i, 'Awin'], [/admitad|mi
 const SIGNAL: [RegExp, string][] = [[/declin|reject|unfortunately|not been approved|unable to approve/i, 'declined?'], [/approv|accepted|welcome|congratulations|you.?re in|joined/i, 'approved?'],
   [/action required|verify|verification|tax|w-8|payment details|bank|kyc|document/i, 'needs action']];
 
+/** Subjects that delivery reports use (never a reply: a subject starting "Re:" or "Fwd:" is not one). */
+const BOUNCE_SUBJECT = /^\s*(undeliver(able|ed)|undelivered mail|delivery (status notification|failure|has failed|failed|incomplete)|mail delivery (failed|failure|subsystem)|returned mail|failure notice|non.?delivery|message not delivered|delivery notification: delivery has failed|your message (couldn.?t|could not|wasn.?t) be(en)? delivered|mail system error|nondeliverable|retour|unzustellbar|no entregado)/i;
+const BOUNCE_SENDER_NAME = /^\s*(mail delivery (subsystem|system|service)|microsoft outlook|mailer.?daemon|postmaster|mail administrator|mail system)\b/i;
+
+/** 24 Dec: a delivery report, by its sender address, its sender's name or its subject. A person's reply is never one:
+ *  its subject starts "Re:" and its sender is a person. The report is then still checked for a permanent failure of an
+ *  address we emailed (recordBounceReport) before anything is counted. */
+export function isBounceNotice(addr: string, name: string, subject: string): boolean {
+  if (/mailer-daemon|postmaster|mail-daemon|mailerdaemon/i.test(addr)) return true;
+  if (/^\s*(re|fwd?|aw|wg)\s*:/i.test(subject)) return false;
+  return BOUNCE_SENDER_NAME.test(name) || BOUNCE_SUBJECT.test(subject);
+}
+
+/** IMAP searches that find delivery reports (used by the one-time 7-day re-read and the spam folder read). */
+const BOUNCE_SEARCHES: object[] = [{ from: 'mailer-daemon' }, { from: 'postmaster' }, { subject: 'Undeliverable' }, { subject: 'Undelivered' },
+  { subject: 'Delivery Status Notification' }, { subject: 'Mail delivery failed' }, { subject: 'Delivery has failed' }, { subject: 'failure notice' },
+  { subject: 'Returned mail' }, { subject: 'Delivery Failure' }];
+
+type SearchClient = { list?: () => Promise<{ path: string; specialUse?: string }[]>; getMailboxLock: (p: string) => Promise<{ release(): void }>;
+  search?: (q: object, o: object) => Promise<number[] | false>; fetchOne: (u: string, q: object, o: object) => Promise<unknown>;
+  fetch: (r: never, q: object, o: object) => AsyncIterable<{ uid: number; envelope?: { from?: { address?: string; name?: string }[]; subject?: string } }> };
+
+async function junkBounces(c: unknown, ctx: Parameters<AgentHandler>[0]): Promise<number> {
+  const client = c as SearchClient;
+  if (typeof client.list !== 'function' || typeof client.search !== 'function') return 0;
+  const box = (await client.list()).find((b) => b.specialUse === '\\Junk' || /(^|[./])(spam|junk)$/i.test(b.path));
+  if (!box) return 0;
+  const lock = await client.getMailboxLock(box.path);
+  let n = 0;
+  try {
+    const since = new Date(ctx.now.getTime() - 3 * 86400_000); const uids: number[] = [];
+    for (const q of BOUNCE_SEARCHES) for (const u of (await client.search({ since, ...q }, { uid: true }).catch(() => false as const)) || []) if (!uids.includes(u) && uids.length < 100) uids.push(u);
+    for (const u of uids) {
+      const msg = await client.fetchOne(String(u), { source: true }, { uid: true }).catch(() => null) as { source?: Buffer } | null;
+      if (msg?.source && await recordBounceReport(ctx.db, msg.source.toString('utf8'))) n++;
+    }
+  } finally { lock.release(); }
+  return n;
+}
+
 export const approvalMonitor: AgentHandler = async (ctx) => {
   // Interop differs by host (CJS named export missing on Hostinger, 15 Dec): accept every shape.
   const ImapFlow = await loadImapFlow();
-  const st = await ctx.getState<{ lastUid?: number; bounceRescan?: boolean }>();
+  const st = await ctx.getState<{ lastUid?: number; bounceRescan?: boolean; bounceRescan2?: boolean }>();
   const client = new ImapFlow({ host: ctx.env.IMAP_HOST ?? 'imap.hostinger.com', port: Number(ctx.env.IMAP_PORT ?? 993), secure: true,
     auth: { user: ctx.env.IMAP_USER ?? ctx.env.SMTP_USER!, pass: ctx.env.IMAP_PASSWORD ?? ctx.env.SMTP_PASSWORD! }, logger: false, socketTimeout: 30_000 });
   let seen = 0, flagged = 0, outreachReplies = 0, autoReplies = 0, creatorApplications = 0, bounces = 0, lastUid = st.lastUid ?? 0; const bounceUids: number[] = [];
@@ -152,7 +192,8 @@ export const approvalMonitor: AgentHandler = async (ctx) => {
         seen++; lastUid = Math.max(lastUid, m.uid);
         const from = m.envelope?.from?.[0]; const addr = `${from?.address ?? ''}`; const subject = String(m.envelope?.subject ?? '').slice(0, 200);
         // 22 Dec: delivery-failure reports are read after this loop (imapflow can't run a second command inside a fetch).
-        if (/mailer-daemon|postmaster/i.test(addr)) { if (bounceUids.length < 100) bounceUids.push(m.uid); continue; }
+        // 24 Dec: a report is also known by its sender's name or its subject, not only a mailer-daemon/postmaster address.
+        if (isBounceNotice(addr, String(from?.name ?? ''), subject)) { if (bounceUids.length < 100) bounceUids.push(m.uid); continue; }
         // Supplier outreach replies (A37): log them, mark the prospect replied, stop follow-ups.
         // 23 Dec: out-of-office notes and helpdesk ticket receipts are not replies. They are not logged as replies, so the
         // prospect stays "contacted" (follow-ups continue) and reply counts in Admin and the reports stay real.
@@ -174,10 +215,11 @@ export const approvalMonitor: AgentHandler = async (ctx) => {
       // Bounces (divisions thread, 22 Dec): a permanent failure for one of our outreach addresses suppresses it.
       // 23 Dec, once: re-read the last 7 days of delivery reports, since some ("Unknown To address", "access denied") were
       // not recognised before. Suppression is idempotent, so a report read twice changes nothing.
-      if (!st.bounceRescan && typeof (client as { search?: unknown }).search === 'function') {
+      // 24 Dec, once more (bounceRescan2): the wider reading below missed some reports before, so the last 7 days are read again.
+      if (!st.bounceRescan2 && typeof (client as { search?: unknown }).search === 'function') {
         const since = new Date(ctx.now.getTime() - 7 * 86400_000);
-        for (const from of ['mailer-daemon', 'postmaster']) {
-          const uids = await (client as unknown as { search: (q: object, o: object) => Promise<number[] | false> }).search({ since, from }, { uid: true }).catch(() => false as const);
+        for (const q of BOUNCE_SEARCHES) {
+          const uids = await (client as unknown as { search: (q: object, o: object) => Promise<number[] | false> }).search({ since, ...q }, { uid: true }).catch(() => false as const);
           for (const u of uids || []) if (!bounceUids.includes(u) && bounceUids.length < 300) bounceUids.push(u);
         }
       }
@@ -204,8 +246,11 @@ export const approvalMonitor: AgentHandler = async (ctx) => {
         if (body) await ctx.db.query(`UPDATE outreach_log SET body=$2 WHERE id = (SELECT id FROM outreach_log WHERE direction='in' AND to_email=$1 AND body IS NULL ORDER BY created_at DESC LIMIT 1)`, [r.addr, body]);
       }
     } finally { lock.release(); }
+    // 24 Dec: a delivery report the mail server filed as spam was never read. The spam folder is searched for reports only
+    // (last 3 days; reading one twice changes nothing). Nothing else there is read, and nothing is moved.
+    bounces += await junkBounces(client, ctx).catch(async (e) => { await ctx.log('warn', 'spam folder bounce read failed', { error: (e as Error).message }); return 0; });
   } finally { await client.logout().catch(() => {}); }
-  await ctx.setState({ lastUid, at: ctx.now.toISOString(), bounceRescan: true });
+  await ctx.setState({ lastUid, at: ctx.now.toISOString(), bounceRescan: true, bounceRescan2: true });
   const autoPurged = await purgeAutoReplies(ctx.db).catch(async (e) => { await ctx.log('warn', 'auto reply purge failed', { error: (e as Error).message }); return 0; });
   const replyAlerts = await alertNewReplies(ctx).catch(async (e) => { await ctx.log('warn', 'reply alerts failed', { error: (e as Error).message }); return { sent: 0, skippedAuto: 0 }; });
   // 22 Dec (demand first): a genuine buyer reply that names a product gets a supplier search straight away (max 10 a day).

@@ -312,19 +312,32 @@ export async function recordOutreachReply(db: AgentContext['db'], from: string, 
  */
 export async function recordBounceReport(db: AgentContext['db'], source: string): Promise<string | null> {
   const text = String(source ?? '').slice(0, 200_000);
-  const m = /(?:Final|Original)-Recipient:\s*rfc822;\s*<?([^\s<>;]+@[^\s<>;]+)>?/i.exec(text)
-    ?? /(?:could not be delivered|undeliverable|delivery (?:has )?failed|failed permanently|unknown to address|address not found|wasn't delivered)[\s\S]{0,400}?<?([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})>?/i.exec(text);
-  const addr = m?.[1]?.trim().toLowerCase().replace(/[.,;]+$/, '');
-  if (!addr) return null;
+  // 24 Dec: some reports were missed (a deal desk check found 3 of 5 bounced buyer emails uncounted). Now every candidate
+  // address is tried, not only the first one: the report's own sender and our own addresses are skipped, so "Your message
+  // from info@buysense.online to x@y" names x@y. A person's reply never names an address of ours as failed in this way.
+  const sender = /^From:[^\r\n]*?<?([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})>?/im.exec(text)?.[1]?.toLowerCase();
+  const clean = (a: string) => a.trim().toLowerCase().replace(/[.,;]+$/, '');
+  const candidates: string[] = [];
+  for (const m of text.matchAll(/(?:Final|Original)-Recipient:\s*rfc822;\s*<?([^\s<>;]+@[^\s<>;]+)>?/gi)) candidates.push(clean(m[1]!));
+  const phrase = /(could not be delivered|couldn.?t be delivered|undeliverable|delivery (?:has )?failed|delivery to the following recipients? failed|failed permanently|permanent error|following addresses? failed|unknown to address|address not found|wasn.?t delivered|was not delivered|not delivered to|returned to sender|rejected your message)/gi;
+  for (const p of text.matchAll(phrase)) {
+    for (const m of text.slice(p.index!, p.index! + 600).matchAll(/<?([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})>?/g)) candidates.push(clean(m[1]!));
+  }
+  const tried = [...new Set(candidates)].filter((a) => a && a !== sender && !/@buysense\.online$/i.test(a) && !/^(mailer-daemon|postmaster)@/i.test(a)).slice(0, 20);
+  if (!tried.length) return null;
   // 23 Dec: a full mailbox (5.2.2, 552, over quota) is temporary: the address is real, so it is not suppressed or counted.
   if (/mailbox (is )?full|over ?quota|quota exceeded|insufficient storage|\b5\.2\.2\b/i.test(text)) return null;
-  const permanent = /Status:\s*5\.|\b55[0-4]\b|user unknown|does not exist|no such user|mailbox unavailable|address rejected|unknown to address|address not found|access denied/i.test(text);
+  // 24 Dec: domain-not-found and "permanent error" wordings count too (they were missed before).
+  const permanent = /Status:\s*5\.|\b55[0-4]\b|\b5\.[1-7]\.\d{1,3}\b|user unknown|does not exist|doesn.?t exist|no such user|no such domain|mailbox unavailable|address rejected|unknown to address|address not found|address couldn.?t be found|access denied|permanent error|failed permanently|host (or domain name )?not found|domain (name )?not found|host lookup failed|nxdomain|unrouteable|unroutable|no mx record|dns error|recipient not found|invalid recipient/i.test(text);
   if (!permanent) return null; // temporary (4.x.x) delays are retried by the mail server, not suppressed
-  // 23 Dec: hand-written emails from the owner outbox (creators, sales agents, supplier price asks) count as ours too;
-  // before this their bounces were ignored, so a dead address could be emailed again and never showed as bounced.
-  const ours = (await db.query(`SELECT 1 FROM outreach_log WHERE lower(to_email)=$1 AND direction='out'
-      UNION ALL SELECT 1 FROM owner_outbox WHERE lower(to_email)=$1 AND status='sent' LIMIT 1`, [addr])).rowCount;
-  if (!ours) return null;
-  await db.query(`INSERT INTO outreach_suppressions (email, reason) VALUES ($1,'bounce') ON CONFLICT DO NOTHING`, [addr]);
-  return addr;
+  for (const addr of tried) {
+    // 23 Dec: hand-written emails from the owner outbox (creators, sales agents, supplier price asks) count as ours too;
+    // before this their bounces were ignored, so a dead address could be emailed again and never showed as bounced.
+    const ours = (await db.query(`SELECT 1 FROM outreach_log WHERE lower(to_email)=$1 AND direction='out'
+        UNION ALL SELECT 1 FROM owner_outbox WHERE lower(to_email)=$1 AND status='sent' LIMIT 1`, [addr])).rowCount;
+    if (!ours) continue;
+    await db.query(`INSERT INTO outreach_suppressions (email, reason) VALUES ($1,'bounce') ON CONFLICT DO NOTHING`, [addr]);
+    return addr;
+  }
+  return null;
 }
