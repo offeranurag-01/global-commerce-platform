@@ -1,4 +1,4 @@
-import { BadRequestException, Controller, Get, NotFoundException, Param, Query, Req, Res, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, NotFoundException, Param, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
 import type pg from 'pg';
 import { InjectPool } from './db.js';
@@ -129,6 +129,17 @@ export const DIRECTORY: Record<string, ListType> = {
     base: `SELECT w.id::text id, w.division, w.feature, w.email, w.company, w.note, w.division AS status, w.created_at FROM division_waitlist w`,
     search: ['email', 'company', 'note', 'feature'], filters: { division: { column: 'division', pattern: LOWER, options: ['shop', 'business', 'ai', 'rfq', 'api'] } }, order: 'created_at DESC', idPattern: UUID,
   },
+};
+
+/** What each Directory list allows (shown in Admin as one button). Lists not here keep every record. */
+export const DIRECTORY_ACTIONS: Record<string, { action: string; label: string; explain: string }> = {
+  buyer_leads: { action: 'stop', label: 'Remove from outreach', explain: 'Marked not suitable and the address goes on the do-not-email list. The record and past emails are kept.' },
+  supplier_leads: { action: 'stop', label: 'Remove from outreach', explain: 'Marked not suitable and the address goes on the do-not-email list. The record and past emails are kept.' },
+  companies: { action: 'skip', label: 'Remove from the crawler', explain: 'Marked skipped, so the crawler and outreach leave it alone.' },
+  ai_requests: { action: 'close', label: 'Close this request', explain: 'No more match emails are sent. The request is kept.' },
+  developers: { action: 'revoke', label: 'Revoke this API key', explain: 'The key stops working at once. Usage history is kept.' },
+  newsletter: { action: 'delete', label: 'Delete this sign-up', explain: 'The address is removed from the newsletter list for good.' },
+  waitlist: { action: 'delete', label: 'Delete this sign-up', explain: 'The early-access entry is removed for good.' },
 };
 
 const PAGE = 50;
@@ -273,6 +284,46 @@ export class DirectoryAdminController {
     res.send(body);
   }
 
+  /**
+   * Owner 24 Dec 2026 ("apply everywhere"): stop, close or delete a record from the Directory. Records we must keep are never
+   * deleted: leads are marked not suitable and their address goes on the do-not-email list; requests are closed; API keys
+   * are revoked. Only sign-up lists with nothing attached (newsletter, early access) can be deleted. Suppliers, business
+   * requests, affiliates and consultants have their own controls in Admin; customers (orders) and programmes are kept.
+   */
+  @Post(':type/:id/action') @HttpCode(200)
+  async act(@Param('type') type: string, @Param('id') id: string, @Body() body: unknown, @Req() req: { user: SessionUser; ip?: string }) {
+    const t = this.type(type);
+    if (!t.idPattern.test(id)) throw new BadRequestException();
+    const b = (body ?? {}) as { action?: unknown; reason?: unknown };
+    const action = String(b.action ?? ''); const reason = String(b.reason ?? '').trim().slice(0, 300);
+    if (reason.length < 3) throw new BadRequestException('Give a short reason.');
+    const allowed = DIRECTORY_ACTIONS[type];
+    if (!allowed || allowed.action !== action) throw new BadRequestException('That action is not available for this list.');
+    let n = 0;
+    const one = async (sql: string, p: unknown[]) => { n = (await this.db.query(sql, p)).rowCount ?? 0; };
+    switch (type) {
+      case 'buyer_leads': {
+        const r = (await this.db.query(`UPDATE buyer_prospects SET status='not_suitable', updated_at=now() WHERE id=$1 RETURNING contact_email`, [id])).rows[0];
+        n = r ? 1 : 0; if (r?.contact_email) await this.db.query(`INSERT INTO outreach_suppressions (email, reason) VALUES ($1,'owner') ON CONFLICT DO NOTHING`, [r.contact_email]);
+        break;
+      }
+      case 'supplier_leads': {
+        const r = (await this.db.query(`UPDATE partner_prospects SET status='not_suitable', status_evidence=coalesce(status_evidence,'') || ' Removed by owner.', updated_at=now()
+          WHERE id=$1 AND kind NOT IN ('affiliate_network','affiliate_programme') RETURNING contact_email`, [id])).rows[0];
+        n = r ? 1 : 0; if (r?.contact_email) await this.db.query(`INSERT INTO outreach_suppressions (email, reason) VALUES ($1,'owner') ON CONFLICT DO NOTHING`, [r.contact_email]);
+        break;
+      }
+      case 'companies': await one(`UPDATE company_candidates SET status='skipped', note=left(coalesce(note,'') || ' Removed by owner.', 500) WHERE id=$1`, [id]); break;
+      case 'ai_requests': await one(`UPDATE shopping_requests SET active=false WHERE id=$1 AND kind='personal'`, [id]); break;
+      case 'developers': await one(`UPDATE api_keys SET status='revoked' WHERE id=$1`, [id]); break;
+      case 'newsletter': await one(`DELETE FROM newsletter_signups WHERE md5(token)=$1`, [id]); break;
+      case 'waitlist': await one(`DELETE FROM division_waitlist WHERE id=$1`, [id]); break;
+    }
+    if (!n) throw new NotFoundException();
+    await audit(this.db, req.user.id, `directory_${action}`, type, id, { reason }, req.ip);
+    return { ok: true, action };
+  }
+
   /** One record with everything linked to it (outreach emails, quotes, orders, addresses). Audited. */
   @Get(':type/:id')
   async detail(@Param('type') type: string, @Param('id') id: string, @Req() req: { user: SessionUser; ip?: string }) {
@@ -331,6 +382,6 @@ export class DirectoryAdminController {
       default: break;
     }
     await audit(this.db, req.user.id, 'directory_view', type, String(id).slice(0, 200), undefined, req.ip);
-    return { type, label: t.label, record, related };
+    return { type, label: t.label, record, related, action: DIRECTORY_ACTIONS[type] ?? null };
   }
 }

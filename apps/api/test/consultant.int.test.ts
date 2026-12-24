@@ -101,5 +101,18 @@ describe('consultant programme', () => {
     const c = (await db.query(`SELECT code FROM consultant_accounts WHERE id=$1`, [id])).rows[0];
     const r = await request(http).post('/rfq').send({ email: 'x@y.test', product: 'kraft paper', quantity: 10, maxUnitPrice: 5, currency: 'USD', country: 'US', ref: c.code }).expect(201);
     expect((await db.query(`SELECT consultant_id FROM shopping_requests WHERE id=$1`, [r.body.id])).rows[0].consultant_id).toBeNull();
+    // Owner 24 Dec: pause, resume (no email), remove for good (final; their requests stay).
+    await request(http).post(`/admin/consultants/${id}/resume`).set(auth).send({}).expect(400);
+    await request(http).post(`/admin/consultants/${id}/verify`).set(auth).send({ note: 'checked again' }).expect(200);
+    await request(http).post(`/admin/consultants/${id}/suspend`).set(auth).send({ note: 'pause' }).expect(200);
+    const mails = sent.length;
+    await request(http).post(`/admin/consultants/${id}/resume`).set(auth).send({}).expect(200);
+    expect(sent.length).toBe(mails);
+    expect((await db.query(`SELECT status, status_note FROM consultant_accounts WHERE id=$1`, [id])).rows[0]).toEqual({ status: 'verified', status_note: 'pause' });
+    await request(http).post(`/admin/consultants/${id}/remove`).set(auth).send({ note: 'no' }).expect(400);
+    await request(http).post(`/admin/consultants/${id}/remove`).set(auth).send({ note: 'not a real agency' }).expect(200);
+    await request(http).post(`/admin/consultants/${id}/verify`).set(auth).send({ note: 'checked again' }).expect(400);
+    const rfqs = (await db.query(`SELECT count(*)::int n FROM shopping_requests WHERE consultant_id=$1`, [id])).rows[0].n;
+    expect(rfqs).toBe(1);
   });
 });

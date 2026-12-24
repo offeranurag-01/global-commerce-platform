@@ -107,4 +107,30 @@ describe('admin directory (owner 18 Dec 2026)', () => {
     expect(r.text).toContain("'=Evil Corp");
     expect((await db.query(`SELECT data FROM audit_logs WHERE action='directory_export'`)).rows[0].data.rows).toBe(2);
   });
+
+  it('stops, closes or deletes records where the owner may (owner 24 Dec 2026), and keeps the rest', async () => {
+    const lead = (await db.query(`SELECT id FROM buyer_prospects WHERE host='big.test'`)).rows[0].id;
+    await request(http).post(`/admin/directory/buyer_leads/${lead}/action`).send({ action: 'stop', reason: 'x' }).expect(401);
+    await request(http).post(`/admin/directory/buyer_leads/${lead}/action`).set(auth).send({ action: 'stop', reason: 'x' }).expect(400);
+    await request(http).post(`/admin/directory/buyer_leads/${lead}/action`).set(auth).send({ action: 'delete', reason: 'not a fit' }).expect(400);
+    const d = (await request(http).get(`/admin/directory/buyer_leads/${lead}`).set(auth).expect(200)).body;
+    expect(d.action).toMatchObject({ action: 'stop' });
+    await request(http).post(`/admin/directory/buyer_leads/${lead}/action`).set(auth).send({ action: 'stop', reason: 'not a fit' }).expect(200);
+    expect((await db.query(`SELECT status FROM buyer_prospects WHERE id=$1`, [lead])).rows[0].status).toBe('not_suitable');
+    expect((await db.query(`SELECT reason FROM outreach_suppressions WHERE email='buy@big.test'`)).rows[0].reason).toBe('owner');
+    const key = (await db.query(`SELECT id FROM api_keys WHERE prefix='bs_abc'`)).rows[0].id;
+    await request(http).post(`/admin/directory/developers/${key}/action`).set(auth).send({ action: 'revoke', reason: 'abuse' }).expect(200);
+    expect((await db.query(`SELECT status FROM api_keys WHERE id=$1`, [key])).rows[0].status).toBe('revoked');
+    const w = (await db.query(`SELECT id FROM division_waitlist WHERE division='ai'`)).rows[0].id;
+    await request(http).post(`/admin/directory/waitlist/${w}/action`).set(auth).send({ action: 'delete', reason: 'test entry' }).expect(200);
+    expect((await db.query(`SELECT count(*)::int n FROM division_waitlist WHERE id=$1`, [w])).rows[0].n).toBe(0);
+    await request(http).post(`/admin/directory/waitlist/${w}/action`).set(auth).send({ action: 'delete', reason: 'test entry' }).expect(404);
+    const ai = (await db.query(`SELECT id FROM shopping_requests WHERE confirm_token='c2'`)).rows[0].id;
+    await request(http).post(`/admin/directory/ai_requests/${ai}/action`).set(auth).send({ action: 'close', reason: 'buyer asked' }).expect(200);
+    expect((await db.query(`SELECT active FROM shopping_requests WHERE id=$1`, [ai])).rows[0].active).toBe(false);
+    // customers (orders) and business requests have no action here
+    await request(http).post(`/admin/directory/customers/${encodeURIComponent('ann@buyer.test')}/action`).set(auth).send({ action: 'delete', reason: 'test' }).expect(400);
+    expect((await request(http).get(`/admin/directory/customers/${encodeURIComponent('ann@buyer.test')}`).set(auth).expect(200)).body.action).toBeNull();
+    expect((await db.query(`SELECT count(*)::int n FROM audit_logs WHERE action LIKE 'directory_%' AND action <> 'directory_export'`)).rows[0].n).toBeGreaterThanOrEqual(4);
+  });
 });

@@ -4,9 +4,9 @@ import { Fragment, useCallback, useEffect, useState, type ReactNode } from 'reac
 /* Admin → Directory (owner 18 Dec 2026): every supplier, customer, business and lead across Shop, Business, AI, RFQ and API,
    with full details per record. Read-only; every figure and row comes from the database. */
 type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
-async function call(path: string): Promise<{ ok: boolean; status: number; data: Json }> {
+async function call(path: string, init?: RequestInit): Promise<{ ok: boolean; status: number; data: Json }> {
   let res: Response;
-  try { res = await fetch(`/api${path}`, { credentials: 'same-origin' }); } catch { return { ok: false, status: 0, data: null }; }
+  try { res = await fetch(`/api${path}`, { credentials: 'same-origin', headers: { 'content-type': 'application/json' }, ...init }); } catch { return { ok: false, status: 0, data: null }; }
   let data: Json = null; try { data = await res.json(); } catch { /* empty */ }
   return { ok: res.ok, status: res.status, data };
 }
@@ -55,12 +55,21 @@ function Table({ rows, cols, onOpen }: { rows: Json[]; cols?: string[]; onOpen?:
 }
 
 function Detail({ type, id, onClose }: { type: string; id: string; onClose: () => void }) {
-  const [d, setD] = useState<Json>(null); const [err, setErr] = useState('');
+  const [d, setD] = useState<Json>(null); const [err, setErr] = useState(''); const [done, setDone] = useState('');
   useEffect(() => { void call(`/admin/directory/${type}/${encodeURIComponent(id)}`).then((r) => r.ok ? setD(r.data) : setErr(`Could not open this record (HTTP ${r.status}).`)); }, [type, id]);
   return (
     <section className="card mt-4" aria-label="Record details" ref={(el) => { if (el && !d) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>
       <div className="flex items-center justify-between gap-2"><h3 className="text-base">{d?.label ?? 'Record'}: {d ? String(d.record.company ?? d.record.name ?? d.record.email ?? id) : '…'}</h3><button className="btn-ghost" onClick={onClose}>Close</button></div>
       {err && <p className="mt-2 text-danger">{err}</p>}
+      {d?.action && <form className="mt-3 flex flex-wrap items-center gap-2 rounded border border-ink-100 p-2" onSubmit={async (e) => {
+        e.preventDefault(); const reason = String(new FormData(e.currentTarget).get('reason') ?? '').trim();
+        if (!window.confirm(`${d.action.label}? ${d.action.explain}`)) return;
+        const r = await call(`/admin/directory/${type}/${encodeURIComponent(id)}/action`, { method: 'POST', body: JSON.stringify({ action: d.action.action, reason }) });
+        setDone(r.ok ? 'Done.' : `Not done: ${r.data?.message ?? `HTTP ${r.status}`}`); }}>
+        <input name="reason" required minLength={3} maxLength={300} placeholder="Reason (spam, test, not a fit...)" className="input w-64 py-1" aria-label="Reason" />
+        <button className="btn-ghost text-danger">{d.action.label}</button>
+        <span className="text-xs text-ink-500">{d.action.explain}</span>{done && <span className="text-xs" role="status">{done}</span>}
+      </form>}
       {d && <>
         <dl className="mt-3 grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[200px_1fr]">
           {Object.entries(d.record).filter(([k]) => k !== 'id').map(([k, v]) => <Fragment key={k}><dt className="text-ink-500">{label(k)}</dt><dd className="break-words">{show(k, v)}</dd></Fragment>)}
