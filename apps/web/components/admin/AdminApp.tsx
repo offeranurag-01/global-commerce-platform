@@ -1,6 +1,7 @@
 'use client';
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { Procurement } from './Procurement';
+import { Affiliates } from './Affiliates';
 import { Directory } from './Directory';
 
 /* Admin control centre (S21). Every figure is read from the API, which reads the DB.
@@ -593,7 +594,7 @@ function Marketing() {
   </div>);
 }
 
-const TABS = ['Overview', 'Directory', 'Orders', 'Procurement', 'Growth', 'Marketing', 'Agents', 'Programmes', 'Feeds', 'Support', 'Owner actions', 'Failed tasks', 'Reports', 'Settings'] as const;
+const TABS = ['Overview', 'Directory', 'Orders', 'Procurement', 'Affiliates', 'Growth', 'Marketing', 'Agents', 'Programmes', 'Feeds', 'Support', 'Owner actions', 'Failed tasks', 'Reports', 'Settings'] as const;
 
 export function AdminApp() {
   const [authed, setAuthed] = useState<boolean | null>(null); const [tab, setTab] = useState<(typeof TABS)[number]>('Overview'); const [ov, setOv] = useState<Json>(null);
@@ -618,6 +619,7 @@ export function AdminApp() {
         {tab === 'Directory' && <Directory />}
         {tab === 'Orders' && <Orders />}
         {tab === 'Procurement' && <Procurement />}
+        {tab === 'Affiliates' && <Affiliates />}
         {tab === 'Growth' && <Growth />}
         {tab === 'Marketing' && <Marketing />}
         {tab === 'Agents' && <Agents />}

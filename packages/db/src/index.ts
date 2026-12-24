@@ -44,6 +44,7 @@ export * from './marketing.js';
 export * from './gsc.js';
 export * from './llm.js';
 export * from './referrals.js';
+export * from './affiliates.js';
 export * from './security-events.js';
 export * from './outreach.js';
 export * from './supplier-shop.js';

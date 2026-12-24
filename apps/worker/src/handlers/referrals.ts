@@ -4,7 +4,7 @@
  * A referral earns a voucher when the friend's order is paid, at least holdDays (30) old, and not refunded,
  * cancelled or disputed. Refunded/cancelled/disputed orders void the reward.
  */
-import { loadReferralTerms, newCode, sendMail } from '@gacp/db';
+import { loadReferralTerms, matureAffiliateSales, newCode, sendMail } from '@gacp/db';
 import { CURRENCY_MINOR_UNITS, referrerReward } from '@gacp/core';
 import type { AgentHandler } from '../context.js';
 
@@ -45,5 +45,7 @@ export const referralRewards: AgentHandler = async (ctx) => {
   }
   const waiting = Number((await ctx.db.query(`SELECT count(*) n FROM referral_rewards WHERE status='waiting'`)).rows[0].n);
   const codes = Number((await ctx.db.query(`SELECT count(*) n FROM referral_codes`)).rows[0].n);
-  return { enabled: t.enabled, terms: t, referralCodes: codes, waiting, issued, emailed, voided, vouchersExpired: expired };
+  // BuySense's own affiliate programme (owner 24 Dec 2026): commissions become due after the wait; the owner approves and pays.
+  const affiliateSales = await matureAffiliateSales(ctx.db, ctx.now);
+  return { enabled: t.enabled, terms: t, affiliateSales, referralCodes: codes, waiting, issued, emailed, voided, vouchersExpired: expired };
 };

@@ -14,7 +14,7 @@ import { z } from 'zod';
 import { sumFixed, sumVariable, CURRENCY_MINOR_UNITS, directSaleBlockers, flagsFromEnv, selectPaymentProvider } from '@gacp/core';
 import { InjectPool } from './db.js';
 import { encrypt } from './security.js';
-import { sendOrderConfirmation, computeOrderDiscount, referralOnPaid } from '@gacp/db';
+import { sendOrderConfirmation, computeOrderDiscount, referralOnPaid, activeAffiliate, affiliateOnPaid } from '@gacp/db';
 import { captureOrder, createOrder, formatAmount, paypalConfig, verifyWebhook, type PayPalOrder } from './paypal.js';
 
 const DIRECT_MODELS = ['dropship', 'digital', 'print_on_demand'];
@@ -25,6 +25,7 @@ const CreateBody = z.object({
   idempotencyKey: z.string().min(16).max(100),
   referralCode: z.string().trim().max(20).optional(),
   voucherCode: z.string().trim().max(20).optional(),
+  affiliateCode: z.string().trim().max(20).optional(),
   /** Owner's sandbox test purchase (checklist 1: verify payment, callbacks, confirmation). Admin + MFA session only; order is marked test data. */
   testMode: z.boolean().optional(),
   items: z.array(z.object({ offerId: z.string().uuid(), quantity: z.number().int().min(1).max(20) })).min(1).max(20),
@@ -188,15 +189,18 @@ export class CheckoutController {
     if (totalUsd == null) throw new ConflictException({ reasons: [`no exchange rate for ${currency} to check the order limit`] });
     if (totalUsd > Number(ready.maxOrderValueUsd)) throw new ConflictException({ reasons: ['order exceeds the owner-approved maximum order value'] });
 
+    // Affiliate link (owner 24 Dec): never changes the price. A refer-a-friend order earns the referral reward instead.
+    const affiliate = o.affiliateCode && !disc.referralCode && !test ? await activeAffiliate(this.db, o.affiliateCode) : null;
+
     const client = await this.db.connect();
     let orderId: string;
     try {
       await client.query('BEGIN');
       orderId = (await client.query(`INSERT INTO orders (email, country_code, currency_code, subtotal, shipping, tax, total, status, idempotency_key, shipping_address_enc, payment_provider, payment_mode,
-          discount, referral_discount, voucher_discount, referral_code, voucher_code, is_synthetic)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,'created',$8,$9,'paypal',$10,$11,$12,$13,$14,$15,$16) RETURNING id`,
+          discount, referral_discount, voucher_discount, referral_code, voucher_code, is_synthetic, affiliate_code)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,'created',$8,$9,'paypal',$10,$11,$12,$13,$14,$15,$16,$17) RETURNING id`,
         [o.email, o.country, currency, subtotal, shipping, tax, total, o.idempotencyKey, o.shippingAddress ? encrypt(JSON.stringify(o.shippingAddress)) : null, route.mode,
-          discount, disc.referralDiscount, disc.voucherDiscount, disc.referralCode, disc.voucherCode, test])).rows[0].id;
+          discount, disc.referralDiscount, disc.voucherDiscount, disc.referralCode, disc.voucherCode, test, affiliate?.code ?? null])).rows[0].id;
       for (const x of offers)
         await client.query(`INSERT INTO order_items (order_id, offer_id, quantity, unit_price, unit_cost) VALUES ($1,$2,$3,$4,$5)`, [orderId, x.id, qty.get(x.id), x.price, unitCost(x.cost_breakdown, x.price)]);
       await client.query('COMMIT');
@@ -246,6 +250,7 @@ export class CheckoutController {
         await ownerAction(this.db, { kind: 'other', title: `New paid order ${order.id.slice(0, 8).toUpperCase()} to fulfil`, reason: `Payment captured: ${cap.amount.value} ${cap.amount.currency_code}`, dedupeKey: `order-paid:${order.id}`, recommended: 'Admin → Orders: place the supplier order, then record it (automatic supplier ordering is off)' });
         // Customer confirmation; a mail failure never undoes a verified payment.
         await referralOnPaid(this.db, order.id).catch(() => null);
+        await affiliateOnPaid(this.db, order.id).catch((e) => console.error(`[affiliates] order ${order.id} not credited: ${(e as Error).message}`));
         await sendOrderConfirmation(this.db, this.env(), order.id).catch(() => null);
         // Order Management (A42) is event-driven: queue it for the next agent tick.
         await this.db.query(`INSERT INTO agent_tasks (agent_code, created_by, kind, dedupe_key) VALUES ('A42','api','run_now',$1) ON CONFLICT (dedupe_key) DO NOTHING`, [`a42-paid:${order.id}`]).catch(() => null);

@@ -70,3 +70,13 @@ describe('A38 referral vouchers', () => {
     expect(out(await run('A38')).issued).toBe(0); // idempotent
   });
 });
+
+describe('A38 affiliate commissions (owner 24 Dec 2026)', () => {
+  it('reports commissions that became due, and pays nothing', async () => {
+    const a = (await db.query(`INSERT INTO affiliate_accounts (code, stats_token, name, email, terms_version) VALUES ('AFFTEST2','t','A','a@aff.test','x') RETURNING id`)).rows[0].id;
+    await db.query(`INSERT INTO affiliate_sales (affiliate_id, source, reference, item, sale_amount, commission, currency_code, received_at) VALUES
+      ($1,'whatsapp','r-old','Bonsai',880,44,'INR', now() - interval '31 days'), ($1,'whatsapp','r-new','Bonsai',880,44,'INR', now())`, [a]);
+    expect(out(await run('A38')).affiliateSales).toEqual({ voided: 0, due: 1, dueOpen: 1 });
+    expect((await db.query(`SELECT status FROM affiliate_sales ORDER BY received_at`)).rows.map((r) => r.status)).toEqual(['due', 'waiting']);
+  });
+});

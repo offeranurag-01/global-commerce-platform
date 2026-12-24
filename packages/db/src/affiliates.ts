@@ -1,0 +1,46 @@
+import type pg from 'pg';
+import { AFFILIATE_CODE, AFFILIATE_HOLD_DAYS, CURRENCY_MINOR_UNITS, marginCommission } from '@gacp/core';
+
+/** BuySense's own affiliate programme (owner 24 Dec 2026). Rates and terms: packages/core/src/affiliate-programme.ts. */
+export async function activeAffiliate(db: pg.Pool | pg.PoolClient, code: unknown): Promise<{ id: string; email: string; code: string } | null> {
+  const c = String(code ?? '').trim().toUpperCase();
+  if (!AFFILIATE_CODE.test(c)) return null;
+  return (await db.query(`SELECT id, email, code FROM affiliate_accounts WHERE code=$1 AND status='active'`, [c])).rows[0] ?? null;
+}
+
+/**
+ * After a verified payment: credit the affiliate with half of our margin on the order. Idempotent (one sale per order).
+ * The cost of each line was stored at the moment of sale (order_items.unit_cost); without it the commission stays empty and the
+ * owner sets it. Shipping charged on top is not margin, so it is left out.
+ */
+export async function affiliateOnPaid(db: pg.Pool, orderId: string): Promise<void> {
+  const o = (await db.query(`SELECT id, email, affiliate_code, subtotal::float subtotal, discount::float discount, trim(currency_code) currency, paid_at
+      FROM orders WHERE id=$1 AND paid_at IS NOT NULL AND affiliate_code IS NOT NULL AND NOT is_synthetic`, [orderId])).rows[0];
+  if (!o) return;
+  const a = await activeAffiliate(db, o.affiliate_code);
+  if (!a || a.email.toLowerCase() === String(o.email).toLowerCase()) return; // no commission on one's own order
+  const lines = (await db.query(`SELECT i.quantity::int quantity, i.unit_cost::float unit_cost, p.title FROM order_items i
+      JOIN offers f ON f.id=i.offer_id JOIN products p ON p.id=f.product_id WHERE i.order_id=$1`, [orderId])).rows;
+  const cost = lines.length && lines.every((l) => l.unit_cost != null) ? lines.reduce((s, l) => s + l.unit_cost * l.quantity, 0) : null;
+  const sale = Math.max(0, o.subtotal - o.discount);
+  const commission = marginCommission(sale, cost, CURRENCY_MINOR_UNITS[o.currency] ?? 2);
+  await db.query(`INSERT INTO affiliate_sales (affiliate_id, source, order_id, item, sale_amount, commission, currency_code, received_at, note, status)
+      VALUES ($1,'order',$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (order_id) DO NOTHING`,
+    [a.id, orderId, lines.map((l) => l.title).join('; ').slice(0, 300) || 'Order', sale, commission, o.currency, o.paid_at,
+      commission == null ? 'Our cost for this order is not recorded: set the commission by hand' : commission === 0 ? 'No margin left on this order' : null, commission === 0 ? 'void' : 'waiting']);
+}
+
+/** Moves commissions to "due" after the hold and voids those whose order fell through. Run by A38; never pays anything. */
+export async function matureAffiliateSales(db: pg.Pool, now: Date): Promise<{ voided: number; due: number; dueOpen: number }> {
+  const voided = (await db.query(`UPDATE affiliate_sales s SET status='void', note='order '||o.status FROM orders o
+      WHERE o.id=s.order_id AND s.status IN ('waiting','due') AND o.status IN ('cancelled','refund_pending','refunded','partially_refunded')`)).rowCount ?? 0;
+  const due = (await db.query(`UPDATE affiliate_sales s SET status='due' WHERE s.status='waiting' AND s.received_at <= $1::timestamptz - make_interval(days => $2)
+      AND (s.order_id IS NULL OR EXISTS (SELECT 1 FROM orders o WHERE o.id=s.order_id AND o.status IN ('paid','fulfilment_pending','forwarded','shipped','delivered')))`,
+    [now, AFFILIATE_HOLD_DAYS])).rowCount ?? 0;
+  const dueOpen = Number((await db.query(`SELECT count(*) n FROM affiliate_sales WHERE status='due'`)).rows[0].n);
+  if (due > 0) await db.query(`INSERT INTO owner_actions (kind, title, reason, service, created_by, dedupe_key, recommended_response)
+      VALUES ('authorisation',$1,$2,'affiliates','A38',$3,$4) ON CONFLICT (dedupe_key) DO NOTHING`,
+    [`Affiliate commissions ready for your approval: ${dueOpen}`, `${due} passed the ${AFFILIATE_HOLD_DAYS}-day wait today. The customers' payments were received and not refunded.`,
+      `affiliate-due-${now.toISOString().slice(0, 10)}`, 'Admin → Affiliates: pay the affiliate yourself, then press Paid with the payment reference.']);
+  return { voided, due, dueOpen };
+}

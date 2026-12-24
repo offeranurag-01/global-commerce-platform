@@ -1,0 +1,159 @@
+/** BuySense's own affiliate programme (owner 24 Dec 2026): sign-up, links, crediting a paid order, WhatsApp sales, payouts. PayPal is a local stand-in. */
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import request from 'supertest';
+import pg from 'pg';
+import nodeHttp from 'node:http';
+import { randomBytes } from 'node:crypto';
+
+let captureAmount = '0.00';
+const mock = nodeHttp.createServer((req, res) => {
+  let body = ''; req.on('data', (c) => (body += c));
+  req.on('end', () => {
+    const send = (o: unknown) => { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(o)); };
+    if (req.url === '/v1/oauth2/token') return send({ access_token: 'tok', expires_in: 3600 });
+    if (req.url === '/v2/checkout/orders') return send({ id: 'PP-' + JSON.parse(body).purchase_units[0].custom_id, status: 'PAYER_ACTION_REQUIRED', links: [{ rel: 'payer-action', href: 'https://www.sandbox.paypal.com/x' }] });
+    if (req.url?.endsWith('/capture')) return send({ id: 'x', status: 'COMPLETED', purchase_units: [{ payments: { captures: [{ id: 'CAP-' + randomBytes(4).toString('hex'), status: 'COMPLETED', amount: { value: captureAmount, currency_code: 'USD' } }] } }] });
+    res.statusCode = 404; res.end('{}');
+  });
+});
+let db: pg.Pool; let app: any; let http: any; let offerId: string; let noCostId: string; let core: any; let matureAffiliateSales: any;
+const sent: any[] = []; const auth: Record<string, string> = {};
+const addr = { name: 'A Buyer', line1: '1 Main St', city: 'Austin', postalCode: '73301', country: 'US' };
+
+beforeAll(async () => {
+  await new Promise<void>((r) => mock.listen(0, '127.0.0.1', () => r()));
+  Object.assign(process.env, { NODE_ENV: 'test', DATABASE_URL: process.env.TEST_DATABASE_URL, APP_ENCRYPTION_KEY: randomBytes(32).toString('base64'), RATE_LIMIT_PER_MINUTE: '10000', AUTH_RATE_LIMIT_PER_MINUTE: '10000',
+    PAYPAL_CLIENT_ID: 'id', PAYPAL_CLIENT_SECRET: 'secret', PAYPAL_WEBHOOK_ID: 'wh', PAYPAL_API_BASE: `http://127.0.0.1:${(mock.address() as { port: number }).port}`, DROPSHIPPING_ENABLED: 'true',
+    SMTP_USER: 'info@example.test', SMTP_PASSWORD: 'not-a-real-password' });
+  const dbm = await import('@gacp/db'); core = await import('@gacp/core'); matureAffiliateSales = dbm.matureAffiliateSales;
+  const { createApp } = await import('../dist/main.js'); const { totp, hashPassword } = await import('../dist/security.js');
+  db = new pg.Pool({ connectionString: process.env.TEST_DATABASE_URL });
+  await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
+  await dbm.migrate(db); await dbm.seed(db);
+  dbm.setMailTransportForTests(() => ({ sendMail: async (m: any) => { sent.push(m); return { messageId: `m${sent.length}` }; }, verify: async () => true }));
+  await db.query(`UPDATE countries SET direct_sales_enabled=true WHERE code='US'`);
+  await db.query(`UPDATE system_settings SET value=$1 WHERE key='direct_sale_readiness'`, [JSON.stringify({ supplierOrderingVerified: true, returnResponsibilityEstablished: true, taxRequirementsAddressed: true, fundingLimitsConfigured: true, maxOrderValueUsd: 500 })]);
+  const cat = (await db.query(`SELECT id FROM categories LIMIT 1`)).rows[0].id;
+  const mk = async (slug: string, cost: unknown, model = 'dropship') => {
+    const p = (await db.query(`INSERT INTO products (slug, title, product_type, category_id, status, compliance) VALUES ($1,$2,'physical',$3,'active','{}') RETURNING id`, [slug, `Item ${slug}`, cat])).rows[0].id;
+    return (await db.query(`INSERT INTO offers (product_id, model, country_code, currency_code, price, shipping_price, min_price, status, availability, source_merchant, source_product_id, cost_breakdown, tracked_url)
+      VALUES ($1,$2,'US','USD',20,0,15,'active','in_stock','supplier-x',$3,$4,$5) RETURNING id`, [p, model, slug, cost ? JSON.stringify(cost) : null, model === 'affiliate' ? 'https://m.example/?tag=x' : null])).rows[0].id;
+  };
+  // Cost of one: 10.80 fixed + 12.4% of 20 = 13.28, so the margin is 6.72 and half is 3.36.
+  offerId = await mk('lamp', { fixed: { supplierCost: 6, shipping: 4, packaging: 0.5, paymentFixedFee: 0.3, dutiesAndTaxes: 0 }, rates: { paymentProcessingRate: 0.044, fxRate: 0.03, returnProvisionRate: 0.03, replacementProvisionRate: 0.01, riskReserveRate: 0.01 } });
+  noCostId = await mk('mystery', null); await mk('partner-item', null, 'affiliate');
+  app = await createApp(); await app.init(); http = app.getHttpServer();
+  await db.query(`INSERT INTO users (email, password_hash, is_admin) VALUES ('owner@example.test',$1,true)`, [await hashPassword('owner password long enough')]);
+  const login = await request(http).post('/auth/login').send({ email: 'owner@example.test', password: 'owner password long enough' });
+  auth.Authorization = `Bearer ${login.body.token}`;
+  const e = await request(http).post('/auth/mfa/enrol').set(auth);
+  await request(http).post('/auth/mfa/verify').set(auth).send({ code: totp(e.body.secret) }).expect(200);
+});
+afterAll(async () => { delete process.env.SMTP_USER; delete process.env.SMTP_PASSWORD; await app?.close(); await db?.end(); mock.close(); });
+
+const join = (over: Record<string, unknown> = {}) => request(http).post('/affiliates').send({ name: 'Meera Creator', email: 'meera@creators.test', country: 'IN', channel: 'Instagram', acceptTerms: true, termsVersion: core.AFFILIATE_TERMS.version, ...over });
+const buy = async (over: Record<string, unknown> = {}, amount = '20.00') => {
+  const r = await request(http).post('/checkout/orders').send({ email: 'buyer@shop.test', country: 'US', idempotencyKey: randomBytes(12).toString('hex'), items: [{ offerId, quantity: 1 }], shippingAddress: addr, ...over }).expect(201);
+  captureAmount = amount; const c = await request(http).post(`/checkout/orders/${r.body.orderId}/capture`).expect(200);
+  expect(c.body.status).toBe('paid'); return { id: r.body.orderId as string, total: r.body.total as number };
+};
+const sale = async (orderId: string) => (await db.query(`SELECT id, commission::float commission, sale_amount::float sale, status, note FROM affiliate_sales WHERE order_id=$1`, [orderId])).rows[0];
+let code = ''; let token = '';
+
+describe('joining', () => {
+  it('needs accepted current terms and a real name; gives a code at once and emails it', async () => {
+    await join({ acceptTerms: false }).expect(400); await join({ termsVersion: 'old' }).expect(400); await join({ hp: 'bot' }).expect(400);
+    await join({ name: 'Win at https://spam.test' }).expect(400);
+    const r = await join().expect(201);
+    ({ code, token } = r.body); expect(code).toMatch(core.AFFILIATE_CODE); expect(r.body.emailed).toBe(true);
+    const m = sent.find((x) => x.to === 'meera@creators.test'); expect(m.text).toContain(code); expect(m.text).toContain(`/affiliates/me#t=${token}`);
+  });
+  it('a repeat never shows the code or sends a second email within the hour', async () => {
+    const before = sent.length; const r = await join().expect(201);
+    expect(r.body).toEqual({ ok: true, alreadyRegistered: true }); expect(sent.length).toBe(before);
+  });
+  it('lists only our own items with a known margin, never partner-store items', async () => {
+    const r = await request(http).get('/affiliates/products?country=US').expect(200);
+    expect(r.body.products).toEqual([{ slug: 'lamp', title: 'Item lamp', price: 20, currency: 'USD', earn: 3.36 }]);
+    expect((await request(http).get('/affiliates/products?country=GB').expect(200)).body.products).toEqual([]);
+  });
+});
+
+describe('crediting a paid order', () => {
+  it('half of our margin, only after payment, once, and the buyer pays the same price', async () => {
+    const r = await request(http).post('/checkout/orders').send({ email: 'b1@shop.test', country: 'US', idempotencyKey: randomBytes(12).toString('hex'), items: [{ offerId, quantity: 2 }], shippingAddress: addr, affiliateCode: code.toLowerCase() }).expect(201);
+    expect(r.body.total).toBe(40); expect(await sale(r.body.orderId)).toBeUndefined();
+    captureAmount = '40.00'; await request(http).post(`/checkout/orders/${r.body.orderId}/capture`).expect(200); await request(http).post(`/checkout/orders/${r.body.orderId}/capture`).expect(200);
+    expect(await sale(r.body.orderId)).toMatchObject({ commission: 6.72, sale: 40, status: 'waiting' });
+  });
+  it('no credit for an unknown code, one\'s own order, or a refer-a-friend order', async () => {
+    expect(await sale((await buy({ affiliateCode: 'ZZZZZZZZ' })).id)).toBeUndefined();
+    expect(await sale((await buy({ affiliateCode: code, email: 'Meera@Creators.test' })).id)).toBeUndefined();
+    await db.query(`INSERT INTO referral_codes (code, email) VALUES ('FRIEND22','friend@x.test')`);
+    const o = await request(http).post('/checkout/orders').send({ email: 'new@shop.test', country: 'US', idempotencyKey: randomBytes(12).toString('hex'), items: [{ offerId, quantity: 1 }], shippingAddress: addr, affiliateCode: code, referralCode: 'FRIEND22' }).expect(201);
+    expect(o.body.total).toBe(19); expect((await db.query(`SELECT affiliate_code, referral_code FROM orders WHERE id=$1`, [o.body.orderId])).rows[0]).toEqual({ affiliate_code: null, referral_code: 'FRIEND22' });
+  });
+  it('leaves the amount empty when our cost is unknown; the owner sets it once', async () => {
+    const s = await sale((await buy({ affiliateCode: code, items: [{ offerId: noCostId, quantity: 1 }] })).id);
+    expect(s).toMatchObject({ commission: null, status: 'waiting' });
+    await request(http).post(`/admin/affiliates/sales/${s.id}/amount`).set(auth).send({ amount: 21 }).expect(400);
+    await request(http).post(`/admin/affiliates/sales/${s.id}/amount`).set(auth).send({ amount: 1.5 }).expect(200);
+    await request(http).post(`/admin/affiliates/sales/${s.id}/amount`).set(auth).send({ amount: 2 }).expect(400);
+  });
+});
+
+describe('WhatsApp sales and payouts', () => {
+  const today = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
+  it('records a paid studio order at 5%, once per payment reference, never before the money arrived', async () => {
+    const body = { code, item: 'Dwarf jade bonsai', amount: 880, reference: 'UPI-TEST-1', receivedOn: today };
+    await request(http).post('/admin/affiliates/sales').send(body).expect(401);
+    const r = await request(http).post('/admin/affiliates/sales').set(auth).send(body).expect(201); expect(r.body.commission).toBe(44);
+    await request(http).post('/admin/affiliates/sales').set(auth).send({ ...body, reference: 'upi-test-1' }).expect(400);
+    await request(http).post('/admin/affiliates/sales').set(auth).send({ ...body, reference: 'UPI-TEST-2', receivedOn: '2999-01-01' }).expect(400);
+  });
+  it('is due only after 30 days, a refund cancels it, and only a due commission can be marked paid', async () => {
+    const good = await buy({ affiliateCode: code }); const refunded = await buy({ affiliateCode: code });
+    const s = await sale(good.id);
+    await request(http).post(`/admin/affiliates/sales/${s.id}/paid`).set(auth).send({ reference: 'PAY-1' }).expect(400);
+    await matureAffiliateSales(db, new Date(Date.now() + 29 * 86400_000)); expect((await sale(good.id)).status).toBe('waiting');
+    await db.query(`UPDATE orders SET status='refunded' WHERE id=$1`, [refunded.id]);
+    const m = await matureAffiliateSales(db, new Date(Date.now() + 31 * 86400_000)); expect(m).toMatchObject({ voided: 1 });
+    expect((await sale(refunded.id)).status).toBe('void'); expect((await sale(good.id)).status).toBe('due');
+    expect((await db.query(`SELECT 1 FROM owner_actions WHERE dedupe_key LIKE 'affiliate-due-%' AND status='open'`)).rowCount).toBe(1);
+    await request(http).post(`/admin/affiliates/sales/${s.id}/paid`).set(auth).send({ reference: 'PAY-1' }).expect(200);
+    await request(http).post(`/admin/affiliates/sales/${s.id}/paid`).set(auth).send({ reference: 'PAY-1' }).expect(400);
+    // refunded after it became due, before the nightly check: still refused
+    const late = (await db.query(`SELECT s.id, s.order_id FROM affiliate_sales s WHERE s.status='due' AND s.order_id IS NOT NULL LIMIT 1`)).rows[0];
+    await db.query(`UPDATE orders SET status='refunded' WHERE id=$1`, [late.order_id]);
+    await request(http).post(`/admin/affiliates/sales/${late.id}/paid`).set(auth).send({ reference: 'PAY-2' }).expect(400);
+    expect((await db.query(`SELECT count(*)::int n FROM audit_logs WHERE action='affiliate_commission_paid'`)).rows[0].n).toBe(1);
+  });
+});
+
+describe('results and admin', () => {
+  it('counts visits, shows the affiliate their own sales without customer details, and refuses a wrong key', async () => {
+    const browser = { 'user-agent': 'Mozilla/5.0 (Linux; Android 14) Chrome/130 Mobile' };
+    await request(http).post('/affiliates/visit').set(browser).send({ code }).expect(204);
+    await request(http).post('/affiliates/visit').set('user-agent', 'Googlebot/2.1').send({ code }).expect(204); await request(http).post('/affiliates/visit').send({ code }).expect(204);
+    await request(http).post('/affiliates/visit').send({ code: 'nope' }).expect(204);
+    await request(http).post('/affiliates/me').send({ token: 'a'.repeat(48) }).expect(404);
+    const r = await request(http).post('/affiliates/me').send({ token }).expect(200);
+    expect(r.body).toMatchObject({ code, visits: 1, visitDays: [{ visits: 1 }] }); expect(r.body.sales.length).toBeGreaterThan(2);
+    expect(JSON.stringify(r.body)).not.toMatch(/shop\.test|UPI-TEST|Main St/);
+  });
+  it('admin sees real counts; a suspended code earns nothing', async () => {
+    await request(http).get('/admin/affiliates').expect(401);
+    const r = await request(http).get('/admin/affiliates').set(auth).expect(200);
+    expect(r.body.counts).toMatchObject({ total: 1, last_24h: 1, with_visits: 1, visits: 1, visits_today: 1 });
+    const paid = Number((await db.query(`SELECT sum(commission) n FROM affiliate_sales WHERE status='paid'`)).rows[0].n);
+    const a = r.body.accounts[0]; expect(a).toMatchObject({ code, email: 'meera@creators.test', visits: 1, visits_7d: 1 });
+    expect(a.money.find((m: any) => m.currency === 'USD').paid).toBeCloseTo(paid, 2); expect(a.money.find((m: any) => m.currency === 'INR')).toEqual({ currency: 'INR', waiting: 0, due: 44, paid: 0 });
+    expect((await request(http).get('/admin/affiliates?q=MEERA').set(auth).expect(200)).body.matching).toBe(1);
+    expect((await request(http).get('/admin/affiliates?q=100%25').set(auth).expect(200)).body.accounts).toEqual([]);
+    await request(http).get(`/admin/affiliates/${a.id}`).expect(401); await request(http).get('/admin/affiliates/nope').set(auth).expect(404);
+    const one = (await request(http).get(`/admin/affiliates/${a.id}`).set(auth).expect(200)).body;
+    expect(one).toMatchObject({ channel: 'Instagram', visitDays: [{ visits: 1 }] }); expect(one.sales.some((s: any) => s.payout_reference === 'PAY-1' && s.paid_at)).toBe(true); expect(one).not.toHaveProperty('stats_token');
+    await request(http).post(`/admin/affiliates/${r.body.accounts[0].id}/suspend`).set(auth).send({ note: 'test' }).expect(200);
+    expect(await sale((await buy({ affiliateCode: code })).id)).toBeUndefined();
+  });
+});

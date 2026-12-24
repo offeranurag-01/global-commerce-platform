@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { cleanTitle } from '@gacp/core';
-import { storedReferral } from './ReferralCapture';
+import { storedAffiliate, storedReferral } from './ReferralCapture';
 import { Icon } from '@/components/ui/Icon';
 import { countStep } from '@/components/product/BuyNowButton';
 import { importNotice } from '@/lib/import-notice';
@@ -93,7 +93,7 @@ export function CheckoutForm({ offerId, ownerTest = false, delivery, initialQty 
       const f = new FormData(e.currentTarget);
       const res = await fetch('/api/checkout/orders', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
         email: f.get('email'), country, idempotencyKey: idem, ...(sandboxOnly || (ownerTest && avail.mode === 'sandbox') ? { testMode: true } : {}),
-        referralCode: referral ?? undefined, voucherCode: String(f.get('voucher') ?? '').trim() || undefined,
+        referralCode: referral ?? undefined, voucherCode: String(f.get('voucher') ?? '').trim() || undefined, affiliateCode: storedAffiliate() ?? undefined,
         items: [{ offerId, quantity: qty }],
         shippingAddress: { name: f.get('name'), line1: f.get('line1'), line2: f.get('line2') || undefined, city: f.get('city'), region: f.get('region') || undefined, postalCode: f.get('postalCode'), country },
       }) });

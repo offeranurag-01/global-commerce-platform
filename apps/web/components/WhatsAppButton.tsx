@@ -1,5 +1,7 @@
 'use client';
-import { whatsappLink, WHATSAPP_BUY_TEXT, WHATSAPP_SUPPLY_TEXT } from '@gacp/core';
+import { useEffect, useState } from 'react';
+import { storedAffiliate } from './ReferralCapture';
+import { withAffiliateCode, whatsappLink, WHATSAPP_BUY_TEXT, WHATSAPP_SUPPLY_TEXT } from '@gacp/core';
 import { countStep, marketCountry } from '@/lib/funnel';
 
 /**
@@ -7,8 +9,14 @@ import { countStep, marketCountry } from '@/lib/funnel';
  * without them. It sits in the page flow (never a floating bubble), so it can't cover anything on a phone.
  * Clicks are counted cookie-free in the shop funnel (step whatsapp_click: day and country only).
  */
-export function WhatsAppButton({ kind = 'buy', text, label, className = '' }: { kind?: 'buy' | 'supply'; text?: string; label?: string; className?: string }) {
-  const href = whatsappLink(text ?? (kind === 'supply' ? WHATSAPP_SUPPLY_TEXT : WHATSAPP_BUY_TEXT), process.env.WHATSAPP_NUMBER || undefined);
+export function WhatsAppButton({ kind = 'buy', text, label, className = '', creditAffiliate = false }: { kind?: 'buy' | 'supply'; text?: string; label?: string; className?: string; /** Order buttons only: adds the affiliate's code to the message (owner 24 Dec 2026). */ creditAffiliate?: boolean }) {
+  const [aff, setAff] = useState<string | null>(null);
+  useEffect(() => {
+    if (!creditAffiliate) return;
+    const read = () => setAff(storedAffiliate()); read();
+    window.addEventListener('bs-aff', read); return () => window.removeEventListener('bs-aff', read);
+  }, [creditAffiliate]);
+  const href = whatsappLink(withAffiliateCode(text ?? (kind === 'supply' ? WHATSAPP_SUPPLY_TEXT : WHATSAPP_BUY_TEXT), aff), process.env.WHATSAPP_NUMBER || undefined);
   if (!href) return null;
   return (
     <a href={href} target="_blank" rel="noopener noreferrer" onClick={() => countStep('whatsapp_click', marketCountry())}

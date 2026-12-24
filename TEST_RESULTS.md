@@ -440,3 +440,8 @@ _Run: 13 Dec 2026, build session 1, Node 22, PostgreSQL 16 + pgvector, Redis 7. 
 - apps/worker: campaigns.int.test.ts 5/5 (exactly 75 rows, handlers exist, delete refused; tags and aliases; unconfirmed, own-address and synthetic records not counted; READY to ACTIVE only on recorded work; overdue and paused agents reported). Whole suite: 303 passed; orchestrator.int.test.ts first failed because no Redis was running locally, then passed with Redis.
 - apps/api: 123 passed (register is staff only, results can't be typed in, at most 8 promoted, sign-up tags stored, unsafe tags dropped). apps/web: 42 passed.
 - Not verified live: needs the merge and a deploy.
+
+## 24 Dec 2026 — affiliate programme
+- packages/core 129, apps/web 41, apps/worker 301, apps/api 132, apps/server 9: all passed. New: affiliate-programme.test.ts (4), affiliate.int.test.ts (10, PayPal stand-in), A38 commission case (1).
+- Affiliate dashboard: affiliate.int.test.ts 10/10 (bot clicks left out, search, details, payout totals), apps/web 41. Browser run on a local copy with test data: Admin → Affiliates and /affiliates/me show the right figures, no sideways scroll at 390 px.
+- Real browser against the built site with a local database: sign-up gave a code and links, the WhatsApp order text carried the code, one visit counted, results page opened, no page errors, no sideways scroll at 390 px. A real sale has not been made.
