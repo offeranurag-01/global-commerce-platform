@@ -14,7 +14,7 @@ import { affiliateMarketOfTheDay } from './signals.js';
 import { saveProspects } from './procurement.js';
 import { recordOutreachReply, recordBounceReport } from './outreach.js';
 import { recordBuyerReply } from './buyer-outreach.js';
-import { alertNewReplies, alertNewRequests, extractPlainText, isAutoReply } from './owner-alerts.js';
+import { alertNewReplies, alertNewRequests, extractPlainText, isAutoReply, hasAutoReplyHeaders, stripQuoted, purgeAutoReplies } from './owner-alerts.js';
 import { queueReplySearches, runReplySearches } from './reply-supplier-search.js';
 import { createRequire } from 'node:module';
 
@@ -185,15 +185,27 @@ export const approvalMonitor: AgentHandler = async (ctx) => {
       for (const r of replyUids.slice(-50)) {
         let msg: { source?: Buffer } | null | false = null;
         try { msg = await client.fetchOne(String(r.uid), { source: true }, { uid: true }) as { source?: Buffer } | false; } catch { msg = null; }
-        const body = msg && msg.source ? extractPlainText(msg.source.toString('utf8')).slice(0, 20_000) : '';
+        const raw = msg && msg.source ? msg.source.toString('utf8') : '';
+        const body = raw ? extractPlainText(raw).slice(0, 20_000) : '';
+        // 24 Dec (report item 16 counted replies by subject only): an auto-responder whose subject looks normal is caught here by
+        // its headers or the start of its text, and taken back out of the reply counts; the prospect goes back to "contacted".
+        if (raw && (hasAutoReplyHeaders(raw) || isAutoReply('', stripQuoted(body)))) {
+          const gone = (await ctx.db.query(`DELETE FROM outreach_log WHERE id = (SELECT id FROM outreach_log WHERE direction='in' AND to_email=$1 AND body IS NULL ORDER BY created_at DESC LIMIT 1)
+              RETURNING prospect_id, buyer_prospect_id`, [r.addr])).rows[0];
+          if (gone?.prospect_id) await ctx.db.query(`UPDATE partner_prospects SET status='contacted', updated_at=now() WHERE id=$1 AND status='replied' AND NOT EXISTS (SELECT 1 FROM outreach_log WHERE prospect_id=$1 AND direction='in')`, [gone.prospect_id]);
+          if (gone?.buyer_prospect_id) await ctx.db.query(`UPDATE buyer_prospects SET status='contacted', updated_at=now() WHERE id=$1 AND status='replied' AND NOT EXISTS (SELECT 1 FROM outreach_log WHERE buyer_prospect_id=$1 AND direction='in')`, [gone.buyer_prospect_id]);
+          if (gone) { autoReplies++; outreachReplies--; }
+          continue;
+        }
         if (body) await ctx.db.query(`UPDATE outreach_log SET body=$2 WHERE id = (SELECT id FROM outreach_log WHERE direction='in' AND to_email=$1 AND body IS NULL ORDER BY created_at DESC LIMIT 1)`, [r.addr, body]);
       }
     } finally { lock.release(); }
   } finally { await client.logout().catch(() => {}); }
   await ctx.setState({ lastUid, at: ctx.now.toISOString(), bounceRescan: true });
+  const autoPurged = await purgeAutoReplies(ctx.db).catch(async (e) => { await ctx.log('warn', 'auto reply purge failed', { error: (e as Error).message }); return 0; });
   const replyAlerts = await alertNewReplies(ctx).catch(async (e) => { await ctx.log('warn', 'reply alerts failed', { error: (e as Error).message }); return { sent: 0, skippedAuto: 0 }; });
   // 22 Dec (demand first): a genuine buyer reply that names a product gets a supplier search straight away (max 10 a day).
   const replySearch = await queueReplySearches(ctx).then(async (q) => ({ ...q, ...(await runReplySearches(ctx)) }))
     .catch(async (e) => { await ctx.log('warn', 'reply supplier search failed', { error: (e as Error).message }); return null; });
-  return { emailsChecked: seen, partnerEmailsFlagged: flagged, outreachReplies, autoRepliesIgnored: autoReplies, bounces, ownerAlerts: { replies: replyAlerts.sent, autoRepliesSkipped: replyAlerts.skippedAuto, requests: requestAlerts.sent }, ...(replySearch ? { replySupplierSearch: replySearch } : {}) };
+  return { emailsChecked: seen, partnerEmailsFlagged: flagged, outreachReplies, autoRepliesIgnored: autoReplies, autoRepliesRemovedFromCounts: autoPurged, bounces, ownerAlerts: { replies: replyAlerts.sent, autoRepliesSkipped: replyAlerts.skippedAuto, requests: requestAlerts.sent }, ...(replySearch ? { replySupplierSearch: replySearch } : {}) };
 };

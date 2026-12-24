@@ -147,9 +147,9 @@ export async function gmvTotals(db: pg.Pool, from: Date, to: Date): Promise<{ cu
     ) g GROUP BY currency_code ORDER BY currency_code`, [from, to])).rows;
   return rows.map((r) => ({ currency: r.currency_code, shop: r.shop, rfq: r.rfq, total: r.shop + r.rfq }));
 }
-/** Owner-approved $1B GMV plan (17 Dec 2026): monthly GMV checkpoints in USD; June is a range. */
+/** Owner-approved $1B GMV plan (17 Dec 2026): monthly GMV checkpoints in USD; June is a range. January: owner 23 Dec, USD 300,000. */
 export const GMV_CHECKPOINTS: Record<string, { low: number; high: number }> = {
-  '2027-01': { low: 10_000, high: 10_000 }, '2027-02': { low: 40_000, high: 40_000 }, '2027-03': { low: 100_000, high: 100_000 },
+  '2027-01': { low: 300_000, high: 300_000 }, '2027-02': { low: 40_000, high: 40_000 }, '2027-03': { low: 100_000, high: 100_000 },
   '2027-04': { low: 500_000, high: 500_000 }, '2027-05': { low: 2_000_000, high: 2_000_000 }, '2027-06': { low: 5_000_000, high: 10_000_000 },
 };
 export function gmvCheckpointLine(month: string, mtd: Awaited<ReturnType<typeof gmvTotals>>): string {

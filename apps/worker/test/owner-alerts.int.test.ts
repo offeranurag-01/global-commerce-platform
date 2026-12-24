@@ -4,7 +4,7 @@ import pg from 'pg';
 import { migrate, seed, setMailTransportForTests } from '@gacp/db';
 import { AGENTS } from '@gacp/core';
 import { makeContext } from '../src/context.js';
-import { extractPlainText, stripQuoted, isAutoReply, alertNewReplies, alertNewRequests, draftReply } from '../src/handlers/owner-alerts.js';
+import { extractPlainText, stripQuoted, isAutoReply, hasAutoReplyHeaders, purgeAutoReplies, alertNewReplies, alertNewRequests, draftReply } from '../src/handlers/owner-alerts.js';
 import { recordBuyerReply } from '../src/handlers/buyer-outreach.js';
 
 const DB = process.env.TEST_DATABASE_URL!;
@@ -35,6 +35,12 @@ describe('owner alerts', () => {
     expect(isAutoReply('Automatic reply: Re: sourcing')).toBe(true);
     expect(isAutoReply('Re: sourcing', 'I am out of the office until 4 January')).toBe(true);
     expect(isAutoReply('Re: sourcing', 'We need chairs')).toBe(false);
+    // 24 Dec: auto replies with a normal subject, caught by their text or headers.
+    expect(isAutoReply('Re: Free sourcing pilot', 'Thank you for your email. This is an automatic reply to confirm we received it.')).toBe(true);
+    expect(isAutoReply('Re: offer', 'Thanks for contacting Acme. Your ticket number is 4411. We will get back to you shortly.')).toBe(true);
+    expect(isAutoReply('Re: offer', 'Thanks, we will get back to you soon with our rice volumes: 40 tonnes a month, 1121 basmati, CIF Jebel Ali. Our buyer needs samples first, so please send the specification sheet, the price ex-works and FOB Mundra, and the lead time. We also buy spices and want to know about turmeric and chilli powder in 25 kg bags, ASTA colour value, aflatoxin certificates and the shelf life. Who is the packer, and is it FSSAI and APEDA registered? We can pay by LC at sight. Please reply this week as our tender closes on 4 January.')).toBe(false);
+    expect(hasAutoReplyHeaders('Auto-Submitted: auto-replied\r\nSubject: Re: offer\r\n\r\nHello')).toBe(true);
+    expect(hasAutoReplyHeaders('Subject: Re: offer\n\nAuto-Submitted: auto-replied in the body is not a header')).toBe(false);
     // 23 Dec: the two "buyer replies" in Admin were a helpdesk receipt and an OOO.
     expect(isAutoReply('A new ticket has been received [##206114##] "Send us one invoice: we find it cheaper"')).toBe(true);
     expect(isAutoReply("Robin's OOO Re: Free sourcing pilot: supplier quotes within 72 hours")).toBe(true);
@@ -96,6 +102,15 @@ describe('owner alerts', () => {
     sent.length = 0;
     expect(await alertNewRequests(ctx())).toEqual({ sent: 1 });
     expect(sent[0].subject).toBe('New business RFQ: PVC pipes 110 mm');
+  });
+
+  it('takes logged auto replies back out of the reply counts and returns the buyer to contacted', async () => {
+    const id = (await db.query(`INSERT INTO buyer_prospects (name, website, host, country_code, segment, contact_email, contact_source, discovered_by, status, last_contacted_at)
+      VALUES ('Auto Co','https://auto.example','auto.example','AE','food','info@auto.example','https://auto.example','A37','replied', now()) RETURNING id`)).rows[0].id;
+    await db.query(`INSERT INTO outreach_log (buyer_prospect_id, direction, subject, status, created_by, to_email, body) VALUES ($1,'in','Re: rice offer','received','A18','info@auto.example','This is an automated response. Your message has been received.')`, [id]);
+    expect(await purgeAutoReplies(db)).toBeGreaterThanOrEqual(1);
+    expect((await db.query(`SELECT count(*)::int n FROM outreach_log WHERE buyer_prospect_id=$1`, [id])).rows[0].n).toBe(0);
+    expect((await db.query(`SELECT status FROM buyer_prospects WHERE id=$1`, [id])).rows[0].status).toBe('contacted');
   });
 
   it('does nothing without an owner address', async () => {

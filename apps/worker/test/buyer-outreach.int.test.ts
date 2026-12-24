@@ -444,7 +444,10 @@ describe('no fixed products or services (owner 21 Dec 2026: "for going to 1 bill
     expect(t).toContain('moringa powder bulk');
     expect(t).not.toContain('laptop'); expect(t).not.toContain('desk lamp');
     const at = (h: number) => ({ db, now: new Date(Date.UTC(2026, 11, 22, h)) });
-    expect((await openFocus(at(1), { countries: ['US'] }, []))?.segment).toMatch(/moringa|iso 9001/);
+    // 24 Dec: A37's demand turn takes business demand only (RFQs, buyer replies, the market list); shop searches stay out.
+    const biz = await demandTopics(db, 12, 'business');
+    expect(biz).not.toContain('moringa powder bulk');
+    expect(biz).toContain((await openFocus(at(1), { countries: ['US'] }, []))?.segment);
     expect((await openFocus(at(2), { countries: ['US'] }, []))?.segment).toBe(EXPLORE);
     // owner 12:42 UTC: the third turn is the next trade sector of the whole economy, not a campaign's product
     expect((await openFocus(at(6), { countries: ['US'] }, []))?.segment).toBe(buyerFocus(at(6).now, ['US']).segment);

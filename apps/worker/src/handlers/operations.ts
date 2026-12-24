@@ -212,6 +212,13 @@ async function watchAdProducts(ctx: Parameters<AgentHandler>[0]) {
   const row = (await ctx.db.query(`SELECT value FROM system_settings WHERE key='ads_watch'`)).rows[0]?.value as
     { ad?: string; slugSuffixes?: string[]; baseline?: Record<string, number> } | undefined;
   if (!row?.slugSuffixes?.length) return null;
+  // 24 Dec: all paid ads were stopped on 21 Dec (owner), yet "A product in the running Meta ad changed" stayed urgent. With no
+  // impressions recorded in the last 3 days there is no running ad: close those actions and raise none.
+  const delivering = Number((await ctx.db.query(`SELECT coalesce(sum(impressions),0)::int n FROM ad_spend_daily WHERE day >= $1::date - 3`, [ctx.now.toISOString().slice(0, 10)])).rows[0]?.n ?? 0) > 0;
+  if (!delivering) {
+    const closed = (await ctx.db.query(`UPDATE owner_actions SET status='done', resolved_at=now() WHERE dedupe_key LIKE 'adwatch:%' AND status IN ('open','in_progress')`)).rowCount ?? 0;
+    return { watched: row.slugSuffixes.length, problems: [], skipped: 'no ad delivery in 3 days', closed };
+  }
   const baseline = { ...(row.baseline ?? {}) };
   const problems: string[] = [];
   for (const sfx of row.slugSuffixes) {
