@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — 24 Dec 2026 — 75 permanent marketing campaigns (owner's mandate)
+Migration 0099 (marketing_campaigns, marketing_campaign_runs; utm tags on supplier_accounts and consultant_accounts). 0098 is the Facebook/Instagram campaign posts.
+- Exactly 75 campaigns with agent, status, next date, dependency and gap. A row can be paused, never deleted.
+- Results (emails, posts, replies, confirmed enquiries, quotes, orders, GMV, fees received, sign-ups) are counted from the site's own tables by link tag or email campaign; none can be typed in. Unconfirmed, own-address and synthetic records are left out.
+- A01 checks daily: 75 present, each agent running, each ACTIVE campaign has work in the last 14 days, no date passed unnoticed. Recorded work turns READY into ACTIVE and sets the next date.
+- A60 morning email: GLOBAL CAMPAIGN PERFORMANCE section. Best and weakest are named only when there is something to rank.
+- Supplier and consultant sign-ups keep the link's campaign tag (read from the address, no cookie), also through sign-in.
+- Admin API: GET and PATCH /api/admin/marketing/campaigns. "Campaign run" workflow records work done outside the site; public links only, because the logs are public.
+
 ## Unreleased — 24 Dec 2026 — Real views of the quote and supplier pages
 - Facebook and Instagram get the campaign register's first 8 business posts, one a day 24-31 Dec (migration 0098), each with its own utm_campaign.
 Migration 0097 (funnel steps). /rfq/new and /supplier count a view only when a person scrolls, taps, types or keeps the page open and visible for 5 s (EngagedView; known bots and headless browsers are skipped). Admin evidence shows `realViews` (raw beside engaged). The affiliate page uses step affiliate_page_engaged.

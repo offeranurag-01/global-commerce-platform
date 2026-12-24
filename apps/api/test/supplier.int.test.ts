@@ -64,7 +64,8 @@ describe('supplier portal', () => {
     expect(reg.body.status).toBe('pending');
     expect((await db.query(`SELECT status FROM partner_prospects WHERE host='chairs.test'`)).rows[0].status).toBe('applied');
     expect((await db.query(`SELECT title FROM owner_actions WHERE dedupe_key=$1`, [`supplier-verify-${reg.body.id}`])).rows[0].title).toMatch(/Verify new supplier: Chairs Co/);
-    await request(http).post('/supplier/register').set(sup2).send({ company: 'Desks Ltd', contactName: 'Kim', country: 'GB', shipsTo: ['US', 'GB'], acceptTerms: true }).expect(201);
+    await request(http).post('/supplier/register').set(sup2).send({ company: 'Desks Ltd', contactName: 'Kim', country: 'GB', shipsTo: ['US', 'GB'], acceptTerms: true, utmSource: 'linkedin', utmCampaign: 'bad tag <x>' }).expect(201);
+    expect((await db.query(`SELECT utm_source, utm_campaign FROM supplier_accounts WHERE company='Desks Ltd'`)).rows[0]).toEqual({ utm_source: 'linkedin', utm_campaign: null }); // unsafe tags are dropped, never a failed sign-up
 
     // Catalogue upload works while pending; RFQs and quoting do not.
     const up = await request(http).put('/supplier/catalog').set(sup).send({ csv: 'sku,title,unit_price,currency,moq\nC1,Mesh office chair,74,USD,10\n' }).expect(200);

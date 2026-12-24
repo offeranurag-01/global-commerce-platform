@@ -181,6 +181,24 @@ describe('public catalogue and affiliate redirect', () => {
     expect(d.options.map((o: { slug: string }) => o.slug).sort()).toEqual(['sk-89', 'sk-xl']);
     await db.query(`DELETE FROM products WHERE slug IN ('sk-67','sk-89','sk-xl','ph-15','ph-14')`);
   });
+  it('75 permanent campaigns: staff only, at most 8 promoted, waiting needs a reason, changes are audited', async () => {
+    const auth = { Authorization: `Bearer ${adminToken}` };
+    await request(http).get('/admin/marketing/campaigns').expect(401);
+    const list = (await request(http).get('/admin/marketing/campaigns').set(auth).expect(200)).body.campaigns;
+    expect(list).toHaveLength(75);
+    const set = (id: number, b: object) => request(http).patch(`/admin/marketing/campaigns/${id}`).set(auth).send(b);
+    await set(76, { status: 'PAUSED' }).expect(400);
+    await set(2, {}).expect(400);
+    await set(2, { orders: 5 }).expect(400); // results are counted, never typed in
+    await set(49, { promoted: true }).expect(400); // 8 are promoted already
+    await set(49, { status: 'AWAITING_DEPENDENCY' }).expect(400);
+    await set(49, { status: 'AWAITING_DEPENDENCY', dependency: 'Photo upload' }).expect(200);
+    await set(49, { status: 'READY', dependency: null, nextRunAt: '2027-01-01T17:00:00+05:30', reviewed: true }).expect(200);
+    const c = (await db.query(`SELECT status, dependency, last_reviewed_at IS NOT NULL reviewed FROM marketing_campaigns WHERE id=49`)).rows[0];
+    expect(c).toEqual({ status: 'READY', dependency: null, reviewed: true });
+    expect((await db.query(`SELECT count(*)::int n FROM audit_logs WHERE action='marketing_campaign'`)).rows[0].n).toBe(2);
+  });
+
   it('Merchant feed lists only costed US direct-sale items in stock with a photo, shipping included in the price, never affiliate offers', async () => {
     expect((await request(http).get('/catalog/merchant-feed').expect(200)).body.items).toEqual([]); // the laptop is an affiliate offer
     const cat = (await db.query(`SELECT id FROM categories WHERE slug='electronics--laptops'`)).rows[0].id;

@@ -3,6 +3,7 @@ import { gapKeyword } from './finder.js';
 import { readGrowthResearch } from './growth-research.js';
 import { financeSummary, catalogueCounts, trafficSummary, agentSummary, ownerActionSummary, sendMail, smtpConfig } from '@gacp/db';
 import { chainGaps, chainLines, chainOpen } from './chain.js';
+import { campaignReport, campaignUpkeep } from './campaigns.js';
 import { creatorApplicationLines } from './creator-applications.js';
 import type { AgentHandler } from '../context.js';
 import { procurementReport, gmvTotals } from './procurement.js';
@@ -259,6 +260,8 @@ export const ownerReporting: AgentHandler = async (ctx) => {
       ...procurement.lines,
       '',
       ...(await chainGaps(ctx.db).then(chainLines).catch(() => ['TEAM CHAIN: not available (check failed).'])),
+      '',
+      ...(await campaignReport(ctx.db, ctx.now).catch(() => ['GLOBAL CAMPAIGN PERFORMANCE: not available (check failed).'])),
       ...(await creatorApplicationLines(ctx.db, ctx.now).catch(() => [] as string[])),
       '',
       ...ideasBlock,
@@ -302,6 +305,11 @@ export const ceo: AgentHandler = async (ctx) => {
   // 24 Dec (owner: agents work as one team): A01 checks every link of the sales chain; a stalled link comes first.
   const chain = await chainGaps(ctx.db);
   for (const line of chainLines(chain).slice(1, -1)) if (!/No link is waiting/.test(line)) priorities.push({ priority: 1, item: `Chain: ${line.trim()}` });
+  // 24 Dec (owner's 75 campaigns): none may be lost, left without an agent or called active without evidence.
+  const campaigns = await campaignUpkeep(ctx.db, ctx.now);
+  for (const [list, what] of [[campaigns.missing, 'missing from the register'], [campaigns.withoutAgent, 'have a paused or disabled agent'],
+    [campaigns.activeWithoutEvidence, 'are active with no recent work recorded'], [campaigns.overdue, 'are past their date']] as const)
+    if (list.length) priorities.push({ priority: 2, item: `Campaigns ${list.join(', ')} ${what}.` });
   const cat = await catalogueCounts(ctx.db);
   if (cat.needs_review_products > 0) priorities.push({ priority: 3, item: `${cat.needs_review_products} products need review.` });
   const waiting = Number((await ctx.db.query(`SELECT count(*) n FROM agent_definitions WHERE state='waiting_dependency'`)).rows[0].n);
@@ -309,7 +317,7 @@ export const ceo: AgentHandler = async (ctx) => {
   const failed = Number((await ctx.db.query(`SELECT count(*) n FROM agent_definitions WHERE state='failed'`)).rows[0].n);
   if (failed) priorities.push({ priority: 1, item: `${failed} agents are in failed state.` });
   priorities.sort((a, b) => a.priority - b.priority);
-  await ctx.setState({ priorities, chain, at: ctx.now.toISOString() });
+  await ctx.setState({ priorities, chain, campaigns, at: ctx.now.toISOString() });
   return { priorities, chainOpen: chainOpen(chain), demandTopics: chain.demandTopics };
 };
 

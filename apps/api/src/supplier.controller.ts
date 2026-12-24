@@ -21,6 +21,7 @@ import { sendMail, smtpConfig, outreachStopValid, syncSupplierShop, buyerCampaig
 import { compareQuotes, type ParsedQuote, FEE_SCHEDULES, SUPPLIER_TERMS_VERSIONS, currentSupplierTermsVersion, upcomingSupplierTermsVersion, supplierStandardRates, termsAccepted, supplierFeeAgreement, transactionFee, rfqFeePerRequest, RFQ_FEE_LIMITS, isCountryCode } from '@gacp/core';
 import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
+import { utmTag } from './utm.js';
 import { loadBuyer, type BuyerUser } from './account.controller.js';
 import { whatsappDigits, canEmailCountry, excludedTrade } from '@gacp/core';
 
@@ -45,6 +46,7 @@ const Register = z.object({
   publicPage: z.boolean().default(false),
   whatsappConsent: z.boolean().default(false),
   acceptTerms: z.literal(true, 'Please confirm the supplier terms.'),
+  utmSource: z.string().max(200).optional(), utmCampaign: z.string().max(200).optional(), // where the business came from (link tags only)
 });
 
 /** The public page address: company name in words plus 6 characters of the account id (stable, unique). */
@@ -136,13 +138,13 @@ export class SupplierController {
     if (d.whatsappConsent && !wa) throw new BadRequestException('To be contacted on WhatsApp, enter your number with the country code, for example +91 98765 43210.');
     const host = d.website ? new URL(d.website).hostname.replace(/^www\./, '').toLowerCase() : null;
     const prospect = host ? (await this.db.query(`SELECT id FROM partner_prospects WHERE host=$1`, [host])).rows[0]?.id ?? null : null;
-    const r = await this.db.query(`INSERT INTO supplier_accounts (user_id, company, website, country_code, contact_name, phone, kind, categories, ships_to, description, prospect_id, buys, public_page)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+    const r = await this.db.query(`INSERT INTO supplier_accounts (user_id, company, website, country_code, contact_name, phone, kind, categories, ships_to, description, prospect_id, buys, public_page, utm_source, utm_campaign)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
       ON CONFLICT (user_id) DO UPDATE SET company=EXCLUDED.company, website=EXCLUDED.website, country_code=EXCLUDED.country_code, contact_name=EXCLUDED.contact_name,
         phone=EXCLUDED.phone, kind=EXCLUDED.kind, categories=EXCLUDED.categories, ships_to=EXCLUDED.ships_to, description=EXCLUDED.description,
         prospect_id=coalesce(supplier_accounts.prospect_id, EXCLUDED.prospect_id), buys=EXCLUDED.buys, public_page=EXCLUDED.public_page, updated_at=now()
       RETURNING id, status, (xmax = 0) created`,
-      [u.id, d.company, d.website || null, d.country, d.contactName, d.phone || null, d.kind, d.categories, d.shipsTo, d.description || null, prospect, d.buys, d.publicPage]);
+      [u.id, d.company, d.website || null, d.country, d.contactName, d.phone || null, d.kind, d.categories, d.shipsTo, d.description || null, prospect, d.buys, d.publicPage, utmTag(d.utmSource), utmTag(d.utmCampaign)]);
     const row = r.rows[0];
     if (wa) await recordWhatsappConsent(this.db, { phone: wa, email: u.email, source: 'supplier', sourceId: String(row.id) });
     await this.db.query(`UPDATE supplier_accounts SET page_slug=$2 WHERE id=$1 AND page_slug IS NULL`, [row.id, pageSlug(d.company, row.id)]);

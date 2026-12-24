@@ -6,6 +6,7 @@ import type pg from 'pg';
 import { z } from 'zod';
 import { randomBytes } from 'node:crypto';
 import { getDocumentProxy, extractText } from 'unpdf';
+import { utmTag } from './utm.js';
 import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
 import { searchTerms } from './public.controller.js';
@@ -75,7 +76,6 @@ export class DivisionsController {
     }).safeParse(body);
     if (!p.success) throw new BadRequestException('Please give the product, the quantity and a valid email.');
     // Source tags: kept only if plain; anything else is dropped, never rejected.
-    const tag = (v?: string) => { const t = (v ?? '').toLowerCase().trim().slice(0, 60); return /^[a-z0-9_.-]+$/.test(t) ? t : null; };
     // Owner's standing rule: no trade with Pakistan or sanctioned countries. Checked here so the API and MCP tools can't skip it.
     if (p.data.country && SCOPE_EXCLUDED_COUNTRIES.includes(p.data.country)) throw new BadRequestException(`Sorry, we can't take requests for delivery to ${countryName(p.data.country)}.`);
     const consultantId = await consultantForCode(this.db, p.data.ref);
@@ -89,7 +89,7 @@ export class DivisionsController {
     const confirm = randomBytes(24).toString('base64url'); const stop = randomBytes(24).toString('base64url');
     const id = (await this.db.query(`INSERT INTO shopping_requests (email, request_text, terms, max_price, currency_code, country_code, confirm_token, stop_token, kind, quantity, needed_by, company, details, expires_at, consultant_id, utm_source, utm_campaign)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'business',$9,$10,$11,$12, now() + interval '30 days',$13,$14,$15) RETURNING id`,
-      [p.data.email, p.data.product, terms, p.data.maxUnitPrice ?? null, p.data.currency, p.data.country ?? null, confirm, stop, p.data.quantity, p.data.neededBy ?? null, p.data.company || null, p.data.details || null, consultantId, tag(p.data.utmSource), tag(p.data.utmCampaign)])).rows[0].id;
+      [p.data.email, p.data.product, terms, p.data.maxUnitPrice ?? null, p.data.currency, p.data.country ?? null, confirm, stop, p.data.quantity, p.data.neededBy ?? null, p.data.company || null, p.data.details || null, consultantId, utmTag(p.data.utmSource), utmTag(p.data.utmCampaign)])).rows[0].id;
     // Owner 23 Dec: WhatsApp contact only with the ticked opt-in; the number alone is never kept.
     if (wa) await recordWhatsappConsent(this.db, { phone: wa, email: p.data.email, source: 'rfq', sourceId: String(id) });
     const text = ['Request for quotation (BuySense RFQ)', ...(consultantId ? [`Via consultant code: ${String(p.data.ref).toUpperCase()}`] : []), `Company: ${p.data.company || '-'}`, `Product: ${p.data.product}`, `Quantity: ${p.data.quantity}`,

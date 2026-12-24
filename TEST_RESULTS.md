@@ -435,3 +435,8 @@ _Run: 13 Dec 2026, build session 1, Node 22, PostgreSQL 16 + pgvector, Redis 7. 
 ## 17 Dec 2026 — 0.10.1 categorisation
 - packages/core 70 passed (new category-rules.test.ts: the 4 live misplacements fixed, correct ones kept, whole-word only, nothing guessed).
 - apps/worker new categorisation.int.test.ts 1/1 (4 moved, sensible and unmatched ones kept, new import placed, re-check runs once per version). Full worker suite: 133 passed; 3 failures (suppliers CJ delivery estimate, outreach x2) fail identically on main without this change.
+
+## 24 Dec 2026 — 75 marketing campaigns (migration 0099)
+- apps/worker: campaigns.int.test.ts 5/5 (exactly 75 rows, handlers exist, delete refused; tags and aliases; unconfirmed, own-address and synthetic records not counted; READY to ACTIVE only on recorded work; overdue and paused agents reported). Whole suite: 303 passed; orchestrator.int.test.ts first failed because no Redis was running locally, then passed with Redis.
+- apps/api: 123 passed (register is staff only, results can't be typed in, at most 8 promoted, sign-up tags stored, unsafe tags dropped). apps/web: 42 passed.
+- Not verified live: needs the merge and a deploy.

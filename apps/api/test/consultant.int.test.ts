@@ -34,7 +34,8 @@ describe('consultant programme', () => {
     await request(http).post('/consultants').send({ ...body, acceptTerms: false }).expect(400);
     await request(http).post('/consultants').send({ ...body, termsVersion: '2020-01-01' }).expect(400);
     await request(http).post('/consultants').send({ ...body, hp: 'bot' }).expect(400);
-    const r = await request(http).post('/consultants').send(body).expect(201);
+    const r = await request(http).post('/consultants').send({ ...body, utmSource: 'LinkedIn', utmCampaign: 'c10-sales-partners' }).expect(201);
+    expect((await db.query(`SELECT utm_source, utm_campaign FROM consultant_accounts`)).rows).toEqual([{ utm_source: 'linkedin', utm_campaign: 'c10-sales-partners' }]);
     expect(r.body.code).toMatch(/^[A-HJ-NP-Z2-9]{8}$/);
     const row = (await db.query(`SELECT id, email, status, terms_version FROM consultant_accounts WHERE code=$1`, [r.body.code])).rows[0];
     expect(row).toMatchObject({ email: 'priya@raoimports.test', status: 'pending', terms_version: CONSULTANT_TERMS.version });
