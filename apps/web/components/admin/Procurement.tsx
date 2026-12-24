@@ -67,6 +67,23 @@ export function Procurement() {
       </form>
     </section>
     <section className="card">
+      <h3 className="text-base">Add buyers found by hand (deal desk)</h3>
+      <p className="mt-1 text-xs text-ink-500">Buyers the deal desk found and emailed by hand, from the lead sheets. They count in the daily report and the demand topics, and their replies are matched like any other, but A37 never emails them and their names are never shown to suppliers. One per line:
+        country code | company | website | email | date emailed (YYYY-MM-DD) | item | asked or likely | quantity | page where they posted it | date seen | sheet (e.g. DD11) | trade.
+        Use &quot;asked&quot; only when the buyer stated the need on that page; otherwise &quot;likely&quot; (our own reading). Leave a field empty but keep its |. A company we already have is updated, not added twice.</p>
+      <form className="mt-2 space-y-2" onSubmit={async (e) => { e.preventDefault(); const f = new FormData(e.currentTarget);
+        const v = (x?: string) => (x && x.trim() ? x.trim() : undefined);
+        const rows = String(f.get('buyers') || '').split(/\r?\n/).map((l) => l.split('|').map((x) => x.trim())).filter((c) => c.length >= 3 && c[0])
+          .map(([country, name, website, email, emailedOn, need, level, quantity, sourceUrl, seenOn, sheet, segment]) => ({ country, name, website,
+            email: v(email), emailedOn: v(emailedOn), need: v(need), level: v(level)?.toLowerCase(), quantity: v(quantity), sourceUrl: v(sourceUrl), seenOn: v(seenOn), sheet: v(sheet), segment: v(segment) }));
+        if (!rows.length) { setMsg('Not done: no lines with at least country | company | website.'); return; }
+        const r = await call('/admin/procurement/buyers/import', { method: 'POST', body: JSON.stringify({ rows }) });
+        setMsg(r.ok ? `Added ${r.data.added}, updated ${r.data.updated} of ${rows.length} (${r.data.asked} with a stated need).${r.data.skipped.length ? ` Skipped: ${r.data.skipped.map((x: Json) => `line ${x.row} (${x.reason})`).join(', ')}.` : ''}` : `Not done: ${r.data?.message ?? `HTTP ${r.status}`}`); if (r.ok) load(); }}>
+        <textarea name="buyers" className="input h-28 w-full font-mono text-xs" placeholder="AE | Example Foods LLC | https://examplefoods.ae | purchase@examplefoods.ae | 2026-12-24 | 1121 sella rice | asked | 25 MT | https://examplefoods.ae/tenders | 2026-12-20 | DD11 | food importer" />
+        <button className="btn-ghost">Add buyers</button>
+      </form>
+    </section>
+    <section className="card">
       <h3 className="text-base">Registered suppliers{suppliers.filter((x) => x.status === 'pending').length ? <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-900">{suppliers.filter((x) => x.status === 'pending').length} waiting for verification</span> : null}</h3>
       <p className="mt-1 text-xs text-ink-500">Companies that registered at /supplier. Only verified suppliers see RFQs and can quote. Verify only after checking the website, business address and contact; write what you checked. The supplier gets an email from info@buysense.online when you verify or reject.</p>
       {!suppliers.length ? <p className="mt-3 text-ink-600">No supplier registrations yet.</p> : <ul className="mt-3 space-y-3">{suppliers.map((s) => (

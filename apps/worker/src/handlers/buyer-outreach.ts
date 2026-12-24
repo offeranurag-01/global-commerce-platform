@@ -349,7 +349,7 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean; d
   let follow = (await ctx.db.query(`
     SELECT p.id, p.name, p.audience, p.needs, p.sells, p.segment, p.contact_email, p.country_code, p.award_id, p.need_level, p.need_product, p.need_quantity, p.need_source_url, p.need_seen_on, p.tender_id, last.step + 1 next_step, last.campaign FROM buyer_prospects p
       JOIN LATERAL (SELECT step, sent_at, campaign FROM outreach_log l WHERE l.buyer_prospect_id=p.id AND l.direction='out' AND l.status='sent' ORDER BY sent_at DESC LIMIT 1) last ON true
-     WHERE p.status='contacted' AND last.step < $3 AND p.country_code = ANY($4)
+     WHERE p.status='contacted' AND last.step < $3 AND p.country_code = ANY($4) AND p.discovered_by <> 'hand-found'
        AND NOT EXISTS (SELECT 1 FROM outreach_log i WHERE i.buyer_prospect_id=p.id AND i.direction='in')
        AND NOT EXISTS (SELECT 1 FROM outreach_suppressions x WHERE x.email=p.contact_email)
        AND last.sent_at <= now() - make_interval(days => ($2::int[])[last.step + 1])
@@ -360,7 +360,7 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean; d
   const campaignKeys = campaigns.flatMap((c) => c.segments.flatMap((sg) => c.countries.map((cc) => `${cc}|${sg}`)));
   const freshSql = `SELECT * FROM (SELECT p.id, p.name, p.audience, p.contact_email, p.country_code, p.segment, p.needs, p.sells, p.award_id, p.need_level, p.need_product, p.need_quantity, p.need_source_url, p.need_seen_on, p.tender_id, 0 next_step, p.created_at,
         row_number() OVER (PARTITION BY p.country_code ORDER BY (p.audience <> 'channel_partner' AND (p.country_code || '|' || p.segment) = ANY($3::text[])) DESC, p.created_at) turn FROM buyer_prospects p
-      WHERE p.status='prospect' AND p.contact_email IS NOT NULL AND p.country_code = ANY($2)
+      WHERE p.status='prospect' AND p.contact_email IS NOT NULL AND p.country_code = ANY($2) AND p.discovered_by <> 'hand-found' -- the deal desk emails these by hand (PR B)
         AND (p.need_level <> 'general') = $7::boolean AND NOT (p.country_code = ANY($8::text[]))
         AND NOT EXISTS (SELECT 1 FROM outreach_suppressions x WHERE x.email=p.contact_email)
         AND NOT EXISTS (SELECT 1 FROM outreach_log l WHERE l.buyer_prospect_id=p.id AND l.direction='out')

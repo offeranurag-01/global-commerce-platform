@@ -682,6 +682,57 @@ export class SupplierAdminController {
     return out;
   }
 
+  /**
+   * Chain handover H4 ("PR B", 24 Dec): buyers the deal desk finds and emails BY HAND enter the system, so their needs count in
+   * A60's report, in the demand topics and in supplier emails ("buyers are asking for X" only for a need the buyer stated, with
+   * the page it was stated on), and a reply from them is matched by A18 like any other. They are NEVER emailed automatically:
+   * discovered_by 'hand-found' is excluded from A37's first emails and follow-ups, their names are never shown to suppliers, and
+   * they are not turned into supplier leads. A company we already had is marked as contacted (if the desk emailed it) instead of
+   * being added twice. Imported text is untrusted: plain fields, length-capped, no links or markup in the need.
+   */
+  @Post('procurement/buyers/import') @HttpCode(200)
+  async importHandFoundBuyers(@Body() body: unknown, @Req() req: { user: SessionUser; ip?: string }) {
+    const p = z.object({ rows: z.array(z.unknown()).min(1).max(200) }).safeParse(body);
+    if (!p.success) throw new BadRequestException('Send rows: 1-200 buyers.');
+    const out = { added: 0, updated: 0, asked: 0, skipped: [] as { row: number; reason: string }[] };
+    const seen = new Set<string>();
+    for (const [i, raw] of p.data.rows.entries()) {
+      const r = handFoundBuyerRow(raw);
+      if ('error' in r) { out.skipped.push({ row: i + 1, reason: r.error }); continue; }
+      if (seen.has(r.host)) { out.skipped.push({ row: i + 1, reason: 'same company twice in this paste' }); continue; }
+      seen.add(r.host);
+      const optedOut = r.email ? Boolean((await this.db.query(`SELECT 1 FROM outreach_suppressions WHERE email=$1`, [r.email])).rowCount) : false;
+      const status = optedOut ? 'not_suitable' : r.emailedOn ? 'contacted' : 'prospect';
+      const existing = (await this.db.query(`SELECT id, status FROM buyer_prospects WHERE host=$1`, [r.host])).rows[0];
+      if (existing) {
+        // Never undo a reply, sign-up or opt-out; a plain prospect becomes contacted so A37 doesn't send it a first email too.
+        await this.db.query(`UPDATE buyer_prospects SET
+            status = CASE WHEN status='prospect' THEN $2 ELSE status END,
+            last_contacted_at = CASE WHEN $3::date IS NOT NULL THEN greatest(coalesce(last_contacted_at, $3::date), $3::date) ELSE last_contacted_at END,
+            need_level = CASE WHEN $4='asked' THEN 'asked' ELSE need_level END,
+            need_product = CASE WHEN $4='asked' THEN $5 ELSE need_product END,
+            need_quantity = coalesce(CASE WHEN $4='asked' THEN $6 END, need_quantity),
+            need_source_url = coalesce(CASE WHEN $4='asked' THEN $7 END, need_source_url),
+            need_seen_on = coalesce(CASE WHEN $4='asked' THEN $8::date END, need_seen_on),
+            needs = CASE WHEN $5::text IS NULL OR $5 = ANY(needs) THEN needs ELSE array_append(needs, $5) END,
+            updated_at = now()
+          WHERE id=$1`, [existing.id, status, r.emailedOn, r.level, r.need, r.quantity, r.sourceUrl, r.seenOn]);
+        out.updated++;
+      } else {
+        await this.db.query(`INSERT INTO buyer_prospects (name, website, host, country_code, segment, needs, contact_email, contact_source, discovered_by, audience,
+            status, last_contacted_at, need_level, need_product, need_quantity, need_source_url, need_seen_on)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'hand-found','buyer',$9,$10::date,$11,$12,$13,$14,$15::date)`,
+          [r.name, r.website, r.host, r.country, r.segment, r.need ? [r.need] : [], r.email, r.sheet, status, r.emailedOn,
+            r.level === 'asked' ? 'asked' : 'general', r.level === 'asked' ? r.need : null, r.level === 'asked' ? r.quantity : null, r.level === 'asked' ? r.sourceUrl : null, r.level === 'asked' ? r.seenOn : null]);
+        out.added++;
+      }
+      if (r.level === 'asked') out.asked++;
+    }
+    await audit(this.db, req.user.id, 'hand_found_buyers_import', 'buyer_prospects', undefined,
+      { added: out.added, updated: out.updated, asked: out.asked, skipped: out.skipped.length }, req.ip);
+    return out;
+  }
+
   /** 23 Dec: a "stop" reply to a hand-sent email from info@ (owner outbox) isn't matched automatically; suppress it here the same day. */
   @Post('procurement/suppress') @HttpCode(200)
   async suppress(@Body() body: unknown, @Req() req: { user: SessionUser; ip?: string }) {
@@ -869,4 +920,35 @@ export function partnerRow(raw: unknown): { error: string } | { country: string;
   if (excludedTrade(`${r.name} ${r.does ?? ''}`)) return { error: 'excluded trade' };
   const needs = (r.needs ?? []).filter((n) => !excludedTrade(n) && !/[@\[\]|*]|https?:/i.test(n));
   return { country: r.country, name: r.name, website: `https://${host}`, host, email: r.email, sourceUrl: r.sourceUrl, does: r.does, needs };
+}
+
+const HAND_BUYER_ROW = z.object({
+  country: z.string().trim().toUpperCase(), name: z.string().trim().min(2).max(160), website: z.string().trim().url().max(300),
+  email: z.string().trim().toLowerCase().email().max(200).optional(), segment: z.string().trim().min(2).max(80).optional(),
+  need: z.string().trim().min(3).max(120).optional(), quantity: z.string().trim().max(80).optional(),
+  level: z.enum(['asked', 'likely']).default('likely'), sourceUrl: z.string().trim().url().max(500).optional(),
+  seenOn: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), emailedOn: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  sheet: z.string().trim().max(40).optional(),
+});
+/**
+ * One buyer from the deal desk's lead sheet. "asked" = the buyer stated this need on a page we can show (sourceUrl, date seen);
+ * "likely" = our own reading (expansion news, the trade they are in), which is never worded to anyone as a request.
+ */
+export function handFoundBuyerRow(raw: unknown): { error: string } | { country: string; name: string; website: string; host: string; email: string | null; segment: string;
+    need: string | null; quantity: string | null; level: 'asked' | 'likely'; sourceUrl: string | null; seenOn: string | null; emailedOn: string | null; sheet: string } {
+  const p = HAND_BUYER_ROW.safeParse(raw);
+  if (!p.success) return { error: `invalid ${p.error.issues[0]?.path.join('.') || 'row'}` };
+  const r = p.data; const host = hostOf(r.website);
+  if (!isCountryCode(r.country) || r.country === 'PK') return { error: `${r.country}: not a country we work with` };
+  if (!host) return { error: 'invalid website' };
+  const plain = (x?: string) => (x && !/[<>@\[\]|*{}]|https?:|www\./i.test(x) ? x : undefined);
+  if ([r.need, r.quantity, r.segment].some((x) => x !== undefined && plain(x) === undefined)) return { error: 'links, addresses or markup in the need, quantity or trade' };
+  if (excludedTrade(`${r.name} ${r.segment ?? ''} ${r.need ?? ''}`)) return { error: 'excluded trade' };
+  if (r.level === 'asked' && (!r.need || !r.sourceUrl || !r.seenOn)) return { error: 'a stated need needs the item, the page it was posted on and the date seen' };
+  const today = new Date().toISOString().slice(0, 10);
+  if ((r.seenOn && r.seenOn > today) || (r.emailedOn && r.emailedOn > today)) return { error: 'date in the future' };
+  if (r.emailedOn && !r.email) return { error: 'emailed on a date but no address given' };
+  return { country: r.country, name: r.name, website: `https://${host}`, host, email: r.email ?? null, segment: (r.segment ?? 'hand-found buyers').toLowerCase(),
+    need: r.need ?? null, quantity: r.quantity ?? null, level: r.level, sourceUrl: r.sourceUrl ?? null, seenOn: r.seenOn ?? null, emailedOn: r.emailedOn ?? null,
+    sheet: `deal desk${r.sheet ? ` ${r.sheet}` : ''}` };
 }
