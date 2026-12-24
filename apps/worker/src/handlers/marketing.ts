@@ -359,8 +359,8 @@ async function ingestVideos(ctx: AgentContext, auto: boolean): Promise<number> {
 async function publishApproved(ctx: AgentContext, platforms: string[]) {
   const cfg = socialConfig(ctx.env) as Record<string, boolean>;
   // S17.4 daily caps (max): Facebook 2, Instagram 2, Pinterest 5; SOCIAL_DAILY_POST_CAP overrides all.
-  // Within platform norms (traffic thread, 15 Dec): FB 3, IG 3, Pinterest 10 a day.
-  const CAPS: Record<string, number> = { facebook: 3, instagram: 3, pinterest: 10 };
+  // Owner 24 Dec 2026: two reels a day beside the photo posts, so Facebook and Instagram go from 3 to 6 a day. Pinterest 10.
+  const CAPS: Record<string, number> = { facebook: 6, instagram: 6, pinterest: 10 };
   const out: Record<string, number> = { published: 0, failed: 0, skipped: 0 };
   for (const platform of platforms) {
     if (!cfg[platform]) continue;
