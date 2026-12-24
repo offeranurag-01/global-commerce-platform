@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { SupplierPortal } from '@/components/procurement/SupplierPortal';
 import { WhatsAppButton } from '@/components/WhatsAppButton';
+import { EngagedView } from '@/components/EngagedView';
 import { api } from '@/lib/api';
 
 export const metadata: Metadata = {
@@ -14,6 +15,7 @@ export default async function SupplierPage() {
   const open = (await api<{ total: number }>('/supplier/open-requests', { revalidate: 600 }))?.total ?? 0;
   return (
     <div className="mx-auto max-w-5xl px-4 py-8">
+      <EngagedView step="supplier_page_engaged" />
       <h1 className="text-2xl">Supplier portal</h1>
       <p className="mt-1 max-w-2xl text-sm text-ink-600">
         Sell to business buyers through BuySense RFQ. Register your company, we verify it, and then you can quote on open requests.

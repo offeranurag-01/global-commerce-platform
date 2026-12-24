@@ -236,5 +236,14 @@ describe('shop funnel counts (23 Dec)', () => {
     expect(f.body.checkoutBlockedByCountry).toEqual([{ country_code: 'IN', n: 1 }]);
     expect(f.body.zeroResultSearches[0]).toEqual({ query: 'moringa powder', n: 2 });
     expect(f.body.topSearches.map((s: { query: string }) => s.query)).toContain('yoga bands');
+    // 24 Dec: real views (a person scrolled, tapped or stayed 5 s) sit beside the raw server count.
+    await request(srv).post('/funnel/rfq_page_engaged').send({}).expect(204);
+    await request(srv).post('/funnel/supplier_page_engaged').set('user-agent', 'HeadlessChrome/120').send({}).expect(204);
+    await db.query(`INSERT INTO page_views_daily (day, path, source, country_code, views) VALUES (current_date, '/rfq/new', 'direct', '', 9)
+      ON CONFLICT (day, path, source, country_code) DO UPDATE SET views = page_views_daily.views + 9`);
+    const ev = await admin('get', '/admin/evidence?days=1').expect(200);
+    expect(ev.body.realViews.find((r: { path: string }) => r.path === '/rfq/new')).toMatchObject({ engaged: 1 });
+    expect(ev.body.realViews.find((r: { path: string }) => r.path === '/rfq/new').raw).toBeGreaterThanOrEqual(9);
+    expect(ev.body.realViews.find((r: { path: string }) => r.path === '/supplier')).toMatchObject({ engaged: 0 });
   });
 });

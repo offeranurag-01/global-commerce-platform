@@ -1,5 +1,7 @@
 # Changelog
 
+## Unreleased — 24 Dec 2026 — Real views of the quote and supplier pages
+Migration 0097 (funnel steps). /rfq/new and /supplier count a view only when a person scrolls, taps, types or keeps the page open and visible for 5 s (EngagedView; known bots and headless browsers are skipped). Admin evidence shows `realViews` (raw beside engaged). The affiliate page uses step affiliate_page_engaged.
 ## Unreleased — 24 Dec 2026 — Creator applications listed, never counted as replies
 No migration.
 - A18: an email whose subject is "1 January Reel" (the owner's creator open call, until 28 Dec 6 PM IST) is listed in system_settings.creator_applications (sender, subject, date; never the text, each sender once) and is never logged as a buyer or supplier reply.
