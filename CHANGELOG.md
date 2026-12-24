@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — 24 Dec 2026 — Commission details are private (owner: "dont disclose this to site") (S18.1a)
+No migration.
+- /affiliates, its title and description, the public terms (version 2026-12-24b), the affiliate disclosure, the public products API and the script files no longer say how the commission is worked out or what an item earns.
+- People who joined see their rates and each item's estimate right after joining, on /affiliates/me and in the welcome email. The terms say so, and that they may leave if the rates do not suit them. Amounts and payouts are unchanged.
+
 ## Unreleased — 24 Dec 2026 — 75 permanent marketing campaigns (owner's mandate)
 Migration 0099 (marketing_campaigns, marketing_campaign_runs; utm tags on supplier_accounts and consultant_accounts). 0098 is the Facebook/Instagram campaign posts.
 - Exactly 75 campaigns with agent, status, next date, dependency and gap. A row can be paused, never deleted.
@@ -35,10 +40,10 @@ No migration.
 - /affiliates/me shows clicks per day for 30 days and the date each commission was paid.
 - Clicks leave out known bots and requests without a browser name, and are counted by IST day.
 
-## Unreleased — 24 Dec 2026 — BuySense affiliate programme (owner: "add affiliate marketing at our website ... split 50-50 in our margin")
+## Unreleased — 24 Dec 2026 — BuySense affiliate programme (owner: "add affiliate marketing at our website")
 Migration 0095: `affiliate_accounts`, `affiliate_visits_daily`, `affiliate_sales`, `orders.affiliate_code`.
 - /affiliates: free sign-up, code and product links at once (`?aff=CODE`, remembered 30 days, latest link wins). /affiliates/me: private results page.
-- Commission: half of our margin (price paid less discount and the stored order cost) on items we sell ourselves; 5% of the item price on Petite Forest Studio items. Partner-store items are excluded (Amazon forbids rewarding others for its links; the other networks' sub-network rules are not cleared).
+- Commission: on items we sell ourselves and on Petite Forest Studio items; the rates are private. Partner-store items are excluded (Amazon forbids rewarding others for its links; the other networks' sub-network rules are not cleared).
 - Order on WhatsApp buttons carry the affiliate's code; the owner records the paid sale in Admin → Affiliates.
 - A38 moves commissions to "due" 30 days after payment and voids refunded ones. Nothing is paid by code: the owner pays and marks it paid.
 - Referral, consultant and creator terms are unchanged. A refer-a-friend order earns the referral reward, not a commission.

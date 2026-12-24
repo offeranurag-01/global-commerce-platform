@@ -1,9 +1,11 @@
 'use client';
 import { useMemo, useState } from 'react';
-import { affiliateLink, cleanTitle, studioCommission } from '@gacp/core';
+import { affiliateLink, cleanTitle } from '@gacp/core';
 import { STUDIO_PRODUCTS, studioPrice } from '@/lib/own-products';
 
-export interface AffiliateProduct { slug: string; title: string; price: number; currency: string; earn: number }
+export interface AffiliateProduct { slug: string; title: string; price: number; currency: string; earn?: number }
+/** Only for people who joined; it comes from the private results API and is never written in the page or its script files. */
+export interface AffiliateEarnings { rates: string[]; studioRate: number; country: string; products: AffiliateProduct[] }
 const SITE = 'https://buysense.online';
 const money = (n: number, c: string) => new Intl.NumberFormat(c === 'INR' ? 'en-IN' : 'en-US', { style: 'currency', currency: c }).format(n);
 
@@ -18,13 +20,13 @@ function ShareButtons({ name, url }: { name: string; url: string }) {
   );
 }
 
-/** Items an affiliate can promote, with what one sale would earn; with a code, each has its own link. */
-export function AffiliateLinks({ code, products, country }: { code: string | null; products: AffiliateProduct[]; country: string }) {
+/** Items an affiliate can promote. With a code each has its own link, and with their private details, what one sale would earn. */
+export function AffiliateLinks({ code, products, country, mine = null }: { code: string | null; products: AffiliateProduct[]; country: string; mine?: AffiliateEarnings | null }) {
   const [q, setQ] = useState(''); const [shown, setShown] = useState(12);
   const hits = useMemo(() => { const w = q.toLowerCase().split(/\s+/).filter(Boolean); return products.filter((p) => w.every((x) => p.title.toLowerCase().includes(x))); }, [q, products]);
-  const row = (key: string, name: string, price: string, earn: string, path: string) => (
+  const row = (key: string, name: string, price: string, earn: string | null, path: string) => (
     <li key={key} className="flex flex-wrap items-center justify-between gap-3 border-t border-line py-3 text-sm">
-      <span className="min-w-0 flex-1 basis-60"><a href={path} className="font-semibold text-ink-900 hover:underline">{name}</a><span className="block text-ink-600">{price} · you earn about <strong>{earn}</strong></span></span>
+      <span className="min-w-0 flex-1 basis-60"><a href={path} className="font-semibold text-ink-900 hover:underline">{name}</a><span className="block text-ink-600">{price}{earn && <> · you earn about <strong>{earn}</strong></>}</span></span>
       {code && <ShareButtons name={name} url={affiliateLink(SITE, path, code)} />}
     </li>
   );
@@ -34,17 +36,20 @@ export function AffiliateLinks({ code, products, country }: { code: string | nul
         <p className="mt-1 break-all font-mono text-sm">{affiliateLink(SITE, '/', code)}</p>
         <div className="mt-3"><ShareButtons name="BuySense" url={affiliateLink(SITE, '/', code)} /></div>
         <p className="mt-3 text-sm text-ink-600">You can also add <code>?aff={code}</code> to the end of any page address on our site.</p></section>}
+      {mine && <section className="card"><h2 className="text-lg">What you earn</h2>
+        <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-ink-700">{mine.rates.map((r) => <li key={r}>{r}</li>)}</ul>
+        <p className="mt-2 text-sm text-ink-600">The amounts below are estimates for one item at today&apos;s price.</p></section>}
       <section className="card">
-        <h2 className="text-lg">Petite Forest Studio: 5% of the item price</h2>
+        <h2 className="text-lg">Petite Forest Studio</h2>
         <p className="mt-1 text-sm text-ink-600">Handmade in Lucknow, ordered on WhatsApp, shipped across India and abroad where plant import rules allow.</p>
-        <ul className="mt-3">{STUDIO_PRODUCTS.map((p) => { const price = studioPrice(p.priceInr); return row(p.id, p.name, `${money(price, 'INR')} plus delivery`, money(studioCommission(price), 'INR'), `/our-products#${p.id}`); })}</ul>
+        <ul className="mt-3">{STUDIO_PRODUCTS.map((p) => { const price = studioPrice(p.priceInr); return row(p.id, p.name, `${money(price, 'INR')} plus delivery`, mine ? money(Math.floor(price * mine.studioRate * 100 + 1e-6) / 100, 'INR') : null, `/our-products#${p.id}`); })}</ul>
       </section>
       <section className="card">
-        <h2 className="text-lg">Items we sell and ship ourselves: half of our margin</h2>
+        <h2 className="text-lg">Items we sell and ship ourselves</h2>
         {!products.length ? <p className="mt-2 text-sm text-ink-600">This list could not be loaded right now. Your main link works for every item we sell ourselves.</p> : <>
-          <p className="mt-1 text-sm text-ink-600">{products.length} {products.length === 1 ? 'item' : 'items'} on sale for delivery to {country}. Amounts are for one item at today&apos;s price.</p>
+          <p className="mt-1 text-sm text-ink-600">{products.length} {products.length === 1 ? 'item' : 'items'} on sale for delivery to {country}.</p>
           <input className="input mt-3" type="search" value={q} onChange={(e) => { setQ(e.target.value); setShown(12); }} placeholder="Search these items" aria-label="Search these items" />
-          <ul className="mt-3">{hits.slice(0, shown).map((p) => row(p.slug, cleanTitle(p.title, 90), money(p.price, p.currency), money(p.earn, p.currency), `/p/${p.slug}`))}</ul>
+          <ul className="mt-3">{hits.slice(0, shown).map((p) => row(p.slug, cleanTitle(p.title, 90), money(p.price, p.currency), p.earn == null ? null : money(p.earn, p.currency), `/p/${p.slug}`))}</ul>
           {!hits.length && <p className="text-sm text-ink-600">No item matches that search.</p>}
           {hits.length > shown && <button type="button" className="btn-ghost mt-2" onClick={() => setShown(shown + 24)}>Show more</button>}
         </>}

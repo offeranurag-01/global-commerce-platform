@@ -66,7 +66,7 @@ describe('joining', () => {
     await join({ name: 'Win at https://spam.test' }).expect(400);
     const r = await join().expect(201);
     ({ code, token } = r.body); expect(code).toMatch(core.AFFILIATE_CODE); expect(r.body.emailed).toBe(true);
-    const m = sent.find((x) => x.to === 'meera@creators.test'); expect(m.text).toContain(code); expect(m.text).toContain(`/affiliates/me#t=${token}`);
+    const m = sent.find((x) => x.to === 'meera@creators.test'); expect(m.text).toContain(code); expect(m.text).toContain(`/affiliates/me#t=${token}`); expect(m.text).toContain(core.AFFILIATE_RATES[0]);
   });
   it('a repeat never shows the code or sends a second email within the hour', async () => {
     const before = sent.length; const r = await join().expect(201);
@@ -74,7 +74,7 @@ describe('joining', () => {
   });
   it('lists only our own items with a known margin, never partner-store items', async () => {
     const r = await request(http).get('/affiliates/products?country=US').expect(200);
-    expect(r.body.products).toEqual([{ slug: 'lamp', title: 'Item lamp', price: 20, currency: 'USD', earn: 3.36 }]);
+    expect(r.body.products).toEqual([{ slug: 'lamp', title: 'Item lamp', price: 20, currency: 'USD' }]); // public: never what an item earns (owner 24 Dec)
     expect((await request(http).get('/affiliates/products?country=GB').expect(200)).body.products).toEqual([]);
   });
 });
@@ -139,6 +139,8 @@ describe('results and admin', () => {
     await request(http).post('/affiliates/me').send({ token: 'a'.repeat(48) }).expect(404);
     const r = await request(http).post('/affiliates/me').send({ token }).expect(200);
     expect(r.body).toMatchObject({ code, visits: 1, visitDays: [{ visits: 1 }] }); expect(r.body.sales.length).toBeGreaterThan(2);
+    // the rates and per-item earnings are only here, for someone who joined; no Indian items, so the US list
+    expect(r.body).toMatchObject({ rates: core.AFFILIATE_RATES, country: 'US', products: [{ slug: 'lamp', earn: 3.36 }] });
     expect(JSON.stringify(r.body)).not.toMatch(/shop\.test|UPI-TEST|Main St/);
   });
   it('admin sees real counts; a suspended code earns nothing', async () => {

@@ -34,15 +34,24 @@ export function withAffiliateCode(text: string, code: string | null): string {
   return text.startsWith('Hi BuySense') ? text.replace('Hi BuySense', `Hi BuySense (affiliate code ${code})`) : `${text} (affiliate code ${code})`;
 }
 
-/** Any change to the rates or wording needs a new version. */
+/**
+ * How the commission is worked out. PRIVATE (owner 24 Dec 2026: do not show this on the site): only the API sends it, to people who
+ * have joined and to the owner. Never import it, or the two commission functions above, in apps/web: that puts it in public files.
+ */
+export const AFFILIATE_RATES = [
+  'Items BuySense sells and ships itself: half of our margin on the sale. Margin is the price paid, less any discount and our costs for that order (supplier, delivery, payment fees and provisions).',
+  'Petite Forest Studio bonsai, terrariums and succulents: 5% of the item price the customer pays, not counting delivery.',
+];
+
+/** Public terms, without the rates. Any change to the rates or the wording needs a new version. */
 export const AFFILIATE_TERMS = {
-  version: '2026-12-24',
+  version: '2026-12-24b',
   title: 'BuySense affiliate terms',
   sections: [
     { heading: 'What you earn', body: [
-      'Items BuySense sells and ships itself: half of our margin on the sale. Margin is the price paid, less any discount and our costs for that order (supplier, delivery, payment fees and provisions). If we keep 5%, you get 2.5%.',
-      'Petite Forest Studio bonsai, terrariums and succulents: 5% of the item price the customer pays, not counting delivery.',
-      'The amounts on our site are estimates for one item at today\'s price. The amount recorded for the actual order is the one that counts.'] },
+      'You earn a commission on items BuySense sells and ships itself, and on Petite Forest Studio bonsai, terrariums and succulents.',
+      'Your commission rates are part of these terms. You see them on your private page and in your welcome email as soon as you join. If they do not suit you, do not use your link, or ask us to delete your details.',
+      'The amounts on your private page are estimates for one item at today\'s price. The amount recorded for the actual order is the one that counts.'] },
     { heading: 'What does not earn', body: [
       'Products sold by other stores, including Amazon and any item with a "Buy from seller" button. We cannot share commission we earn from those stores.',
       'Your own orders, orders placed with a refer-a-friend code (those earn the referral reward instead), and cancelled, refunded or unpaid orders.'] },
