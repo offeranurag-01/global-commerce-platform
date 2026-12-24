@@ -33,7 +33,12 @@ async function metaBlocked(ctx: AgentContext, msg: string) {
     recommendedResponse: 'On your laptop open developers.facebook.com (and facebook.com) with the account that owns the BuySense apps and complete "Account confirmation needed". The agents retry every hour and resume by themselves; running ads keep their own daily budget meanwhile.',
     dedupeKey: `meta-blocked:${day(ctx.now)}` });
 }
-async function metaOk(ctx: AgentContext) { await ctx.db.query(`DELETE FROM system_settings WHERE key='meta_blocked'`); }
+async function metaOk(ctx: AgentContext) {
+  await ctx.db.query(`DELETE FROM system_settings WHERE key='meta_blocked'`);
+  // 24 Dec (23 Dec report still showed "Meta API blocked" as urgent after posting worked again): a successful Meta call closes
+  // the open "blocked" owner actions too, not only the setting.
+  await ctx.db.query(`UPDATE owner_actions SET status='done', resolved_at=now() WHERE dedupe_key LIKE 'meta-blocked:%' AND status IN ('open','in_progress')`);
+}
 const utm = (url: string, source: string, medium: string, campaign: string) => `${url}?utm_source=${source}&utm_medium=${medium}&utm_campaign=${campaign}`;
 const money = (n: number, cur: string) => `${cur} ${n.toFixed(2)}`;
 const DISCLOSURE = 'Affiliate link: BuySense may earn a commission at no extra cost to you. #ad';
@@ -179,7 +184,7 @@ async function pagePost(ctx: AgentContext, auto: boolean, maxPerDay = 1): Promis
     .sort((a, b) => (recent.get(a.path) ?? 0) - (recent.get(b.path) ?? 0))[0];
   // 24 Dec (agents as one team; traffic thread): the buyer posts name what the team is sourcing now, from the shared demand
   // topics (real asks first, then the Admin market list). Trade words only: no names, prices, delivery promises or guarantees.
-  const examples = due ? (await demandTopics(ctx.db, 12)).filter((t) => t.length <= 40 && /^[\p{L} &,'-]+$/u.test(t) && !screenProduct(t).flagged)
+  const examples = due ? (await demandTopics(ctx.db, 12, 'business')).filter((t) => t.length <= 40 && /^[\p{L} &,'-]+$/u.test(t) && !screenProduct(t).flagged)
     .slice(0, 3).map((t) => t.toLowerCase()).join(', ') : '';
   if (due) {
     let n = 0;

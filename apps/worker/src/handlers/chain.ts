@@ -32,7 +32,7 @@ export async function chainGaps(db: AgentContext['db']): Promise<ChainGaps> {
       (SELECT count(*) FROM orders WHERE status='paid' AND NOT is_synthetic AND paid_at < now() - interval '2 hours'
           AND NOT EXISTS (SELECT 1 FROM supplier_orders so WHERE so.order_id = orders.id))::int unforwarded`)).rows[0];
   return { repliesWaiting24h: r.replies_waiting, requestsWithoutFirstAnswer: r.no_first_answer, requestsWithoutQuote72h: r.no_quote, ownQuotesWaitingOwner: r.quotes_waiting,
-    replyProductsWithoutSupplier: r.reply_no_supplier, paidOrdersNotForwarded: r.unforwarded, demandTopics: await demandTopics(db, 10) };
+    replyProductsWithoutSupplier: r.reply_no_supplier, paidOrdersNotForwarded: r.unforwarded, demandTopics: await demandTopics(db, 10, 'business') };
 }
 
 /** Lines for the owner's daily email: every open gap with who acts on it, then the demand the agents are working from. */

@@ -35,6 +35,8 @@ export interface TeamSignals {
   sources: string[];
   /** The owner's monthly revenue target and pace (from A61), so every agent reading the signals sees the goal. */
   target?: { month: string; targetUsd: number; actualUsd: number; neededPerDayUsd: number; daysLeft: number } | null;
+  /** Owner's target in force (23 Dec 2026): order value (GMV) in January 2027, not revenue. */
+  gmvTarget?: { month: string; orderValueUsd: number; note: string } | null;
   /** Owner's long-term goal (17 Dec 2026), shared with every agent. It never changes spend caps or approval rules. */
   northStar?: { goal: string; valuationUsd: number; by: string; note: string | null } | null;
   /** Owner's standing rule (22 Dec 2026): every country except the excluded ones, every legal trade except hazardous goods. */
@@ -71,12 +73,16 @@ export async function computeSignals(db: pg.Pool | pg.PoolClient, market: string
   const gsc = (await db.query(`SELECT query q, impressions n FROM search_queries WHERE period_end >= $1::date - 7 ORDER BY impressions DESC LIMIT 10`, [now.toISOString().slice(0, 10)]).catch(() => ({ rows: [] }))).rows;
   const gaps = (await db.query(`SELECT lower(trim(query)) keyword, count(*)::int n FROM search_history WHERE searched_at >= $1 AND results = 0 GROUP BY 1 HAVING count(*) >= 2 ORDER BY 2 DESC LIMIT 10`, [since])).rows;
   const hotKeywords = [...searches.map((s) => ({ keyword: s.q, source: 'site search', n: s.n })), ...gsc.map((s) => ({ keyword: s.q, source: 'Google Search Console', n: Number(s.n) }))];
-  const t = (await db.query(`SELECT month, target::float, actual::float, detail FROM monthly_targets WHERE metric='revenue_usd' ORDER BY month DESC LIMIT 1`).catch(() => ({ rows: [] }))).rows[0];
+  // 24 Dec: agents saw the closed December USD 5,000 target. Only while monthly_revenue_usd is above 0; the GMV target goes as gmvTarget.
+  const revOn = Number((await db.query(`SELECT value::float v FROM business_targets WHERE key='monthly_revenue_usd'`).catch(() => ({ rows: [] }))).rows[0]?.v ?? 0) > 0;
+  const t = revOn ? (await db.query(`SELECT month, target::float, actual::float, detail FROM monthly_targets WHERE metric='revenue_usd' ORDER BY month DESC LIMIT 1`).catch(() => ({ rows: [] }))).rows[0] : undefined;
+  const g = (await db.query(`SELECT value::float v FROM business_targets WHERE key='gmv_target_2027_01'`).catch(() => ({ rows: [] }))).rows[0];
+  const gmvTarget = g && g.v > 0 ? { month: '2027-01', orderValueUsd: g.v, note: 'Order value (GMV) through BuySense from any number of orders, not our revenue; deals from the first week of January' } : null;
   const target = t ? { month: String(t.month instanceof Date ? t.month.toISOString() : t.month).slice(0, 7), targetUsd: t.target, actualUsd: t.actual,
     neededPerDayUsd: Number(t.detail?.neededPerDay ?? 0), daysLeft: Number(t.detail?.daysLeft ?? 0) } : null;
   const ns = (await db.query(`SELECT value::float v, note FROM business_targets WHERE key='north_star_valuation_usd'`).catch(() => ({ rows: [] }))).rows[0];
   const northStar = ns ? { goal: `Build BuySense into a $${(ns.v / 1e9).toFixed(0)} billion company`, valuationUsd: ns.v, by: '2027-12-31', note: ns.note ?? null } : null;
-  return { at: now.toISOString(), market, target, northStar, scope: agentScope(), hotCategories, hotKeywords, gaps,
+  return { at: now.toISOString(), market, target, gmvTarget, northStar, scope: agentScope(), hotCategories, hotKeywords, gaps,
     sources: ['clicks to shops', 'product page views', 'partner feed price drops', 'new feed products', 'site search', 'Search Console (when connected)'] };
 }
 

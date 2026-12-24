@@ -466,7 +466,7 @@ export async function openFocus(ctx: Pick<AgentContext, 'db' | 'now'>, s: { coun
   const f = buyerFocus(ctx.now, s.countries);
   if (f.audience === 'channel_partner') return f; // owner 21 Dec 13:27 UTC: consultants and partners searched every 4th hour, every day
   if (turn === 1) {
-    const topics = await demandTopics(ctx.db);
+    const topics = await demandTopics(ctx.db, 12, 'business');
     if (topics.length) return { country: f.country, segment: topics[Math.floor(ctx.now.getTime() / 10_800_000) % topics.length]!, audience: 'buyer' };
   }
   if (turn === 2) return { country: f.country, segment: EXPLORE, audience: 'buyer' };

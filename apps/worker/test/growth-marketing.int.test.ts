@@ -66,6 +66,8 @@ describe('A61 Growth Agent', () => {
   });
 
   it('tracks the owner\'s monthly revenue target from commission and margin, never GMV', async () => {
+    // Migration 0093 closed the December target (value 0, owner 23 Dec); the mechanism still works when a target is set.
+    await db.query(`UPDATE business_targets SET value=5000 WHERE key='monthly_revenue_usd'`);
     const prog = (await db.query(`INSERT INTO affiliate_programmes (name, kind, status) VALUES ('Rev test','network','approved') RETURNING id`)).rows[0].id;
     await db.query(`INSERT INTO commissions (programme_id, network_transaction_id, status, amount, currency_code, sale_amount, event_at) VALUES
       ($1,'t1','approved',12.50,'USD',250,now()), ($1,'t2','pending',7.50,'USD',150,now()), ($1,'t3','reversed',99,'USD',900,now())`, [prog]);
@@ -269,6 +271,7 @@ describe('A30 page posts', () => {
       // Pinterest publisher paused (app on Trial access, 16 Dec): no Pinterest drafts until it is resumed.
       await db.query(`UPDATE agent_definitions SET paused=true WHERE code='A34'`);
       await db.query(`DELETE FROM social_posts`);
+      await db.query(`DELETE FROM system_settings WHERE key='demand_focus'`); // seeded by migration 0093; start with no list
       expect((await run('A30')).pagePosts).toBe(2);
       expect((await db.query(`SELECT count(*)::int n FROM social_posts WHERE platform='pinterest'`)).rows[0].n).toBe(0);
       // Owner item 7: with no quote-tool post in 3 days, it leads the page post, framed for B2B buyers.

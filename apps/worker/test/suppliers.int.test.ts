@@ -187,6 +187,12 @@ describe('Supplier APIs', () => {
     const p = (await db.query(`SELECT p.id, p.slug FROM products p JOIN offers o ON o.product_id=p.id WHERE o.status='active' AND o.price > 0 AND o.country_code='US' AND o.model IN ('dropship','print_on_demand') LIMIT 1`)).rows[0];
     await db.query(`UPDATE products SET status='active', slug=slug || '-ad12345a' WHERE id=$1`, [p.id]);
     await db.query(`UPDATE system_settings SET value = jsonb_build_object('ad','AD1','slugSuffixes',jsonb_build_array('ad12345a'),'baseline','{}'::jsonb) WHERE key='ads_watch'`);
+    // 24 Dec: with no ad delivery in 3 days there is no running ad; nothing is raised and old actions close.
+    await db.query(`INSERT INTO owner_actions (kind, service, urgency, title, reason, recommended_response, dedupe_key, created_by) VALUES ('risk','meta_ads','urgent','A product in the running Meta ad changed','old','swap','adwatch:old','A14')`);
+    const idle = await a14();
+    expect(JSON.stringify(idle)).toContain('no ad delivery in 3 days');
+    expect((await db.query(`SELECT status FROM owner_actions WHERE dedupe_key='adwatch:old'`)).rows[0].status).toBe('done');
+    await db.query(`INSERT INTO ad_spend_daily (day, platform, spend, currency_code, impressions) VALUES (current_date, 'meta', 10, 'INR', 120) ON CONFLICT (day, platform) DO UPDATE SET impressions=120`);
     const first = await a14();
     expect(first.adWatch).toMatchObject({ watched: 1, problems: [] });
     await db.query(`UPDATE offers SET price = price + 1 WHERE product_id=$1`, [p.id]);
