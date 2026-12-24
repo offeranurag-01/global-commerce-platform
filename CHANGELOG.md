@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — 24 Dec 2026 — Owner's Petite Forest Studio products on /our-products
+No migration.
+- /our-products adds "Handmade at Petite Forest Studio, Lucknow": the 19 distinct items of the owner's catalogue (one duplicate left out), each with the studio's own photo, our price (the studio's price on 24 Dec 2026 plus 10%, rounded up to the next ₹10; owner: "add 10% our margin") and an "Order on WhatsApp" button that starts a chat with the item and price filled in. No link to the studio shop (owner: "Don't show the link").
+- Shipping: anywhere in India and abroad (e.g. Nepal); delivery abroad depends on the destination's live-plant import rules, and cost and timing are confirmed on WhatsApp before payment. Prices exclude delivery. No stock or delivery dates are stated. Amazon.in listings unchanged (India only); the footer note applies to them only.
+
 ## Unreleased — 24 Dec 2026 — D22k buyer emails follow the evidence (coordinator on the 23 Dec report)
 No migration.
 - "Asked now" and "won a contract" leads now come FIRST for automatic first emails and may take every slot; general companies get what is left. This replaces the 23 Dec 50/50 split (owner's card needed). In one country these leads may take up to half the day's cap (general stays at a quarter): 50 of 328 waiting asked-now leads were sent on 23 Dec, almost exactly the 51 per-country limit.
