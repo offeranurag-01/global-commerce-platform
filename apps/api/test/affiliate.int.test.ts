@@ -157,6 +157,32 @@ describe('results and admin', () => {
     expect(r.body).toMatchObject({ rates: core.AFFILIATE_RATES, country: 'US', products: [{ slug: 'lamp', earn: 3.36 }] });
     expect(JSON.stringify(r.body)).not.toMatch(/shop\.test|UPI-TEST|Main St/);
   });
+  it('tracks each first step on its own: link copied, post, real visitor', async () => {
+    const browser = { 'user-agent': 'Mozilla/5.0 (Linux; Android 14) Chrome/130 Mobile' };
+    const progress = (body: object) => request(http).post('/affiliates/progress').send(body);
+    const mine = async () => (await request(http).post('/affiliates/me').send({ token }).expect(200)).body.progress;
+    expect(await mine()).toEqual({ copiedAt: null, postUrl: null, postChecked: false, realVisitors: 0 });
+    // Only the affiliate can report a step, and a post must be a public address on another site.
+    await progress({ copied: true }).expect(401); await progress({ token: 'a'.repeat(48), copied: true }).expect(404); await progress({ token }).expect(400);
+    for (const postUrl of ['javascript:alert(1)', 'https://buysense.online/p/x', 'https://www.buysense.online/', 'http://localhost/x', 'https://user:pw@site.com/x', 'my post']) await progress({ token, postUrl }).expect(400);
+    await progress({ token, copied: true }).expect(200); const first = (await mine()).copiedAt; await progress({ token, copied: true }).expect(200); expect((await mine()).copiedAt).toBe(first);
+    await progress({ token, postUrl: 'https://www.instagram.com/p/typo' }).expect(200); await progress({ token, postUrl: 'https://www.instagram.com/p/abc' }).expect(200);
+    // A real visitor: not a bot, not someone signed in to Admin, and never more than the clicks.
+    const real = (h: object) => request(http).post('/affiliates/visit').set(h).send({ code, real: true }).expect(204);
+    await real({ 'user-agent': 'Googlebot/2.1' }); await real({ ...browser, ...auth }); expect((await mine()).realVisitors).toBe(0);
+    await real(browser); await real(browser); expect((await mine()).realVisitors).toBe(1);
+    // Admin opens the post. A wrong link can be cleared; a confirmed post is final.
+    const get = async () => (await request(http).get('/admin/affiliates').set(auth).expect(200)).body;
+    const d = await get(); expect(d.stages).toEqual({ joined: 1, copied: 1, posted: 1, post_checked: 0, real_visitor: 1, sale: 1 });
+    expect(d.accounts[0]).toMatchObject({ real_visitors: 1, first_post_url: 'https://www.instagram.com/p/abc' });
+    const check = (body: object) => request(http).post(`/admin/affiliates/${d.accounts[0].id}/first-post`).set(auth).send(body);
+    await request(http).post(`/admin/affiliates/${d.accounts[0].id}/first-post`).send({ url: 'https://www.instagram.com/p/abc', live: true }).expect(401);
+    await check({ url: 'https://www.instagram.com/p/typo', live: true }).expect(400);
+    await check({ url: 'https://www.instagram.com/p/abc', live: false }).expect(200); expect((await mine()).postUrl).toBeNull();
+    await progress({ token, postUrl: 'https://www.instagram.com/p/new' }).expect(200); await check({ url: 'https://www.instagram.com/p/new', live: true }).expect(200);
+    await progress({ token, postUrl: 'https://www.instagram.com/p/other' }).expect(400);
+    expect(await mine()).toMatchObject({ postUrl: 'https://www.instagram.com/p/new', postChecked: true }); expect((await get()).stages.post_checked).toBe(1);
+  });
   it('admin sees real counts; a suspended code earns nothing', async () => {
     await request(http).get('/admin/affiliates').expect(401);
     const r = await request(http).get('/admin/affiliates').set(auth).expect(200);
@@ -203,6 +229,11 @@ describe('affiliate sign-up and sign-in on the account pages (owner 24 Dec 2026)
     expect(mine).toMatchObject({ isAffiliate: true, email: BINA, status: 'active', visits: 0, sales: [], totals: [] });
     expect(mine.name).not.toMatch(/https?:|\[|\]/); expect(mine).not.toHaveProperty('stats_token'); bina = mine.code;
     expect(sent.some((x) => x.to === BINA && x.text.includes(bina))).toBe(true);
+    // Signed in, without the private key; their own visit is a click but not a real visitor.
+    const own = { Cookie: cookieOf(v), 'user-agent': 'Mozilla/5.0 Chrome/130' };
+    await request(http).post('/affiliates/progress').set(own).send({ copied: true }).expect(200);
+    await request(http).post('/affiliates/visit').set(own).send({ code: bina }).expect(204); await request(http).post('/affiliates/visit').set(own).send({ code: bina, real: true }).expect(204);
+    const again = (await request(http).get('/affiliates/mine').set('Cookie', cookieOf(v)).expect(200)).body; expect(again.visits).toBe(1); expect(again.progress).toMatchObject({ realVisitors: 0, postUrl: null }); expect(again.progress.copiedAt).toBeTruthy();
   });
   it('signs in later to the same panel; signed out or a plain customer sees no results and can join with one click', async () => {
     const back = await signIn(BINA); expect(back.body.next).toBe('/affiliates/me');
@@ -215,6 +246,7 @@ describe('affiliate sign-up and sign-in on the account pages (owner 24 Dec 2026)
   });
   it('someone who joined with the form keeps their code and sales, and stays removed, when they add a password', async () => {
     const v = await signUp({ email: 'meera@creators.test', name: 'Meera Creator' });
+    await request(http).post('/affiliates/progress').set('Cookie', cookieOf(v)).send({ copied: true }).expect(404); // removed
     const mine = (await request(http).get('/affiliates/mine').set('Cookie', cookieOf(v)).expect(200)).body;
     expect(mine).toMatchObject({ code, status: 'removed' }); expect(mine.sales.length).toBeGreaterThan(2);
     const paid = mine.sales.find((s: any) => s.status === 'paid'); expect(paid.payout_reference).toBe('PAY-1');

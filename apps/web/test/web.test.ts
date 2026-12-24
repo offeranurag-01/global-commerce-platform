@@ -142,6 +142,7 @@ import { BULK_POWDERS, bulkOrderText, POWDER_JARS, powderOrderText, powderPriceT
 import { existsSync } from 'node:fs';
 import { readFileSync } from 'node:fs';
 import { AFFILIATE_RATES, AFFILIATE_TERMS } from '@gacp/core';
+import { READY_POSTS } from '../lib/affiliate-posts';
 describe('no studio, maker or supplier name in public product text (owner 24 Dec 2026)', () => {
   it('neither the pages nor the affiliate wording name one; the heading is "Our products"', () => {
     const src = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
@@ -149,6 +150,17 @@ describe('no studio, maker or supplier name in public product text (owner 24 Dec
       expect(src(f)).not.toMatch(/petite|ownmy\.shop/i);
     for (const f of ['../app/our-products/page.tsx', '../components/affiliates/AffiliateLinks.tsx']) expect(src(f)).toContain('>Our products</h');
     expect(JSON.stringify([AFFILIATE_TERMS, AFFILIATE_RATES])).not.toMatch(/petite/i);
+  });
+});
+describe('ready-made affiliate posts (owner 24 Dec 2026)', () => {
+  it('each has the link, the disclosure, files that exist and a place on /our-products that exists; no names, rates or health claims', () => {
+    const page = readFileSync(new URL('../app/our-products/page.tsx', import.meta.url), 'utf8');
+    for (const p of READY_POSTS) {
+      expect(p.text).toContain('{link}'); expect(p.text).toContain('Affiliate link: I may earn a commission');
+      expect(p.text).not.toMatch(/petite|nutridry|%|health|cure|immun|christmas|new year/i);
+      const id = p.path.split('#')[1]!; expect(page.includes(`id="${id}"`) || POWDER_JARS.some((j) => j.id === id)).toBe(true);
+      expect(p.files.length).toBeGreaterThan(0); for (const f of p.files) expect(existsSync(new URL(`../public${f.href}`, import.meta.url))).toBe(true);
+    }
   });
 });
 describe('owner powders on /our-products (24 Dec 2026)', () => {

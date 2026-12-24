@@ -450,3 +450,7 @@ _Run: 13 Dec 2026, build session 1, Node 22, PostgreSQL 16 + pgvector, Redis 7. 
 - apps/api: affiliate.int.test.ts 15/15, account tests 20/20. apps/web: 44/44. Typecheck clean, next build succeeded.
 - Local run with synthetic rows: sign-up, sign-in, panel, Admin list and payments opened at 1280 px and 390 px without page errors or sideways scroll of the page.
 - Not tested on the live site yet.
+
+## 24 Dec 2026 — affiliate first steps (S18.1a)
+- apps/api: affiliate.int.test.ts 16/16. apps/web: 46/46, typecheck clean, next build succeeded.
+- Local browser run with test data: join, copy a caption, refused and accepted post link, own click not counted as a real visitor, another browser counted once, Admin check of the post; no page errors, no sideways scroll at 390 px.
