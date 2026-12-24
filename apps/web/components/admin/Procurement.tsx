@@ -14,7 +14,7 @@ async function call(path: string, init?: RequestInit): Promise<{ ok: boolean; st
 
 export function Procurement() {
   const [quotes, setQuotes] = useState<Json[]>([]); const [prospects, setProspects] = useState<Json[]>([]); const [exps, setExps] = useState<Json[]>([]);
-  const [demand, setDemand] = useState<Json>(null); const [suppliers, setSuppliers] = useState<Json[]>([]); const [apiUse, setApiUse] = useState<Json>(null); const [outreach, setOutreach] = useState<Json>(null); const [orders, setOrders] = useState<Json[]>([]); const [rfqs, setRfqs] = useState<Json[]>([]); const [revenue, setRevenue] = useState<Json[]>([]); const [files, setFiles] = useState<Json[]>([]); const [pStatus, setPStatus] = useState(''); const [msg, setMsg] = useState(''); const [consultants, setConsultants] = useState<Json[]>([]);
+  const [demand, setDemand] = useState<Json>(null); const [suppliers, setSuppliers] = useState<Json[]>([]); const [apiUse, setApiUse] = useState<Json>(null); const [outreach, setOutreach] = useState<Json>(null); const [orders, setOrders] = useState<Json[]>([]); const [rfqs, setRfqs] = useState<Json[]>([]); const [allRfqs, setAllRfqs] = useState<Json[]>([]); const [revenue, setRevenue] = useState<Json[]>([]); const [files, setFiles] = useState<Json[]>([]); const [pStatus, setPStatus] = useState(''); const [msg, setMsg] = useState(''); const [consultants, setConsultants] = useState<Json[]>([]);
   const [agents, setAgents] = useState<Json[]>([]);
   const load = useCallback(() => {
     void call('/admin/procurement/quotes').then((r) => r.ok && setQuotes(r.data));
@@ -26,6 +26,7 @@ export function Procurement() {
     void call('/admin/procurement/country-agents').then((r) => r.ok && setAgents(r.data));
     void call('/admin/procurement/rfq-orders').then((r) => r.ok && setOrders(r.data));
     void call('/admin/procurement/rfqs').then((r) => r.ok && setRfqs(r.data));
+    void call('/admin/procurement/rfqs/manage').then((r) => r.ok && setAllRfqs(r.data));
     void call('/admin/procurement/catalog-files').then((r) => r.ok && setFiles(r.data));
     void call('/admin/divisions/revenue').then((r) => r.ok && setRevenue(r.data));
     void call('/admin/developer/usage').then((r) => r.ok && setApiUse(r.data));
@@ -106,12 +107,17 @@ export function Procurement() {
           </form></details>
           <form className="mt-2 flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget);
             const d = ((e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value ?? 'verify';
+            if (d === 'remove' && !window.confirm(`Remove ${s.company} for good? Their page, shop items and request alerts stop, open quotes are withdrawn. Past quotes and orders stay on record. This can't be undone.`)) return;
             void post(`/admin/procurement/suppliers/${s.id}/${d}`, { note: String(f.get('note') || '') }); }}>
-            <input name="note" className="input max-w-md" placeholder={s.status === 'verified' ? 'Reason (for suspend)' : 'What you checked (website, address, call) or reason'} />
-            {s.status !== 'verified' && <button value="verify" className="btn-primary">Verify and email them</button>}
-            {s.status !== 'rejected' && s.status !== 'verified' && <button value="reject" className="btn-ghost">Reject</button>}
-            {s.status === 'verified' && <button value="suspend" className="btn-ghost">Suspend</button>}
+            {s.status === 'removed' ? <p className="text-xs text-ink-600"><b>Removed</b>{s.status_note ? `: ${s.status_note}` : ''}. Past quotes and orders are kept.</p> : <>
+            <input name="note" className="input max-w-md" placeholder={s.status === 'verified' ? 'Reason (for pause or remove)' : 'What you checked (website, address, call) or reason'} />
+            {s.status === 'pending' || s.status === 'rejected' ? <button value="verify" className="btn-primary">Verify and email them</button> : null}
+            {s.status === 'pending' && <button value="reject" className="btn-ghost">Reject</button>}
+            {s.status === 'verified' && <button value="suspend" className="btn-ghost">Pause (suspend)</button>}
+            {s.status === 'suspended' && <button value="resume" className="btn-primary">Resume (no email)</button>}
+            <button value="remove" className="btn-ghost text-danger">Remove for good</button></>}
           </form>
+          {s.status === 'suspended' && <p className="text-xs text-ink-500">Paused: their page, shop items and request alerts are off and they can't quote. Resume puts everything back.</p>}
           {s.status === 'verified' && (
             <div className="mt-2 rounded-lg bg-mist p-2 text-xs">
               <p><b>Sell US items in the shop:</b> {s.shop_listing === 'on' ? 'on' : 'off'} · {s.us_items} qualifying items (ships from US, USD, us_shipping, MOQ 1) · {s.shop_live} live now
@@ -161,6 +167,24 @@ export function Procurement() {
             <button className="btn-ghost">Save fee</button>
           </form>
         </li>))}</ul>}
+    </section>
+    <section className="card">
+      <h3 className="text-base">Business requests: delete or archive</h3>
+      <p className="mt-1 text-xs text-ink-500">Every business request of the last 90 days, confirmed or not. Delete spam, tests and dead requests for good. A request with a supplier quote, our own quote or an order can't be deleted (it's a business record): archive it instead, which closes it and takes it out of every list.</p>
+      {!allRfqs.length ? <p className="mt-3 text-ink-600">No business requests.</p> : <ul className="mt-3 space-y-2">{allRfqs.map((r: Json) => { const kept = r.supplier_quotes + r.our_quotes > 0; return (
+        <li key={r.id} className="rounded border border-ink-100 p-2">
+          <p className="font-medium">{r.quantity ? `${r.quantity} × ` : ''}{String(r.request_text).slice(0, 140)}</p>
+          <p className="text-xs text-ink-600">{r.company ? `${r.company} · ` : ''}{r.country_code ? `${r.country_code} · ` : ''}posted {String(r.created_at).slice(0, 10)} · {r.confirmed ? (r.active ? 'open' : 'closed') : 'not confirmed'} · {r.supplier_quotes} supplier quotes · {r.our_quotes} our quotes{r.orders ? ` · ${r.orders} order` : ''}</p>
+          <form className="mt-1 flex flex-wrap items-center gap-1 text-xs" onSubmit={async (e) => { e.preventDefault(); const f = new FormData(e.currentTarget); const reason = String(f.get('reason') ?? '').trim();
+            const del = ((e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value === 'delete';
+            if (del && !window.confirm('Delete this request for good? This cannot be undone.')) return;
+            const res = await call(`/admin/procurement/rfqs/${r.id}/${del ? 'delete' : 'archive'}`, { method: 'POST', body: JSON.stringify(del ? { confirm: 'DELETE', reason } : { reason }) });
+            setMsg(res.ok ? (del ? 'Deleted.' : 'Archived.') : `Not done: ${res.data?.message ?? `HTTP ${res.status}`}`); if (res.ok) load(); }}>
+            <input name="reason" required minLength={3} maxLength={300} placeholder="Reason (spam, test, duplicate...)" className="input w-56 py-1" aria-label="Reason" />
+            {!kept && <button value="delete" className="btn-ghost text-danger">Delete</button>}
+            <button value="archive" className="btn-ghost">Archive</button>
+          </form>
+        </li>); })}</ul>}
     </section>
     <section className="card">
       <h3 className="text-base">Catalogue files from suppliers</h3>

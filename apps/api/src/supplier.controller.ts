@@ -122,7 +122,7 @@ export class SupplierController {
     if (!p.success) throw new BadRequestException('Tick the box to accept the supplier terms.');
     const version = currentSupplierTermsVersion(termsToday()).version;
     if (p.data.version !== version) throw new BadRequestException('The terms have changed. Please reload the page and read the current version.');
-    if (s.status === 'rejected' || s.status === 'suspended') throw new ForbiddenException('This supplier account cannot accept terms.');
+    if (['rejected', 'suspended', 'removed'].includes(s.status)) throw new ForbiddenException('This supplier account cannot accept terms.');
     await this.db.query(`UPDATE supplier_accounts SET terms_version=$2, terms_accepted_at=now(), terms_accepted_by=$3, updated_at=now() WHERE id=$1`, [s.id, version, u.id]);
     await audit(this.db, u.id, 'supplier_terms_accepted', 'supplier_account', s.id, { version }, req.ip);
     return { ok: true, version };
@@ -170,7 +170,7 @@ export class SupplierController {
   @Put('supplier/catalog') @HttpCode(200) @Throttle(FORM_LIMIT)
   async uploadCatalog(@Body() body: unknown, @Req() req: Request) {
     const { s } = await this.supplier(req);
-    if (s.status === 'rejected' || s.status === 'suspended') throw new ForbiddenException('This supplier account cannot upload.');
+    if (['rejected', 'suspended', 'removed'].includes(s.status)) throw new ForbiddenException('This supplier account cannot upload.');
     const p = z.object({ csv: z.string().min(1).max(95_000) }).safeParse(body);
     if (!p.success) throw new BadRequestException('Paste or choose a CSV file (up to about 90 KB; split bigger files).');
     const { rows, errors } = parseCatalog(p.data.csv);
@@ -189,7 +189,7 @@ export class SupplierController {
   @Put('supplier/catalog/file') @HttpCode(201) @Throttle(FORM_LIMIT)
   async uploadCatalogFile(@Query('name') name: string | undefined, @Req() req: Request) {
     const { s } = await this.supplier(req);
-    if (s.status === 'rejected' || s.status === 'suspended') throw new ForbiddenException('This supplier account cannot upload.');
+    if (['rejected', 'suspended', 'removed'].includes(s.status)) throw new ForbiddenException('This supplier account cannot upload.');
     const f = checkCatalogFile(req.body, String(req.headers['content-type'] ?? ''), name);
     const waiting = (await this.db.query(`SELECT count(*)::int n FROM supplier_catalog_files WHERE supplier_id=$1 AND status='received'`, [s.id])).rows[0].n;
     if (waiting >= 10) throw new BadRequestException('We already have 10 of your files waiting to be added. Please wait until we have added them.');
@@ -216,7 +216,7 @@ export class SupplierController {
   @Put('supplier/catalog/link') @HttpCode(200) @Throttle(FORM_LIMIT)
   async setCatalogLink(@Body() body: unknown, @Req() req: Request) {
     const { u, s } = await this.supplier(req);
-    if (s.status === 'rejected' || s.status === 'suspended') throw new ForbiddenException('This supplier account cannot add a catalogue link.');
+    if (['rejected', 'suspended', 'removed'].includes(s.status)) throw new ForbiddenException('This supplier account cannot add a catalogue link.');
     const p = z.object({ url: z.string().trim().max(500).nullable() }).safeParse(body);
     if (!p.success) throw new BadRequestException('Enter the https link to your CSV price list.');
     const url = p.data.url || null;
@@ -264,7 +264,7 @@ export class SupplierController {
   @Get('supplier/open-requests')
   async openRequests() {
     const r = (await this.db.query(`SELECT
-        (SELECT count(*) FROM shopping_requests WHERE kind='business' AND confirmed_at IS NOT NULL AND expires_at > now() AND created_at > now() - interval '30 days') rfqs,
+        (SELECT count(*) FROM shopping_requests WHERE kind='business' AND archived_at IS NULL AND confirmed_at IS NOT NULL AND expires_at > now() AND created_at > now() - interval '30 days') rfqs,
         (SELECT count(*) FROM open_tenders WHERE status <> 'skipped' AND closes_at > now() + interval '3 days' AND created_at > now() - interval '30 days') tenders,
         (SELECT count(*) FROM buyer_prospects WHERE need_level='asked' AND need_product IS NOT NULL AND status <> 'not_suitable' AND tender_id IS NULL
           AND coalesce(need_seen_on, created_at::date) > now() - interval '30 days') asked`)).rows[0];
@@ -502,6 +502,47 @@ export class SupplierAdminController {
     await this.db.query(`UPDATE owner_actions SET status='done', resolved_at=now() WHERE dedupe_key=$1 AND status IN ('open','in_progress')`, [`supplier-catalog-file-${id}`]);
     await audit(this.db, req.user.id, `catalog_file_${p.data.status}`, 'supplier_catalog_file', id, { note: p.data.note ?? null }, req.ip);
     return { ok: true };
+  }
+
+  /**
+   * Owner 24 Dec 2026 ("business rfq which is of no use we can delete them"): every business RFQ of the last 90 days, confirmed
+   * or not, with what is attached. Spam, tests and dead requests with nothing attached can be deleted for good; one with a
+   * supplier quote, our own quote or an order is archived instead (closed and kept), because those are business records.
+   */
+  @Get('procurement/rfqs/manage')
+  async manageRfqs() {
+    return (await this.db.query(`SELECT r.id, r.request_text, r.quantity, r.company, r.country_code, r.created_at, r.confirmed_at IS NOT NULL confirmed, r.active, r.expires_at,
+        (SELECT count(*)::int FROM rfq_quotes q WHERE q.request_id=r.id) supplier_quotes,
+        (SELECT count(*)::int FROM rfq_quotes q WHERE q.request_id=r.id AND q.status='accepted') orders,
+        (SELECT count(*)::int FROM business_quotes q WHERE q.request_id=r.id) our_quotes
+      FROM shopping_requests r WHERE r.kind='business' AND r.archived_at IS NULL AND r.created_at > now() - interval '90 days'
+      ORDER BY r.created_at DESC LIMIT 200`)).rows;
+  }
+
+  @Post('procurement/rfqs/:id/delete') @HttpCode(200)
+  async deleteRfq(@Param('id') id: string, @Body() body: unknown, @Req() req: { user: SessionUser; ip?: string }) {
+    if (!Uuid.safeParse(id).success) throw new BadRequestException();
+    const p = z.object({ confirm: z.literal('DELETE'), reason: z.string().trim().min(3).max(300) }).safeParse(body ?? {});
+    if (!p.success) throw new BadRequestException('Confirm with "DELETE" and give a short reason (e.g. spam, test).');
+    const r = (await this.db.query(`SELECT r.id, (SELECT count(*)::int FROM rfq_quotes q WHERE q.request_id=r.id) + (SELECT count(*)::int FROM business_quotes q WHERE q.request_id=r.id) attached
+      FROM shopping_requests r WHERE r.id=$1 AND r.kind='business'`, [id])).rows[0];
+    if (!r) throw new NotFoundException();
+    if (r.attached > 0) throw new BadRequestException('This request has quotes or an order, so it is kept as a record. Archive it instead.');
+    await this.db.query(`DELETE FROM shopping_requests WHERE id=$1 AND kind='business'`, [id]);
+    await audit(this.db, req.user.id, 'rfq_deleted', 'shopping_request', id, { reason: p.data.reason }, req.ip);
+    return { ok: true, deleted: true };
+  }
+
+  @Post('procurement/rfqs/:id/archive') @HttpCode(200)
+  async archiveRfq(@Param('id') id: string, @Body() body: unknown, @Req() req: { user: SessionUser; ip?: string }) {
+    if (!Uuid.safeParse(id).success) throw new BadRequestException();
+    const p = z.object({ reason: z.string().trim().min(3).max(300) }).safeParse(body ?? {});
+    if (!p.success) throw new BadRequestException('Give a short reason for archiving.');
+    const r = await this.db.query(`UPDATE shopping_requests SET active=false, archived_at=now(), archived_note=$2 WHERE id=$1 AND kind='business' AND archived_at IS NULL RETURNING id`, [id, p.data.reason]);
+    if (!r.rowCount) throw new NotFoundException();
+    await this.db.query(`UPDATE rfq_quotes SET status='expired' WHERE request_id=$1 AND status='submitted'`, [id]);
+    await audit(this.db, req.user.id, 'rfq_archived', 'shopping_request', id, { reason: p.data.reason }, req.ip);
+    return { ok: true, archived: true };
   }
 
   @Get('procurement/rfq-orders')
@@ -824,18 +865,27 @@ export class SupplierAdminController {
 
   @Post('procurement/suppliers/:id/:decision') @HttpCode(200)
   async decide(@Param('id') id: string, @Param('decision') decision: string, @Body() body: unknown, @Req() req: { user: SessionUser; ip?: string }) {
-    const status = ({ verify: 'verified', reject: 'rejected', suspend: 'suspended' } as Record<string, string>)[decision];
+    // Owner 24 Dec 2026: pause (suspend) and resume, or remove for good. Removing never deletes: quotes and orders stay on record.
+    const status = ({ verify: 'verified', reject: 'rejected', suspend: 'suspended', resume: 'verified', remove: 'removed' } as Record<string, string>)[decision];
     if (!Uuid.safeParse(id).success || !status) throw new BadRequestException();
     const note = z.object({ note: z.string().trim().max(1000).optional() }).parse(body ?? {}).note ?? '';
-    if (status === 'verified' && note.length < 5) throw new BadRequestException('Write what you checked (e.g. website, address, phone call) before verifying.');
-    const s = (await this.db.query(`UPDATE supplier_accounts SET status=$2, status_note=$3, decided_by=$4, decided_at=now(), updated_at=now() WHERE id=$1
-      RETURNING id, company, user_id, prospect_id`, [id, status, note || null, req.user.id])).rows[0];
+    if (decision === 'verify' && note.length < 5) throw new BadRequestException('Write what you checked (e.g. website, address, phone call) before verifying.');
+    if (decision === 'remove' && note.length < 5) throw new BadRequestException('Write why this supplier is removed (at least 5 characters).');
+    const cur = (await this.db.query(`SELECT status FROM supplier_accounts WHERE id=$1`, [id])).rows[0];
+    if (!cur) throw new NotFoundException();
+    if (cur.status === 'removed') throw new BadRequestException('This supplier was removed. Removing is final; they would need to register again.');
+    if (decision === 'resume' && cur.status !== 'suspended') throw new BadRequestException('Only a paused (suspended) supplier can be resumed.');
+    const s = (await this.db.query(`UPDATE supplier_accounts SET status=$2, status_note=coalesce($3, CASE WHEN $5 THEN status_note END), decided_by=$4, decided_at=now(), updated_at=now(),
+        public_page = CASE WHEN $2='removed' THEN false ELSE public_page END, rfq_alerts = CASE WHEN $2='removed' THEN false ELSE rfq_alerts END,
+        shop_listing = CASE WHEN $2='removed' THEN 'off' ELSE shop_listing END
+      WHERE id=$1 RETURNING id, company, user_id, prospect_id`, [id, status, note || null, req.user.id, decision === 'resume'])).rows[0];
     if (!s) throw new NotFoundException();
+    if (decision === 'remove') await this.db.query(`UPDATE rfq_quotes SET status='withdrawn' WHERE supplier_id=$1 AND status='submitted'`, [id]);
     await this.db.query(`UPDATE owner_actions SET status='done', resolved_at=now() WHERE dedupe_key=$1 AND status IN ('open','in_progress')`, [`supplier-verify-${id}`]);
     await audit(this.db, req.user.id, `supplier_${decision}`, 'supplier_account', id, { note }, req.ip);
     if (status !== 'verified') await syncSupplierShop(this.db, id); // a rejected or suspended supplier's items leave the shop
     const email = (await this.db.query(`SELECT email FROM users WHERE id=$1`, [s.user_id])).rows[0]?.email;
-    if (email && smtpConfig(process.env) && status !== 'suspended') {
+    if (email && smtpConfig(process.env) && (decision === 'verify' || decision === 'reject')) {
       await sendMail(this.db, process.env, { kind: 'supplier_notice', to: email, relatedId: id,
         subject: status === 'verified' ? `${brand()}: your supplier account is verified` : `${brand()}: about your supplier application`,
         text: status === 'verified'

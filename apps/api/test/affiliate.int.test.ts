@@ -171,5 +171,13 @@ describe('results and admin', () => {
     expect(one).toMatchObject({ channel: 'Instagram', visitDays: [{ visits: 1 }] }); expect(one.sales.some((s: any) => s.payout_reference === 'PAY-1' && s.paid_at)).toBe(true); expect(one).not.toHaveProperty('stats_token');
     await request(http).post(`/admin/affiliates/${r.body.accounts[0].id}/suspend`).set(auth).send({ note: 'test' }).expect(200);
     expect(await sale((await buy({ affiliateCode: code })).id)).toBeUndefined();
+    // Owner 24 Dec: remove for good. The code stops earning; recorded sales stay; removal can't be undone from here.
+    const before = Number((await db.query(`SELECT count(*) n FROM affiliate_sales WHERE affiliate_id=$1`, [a.id])).rows[0].n);
+    await request(http).post(`/admin/affiliates/${a.id}/remove`).set(auth).send({ note: 'no' }).expect(400);
+    await request(http).post(`/admin/affiliates/${a.id}/remove`).set(auth).send({ note: 'broke the rules' }).expect(200);
+    expect((await db.query(`SELECT status, status_note FROM affiliate_accounts WHERE id=$1`, [a.id])).rows[0]).toEqual({ status: 'removed', status_note: 'broke the rules' });
+    await request(http).post(`/admin/affiliates/${a.id}/activate`).set(auth).send({}).expect(400);
+    expect(await sale((await buy({ affiliateCode: code })).id)).toBeUndefined();
+    expect(Number((await db.query(`SELECT count(*) n FROM affiliate_sales WHERE affiliate_id=$1`, [a.id])).rows[0].n)).toBe(before);
   });
 });

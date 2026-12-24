@@ -73,7 +73,7 @@ export function Affiliates() {
           <thead><tr className="text-xs text-ink-600">{['Affiliate', 'Joined', 'Clicks', 'Last 7 days', 'Last click', 'Sales', 'Waiting', 'Due to pay', 'Paid out', ''].map((h, i) => <th key={i} className="py-1 pr-3 font-semibold">{h || <span className="sr-only">Open</span>}</th>)}</tr></thead>
           <tbody>{d.accounts.map((a: Json) => (<Fragment key={a.id}>
             <tr className="border-t border-ink-100 align-top">
-              <td className="py-2 pr-3"><b>{a.name}</b>{a.status === 'suspended' ? <span className="text-danger"> suspended</span> : null}<span className="block text-xs text-ink-600">{a.code} · {a.country_code ?? 'country not given'}</span></td>
+              <td className="py-2 pr-3"><b>{a.name}</b>{a.status !== 'active' ? <span className="text-danger"> {a.status}</span> : null}<span className="block text-xs text-ink-600">{a.code} · {a.country_code ?? 'country not given'}</span></td>
               <td className="py-2 pr-3">{day(a.created_at)}</td><td className="tabular py-2 pr-3">{a.visits}</td><td className="tabular py-2 pr-3">{a.visits_7d}</td><td className="py-2 pr-3">{a.last_visit ? day(a.last_visit) : 'none'}</td><td className="tabular py-2 pr-3">{a.sales}</td>
               {['waiting', 'due', 'paid'].map((k) => <td key={k} className="tabular py-2 pr-3">{a.money.filter((m: Json) => m[k] > 0).map((m: Json) => cash(m[k], m.currency)).join(', ') || '0'}</td>)}
               <td className="py-2"><button className="btn-ghost" aria-expanded={open?.id === a.id} onClick={() => void show(a.id)}>{open?.id === a.id ? 'Close' : 'Details'}</button></td>
@@ -82,7 +82,10 @@ export function Affiliates() {
               <p>{open.email} · promotes on: {open.channel ?? 'not given'} · accepted terms {open.terms_version} on {day(open.terms_accepted_at)}{open.status_note ? ` · note: ${open.status_note}` : ''}</p>
               <p><b>Clicks per day (IST, last 30 days):</b> {open.visitDays.length ? open.visitDays.map((v: Json) => `${v.day.slice(5)}: ${v.visits}`).join(' · ') : 'none'}</p>
               <div><b>Sales and payouts</b>{!open.sales.length ? <p>None yet.</p> : <ul>{open.sales.map((s: Json, i: number) => <li key={i}>{day(s.received_at)} · {s.item} · sale {cash(s.sale, s.currency)} · commission {cash(s.commission, s.currency)} · {LABEL[s.status]}{s.paid_at ? ` on ${day(s.paid_at)}, ref ${s.payout_reference}` : ''}{s.note ? ` · ${s.note}` : ''}</li>)}</ul>}</div>
-              <button className="btn-ghost" onClick={() => void post(`${a.id}/${a.status === 'active' ? 'suspend' : 'activate'}`, {})}>{a.status === 'active' ? 'Suspend this affiliate' : 'Activate this affiliate'}</button>
+              {a.status === 'removed' ? <p><b>Removed.</b> Their link no longer counts or earns. Sales already recorded stay, and what is due can still be paid.</p> : <div className="flex flex-wrap gap-2">
+              <button className="btn-ghost" onClick={() => void post(`${a.id}/${a.status === 'active' ? 'suspend' : 'activate'}`, {})}>{a.status === 'active' ? 'Pause (suspend) this affiliate' : 'Activate this affiliate'}</button>
+              <button className="btn-ghost text-danger" onClick={() => { const note = window.prompt(`Remove ${a.name} for good? Their link stops counting and earning; recorded sales and commission stay. Why are they removed?`);
+                if (note && note.trim().length >= 5) void post(`${a.id}/remove`, { note: note.trim() }); }}>Remove for good</button></div>}
             </td></tr>}
           </Fragment>))}</tbody></table></div>
         <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-ink-600">{d.matching} affiliates, page {d.page} of {Math.max(1, Math.ceil(d.matching / d.pageSize))}

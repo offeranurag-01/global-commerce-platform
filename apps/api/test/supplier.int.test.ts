@@ -529,6 +529,7 @@ describe('sales agents per country (owner 23 Dec 09:02 UTC)', () => {
   });
 });
 
+let handAdmin: Record<string, string> = {};
 describe('PR B: buyers found by hand by the deal desk (chain handover H4, 24 Dec)', () => {
   it('imports them as hand-found, marks known companies contacted, keeps stated needs separate from our own reading', async () => {
     await db.query(`INSERT INTO users (email, password_hash, is_admin) VALUES ('owner-handbuyers@x.test',$1,true)`, [await hashPassword('correct horse battery staple')]);
@@ -536,6 +537,7 @@ describe('PR B: buyers found by hand by the deal desk (chain handover H4, 24 Dec
     const auth = { Authorization: `Bearer ${l.body.token}` };
     const e = await request(http).post('/auth/mfa/enrol').set(auth).expect(200);
     await request(http).post('/auth/mfa/verify').set(auth).send({ code: totp(e.body.secret) }).expect(200);
+    handAdmin = auth; // reused by the PR C test (logins are rate-limited)
     await db.query(`INSERT INTO buyer_prospects (name, website, host, country_code, segment, contact_email, discovered_by) VALUES ('Known Co','https://known-hb.example','known-hb.example','AE','food','info@known-hb.example','A37')`);
     await db.query(`INSERT INTO buyer_prospects (name, website, host, country_code, segment, discovered_by, status) VALUES ('Replied Co','https://replied-hb.example','replied-hb.example','KE','food','A37','replied')`);
     await db.query(`INSERT INTO outreach_suppressions (email, reason) VALUES ('stop@optout-hb.example','opt_out')`);
@@ -587,5 +589,48 @@ describe('D22g open buyer requests on /supplier (coordinator 23 Dec)', () => {
     expect(after.tenders - before.tenders).toBe(1);
     expect(after.asked - before.asked).toBe(1);
     expect(after.total).toBe(after.rfqs + after.tenders + after.asked);
+  });
+});
+
+describe('PR C: pause, resume and remove suppliers; delete or archive business requests (owner 24 Dec 2026)', () => {
+  it('resume puts a paused supplier back; remove is final, withdraws open quotes and keeps them on record', async () => {
+    const auth = handAdmin;
+    const su = (await db.query(`INSERT INTO users (email, password_hash, is_admin) VALUES ('prc-supplier@x.test','x',false) RETURNING id`)).rows[0].id;
+    const sid = (await db.query(`INSERT INTO supplier_accounts (user_id, company, country_code, contact_name, kind, status, public_page, rfq_alerts) VALUES ($1,'PRC Maker','IN','Ravi','manufacturer','verified',true,true) RETURNING id`, [su])).rows[0].id;
+    await request(http).post(`/admin/procurement/suppliers/${sid}/resume`).set(auth).send({}).expect(400);
+    await request(http).post(`/admin/procurement/suppliers/${sid}/suspend`).set(auth).send({ note: 'checking' }).expect(200);
+    expect((await request(http).post(`/admin/procurement/suppliers/${sid}/resume`).set(auth).send({}).expect(200)).body.status).toBe('verified');
+    const s1 = (await db.query(`SELECT status, status_note, public_page FROM supplier_accounts WHERE id=$1`, [sid])).rows[0];
+    expect(s1).toMatchObject({ status: 'verified', status_note: 'checking', public_page: true });
+
+    const rid = (await db.query(`INSERT INTO shopping_requests (email, request_text, terms, max_price, currency_code, country_code, confirm_token, stop_token, kind, quantity, company, active, confirmed_at)
+      VALUES ('b-prc@buyer.test','200 steel racks','racks',5000,'USD','AE','cprc','sprc','business',200,'Buyer AE',true,now()) RETURNING id`)).rows[0].id;
+    const qid = (await db.query(`INSERT INTO rfq_quotes (request_id, supplier_id, unit_price, quantity, currency_code, lead_days, valid_until) VALUES ($1,$2,20,200,'USD',10,current_date + 10) RETURNING id`, [rid, sid])).rows[0].id;
+    await request(http).post(`/admin/procurement/suppliers/${sid}/remove`).set(auth).send({ note: 'no' }).expect(400);
+    await request(http).post(`/admin/procurement/suppliers/${sid}/remove`).set(auth).send({ note: 'fake company' }).expect(200);
+    const s2 = (await db.query(`SELECT status, public_page, rfq_alerts, shop_listing FROM supplier_accounts WHERE id=$1`, [sid])).rows[0];
+    expect(s2).toMatchObject({ status: 'removed', public_page: false, rfq_alerts: false, shop_listing: 'off' });
+    expect((await db.query(`SELECT status FROM rfq_quotes WHERE id=$1`, [qid])).rows[0].status).toBe('withdrawn');
+    await request(http).post(`/admin/procurement/suppliers/${sid}/verify`).set(auth).send({ note: 'checked again' }).expect(400);
+    await request(http).post(`/admin/procurement/suppliers/${sid}/resume`).set(auth).send({}).expect(400);
+
+    // RFQs: one with a quote is kept (archive only); one with nothing attached can be deleted, with a typed confirm.
+    const spam = (await db.query(`INSERT INTO shopping_requests (email, request_text, terms, max_price, currency_code, confirm_token, stop_token, kind, quantity, active)
+      VALUES ('spam@x.test','buy cheap followers','spam',1,'USD','cspam','sspam','business',1,true) RETURNING id`)).rows[0].id;
+    const list = (await request(http).get('/admin/procurement/rfqs/manage').set(auth).expect(200)).body;
+    expect(list.find((r: any) => r.id === rid)).toMatchObject({ supplier_quotes: 1, our_quotes: 0, confirmed: true });
+    expect(list.find((r: any) => r.id === spam)).toMatchObject({ supplier_quotes: 0, confirmed: false });
+    await request(http).post(`/admin/procurement/rfqs/${spam}/delete`).set(auth).send({ reason: 'spam' }).expect(400);
+    expect((await request(http).post(`/admin/procurement/rfqs/${rid}/delete`).set(auth).send({ confirm: 'DELETE', reason: 'old' }).expect(400)).body.message).toMatch(/Archive it instead/);
+    await request(http).post(`/admin/procurement/rfqs/${spam}/delete`).set(auth).send({ confirm: 'DELETE', reason: 'spam' }).expect(200);
+    expect((await db.query(`SELECT count(*)::int n FROM shopping_requests WHERE id=$1`, [spam])).rows[0].n).toBe(0);
+    await request(http).post(`/admin/procurement/rfqs/${rid}/archive`).set(auth).send({ reason: 'buyer went quiet' }).expect(200);
+    const a = (await db.query(`SELECT active, archived_at IS NOT NULL archived, archived_note FROM shopping_requests WHERE id=$1`, [rid])).rows[0];
+    expect(a).toMatchObject({ active: false, archived: true, archived_note: 'buyer went quiet' });
+    expect((await db.query(`SELECT count(*)::int n FROM rfq_quotes WHERE id=$1`, [qid])).rows[0].n).toBe(1);
+    expect((await request(http).get('/admin/procurement/rfqs/manage').set(auth).expect(200)).body.find((r: any) => r.id === rid)).toBeUndefined();
+    await request(http).post(`/admin/procurement/rfqs/${rid}/archive`).set(auth).send({ reason: 'again' }).expect(404);
+    const acts = (await db.query(`SELECT action FROM audit_logs WHERE subject_id IN ($1,$2,$3) ORDER BY at`, [sid, rid, spam])).rows.map((r) => r.action);
+    expect(acts).toEqual(expect.arrayContaining(['supplier_suspend', 'supplier_resume', 'supplier_remove', 'rfq_deleted', 'rfq_archived']));
   });
 });
