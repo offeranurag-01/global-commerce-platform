@@ -53,7 +53,7 @@ function Overview({ d }: { d: Json }) {
   const tiles: [string, string | number][] = [
     ['Unique products', c.unique_products], ['Active offers', c.active_offers], ['New products today', c.new_products_today], ['Pending approvals', d.partners.pendingApprovals],
     ['Registered networks', d.partners.networksRegistered], ['Active merchants', d.partners.activeMerchants], ['Visits today', d.traffic.today.visits ?? 0], ['Visits this month', d.traffic.monthToDate.visits ?? 0], ['Page views this month', d.traffic.monthToDate.pageViews ?? 0], ['Top sources (month)', (d.traffic.monthToDate.visitSources ?? []).map((x: Json) => `${x.source} ${x.visits}`).join(' · ') || '—'],
-    ['Affiliate clicks (month)', d.traffic.monthToDate.affiliateClicks], ['Affiliate conversion', d.traffic.monthToDate.affiliateConversionRate == null ? '—' : `${(d.traffic.monthToDate.affiliateConversionRate * 100).toFixed(1)}%`],
+    ['Our affiliates joined', d.affiliates?.joined ?? 0], ['Affiliates to pay now', fmtMap(d.affiliates?.due)], ['Partner store clicks (month)', d.traffic.monthToDate.affiliateClicks], ['Partner store conversion', d.traffic.monthToDate.affiliateConversionRate == null ? '—' : `${(d.traffic.monthToDate.affiliateConversionRate * 100).toFixed(1)}%`],
     ['Pending commissions (month)', fmtMap(m.commissionsPending)], ['Approved commissions (month)', fmtMap(m.commissionsApproved)], ['Received (verified)', fmtMap(m.verifiedCashReceived)],
     ['Direct sales (month)', fmtMap(m.directRevenue)], ['Digital sales (month)', fmtMap(m.digitalRevenue)], ['Expenses (month)', fmtMap(m.totalExpenses)], ['Refunds (month)', fmtMap(m.refunds)],
     ['Reversals (month)', fmtMap(m.commissionsReversed)], ['Operating profit (month)', fmtMap(m.operatingProfit)], ['AI spend today', `$${t.aiCostUsd.toFixed(2)}`],
@@ -613,7 +613,7 @@ export function AdminApp() {
         </button>
       </div>
       {ov?.emergencyPause && <p className="mt-2 rounded bg-amber-100 p-2 text-sm">Emergency pause is ON. Only health monitoring is running.</p>}
-      <nav className="mt-6 flex flex-wrap gap-2" aria-label="Sections">{TABS.map((t) => <button key={t} onClick={() => setTab(t)} className={`rounded-full px-3 py-1 text-sm ${tab === t ? 'bg-ink-900 text-white' : 'bg-ink-50'}`}>{t}{t === 'Owner actions' && ov ? ` (${ov.ownerActions.outstanding})` : ''}</button>)}</nav>
+      <nav className="mt-6 flex flex-wrap gap-2" aria-label="Sections">{TABS.map((t) => <button key={t} onClick={() => setTab(t)} className={`rounded-full px-3 py-1 text-sm ${tab === t ? 'bg-ink-900 text-white' : 'bg-ink-50'}`}>{t}{t === 'Owner actions' && ov ? ` (${ov.ownerActions.outstanding})` : t === 'Affiliates' && ov?.affiliates ? ` (${ov.affiliates.joined})` : ''}</button>)}</nav>
       <div className="mt-6">
         {tab === 'Overview' && ov && <Overview d={ov} />}
         {tab === 'Directory' && <Directory />}

@@ -20,6 +20,8 @@ import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import { ipHash, recordSecurityEvent, sendMail, smtpConfig } from '@gacp/db';
 import { InjectPool } from './db.js';
 import { audit } from './auth.js';
+import { AFFILIATE_TERMS } from '@gacp/core';
+import { joinAffiliate, plainName, sendWelcome } from './affiliate-accounts.js';
 import { decrypt, encrypt, hashPassword, newToken, sha256, verifyPassword } from './security.js';
 
 export const BUYER_COOKIE = 'bsid';
@@ -70,8 +72,8 @@ export async function loadBuyer(db: pg.Pool, req: Request): Promise<BuyerUser | 
 }
 
 /** What someone registers as (owner 21 Dec 2026), and where they go right after sign-up. */
-export const REGISTERING_AS = ['customer', 'business', 'supplier', 'consultant'] as const;
-const NEXT_STEP: Record<string, string | null> = { customer: null, business: '/rfq/new', supplier: '/supplier', consultant: '/partners/consultants' };
+export const REGISTERING_AS = ['customer', 'business', 'supplier', 'consultant', 'affiliate'] as const;
+const NEXT_STEP: Record<string, string | null> = { customer: null, business: '/rfq/new', supplier: '/supplier', consultant: '/partners/consultants', affiliate: '/affiliates/me' };
 
 @Controller('account')
 export class AccountController {
@@ -157,9 +159,11 @@ export class AccountController {
   async signup(@Body() body: unknown, @Req() req: Request) {
     const p = z.object({ name: Name, email: Email, password: Password, country: Country, phone: Phone,
       marketing: z.boolean().optional(), website: z.string().max(0).optional(),
-      registeringAs: z.enum(REGISTERING_AS).optional() }).safeParse(body); // owner 21 Dec: "registering as" dropdown
+      registeringAs: z.enum(REGISTERING_AS).optional(),
+      affiliateChannel: z.string().trim().max(300).optional(), acceptAffiliateTerms: z.boolean().optional(), affiliateTermsVersion: z.string().max(40).optional() }).safeParse(body); // owner 21 Dec: "registering as" dropdown
     if (!p.success) bad(p.error);
     const d = p.data;
+    if (d.registeringAs === 'affiliate' && !(d.acceptAffiliateTerms && d.affiliateTermsVersion === AFFILIATE_TERMS.version)) throw new BadRequestException('Please accept the affiliate terms.');
     if (!(await this.db.query(`SELECT 1 FROM countries WHERE code=$1`, [d.country])).rowCount) throw new BadRequestException('Please choose your country.');
     const existing = (await this.db.query(`SELECT id, is_admin FROM users WHERE lower(email)=$1 AND deleted_at IS NULL`, [d.email])).rows[0];
     if (existing) {
@@ -168,12 +172,12 @@ export class AccountController {
       if (!existing.is_admin) await sendMail(this.db, process.env, { kind: 'account_notice', to: d.email, relatedId: id,
         subject: `You already have a ${brand()} account`,
         text: [`Someone (hopefully you) tried to create a ${brand()} account with this email, but you already have one.`, '',
-          `Sign in: ${site()}/account/login`, `Forgot your password? ${site()}/account/forgot`, '', `If this was not you, you can ignore this email.`, '', brand()].join('\n') });
+          `Sign in: ${site()}/account/login`, `Forgot your password? ${site()}/account/forgot`, ...(d.registeringAs === 'affiliate' ? [`To join as an affiliate, sign in first and then open ${site()}/affiliates/me`] : []), '', `If this was not you, you can ignore this email.`, '', brand()].join('\n') });
       return { challengeId: id, resendAfterSeconds: RESEND_SECONDS };
     }
     const passwordHash = await hashPassword(d.password, MIN_PASSWORD);
     const id = await this.sendCode('signup', d.email, { send: true, ip: req.ip,
-      payload: { name: d.name, passwordHash, country: d.country, phone: d.phone || null, marketing: !!d.marketing, registeringAs: d.registeringAs ?? 'customer' } });
+      payload: { name: d.name, passwordHash, country: d.country, phone: d.phone || null, marketing: !!d.marketing, registeringAs: d.registeringAs ?? 'customer', affiliateChannel: d.affiliateChannel || null } });
     return { challengeId: id, resendAfterSeconds: RESEND_SECONDS };
   }
 
@@ -181,7 +185,7 @@ export class AccountController {
   async signupVerify(@Body() body: unknown, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const c = await this.checkCode(body, 'signup');
     if (!c.payload) throw new BadRequestException('That code is not right.');
-    const d = c.payload as { name: string; passwordHash: string; country: string; phone: string | null; marketing: boolean; registeringAs?: string };
+    const d = c.payload as { name: string; passwordHash: string; country: string; phone: string | null; marketing: boolean; registeringAs?: string; affiliateChannel?: string | null };
     const currency = (await this.db.query(`SELECT currency_code FROM countries WHERE code=$1`, [d.country])).rows[0]?.currency_code ?? null;
     let userId: string;
     try {
@@ -197,6 +201,9 @@ export class AccountController {
     if (d.marketing) await this.db.query(`INSERT INTO marketing_consent (email, user_id, channel, status, source, ip) VALUES ($1,$2,'email','opted_in','account_signup',$3)
       ON CONFLICT (email, channel) DO UPDATE SET status='opted_in', user_id=EXCLUDED.user_id, source=EXCLUDED.source, changed_at=now()`, [c.email, userId, req.ip ?? null]);
     await audit(this.db, userId, 'buyer_signup', 'user', userId, undefined, req.ip);
+    // The email is proved by the code, so an affiliate who joined earlier with the form keeps their code and results.
+    if (d.registeringAs === 'affiliate') await joinAffiliate(this.db, { name: plainName(d.name), email: c.email, country: d.country, channel: d.affiliateChannel })
+      .then((j) => (j?.created ? sendWelcome(this.db, j.row) : null)).catch((e) => console.error('[affiliate join at sign-up]', (e as Error).message)); // the panel offers to join again
     await this.startSession(userId, req, res);
     return { ok: true, next: NEXT_STEP[d.registeringAs ?? 'customer'] ?? null };
   }
@@ -227,12 +234,12 @@ export class AccountController {
   @Post('login/verify') @HttpCode(200) @Throttle(AUTH_LIMIT)
   async loginVerify(@Body() body: unknown, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const c = await this.checkCode(body, 'login');
-    const u = (await this.db.query(`SELECT id FROM users WHERE id=$1 AND deleted_at IS NULL AND NOT is_admin`, [c.userId])).rows[0];
+    const u = (await this.db.query(`SELECT id, registered_as FROM users WHERE id=$1 AND deleted_at IS NULL AND NOT is_admin`, [c.userId])).rows[0];
     if (!u) throw new BadRequestException('Please start again.');
     await this.db.query(`UPDATE users SET email_verified_at=coalesce(email_verified_at, now()) WHERE id=$1`, [u.id]);
     await audit(this.db, u.id, 'buyer_login', 'user', u.id, undefined, req.ip);
     await this.startSession(u.id, req, res);
-    return { ok: true };
+    return { ok: true, next: u.registered_as === 'affiliate' ? NEXT_STEP.affiliate : null };
   }
 
   // ───────────── forgot password ─────────────

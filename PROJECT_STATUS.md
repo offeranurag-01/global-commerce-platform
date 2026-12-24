@@ -1,5 +1,10 @@
 # Project status
 
+## 24 Dec 2026 — affiliate sign-up, sign-in and panel; Admin payments (migration 0103)
+- "Affiliate" on /account/signup and /account/login; the panel is /affiliates/me (session, or email and code). An affiliate and an account are matched by the verified email.
+- Admin → Affiliates: all affiliates, "To pay now", "Payments you made". The owner pays outside the site and records it; nothing is paid automatically.
+- Not yet proven with a real affiliate, sale or payout.
+
 ## 24 Dec 2026 — 25 bulk powders and 10 jars on /our-products and for affiliates (no migration)
 India only, ordered on WhatsApp, delivery and GST extra. Awaiting the owner: full cost of a filled jar, and MRP, batch, packing and expiry dates on the labels before any jar ships (OWNER_ACTIONS).
 

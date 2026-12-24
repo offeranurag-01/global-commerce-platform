@@ -33,6 +33,7 @@ export function AffiliateJoin({ products, country }: { products: AffiliateProduc
           } else { setState('err'); setMsg(d?.message ?? 'Please check the form and try again.'); }
         }}>
           <h2 className="text-xl">Get your link</h2>
+          <p className="text-sm text-ink-600">Already joined? <a href="/account/login?as=affiliate" className="underline">Sign in to your affiliate panel</a>. Want a password from the start? <a href="/account/signup?as=affiliate" className="underline">Join with an account</a>.</p>
           <div className="grid gap-4 sm:grid-cols-2">
             <div><label className="label" htmlFor="a-name">Your name</label><input id="a-name" name="name" autoComplete="name" required minLength={2} maxLength={120} className="input" /></div>
             <div><label className="label" htmlFor="a-email">Email</label><input id="a-email" name="email" type="email" autoComplete="email" required className="input" /></div>

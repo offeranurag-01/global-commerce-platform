@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { COUNTRIES } from '@gacp/core';
+import { AFFILIATE_TERMS, COUNTRIES } from '@gacp/core';
 import { formFetch, formErrorMessage } from '@/lib/form-errors';
 import { FormDraft } from '@/lib/form-draft';
 
@@ -49,10 +49,14 @@ function CodeStep({ challengeId, email, verify, extra, submitLabel, intro }: {
 }
 
 export function LoginForm() {
-  const router = useRouter(); const next = safeNext(useSearchParams().get('next'));
+  const router = useRouter(); const params = useSearchParams(); const explicitNext = params.get('next');
+  // Owner 24 Dec 2026: affiliates find their sign-in here too. It is the same account; the choice only decides which page opens.
+  const [affiliate, setAffiliate] = useState(params.get('as') === 'affiliate' || explicitNext === '/affiliates/me');
+  const next = affiliate ? '/affiliates/me' : safeNext(explicitNext);
   const [step, setStep] = useState<{ challengeId: string; email: string } | null>(null);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
-  if (step) return <CodeStep {...step} submitLabel="Sign in" verify={async (code) => { await post('login/verify', { challengeId: step.challengeId, code }); router.replace(next); router.refresh(); }} />;
+  if (step) return <CodeStep {...step} submitLabel="Sign in" verify={async (code) => { const r = await post('login/verify', { challengeId: step.challengeId, code });
+    router.replace(affiliate || explicitNext ? next : safeNext(r?.next ?? null)); router.refresh(); }} />;
   return (
     <form className="space-y-3" onSubmit={async (e) => {
       e.preventDefault(); setBusy(true); setErr('');
@@ -60,6 +64,11 @@ export function LoginForm() {
       try { const r = await post('login', { email, password: f.get('password') }); setStep({ challengeId: r.challengeId, email }); }
       catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
     }}>
+      <fieldset><legend className="label">I&apos;m signing in as</legend>
+        <div className="mt-1 grid grid-cols-2 gap-2">{([[false, 'Customer or business'], [true, 'Affiliate']] as const).map(([v, label]) => (
+          <label key={label} className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm ${affiliate === v ? 'border-teal-700 bg-teal-50 font-semibold' : 'border-line'}`}>
+            <input type="radio" name="signin-as" checked={affiliate === v} onChange={() => setAffiliate(v)} />{label}</label>))}</div></fieldset>
+      {affiliate && <p className="text-xs text-ink-500">Your affiliate panel opens next: clicks, sales, commission and payments. Joined with the short form and have no password? <Link href="/account/signup?as=affiliate" className="underline">Create one with the same email</Link>.</p>}
       <label className="label" htmlFor="email">Email</label>
       <input id="email" name="email" type="email" required autoComplete="email" maxLength={254} className="input" />
       <label className="label" htmlFor="password">Password</label>
@@ -67,7 +76,7 @@ export function LoginForm() {
       <div className="text-right text-sm"><Link href="/account/forgot" className="text-teal-700 underline">Forgot password?</Link></div>
       <button className="btn-primary w-full" disabled={busy}>{busy ? 'Sending code…' : 'Continue'}</button>
       <Err msg={err} />
-      <p className="text-sm text-ink-600">New to BuySense? <Link href={`/account/signup${next !== '/account' ? `?next=${encodeURIComponent(next)}` : ''}`} className="text-teal-700 underline">Create an account</Link></p>
+      <p className="text-sm text-ink-600">New to BuySense? <Link href={affiliate ? '/account/signup?as=affiliate' : `/account/signup${next !== '/account' ? `?next=${encodeURIComponent(next)}` : ''}`} className="text-teal-700 underline">{affiliate ? 'Join as an affiliate' : 'Create an account'}</Link></p>
     </form>
   );
 }
@@ -78,6 +87,7 @@ const REGISTERING_AS = [
   ['business', 'Business buyer (RFQs and bulk purchases)'],
   ['supplier', 'Supplier or service provider'],
   ['consultant', 'Sales or import consultant'],
+  ['affiliate', 'Affiliate (share links, earn commission)'],
 ] as const;
 type RegisteringAs = (typeof REGISTERING_AS)[number][0];
 
@@ -101,7 +111,8 @@ export function SignupForm() {
       setBusy(true);
       try {
         const r = await post('signup', { name: f.get('name'), email, password: f.get('password'), country: f.get('country'), phone: String(f.get('phone') ?? ''),
-          marketing: f.get('marketing') === 'on', website: String(f.get('website') ?? '') || undefined, registeringAs: kind });
+          marketing: f.get('marketing') === 'on', website: String(f.get('website') ?? '') || undefined, registeringAs: kind,
+          ...(kind === 'affiliate' ? { affiliateChannel: String(f.get('affiliateChannel') ?? '').trim() || undefined, acceptAffiliateTerms: f.get('affiliateTerms') === 'on', affiliateTermsVersion: AFFILIATE_TERMS.version } : {}) });
         setStep({ challengeId: r.challengeId, email });
       } catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
     }}>
@@ -111,10 +122,11 @@ export function SignupForm() {
       </select>
       {kind === 'supplier' && <p className="text-xs text-ink-500">After your account is created you&apos;ll go straight to the supplier form to add your company and products.</p>}
       {kind === 'consultant' && <p className="text-xs text-ink-500">After your account is created you&apos;ll go to the consultant page to get your code and send client requirements.</p>}
+      {kind === 'affiliate' && <p className="text-xs text-ink-500">Free. After your account is created your affiliate panel opens with your links, clicks, sales and commission. Already joined? Use the same email and you keep your code.</p>}
       {kind === 'business' && <p className="text-xs text-ink-500">After your account is created you can send your first request for quotation.</p>}
       <label className="label" htmlFor="name">Full name</label>
       <input id="name" name="name" required autoComplete="name" maxLength={120} className="input" />
-      <label className="label" htmlFor="email">{kind === 'customer' ? 'Email' : 'Business email'}</label>
+      <label className="label" htmlFor="email">{kind === 'customer' || kind === 'affiliate' ? 'Email' : 'Business email'}</label>
       <input id="email" name="email" type="email" required autoComplete="email" maxLength={254} className="input" />
       <div className="grid gap-3 sm:grid-cols-2">
         <div><label className="label" htmlFor="country">Country</label>
@@ -129,12 +141,17 @@ export function SignupForm() {
       <p id="pw-hint" className="text-xs text-ink-500">At least 8 characters. A short sentence is easy to remember and hard to guess.</p>
       <label className="label" htmlFor="password2">Confirm password</label>
       <input id="password2" name="password2" type="password" required minLength={8} maxLength={200} autoComplete="new-password" className="input" />
+      {kind === 'affiliate' && <>
+        <label className="label" htmlFor="affiliateChannel">Where will you share? (optional)</label>
+        <input id="affiliateChannel" name="affiliateChannel" maxLength={300} className="input" placeholder="Instagram page, blog, WhatsApp…" />
+        <label className="flex items-start gap-2 text-sm text-ink-700"><input type="checkbox" name="affiliateTerms" required className="mt-1" /><span>I am 18 or older and accept the <Link href="/affiliates#terms" target="_blank" className="underline">affiliate terms</Link>.</span></label>
+      </>}
       <label className="flex items-start gap-2 text-sm text-ink-700"><input type="checkbox" name="marketing" className="mt-1" /> Email me weekly deals and price drops (optional, unsubscribe any time).</label>
       <div aria-hidden="true" className="hidden"><label htmlFor="website">Leave empty</label><input id="website" name="website" tabIndex={-1} autoComplete="off" /></div>
       <button className="btn-primary w-full" disabled={busy}>{busy ? 'Sending code…' : 'Create account'}</button>
       <Err msg={err} />
       <p className="text-xs text-ink-500">By creating an account you agree to our <Link href="/legal/terms" className="underline">terms</Link> and <Link href="/legal/privacy" className="underline">privacy policy</Link>.</p>
-      <p className="text-sm text-ink-600">Already have an account? <Link href="/account/login" className="text-teal-700 underline">Sign in</Link></p>
+      <p className="text-sm text-ink-600">Already have an account? <Link href={kind === 'affiliate' ? '/account/login?as=affiliate' : '/account/login'} className="text-teal-700 underline">Sign in</Link></p>
       <FormDraft id="signup" />
     </form>
   );

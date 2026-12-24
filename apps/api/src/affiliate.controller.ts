@@ -2,53 +2,37 @@
  * BuySense's own affiliate programme (owner 24 Dec 2026). Free sign-up gives a code and links at once. Only items BuySense sells
  * itself earn. Code here records sales and amounts; it never pays: the owner pays by hand and then marks the commission paid.
  */
-import { Body, Controller, Get, HttpCode, Param, Post, Query, Req, UseGuards, BadRequestException, NotFoundException } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Query, Req, UseGuards, BadRequestException, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
 import type pg from 'pg';
 import { z } from 'zod';
-import { randomBytes } from 'node:crypto';
-import { activeAffiliate, newCode, sendMail, smtpConfig } from '@gacp/db';
-import { AFFILIATE_RATES, AFFILIATE_STUDIO_RATE, AFFILIATE_TERMS, affiliateLink, CURRENCY_MINOR_UNITS, isCountryCode, marginCommission, studioCommission, AFFILIATE_POWDER_KEY, powderCommission, powderRateLine, type AffiliatePowderRates } from '@gacp/core';
+import { activeAffiliate } from '@gacp/db';
+import { AFFILIATE_HOLD_DAYS, AFFILIATE_STUDIO_RATE, AFFILIATE_TERMS, CURRENCY_MINOR_UNITS, isCountryCode, marginCommission, studioCommission, AFFILIATE_POWDER_KEY, powderCommission, type AffiliatePowderRates } from '@gacp/core';
 import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
 import { unitCost } from './checkout.controller.js';
+import { loadBuyer } from './account.controller.js';
+import { joinAffiliate, plainName, powderRates, rateLines, sendWelcome } from './affiliate-accounts.js';
 
 const FORM_LIMIT = { default: { limit: 10, ttl: 60_000 } }; // mobile networks share one address between many people
-const site = () => (process.env.SITE_URL ?? 'https://buysense.online').replace(/\/$/, '');
-const brand = () => process.env.BRAND_NAME ?? 'BuySense';
 const Uuid = z.string().uuid();
 const PAGE = 50;
 const TOKEN = /^[a-f0-9]{48}$/;
 const BOT = /bot|crawl|spider|slurp|preview|facebookexternalhit|headless|lighthouse|curl|wget|python|axios|node-fetch|undici/i;
+/** The day a commission can first be paid: the end of the wait after the customer's payment. */
+const DUE_ON = `received_at + interval '${AFFILIATE_HOLD_DAYS} days'`;
+/** Only a due commission on an order that is still paid (not refunded) can be marked paid. */
+const PAYABLE = `s.status='due' AND s.commission > 0
+        AND (s.order_id IS NULL OR EXISTS (SELECT 1 FROM orders o WHERE o.id=s.order_id AND o.status IN ('paid','fulfilment_pending','forwarded','shipped','delivered')))`;
 const IST_TODAY = `(now() AT TIME ZONE 'Asia/Kolkata')::date`;
 /** Visits per day (IST) for the last 30 days, newest first; days without visits are left out. */
 const visitDays = async (db: pg.Pool, id: string) => (await db.query(`SELECT to_char(day,'YYYY-MM-DD') AS day, visits FROM affiliate_visits_daily WHERE affiliate_id=$1 AND day > ${IST_TODAY} - 30 ORDER BY 1 DESC`, [id])).rows;
-/** The owner's powder rates, as shares (0.05 = 5%); null until set in Admin → Affiliates. */
-const powderRates = async (db: pg.Pool): Promise<AffiliatePowderRates | null> => {
-  const v = (await db.query(`SELECT value FROM system_settings WHERE key=$1`, [AFFILIATE_POWDER_KEY])).rows[0]?.value;
-  return typeof v?.jar === 'number' && typeof v?.bulk === 'number' ? { jar: v.jar, bulk: v.bulk } : null;
-};
-const rateLines = (p: AffiliatePowderRates | null) => (p ? [...AFFILIATE_RATES, powderRateLine(p)] : AFFILIATE_RATES);
 type AReq = { user: SessionUser; ip?: string };
 
 @Controller()
 export class AffiliateController {
   constructor(@InjectPool() private db: pg.Pool) {}
-
-  /** The welcome email with the code and the private results page. At most one an hour per person and 200 an hour in all. */
-  private async sendWelcome(a: { id: string; name: string; email: string; code: string; stats_token: string }): Promise<boolean> {
-    if (!smtpConfig(process.env)) return false;
-    const n = Number((await this.db.query(`SELECT count(*) n FROM email_log WHERE kind='affiliate_notice' AND status='sent' AND sent_at > now() - interval '1 hour'`)).rows[0].n);
-    if (n >= Number(process.env.AFFILIATE_EMAILS_PER_HOUR ?? 200)) return false;
-    const claim = await this.db.query(`UPDATE affiliate_accounts SET last_emailed_at=now() WHERE id=$1 AND (last_emailed_at IS NULL OR last_emailed_at < now() - interval '1 hour')`, [a.id]);
-    if (!claim.rowCount) return false;
-    const powder = await powderRates(this.db);
-    const r = await sendMail(this.db, process.env, { kind: 'affiliate_notice', to: a.email, relatedId: a.id, subject: `Your ${brand()} affiliate link and code ${a.code}`,
-      text: `Hello ${a.name},\n\nWelcome to the **${brand()} affiliate programme**.\n\n**Your code: ${a.code}**\n**Your link:** ${affiliateLink(site(), '/', a.code)}\n\n**What you earn**\n${rateLines(powder).map((r) => `- ${r}`).join('\n')}\n- Products sold by other stores, such as Amazon, do not earn.\n\n**Please remember**\n- Say next to your link that it is an affiliate link or an ad.\n- A commission becomes due 30 days after the customer's payment, if the order was not refunded.\n\n[[See your links and results|${site()}/affiliates/me#t=${a.stats_token}]]\n\nKeep that page private. If you did not ask to join, ignore this email or reply and we will remove you.\n\n--\n${brand()} · info@buysense.online\nTerms: ${site()}/affiliates#terms` }).catch(() => null);
-    if (r?.status !== 'sent') await this.db.query(`UPDATE affiliate_accounts SET last_emailed_at=NULL WHERE id=$1`, [a.id]);
-    return r?.status === 'sent';
-  }
 
   @Post('affiliates') @HttpCode(201) @Throttle(FORM_LIMIT)
   async signUp(@Body() body: unknown) {
@@ -60,16 +44,11 @@ export class AffiliateController {
     }).safeParse(body);
     if (!p.success) throw new BadRequestException('Please give your name and a valid email, and accept the affiliate terms.');
     const d = p.data;
-    for (let i = 0; i < 5; i++) {
-      const row = (await this.db.query(`INSERT INTO affiliate_accounts (code, stats_token, name, email, country_code, channel, terms_version)
-        VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING RETURNING id, name, email, code, stats_token`,
-        [newCode(8), randomBytes(24).toString('hex'), d.name, d.email, d.country ?? null, d.channel || null, AFFILIATE_TERMS.version])).rows[0];
-      if (row) return { ok: true, code: row.code, token: row.stats_token, emailed: await this.sendWelcome(row) };
-      const old = (await this.db.query(`SELECT id, name, email, code, stats_token, status FROM affiliate_accounts WHERE email=$1`, [d.email])).rows[0];
-      if (old) { // never show the code to whoever types someone's email; send it to the mailbox instead
-        if (old.status === 'active') await this.sendWelcome(old);
-        return { ok: true, alreadyRegistered: true };
-      }
+    const j = await joinAffiliate(this.db, d);
+    if (j?.created) return { ok: true, code: j.row.code, token: j.row.stats_token, emailed: await sendWelcome(this.db, j.row) };
+    if (j) { // never show the code to whoever types someone's email; send it to the mailbox instead
+      if (j.row.status === 'active') await sendWelcome(this.db, j.row);
+      return { ok: true, alreadyRegistered: true };
     }
     throw new BadRequestException('We could not create your code. Please try again.');
   }
@@ -108,10 +87,41 @@ export class AffiliateController {
     const t = String((body as { token?: unknown } | null)?.token ?? '');
     const a = TOKEN.test(t) ? (await this.db.query(`SELECT id, name, code, status, trim(country_code) country, created_at FROM affiliate_accounts WHERE stats_token=$1`, [t])).rows[0] : null;
     if (!a) throw new NotFoundException('This page link is not valid. Enter your email on the affiliate page and we will send it again.');
+    return this.view(a);
+  }
+
+  /** The same results for someone signed in: their site account and affiliate account share a verified email. */
+  @Get('affiliates/mine')
+  async mine(@Req() req: Request) {
+    const u = await this.signedIn(req);
+    const a = (await this.db.query(`SELECT id, name, code, status, trim(country_code) country, created_at FROM affiliate_accounts WHERE email=$1`, [u.email])).rows[0];
+    return a ? { isAffiliate: true, email: u.email, ...(await this.view(a)) } : { isAffiliate: false, email: u.email };
+  }
+
+  /** Someone already signed in joins with one click: name, country and email come from the account. */
+  @Post('affiliates/mine') @HttpCode(200) @Throttle(FORM_LIMIT)
+  async joinSignedIn(@Body() body: unknown, @Req() req: Request) {
+    const u = await this.signedIn(req);
+    const p = z.object({ channel: z.string().trim().max(300).optional(), acceptTerms: z.literal(true), termsVersion: z.literal(AFFILIATE_TERMS.version) }).safeParse(body);
+    if (!p.success) throw new BadRequestException('Please accept the affiliate terms.');
+    const r = (await this.db.query(`SELECT display_name, trim(country_code) country FROM users WHERE id=$1`, [u.id])).rows[0];
+    const j = await joinAffiliate(this.db, { name: plainName(r?.display_name ?? ''), email: u.email, country: r?.country, channel: p.data.channel });
+    if (!j) throw new BadRequestException('We could not create your code. Please try again.');
+    if (j.created) await sendWelcome(this.db, j.row);
+    return this.mine(req);
+  }
+
+  private async signedIn(req: Request) {
+    const u = await loadBuyer(this.db, req);
+    if (!u) throw new UnauthorizedException('Please sign in.');
+    return u;
+  }
+
+  private async view(a: { id: string; name: string; code: string; status: string; country: string | null; created_at: string }) {
     const visits = Number((await this.db.query(`SELECT coalesce(sum(visits),0) n FROM affiliate_visits_daily WHERE affiliate_id=$1`, [a.id])).rows[0].n);
-    const sales = (await this.db.query(`SELECT item, sale_amount::float sale, commission::float commission, trim(currency_code) currency, status, received_at, paid_at
+    const sales = (await this.db.query(`SELECT item, sale_amount::float sale, commission::float commission, trim(currency_code) currency, status, received_at, paid_at, payout_reference, ${DUE_ON} due_on
         FROM affiliate_sales WHERE affiliate_id=$1 ORDER BY received_at DESC LIMIT 200`, [a.id])).rows;
-    const totals = (await this.db.query(`SELECT trim(currency_code) currency, status, count(*)::int sales, coalesce(sum(commission),0)::float commission
+    const totals = (await this.db.query(`SELECT trim(currency_code) currency, status, count(*)::int sales, coalesce(sum(sale_amount),0)::float sale, coalesce(sum(commission),0)::float commission
         FROM affiliate_sales WHERE affiliate_id=$1 AND status<>'void' GROUP BY 1,2 ORDER BY 1,2`, [a.id])).rows;
     let country = a.country ?? 'US'; let products = await this.ownItems(country);
     if (!products.length && country !== 'US') { country = 'US'; products = await this.ownItems(country); }
@@ -135,8 +145,9 @@ export class AffiliateAdminController {
         (SELECT coalesce(sum(visits),0)::int FROM affiliate_visits_daily) visits,
         (SELECT coalesce(sum(visits),0)::int FROM affiliate_visits_daily WHERE day = ${IST_TODAY}) visits_today FROM affiliate_accounts`)).rows[0];
     const byDay = (await this.db.query(`SELECT to_char(created_at AT TIME ZONE 'Asia/Kolkata','YYYY-MM-DD') AS day, count(*)::int joined FROM affiliate_accounts GROUP BY 1 ORDER BY 1 DESC LIMIT 14`)).rows;
-    const money = (await this.db.query(`SELECT trim(currency_code) currency, status, count(*)::int sales, coalesce(sum(commission),0)::float commission FROM affiliate_sales WHERE status<>'void' GROUP BY 1,2 ORDER BY 1,2`)).rows;
+    const money = (await this.db.query(`SELECT trim(currency_code) currency, status, count(*)::int sales, coalesce(sum(sale_amount),0)::float sale, coalesce(sum(commission),0)::float commission FROM affiliate_sales WHERE status<>'void' GROUP BY 1,2 ORDER BY 1,2`)).rows;
     const accounts = (await this.db.query(`SELECT a.id, a.code, a.name, a.email, a.country_code, a.channel, a.status, a.created_at, coalesce(v.visits,0)::int visits, coalesce(v.visits_7d,0)::int visits_7d,
+        EXISTS (SELECT 1 FROM users u WHERE u.email=a.email AND u.deleted_at IS NULL AND NOT u.is_admin) has_login,
         to_char(v.last_visit,'YYYY-MM-DD') last_visit, coalesce(s.sales,0)::int sales, coalesce(m.money,'[]') money, count(*) OVER ()::int matching
       FROM affiliate_accounts a
       LEFT JOIN (SELECT affiliate_id, sum(visits) visits, sum(visits) FILTER (WHERE day > ${IST_TODAY} - 7) visits_7d, max(day) last_visit FROM affiliate_visits_daily GROUP BY 1) v ON v.affiliate_id=a.id
@@ -147,10 +158,15 @@ export class AffiliateAdminController {
       WHERE $1='' OR strpos(lower(concat_ws(' ', a.name, a.email, a.code, a.channel)), lower($1)) > 0
       ORDER BY coalesce(s.sales,0) DESC, coalesce(v.visits,0) DESC, a.created_at DESC, a.id LIMIT ${PAGE} OFFSET $2`, [q, (page - 1) * PAGE])).rows;
     const sales = (await this.db.query(`SELECT s.id, s.source, s.order_id, s.reference, s.item, s.sale_amount::float sale, s.commission::float commission, trim(s.currency_code) currency,
-        s.received_at, s.status, s.note, s.payout_reference, s.paid_at, a.code, a.name, a.email
+        s.received_at, s.${DUE_ON} due_on, s.status, s.note, s.payout_reference, s.paid_at, a.code, a.name, a.email
       FROM affiliate_sales s JOIN affiliate_accounts a ON a.id=s.affiliate_id ORDER BY (s.status='due') DESC, (s.status='waiting') DESC, s.received_at DESC LIMIT 200`)).rows;
+    // What to pay now, one line per affiliate and currency (every affiliate, not only this page), and what was paid before.
+    const toPay = (await this.db.query(`SELECT a.id, a.name, a.email, a.code, trim(s.currency_code) currency, count(*)::int sales, sum(s.commission)::float amount
+      FROM affiliate_sales s JOIN affiliate_accounts a ON a.id=s.affiliate_id WHERE ${PAYABLE} GROUP BY a.id, s.currency_code ORDER BY sum(s.commission) DESC LIMIT 200`)).rows;
+    const payouts = (await this.db.query(`SELECT a.name, a.email, a.code, trim(s.currency_code) currency, s.payout_reference reference, count(*)::int sales, sum(s.commission)::float amount, max(s.paid_at) paid_at
+      FROM affiliate_sales s JOIN affiliate_accounts a ON a.id=s.affiliate_id WHERE s.status='paid' GROUP BY a.id, s.currency_code, s.payout_reference ORDER BY max(s.paid_at) DESC LIMIT 200`)).rows;
     const powder = await powderRates(this.db);
-    return { counts, byDay, money, accounts: accounts.map(({ matching: _m, ...a }) => a), matching: accounts[0]?.matching ?? 0, page, pageSize: PAGE, sales, rates: rateLines(powder), powderRates: powder };
+    return { toPay, payouts, counts, byDay, money, accounts: accounts.map(({ matching: _m, ...a }) => a), matching: accounts[0]?.matching ?? 0, page, pageSize: PAGE, sales, rates: rateLines(powder), powderRates: powder };
   }
 
   /** One affiliate in full: details, visits per day, and every sale and payout. */
@@ -158,7 +174,7 @@ export class AffiliateAdminController {
   async one(@Param('id') id: string) {
     const a = Uuid.safeParse(id).success ? (await this.db.query(`SELECT id, code, name, email, country_code, channel, status, status_note, terms_version, terms_accepted_at, last_emailed_at, created_at FROM affiliate_accounts WHERE id=$1`, [id])).rows[0] : null;
     if (!a) throw new NotFoundException();
-    const sales = (await this.db.query(`SELECT source, reference, order_id, item, sale_amount::float sale, commission::float commission, trim(currency_code) currency, status, note, received_at, payout_reference, paid_at
+    const sales = (await this.db.query(`SELECT source, reference, order_id, item, sale_amount::float sale, commission::float commission, trim(currency_code) currency, status, note, received_at, ${DUE_ON} due_on, payout_reference, paid_at
         FROM affiliate_sales WHERE affiliate_id=$1 ORDER BY received_at DESC LIMIT 500`, [id])).rows;
     return { ...a, visitDays: await visitDays(this.db, id), sales };
   }
@@ -208,10 +224,26 @@ export class AffiliateAdminController {
   async paid(@Param('id') id: string, @Body() body: unknown, @Req() req: AReq) {
     const p = z.object({ reference: z.string().trim().min(4).max(120) }).safeParse(body);
     if (!Uuid.safeParse(id).success || !p.success) throw new BadRequestException('Give the reference of the payment you made.');
-    const r = await this.db.query(`UPDATE affiliate_sales s SET status='paid', payout_reference=$2, paid_at=now() WHERE s.id=$1 AND s.status='due' AND s.commission > 0
-        AND (s.order_id IS NULL OR EXISTS (SELECT 1 FROM orders o WHERE o.id=s.order_id AND o.status IN ('paid','fulfilment_pending','forwarded','shipped','delivered'))) RETURNING id`, [id, p.data.reference]);
+    const r = await this.db.query(`UPDATE affiliate_sales s SET status='paid', payout_reference=$2, paid_at=now() WHERE s.id=$1 AND ${PAYABLE} RETURNING id`, [id, p.data.reference]);
     if (!r.rowCount) throw new BadRequestException('Only a due commission on a paid, unrefunded order can be marked paid.');
     await audit(this.db, req.user.id, 'affiliate_commission_paid', 'affiliate_sale', id, p.data, req.ip);
+    return { ok: true };
+  }
+
+  /** One payment that covers everything due to an affiliate in one currency. The amount must match what is due at this moment. */
+  @Post(':id/payout') @HttpCode(200)
+  async payout(@Param('id') id: string, @Body() body: unknown, @Req() req: AReq) {
+    const p = z.object({ currency: z.string().regex(/^[A-Z]{3}$/), amount: z.number().positive(), reference: z.string().trim().min(4).max(120) }).safeParse(body);
+    if (!Uuid.safeParse(id).success || !p.success) throw new BadRequestException('Give the reference of the payment you made.');
+    const d = p.data; const c = await this.db.connect();
+    try {
+      await c.query('BEGIN');
+      const rows = (await c.query(`UPDATE affiliate_sales s SET status='paid', payout_reference=$3, paid_at=now() WHERE s.affiliate_id=$1 AND s.currency_code=$2 AND ${PAYABLE} RETURNING s.commission::text commission`, [id, d.currency, d.reference])).rows;
+      const cents = rows.reduce((n, r) => n + Math.round(Number(r.commission) * 100), 0);
+      if (!rows.length || cents !== Math.round(d.amount * 100)) throw new BadRequestException('The amount due has changed. Reload the page and check it before you mark it paid.');
+      await c.query('COMMIT');
+    } catch (e) { await c.query('ROLLBACK'); throw e; } finally { c.release(); }
+    await audit(this.db, req.user.id, 'affiliate_payout_recorded', 'affiliate_account', id, d, req.ip);
     return { ok: true };
   }
 
