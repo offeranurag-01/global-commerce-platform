@@ -24,12 +24,30 @@ afterAll(async () => { await db?.end(); });
 describe('team chain', () => {
   it('the Admin market list joins the demand topics after real asks; junk is cleaned', async () => {
     await db.query(`INSERT INTO search_history (query, results) VALUES ('industrial valves', 0)`);
-    await db.query(`INSERT INTO system_settings (key, value) VALUES ('demand_focus', $1)`, [JSON.stringify({ topics: ['Basmati rice', 'spices', 'x', 'Industrial valves', 'steel pipes;\n'] })]);
+    // Migration 0093 seeds the owner's 23 Dec market list; it is there before anyone sets one in Admin.
+    expect(await demandFocus(db)).toEqual(expect.arrayContaining(['rice', 'spices', 'fresh vegetables and fruit', 'fmcg packaged food', 'hair care products']));
+    await db.query(`INSERT INTO system_settings (key, value) VALUES ('demand_focus', $1) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value`, [JSON.stringify({ topics: ['Basmati rice', 'spices', 'x', 'Industrial valves', 'steel pipes;\n'] })]);
     expect(await demandFocus(db)).toEqual(['Basmati rice', 'spices', 'Industrial valves', 'steel pipes']);
     const t = await demandTopics(db);
     expect(t[0]).toBe('industrial valves'); // the real search comes first
     expect(t).toEqual(expect.arrayContaining(['Basmati rice', 'spices']));
     expect(t.filter((x) => x.toLowerCase() === 'industrial valves')).toHaveLength(1); // no duplicate from the list
+  });
+
+  it('business demand leaves out shop searches and shop requests, and nobody counts our own suppliers as demand', async () => {
+    await db.query(`INSERT INTO search_history (query, results) VALUES ('wireless earbuds', 0), ('soccer jersey', 1), ('matestlab', 0), ('Ablefix Solutions', 0)`);
+    await db.query(`INSERT INTO suppliers (name) VALUES ('Ablefix Solutions Pvt Ltd') ON CONFLICT DO NOTHING`);
+    const req = (kind: string, text: string, i: number) => db.query(`INSERT INTO shopping_requests (email, request_text, terms, max_price, currency_code, confirm_token, stop_token, kind)
+      VALUES ($1,$2,'t',10,'USD',$3,$4,$5)`, [`b${i}@example.com`, text, `c-biz-${i}`, `s-biz-${i}`, kind]);
+    await req('business', '20 tonnes parboiled rice to Dubai', 1);
+    await req('personal', 'birthday gift for father', 2);
+    const all = await demandTopics(db, 30);
+    expect(all).toEqual(expect.arrayContaining(['wireless earbuds', 'birthday gift for father', '20 tonnes parboiled rice to dubai']));
+    expect(all.some((t) => /matestlab|ablefix/i.test(t))).toBe(false);
+    const biz = await demandTopics(db, 30, 'business');
+    expect(biz[0]).toBe('20 tonnes parboiled rice to dubai');
+    expect(biz).toEqual(expect.arrayContaining(['Basmati rice', 'spices'])); // the market list follows the real asks
+    expect(biz.some((t) => /earbuds|soccer|birthday|matestlab|ablefix/i.test(t))).toBe(false);
   });
 
   it('A20 takes a demand topic on odd days only, still one search a day', () => {
@@ -70,7 +88,8 @@ describe('team chain', () => {
     const a51 = await HANDLERS.A51!(ctx('A51')) as any;
     expect(a51.rfqForm28d).toMatchObject({ views: 20, starts: 4, posted: 1, errors: 0, startRate: 0.2, postRate: 0.25 });
     const a05 = await HANDLERS.A05!(ctx('A05')) as any;
-    expect(a05.priorities[0]).toContain('industrial valves');
+    expect(a05.priorities[0]).toContain('Basmati rice');
+    expect(a05.priorities[0]).not.toContain('wireless earbuds');
     expect(a05.priorities[1]).toBe('Quote form, 28 days: 20 views, 4 started, 1 posted.');
   });
 });

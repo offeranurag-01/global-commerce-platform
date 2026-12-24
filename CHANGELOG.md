@@ -6,6 +6,13 @@ No migration.
 - Bounce guard, re-checked on every run over the last 7 days: general first emails are halved above 3% bounces and paused above 5%, and back to full below 3%. Proven leads, follow-ups and replies are not cut. A37's result shows `generalBounceGuard`.
 - The daily report's campaign line separates link opt-outs that came within 2 minutes of our email (likely company link scanners) from the rest. They stay suppressed either way.
 - Crawler: countries on a holiday hold (US until 2 Jan) are crawled after the working countries, and each Wikidata refill reads twice the pages while a hold is on (23 Dec: 82% of the search was US).
+## Unreleased — 24 Dec 2026 — Daily report fixes (owner: "Check" on the 23 Dec report)
+Migration 0093: seeds the Admin market list `demand_focus` with the owner's 23 Dec list (rice, spices, fresh vegetables and fruit, FMCG packaged food, halal buffalo meat, hair care, beauty, ayurvedic wellness, machinery, steel, cotton/textiles, pharma, plastics/packaging, paper, moringa/vegetable powders) only if none is set; `business_targets.monthly_revenue_usd` = 0 (December $5,000 target closed); new `gmv_target_2027_01` = 300,000.
+- `demandTopics(db, limit, scope)`: scope 'business' (A20, A37, A05, A30, the TEAM CHAIN report line) takes only business RFQs, products named in buyers' replies and the market list. Shop searches, find-it requests, CJ gaps and A63 trend keywords stay in scope 'all' (A25 guides, A20 shop turn). In both, our own side (BuySense, our suppliers and registered supplier companies, Matest Labs) is never a demand topic.
+- A60 email: TARGET line (USD 300,000 order value in January 2027, January GMV so far), subject shows GMV against it, REVENUE line no longer shows the closed $5,000. Team signals carry `gmvTarget`; the revenue target only while it is above 0. GMV checkpoint for 2027-01 is USD 300,000 (was 10,000).
+- A60 AGENTS block names every agent with a failure in 24 h: failures of runs, whether the latest run still fails, last error.
+- A successful Meta call closes open "Meta API blocked" owner actions. A14 raises "A product in the running Meta ad changed" only when ads delivered impressions in the last 3 days, and closes old ones otherwise.
+- A18: an auto reply with an ordinary subject is caught by its headers (Auto-Submitted, X-Autoreply, Precedence) or the start of its text, and taken out of the reply counts; replies logged in the last 30 days are re-checked each run and the prospect goes back to "contacted".
 
 ## Unreleased — 24 Dec 2026 — Shop checkout opens in Singapore and Canada (owner: "Singapore canada .. go ahead")
 Migration 0092: `countries.direct_sales_enabled` on for SG and CA, with an audit row each.

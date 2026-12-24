@@ -106,6 +106,7 @@ describe('AI agents', () => {
   it("A20 in 'fallback' (default, owner 22 Dec: free first, USD 2 a day in all) pays only for countries with no free company source; 'off' never pays", async () => {
     const runWith = (e: Record<string, string>) => processJob(db, { ...env, ...e }, { id: `ai-${Math.random()}`, data: { agentCode: 'A20', trigger: 'manual' }, attemptsMade: 0, opts: { attempts: 1 } } as never) as Promise<any>;
     const before = requests.length;
+    await db.query(`DELETE FROM system_settings WHERE key='demand_focus'`); // the country fallback, not the demand-topic day
     await db.query(`UPDATE country_agents SET free_source = 'wikidata'`);
     expect(await runWith({ PAID_AI_SEARCH: '' })).toMatchObject({ paidSearch: 'fallback', free: { countries: expect.any(Number) } });
     expect(requests.length).toBe(before);

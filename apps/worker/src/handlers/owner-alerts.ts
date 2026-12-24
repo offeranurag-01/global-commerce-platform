@@ -82,8 +82,34 @@ export function stripQuoted(text: string): string {
   return out.join('\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, 3000);
 }
 
+const AUTO_BODY = /^(this is an? auto(matic|mated)?|this (e-?mail|message) (is|was) (sent )?auto|auto-?generated|i am (currently )?(out of|away|on (annual |sick |maternity )?(leave|holiday|vacation))|i('m| am) (out of|away from) (the )?office|your (message|e-?mail|request|enquiry|inquiry) has been (received|logged)|thank you for (your )?(e-?mail|message|enquiry|inquiry)[.!,]? (this is an automatic|we have received))/i;
+const AUTO_SHORT = /(do not reply to this|ticket (number|no\.?|#|id)|we (will|'ll) (get back|respond|reply) to you (shortly|soon|as soon as|within))/i;
+/** 24 Dec: subject, then the start of the body; a short note that is only an acknowledgement or ticket receipt counts too. */
 export function isAutoReply(subject: string, body = ''): boolean {
-  return AUTO_REPLY.test(subject) || /^(this is an automatic|i am (currently )?out of)/i.test(body.trim());
+  const b = body.trim();
+  return AUTO_REPLY.test(subject) || AUTO_BODY.test(b) || (b.length > 0 && b.length < 400 && AUTO_SHORT.test(b));
+}
+/**
+ * 24 Dec: replies already logged in the last 30 days whose text shows they were automatic (logged before the body check) are
+ * taken out of the reply counts; the prospect goes back to "contacted" when it has no other reply. Returns how many were removed.
+ */
+export async function purgeAutoReplies(db: AgentContext['db']): Promise<number> {
+  const rows = (await db.query(`SELECT id, subject, body FROM outreach_log WHERE direction='in' AND body IS NOT NULL AND created_at > now() - interval '30 days' LIMIT 500`)).rows;
+  let n = 0;
+  for (const r of rows) {
+    if (!isAutoReply(r.subject ?? '', stripQuoted(r.body ?? ''))) continue;
+    const gone = (await db.query(`DELETE FROM outreach_log WHERE id=$1 RETURNING prospect_id, buyer_prospect_id`, [r.id])).rows[0];
+    if (!gone) continue;
+    n++;
+    if (gone.prospect_id) await db.query(`UPDATE partner_prospects SET status='contacted', updated_at=now() WHERE id=$1 AND status='replied' AND NOT EXISTS (SELECT 1 FROM outreach_log WHERE prospect_id=$1 AND direction='in')`, [gone.prospect_id]);
+    if (gone.buyer_prospect_id) await db.query(`UPDATE buyer_prospects SET status='contacted', updated_at=now() WHERE id=$1 AND status='replied' AND NOT EXISTS (SELECT 1 FROM outreach_log WHERE buyer_prospect_id=$1 AND direction='in')`, [gone.buyer_prospect_id]);
+  }
+  return n;
+}
+/** RFC 3834 and common auto-responder headers in the raw message (Auto-Submitted, X-Autoreply, Precedence: auto_reply). */
+export function hasAutoReplyHeaders(raw: string): boolean {
+  const head = raw.split(/\r?\n\r?\n/, 1)[0] ?? '';
+  return /^auto-submitted:\s*auto-/im.test(head) || /^x-auto(reply|respond|response-suppress:\s*all)/im.test(head) || /^precedence:\s*auto_reply/im.test(head);
 }
 
 type Reply = { kind: 'buyer' | 'supplier'; company: string; email: string; subject: string; message: string };

@@ -201,7 +201,7 @@ export const supplierDiscovery: AgentHandler = async (ctx) => {
   // 24 Dec (agents as one team): on odd days the one paid search goes to what buyers asked for (demand topics: requests, replies,
   // gaps, the Admin market list), on even days to countries without a free source. Same cost: still one search a day.
   if (mode === 'fallback' && llmConfigured(ctx.env)) {
-    const turn = demandTurn(ctx.now, await demandTopics(ctx.db));
+    const turn = demandTurn(ctx.now, await demandTopics(ctx.db, 12, 'business'));
     if (turn) return paidSupplierSearch(ctx, turn, null, turn.topic, null, (await ctx.getState<{ sweptSectors?: Record<string, string> }>()).sweptSectors ?? {});
   }
   const fallback = mode === 'fallback' && llmConfigured(ctx.env) ? await paidCountryAgents(ctx.db, true).catch(() => null) : null;

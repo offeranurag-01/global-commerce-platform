@@ -55,7 +55,8 @@ describe('A63 Growth Research', () => {
     expect(rec.findings[0]).toMatchObject({ title: 'Free sourcing board' });
     expect(rec.ideas[0].idea).toMatch(/pallet racks/);
     expect(rec.demandKeywords.map((k: any) => k.keyword)).toEqual(['solar water pumps']);
-    expect(await demandTopics(db)).toContain('solar water pumps');
+    expect(await demandTopics(db, 30)).toContain('solar water pumps'); // after the seeded market list
+    expect(await demandTopics(db, 30, 'business')).not.toContain('solar water pumps'); // consumer trend keyword, not business demand
     const oa = (await db.query(`SELECT title, reason FROM owner_actions WHERE created_by='A63'`)).rows;
     expect(oa).toHaveLength(1);
     expect(oa[0].reason).toContain('IDEA: Offer a free same-day quote check');

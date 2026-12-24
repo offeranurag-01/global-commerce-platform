@@ -4,7 +4,7 @@ import { readGrowthResearch } from './growth-research.js';
 import { financeSummary, catalogueCounts, trafficSummary, agentSummary, ownerActionSummary, sendMail, smtpConfig } from '@gacp/db';
 import { chainGaps, chainLines, chainOpen } from './chain.js';
 import type { AgentHandler } from '../context.js';
-import { procurementReport } from './procurement.js';
+import { procurementReport, gmvTotals } from './procurement.js';
 
 function yesterdayIST(now: Date) {
   // IST = UTC+5:30. Report covers the previous IST calendar day.
@@ -109,7 +109,8 @@ export const ownerReporting: AgentHandler = async (ctx) => {
         (SELECT r.status FROM agent_runs r WHERE r.agent_code=d.code ORDER BY r.started_at DESC LIMIT 1) last_status,
         (SELECT left(r.error, 160) FROM agent_runs r WHERE r.agent_code=d.code ORDER BY r.started_at DESC LIMIT 1) last_error,
         (SELECT count(*)::int FROM agent_runs r WHERE r.agent_code=d.code AND r.started_at > now() - interval '24 hours') runs24,
-        (SELECT count(*)::int FROM agent_runs r WHERE r.agent_code=d.code AND r.status='failed' AND r.started_at > now() - interval '24 hours') fails24
+        (SELECT count(*)::int FROM agent_runs r WHERE r.agent_code=d.code AND r.status='failed' AND r.started_at > now() - interval '24 hours') fails24,
+        (SELECT left(r.error, 160) FROM agent_runs r WHERE r.agent_code=d.code AND r.status='failed' AND r.started_at > now() - interval '24 hours' ORDER BY r.started_at DESC LIMIT 1) fail_error
       FROM agent_definitions d ORDER BY d.code`)).rows;
   const active = (a: Record<string, any>) => a.enabled && !a.paused && a.state !== 'waiting_dependency' && a.state !== 'disabled';
   const rerun: string[] = [];
@@ -124,7 +125,20 @@ export const ownerReporting: AgentHandler = async (ctx) => {
   let emailed = 'no recipient (set OWNER_REPORT_EMAIL)';
   if (to && smtpConfig(ctx.env)) {
     const monthIso = new Date(Date.UTC(ctx.now.getUTCFullYear(), ctx.now.getUTCMonth(), 1)).toISOString().slice(0, 10);
-    const rev = (await ctx.db.query(`SELECT target::float target, actual::float actual, detail FROM monthly_targets WHERE month=$1 AND metric='revenue_usd'`, [monthIso])).rows[0];
+    // 24 Dec (owner "Check" on the 23 Dec report): the December USD 5,000 revenue target was closed on 23 Dec, so the revenue line
+    // only shows a target while business_targets.monthly_revenue_usd is above 0. The target in force is order value (GMV).
+    const revTarget = Number((await ctx.db.query(`SELECT value::float v FROM business_targets WHERE key='monthly_revenue_usd'`)).rows[0]?.v ?? 0);
+    const rev = revTarget > 0 ? (await ctx.db.query(`SELECT target::float target, actual::float actual, detail FROM monthly_targets WHERE month=$1 AND metric='revenue_usd'`, [monthIso])).rows[0] : undefined;
+    const gmvTarget = Number((await ctx.db.query(`SELECT value::float v FROM business_targets WHERE key='gmv_target_2027_01'`)).rows[0]?.v ?? 0);
+    const usdOf = (g: Awaited<ReturnType<typeof gmvTotals>>) => g.find((x) => x.currency === 'USD')?.total ?? 0;
+    const jan = { from: new Date(Date.UTC(2027, 0, 1)), to: new Date(Date.UTC(2027, 1, 1)) };
+    const inJan = p.to > jan.from;
+    const gmvJan = gmvTarget > 0 && inJan ? usdOf(await gmvTotals(ctx.db, jan.from, new Date(Math.min(jan.to.getTime(), p.to.getTime())))) : 0;
+    const gmvMonth = usdOf(await gmvTotals(ctx.db, new Date(monthIso), p.to));
+    const money0 = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 });
+    const targetLine = gmvTarget > 0
+      ? `TARGET (you, 23 Dec): USD ${money0(gmvTarget)} of order value (GMV) in January 2027, from any number of orders; deals from the first week of January. ${inJan ? `January so far: USD ${money0(gmvJan)} (${(gmvJan / gmvTarget * 100).toFixed(1)}%).` : `January has not started; GMV this month so far: USD ${money0(gmvMonth)}.`} GMV is order value, not our revenue.`
+      : null;
     const ads = (await ctx.db.query(`SELECT to_char(day,'YYYY-MM-DD') d, spend::float spend, clicks, link_clicks, impressions, cpc::float cpc FROM ad_spend_daily WHERE day >= $1::date - 1 ORDER BY day`, [ctx.now.toISOString().slice(0, 10)])).rows;
     const paidOrders = await q(`SELECT count(*) n FROM orders WHERE paid_at >= $1 AND paid_at < $2 AND NOT is_synthetic AND status NOT IN ('cancelled')`);
     // Owner item 15: actual orders, revenue and contribution margin per order, yesterday and month to date. Margin = what the
@@ -234,7 +248,8 @@ export const ownerReporting: AgentHandler = async (ctx) => {
       ...(targets.north_star_valuation_usd ? [`NORTH STAR (your goal, 17 Dec): a $${(targets.north_star_valuation_usd / 1e9).toFixed(0)} billion company by Dec 2027. Every agent reads it in the team signals; spend caps and your approvals are unchanged.`] : []),
       ...(metaBlock ? ['', `ALERT: Meta API blocked since ${new Date(metaBlock.since ?? ctx.now).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })} IST. Facebook/Instagram posts and the ads agent are on hold until you confirm your account on developers.facebook.com. Meta says: ${String(metaBlock.error ?? '').slice(0, 200)}`] : []),
       '',
-      `REVENUE ${monthIso.slice(0, 7)}: ${rev ? `$${rev.actual.toFixed(2)} of $${rev.target.toFixed(0)}; $${Number(rev.detail?.neededPerDay ?? 0).toFixed(0)}/day needed for the remaining ${rev.detail?.daysLeft ?? '?'} days; projection $${Number(rev.detail?.projectedUsd ?? 0).toFixed(0)}` : 'not computed yet'}.`,
+      ...(targetLine ? [targetLine] : []),
+      `REVENUE ${monthIso.slice(0, 7)}: ${rev ? `$${rev.actual.toFixed(2)} of $${rev.target.toFixed(0)}; $${Number(rev.detail?.neededPerDay ?? 0).toFixed(0)}/day needed for the remaining ${rev.detail?.daysLeft ?? '?'} days; projection $${Number(rev.detail?.projectedUsd ?? 0).toFixed(0)}` : revTarget > 0 ? 'not computed yet' : 'no revenue target (the December USD 5,000 target was closed on 23 Dec); commissions and margin below'}.`,
       `Commissions yesterday: approved ${fmt(fin.commissionsApproved)}; pending ${fmt(fin.commissionsPending)}. Month to date: approved ${fmt(mtd.commissionsApproved)}; pending ${fmt(mtd.commissionsPending)}; reversed ${fmt(mtd.commissionsReversed)}.`,
       `Paid orders yesterday: ${paidOrders}. Direct revenue: ${fmt(fin.directRevenue)}.`,
       '',
@@ -254,7 +269,9 @@ export const ownerReporting: AgentHandler = async (ctx) => {
       '',
       `AGENTS (last 24 h): ${status.filter((a) => a.runs24 > 0).length} ran, ${status.filter((a) => a.fails24 > 0).length} had failures, ${status.filter((a) => a.state === 'waiting_dependency').length} wait on you, ${status.filter((a) => a.paused).length} paused.`,
       ...(rerun.length ? [`Re-run now because their last run failed: ${rerun.join(', ')}.`] : []),
-      ...status.filter((a) => active(a) && a.last_status === 'failed').map((a) => `  ${a.code} ${a.name}: ${a.last_error ?? 'failed'}`),
+      // 24 Dec (coordinator: "five agents had failures and the report doesn't name them"): every agent with a failure in 24 h,
+      // with its count, and whether its latest run is still failing or already ran fine again.
+      ...status.filter((a) => a.fails24 > 0).map((a) => `  ${a.code} ${a.name}: ${a.fails24} of ${a.runs24} runs failed; ${a.last_status === 'failed' ? 'latest run FAILED' : `latest run ${a.last_status ?? 'unknown'}`}. Last error: ${a.fail_error ?? a.last_error ?? 'not recorded'}`),
       ...(idle.length ? [`Due but did not run: ${idle.join(', ')}.`] : []),
       ...(onDemand.length ? [`Run only when there is work (an order, support ticket or refund), none yesterday: ${onDemand.join(', ')}.`] : []),
       // Owner 16 Dec: "No sleep for anyone without asking me" - every agent that is not running is listed with its reason.
@@ -268,7 +285,7 @@ export const ownerReporting: AgentHandler = async (ctx) => {
       'Full detail: Admin → Overview and Growth.',
     ];
     const r = await sendMail(ctx.db, ctx.env, { kind: 'owner_report', to,
-      subject: `BuySense daily ${p.label}: ${rev ? `$${rev.actual.toFixed(2)} of $${rev.target.toFixed(0)}, ` : ''}${t.visits ?? 0} visits, ${paidOrders} orders`, text: lines.join('\n') });
+      subject: `BuySense daily ${p.label}: ${rev ? `$${rev.actual.toFixed(2)} of $${rev.target.toFixed(0)}, ` : gmvTarget > 0 ? `GMV $${money0(inJan ? gmvJan : gmvMonth)} (Jan target $${money0(gmvTarget)}), ` : ''}${t.visits ?? 0} visits, ${paidOrders} orders`, text: lines.join('\n') });
     emailed = r.status;
   }
   return { reportDate: p.label, delivered, emailed, rerun, outstandingOwnerActions: actions.outstanding };

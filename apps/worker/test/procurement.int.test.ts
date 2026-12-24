@@ -97,8 +97,8 @@ describe('procurement Phase A', () => {
     expect((await db.query(`SELECT count(*)::int n FROM system_settings WHERE key='pricing_live'`)).rows[0].n).toBe(0);
   });
   it('GMV vs checkpoint uses the owner-approved monthly checkpoints', () => {
-    expect(gmvCheckpointLine('2027-01', [{ currency: 'USD', shop: 2500, rfq: 0, total: 2500 }])).toContain('Checkpoint for 2027-01: USD 10,000 a month; 25.0% reached.');
+    expect(gmvCheckpointLine('2027-01', [{ currency: 'USD', shop: 2500, rfq: 0, total: 2500 }])).toContain('Checkpoint for 2027-01: USD 300,000 a month; 0.8% reached.');
     expect(gmvCheckpointLine('2027-06', [])).toContain('USD 5,000,000–10,000,000 a month; 0.0% reached');
-    expect(gmvCheckpointLine('2026-12', [{ currency: 'INR', shop: 500, rfq: 0, total: 500 }])).toBe('  12. GMV vs checkpoint: 2026-12 so far USD 0 (plus INR 500, not converted). No checkpoint this month; the first is 2027-01 at USD 10,000.');
+    expect(gmvCheckpointLine('2026-12', [{ currency: 'INR', shop: 500, rfq: 0, total: 500 }])).toBe('  12. GMV vs checkpoint: 2026-12 so far USD 0 (plus INR 500, not converted). No checkpoint this month; the first is 2027-01 at USD 300,000.');
   });
 });
