@@ -14,6 +14,7 @@ beforeAll(async () => {
   db = new pg.Pool({ connectionString: DB });
   await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await migrate(db); await seed(db);
+  await db.query('DELETE FROM social_posts'); // migrations queue the owner's real posts for fixed dates; once due, they would be published here too
   vi.stubGlobal('fetch', async (u: string) => String(u) === env.VIDEO_FEED_URL ? new Response(JSON.stringify(feed)) : new Response('', { status: 404 }));
   setMarketingFetchForTests((async (url: string, init?: RequestInit) => {
     calls.push({ url: String(url), body: init?.body ? String(init.body) : '' });
