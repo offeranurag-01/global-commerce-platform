@@ -1,28 +1,31 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 
-/* Admin → Procurement → Affiliates (owner 24 Dec 2026): real sign-ups, WhatsApp sales to record, commissions to approve. Nothing here moves money. */
+/* Admin → Affiliates (owner 24 Dec 2026): affiliates' details, clicks and payouts, WhatsApp sales to record, commissions to approve. Nothing here moves money. */
 type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 const day = (d: string) => new Date(d).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' });
+const LABEL: Record<string, string> = { waiting: 'in the 30-day wait', due: 'due to pay', paid: 'paid out', void: 'cancelled' };
 const cash = (n: number | null, c: string) => (n == null ? 'not set' : `${c} ${n.toFixed(2)}`);
 
 export function Affiliates() {
-  const [d, setD] = useState<Json>(null); const [msg, setMsg] = useState('');
-  const load = useCallback(() => { void fetch('/api/admin/affiliates', { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).then((x) => x && setD(x)).catch(() => {}); }, []);
+  const [d, setD] = useState<Json>(null); const [msg, setMsg] = useState(''); const [q, setQ] = useState(''); const [page, setPage] = useState(1); const [open, setOpen] = useState<Json>(null);
+  const load = useCallback(() => { void fetch(`/api/admin/affiliates?q=${encodeURIComponent(q)}&page=${page}`, { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).then((x) => x && setD(x)).catch(() => {}); }, [q, page]);
   useEffect(load, [load]);
   const post = async (path: string, body: Json) => {
     const r = await fetch(`/api/admin/affiliates/${path}`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);
     const x = await r?.json().catch(() => null);
-    setMsg(r?.ok ? 'Done.' : `Not done: ${x?.message ?? 'no connection'}`); if (r?.ok) load(); return !!r?.ok;
+    setMsg(r?.ok ? 'Done.' : `Not done: ${x?.message ?? 'no connection'}`); if (r?.ok) { load(); setOpen(null); } return !!r?.ok;
   };
+  const show = async (id: string) => { if (open?.id === id) return setOpen(null); const r = await fetch(`/api/admin/affiliates/${id}`, { credentials: 'same-origin' }).catch(() => null); if (r?.ok) setOpen(await r.json()); else setMsg('Could not open this affiliate. Please try again.'); };
   if (!d) return <section className="card"><h3 className="text-base">Affiliates</h3><p className="mt-1 text-ink-600">Loading…</p></section>;
   const due = d.sales.filter((s: Json) => s.status === 'due').length;
   return (
-    <section className="card">
+    <section className="card text-sm">
       <h3 className="text-base">Affiliates{due ? <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-900">{due} waiting for your approval</span> : null}</h3>
       <p className="mt-1 text-xs text-ink-500">People who joined at /affiliates. They earn half of our margin on items we sell ourselves, and 5% of the item price on Petite Forest Studio items. Each commission waits 30 days after the customer paid. You pay the affiliate yourself, then press Paid.</p>
       {msg && <p role="status" className="mt-2">{msg}</p>}
-      <p className="mt-3"><b>{d.counts.total}</b> joined · {d.counts.last_24h} in the last 24 hours · {d.counts.with_visits} sent at least one visitor · {d.counts.visits} visits{d.counts.suspended ? ` · ${d.counts.suspended} suspended` : ''}</p>
+      <p className="mt-3"><b>{d.counts.total}</b> joined · {d.counts.last_24h} in the last 24 hours · {d.counts.with_visits} brought at least one click · {d.counts.visits} clicks ({d.counts.visits_today} today){d.counts.suspended ? ` · ${d.counts.suspended} suspended` : ''}</p>
+      <p className="text-xs text-ink-600">Commission: {d.money.length ? d.money.map((m: Json) => `${LABEL[m.status]} ${cash(m.commission, m.currency)} (${m.sales})`).join(' · ') : 'none yet'}. A click is one visit a day per browser from an affiliate link; known bots are left out.</p>
       {d.byDay.length > 0 && <p className="text-xs text-ink-600">Joined per day (IST): {d.byDay.map((x: Json) => `${x.day.slice(5)}: ${x.joined}`).join(' · ')}</p>}
 
       <form className="mt-4 flex flex-wrap items-end gap-2 border-t border-ink-100 pt-3" onSubmit={async (e) => { e.preventDefault(); const el = e.currentTarget; const f = new FormData(el); const s = (k: string) => String(f.get(k) ?? '').trim();
@@ -41,7 +44,7 @@ export function Affiliates() {
       <h4 className="mt-4 text-sm font-semibold">Commissions</h4>
       {!d.sales.length ? <p className="text-ink-600">No sales from affiliates yet.</p> : <ul className="mt-2 space-y-3">{d.sales.map((s: Json) => (
         <li key={s.id} className="border-t border-ink-100 pt-3">
-          <div className="flex flex-wrap justify-between gap-2"><b>{s.name} <span className="font-normal text-ink-500">{s.code}</span> · {s.item}</b><span>{s.status}</span></div>
+          <div className="flex flex-wrap justify-between gap-2"><b>{s.name} <span className="font-normal text-ink-500">{s.code}</span> · {s.item}</b><span>{LABEL[s.status]}</span></div>
           <p className="text-xs text-ink-600">{s.email} · sale {cash(s.sale, s.currency)} · commission <b>{cash(s.commission, s.currency)}</b> · customer paid {day(s.received_at)} · {s.source === 'order' ? `order ${String(s.order_id).slice(0, 8).toUpperCase()}` : `WhatsApp, ref ${s.reference}`}{s.payout_reference ? ` · you paid ${day(s.paid_at)}, ref ${s.payout_reference}` : ''}{s.note ? ` · ${s.note}` : ''}</p>
           {(s.status === 'waiting' || s.status === 'due') && <div className="mt-1 flex flex-wrap gap-2">
             {s.commission == null && <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void post(`sales/${s.id}/amount`, { amount: Number(new FormData(e.currentTarget).get('amount')) }); }}>
@@ -53,12 +56,28 @@ export function Affiliates() {
           </div>}
         </li>))}</ul>}
 
-      <details className="mt-4"><summary className="cursor-pointer font-semibold">Affiliates (up to 200, most sales first)</summary>
-        <ul className="mt-2 space-y-2">{d.accounts.map((a: Json) => (
-          <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-ink-100 pt-2">
-            <span><b>{a.name}</b> {a.code} · {a.email} · {a.country_code ?? '-'} · {a.visits} visits · {a.sales} sales{a.channel ? ` · ${a.channel}` : ''}{a.status === 'suspended' ? ' · suspended' : ''}</span>
-            <button className="btn-ghost" onClick={() => void post(`${a.id}/${a.status === 'active' ? 'suspend' : 'activate'}`, {})}>{a.status === 'active' ? 'Suspend' : 'Activate'}</button>
-          </li>))}</ul></details>
+      <h4 className="mt-6 text-sm font-semibold">All affiliates</h4>
+      <form className="mt-2 flex flex-wrap gap-2" role="search" onSubmit={(e) => { e.preventDefault(); setPage(1); setOpen(null); setQ(String(new FormData(e.currentTarget).get('q') ?? '').trim()); }}>
+        <input name="q" className="input w-64 py-1" placeholder="Name, email, code or channel" aria-label="Search affiliates" maxLength={100} /><button className="btn-ghost">Search</button></form>
+      {!d.accounts.length ? <p className="mt-2 text-ink-600">{q ? 'No affiliate matches this search.' : 'Nobody has joined yet.'}</p> : <>
+        <div className="relative mt-2 overflow-x-auto"><table className="w-full min-w-[820px] text-left">
+          <thead><tr className="text-xs text-ink-600">{['Affiliate', 'Joined', 'Clicks', 'Last 7 days', 'Last click', 'Sales', 'Waiting', 'Due to pay', 'Paid out', ''].map((h, i) => <th key={i} className="py-1 pr-3 font-semibold">{h || <span className="sr-only">Open</span>}</th>)}</tr></thead>
+          <tbody>{d.accounts.map((a: Json) => (<Fragment key={a.id}>
+            <tr className="border-t border-ink-100 align-top">
+              <td className="py-2 pr-3"><b>{a.name}</b>{a.status === 'suspended' ? <span className="text-danger"> suspended</span> : null}<span className="block text-xs text-ink-600">{a.code} · {a.country_code ?? 'country not given'}</span></td>
+              <td className="py-2 pr-3">{day(a.created_at)}</td><td className="tabular py-2 pr-3">{a.visits}</td><td className="tabular py-2 pr-3">{a.visits_7d}</td><td className="py-2 pr-3">{a.last_visit ? day(a.last_visit) : 'none'}</td><td className="tabular py-2 pr-3">{a.sales}</td>
+              {['waiting', 'due', 'paid'].map((k) => <td key={k} className="tabular py-2 pr-3">{a.money.filter((m: Json) => m[k] > 0).map((m: Json) => cash(m[k], m.currency)).join(', ') || '0'}</td>)}
+              <td className="py-2"><button className="btn-ghost" aria-expanded={open?.id === a.id} onClick={() => void show(a.id)}>{open?.id === a.id ? 'Close' : 'Details'}</button></td>
+            </tr>
+            {open?.id === a.id && <tr><td colSpan={10} className="space-y-2 bg-ink-50 p-3">
+              <p>{open.email} · promotes on: {open.channel ?? 'not given'} · accepted terms {open.terms_version} on {day(open.terms_accepted_at)}{open.status_note ? ` · note: ${open.status_note}` : ''}</p>
+              <p><b>Clicks per day (IST, last 30 days):</b> {open.visitDays.length ? open.visitDays.map((v: Json) => `${v.day.slice(5)}: ${v.visits}`).join(' · ') : 'none'}</p>
+              <div><b>Sales and payouts</b>{!open.sales.length ? <p>None yet.</p> : <ul>{open.sales.map((s: Json, i: number) => <li key={i}>{day(s.received_at)} · {s.item} · sale {cash(s.sale, s.currency)} · commission {cash(s.commission, s.currency)} · {LABEL[s.status]}{s.paid_at ? ` on ${day(s.paid_at)}, ref ${s.payout_reference}` : ''}{s.note ? ` · ${s.note}` : ''}</li>)}</ul>}</div>
+              <button className="btn-ghost" onClick={() => void post(`${a.id}/${a.status === 'active' ? 'suspend' : 'activate'}`, {})}>{a.status === 'active' ? 'Suspend this affiliate' : 'Activate this affiliate'}</button>
+            </td></tr>}
+          </Fragment>))}</tbody></table></div>
+        <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-ink-600">{d.matching} affiliates, page {d.page} of {Math.max(1, Math.ceil(d.matching / d.pageSize))}
+          <button className="btn-ghost" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button><button className="btn-ghost" disabled={page * d.pageSize >= d.matching} onClick={() => setPage(page + 1)}>Next</button></p></>}
     </section>
   );
 }

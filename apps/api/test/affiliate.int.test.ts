@@ -132,16 +132,27 @@ describe('WhatsApp sales and payouts', () => {
 
 describe('results and admin', () => {
   it('counts visits, shows the affiliate their own sales without customer details, and refuses a wrong key', async () => {
-    await request(http).post('/affiliates/visit').send({ code }).expect(204); await request(http).post('/affiliates/visit').send({ code: 'nope' }).expect(204);
+    const browser = { 'user-agent': 'Mozilla/5.0 (Linux; Android 14) Chrome/130 Mobile' };
+    await request(http).post('/affiliates/visit').set(browser).send({ code }).expect(204);
+    await request(http).post('/affiliates/visit').set('user-agent', 'Googlebot/2.1').send({ code }).expect(204); await request(http).post('/affiliates/visit').send({ code }).expect(204);
+    await request(http).post('/affiliates/visit').send({ code: 'nope' }).expect(204);
     await request(http).post('/affiliates/me').send({ token: 'a'.repeat(48) }).expect(404);
     const r = await request(http).post('/affiliates/me').send({ token }).expect(200);
-    expect(r.body).toMatchObject({ code, visits: 1 }); expect(r.body.sales.length).toBeGreaterThan(2);
+    expect(r.body).toMatchObject({ code, visits: 1, visitDays: [{ visits: 1 }] }); expect(r.body.sales.length).toBeGreaterThan(2);
     expect(JSON.stringify(r.body)).not.toMatch(/shop\.test|UPI-TEST|Main St/);
   });
   it('admin sees real counts; a suspended code earns nothing', async () => {
     await request(http).get('/admin/affiliates').expect(401);
     const r = await request(http).get('/admin/affiliates').set(auth).expect(200);
-    expect(r.body.counts).toMatchObject({ total: 1, last_24h: 1, with_visits: 1, visits: 1 });
+    expect(r.body.counts).toMatchObject({ total: 1, last_24h: 1, with_visits: 1, visits: 1, visits_today: 1 });
+    const paid = Number((await db.query(`SELECT sum(commission) n FROM affiliate_sales WHERE status='paid'`)).rows[0].n);
+    const a = r.body.accounts[0]; expect(a).toMatchObject({ code, email: 'meera@creators.test', visits: 1, visits_7d: 1 });
+    expect(a.money.find((m: any) => m.currency === 'USD').paid).toBeCloseTo(paid, 2); expect(a.money.find((m: any) => m.currency === 'INR')).toEqual({ currency: 'INR', waiting: 0, due: 44, paid: 0 });
+    expect((await request(http).get('/admin/affiliates?q=MEERA').set(auth).expect(200)).body.matching).toBe(1);
+    expect((await request(http).get('/admin/affiliates?q=100%25').set(auth).expect(200)).body.accounts).toEqual([]);
+    await request(http).get(`/admin/affiliates/${a.id}`).expect(401); await request(http).get('/admin/affiliates/nope').set(auth).expect(404);
+    const one = (await request(http).get(`/admin/affiliates/${a.id}`).set(auth).expect(200)).body;
+    expect(one).toMatchObject({ channel: 'Instagram', visitDays: [{ visits: 1 }] }); expect(one.sales.some((s: any) => s.payout_reference === 'PAY-1' && s.paid_at)).toBe(true); expect(one).not.toHaveProperty('stats_token');
     await request(http).post(`/admin/affiliates/${r.body.accounts[0].id}/suspend`).set(auth).send({ note: 'test' }).expect(200);
     expect(await sale((await buy({ affiliateCode: code })).id)).toBeUndefined();
   });

@@ -41,6 +41,6 @@ export async function matureAffiliateSales(db: pg.Pool, now: Date): Promise<{ vo
   if (due > 0) await db.query(`INSERT INTO owner_actions (kind, title, reason, service, created_by, dedupe_key, recommended_response)
       VALUES ('authorisation',$1,$2,'affiliates','A38',$3,$4) ON CONFLICT (dedupe_key) DO NOTHING`,
     [`Affiliate commissions ready for your approval: ${dueOpen}`, `${due} passed the ${AFFILIATE_HOLD_DAYS}-day wait today. The customers' payments were received and not refunded.`,
-      `affiliate-due-${now.toISOString().slice(0, 10)}`, 'Admin → Procurement → Affiliates: pay the affiliate yourself, then press Paid with the payment reference.']);
+      `affiliate-due-${now.toISOString().slice(0, 10)}`, 'Admin → Affiliates: pay the affiliate yourself, then press Paid with the payment reference.']);
   return { voided, due, dueOpen };
 }

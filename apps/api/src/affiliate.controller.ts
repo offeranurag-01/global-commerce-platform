@@ -4,6 +4,7 @@
  */
 import { Body, Controller, Get, HttpCode, Param, Post, Query, Req, UseGuards, BadRequestException, NotFoundException } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
+import type { Request } from 'express';
 import type pg from 'pg';
 import { z } from 'zod';
 import { randomBytes } from 'node:crypto';
@@ -17,7 +18,12 @@ const FORM_LIMIT = { default: { limit: 10, ttl: 60_000 } }; // mobile networks s
 const site = () => (process.env.SITE_URL ?? 'https://buysense.online').replace(/\/$/, '');
 const brand = () => process.env.BRAND_NAME ?? 'BuySense';
 const Uuid = z.string().uuid();
+const PAGE = 50;
 const TOKEN = /^[a-f0-9]{48}$/;
+const BOT = /bot|crawl|spider|slurp|preview|facebookexternalhit|headless|lighthouse|curl|wget|python|axios|node-fetch|undici/i;
+const IST_TODAY = `(now() AT TIME ZONE 'Asia/Kolkata')::date`;
+/** Visits per day (IST) for the last 30 days, newest first; days without visits are left out. */
+const visitDays = async (db: pg.Pool, id: string) => (await db.query(`SELECT to_char(day,'YYYY-MM-DD') AS day, visits FROM affiliate_visits_daily WHERE affiliate_id=$1 AND day > ${IST_TODAY} - 30 ORDER BY 1 DESC`, [id])).rows;
 type AReq = { user: SessionUser; ip?: string };
 
 @Controller()
@@ -76,11 +82,13 @@ export class AffiliateController {
     return { country, products };
   }
 
-  /** Counts one visit from an affiliate link: a daily number per code, nothing about the visitor. */
+  /** Counts one visit from an affiliate link: a daily number per code, nothing about the visitor. Known bots and scripts are not counted. */
   @Post('affiliates/visit') @HttpCode(204)
-  async visit(@Body() body: unknown) {
+  async visit(@Body() body: unknown, @Req() req: Request) {
+    const ua = String(req.get('user-agent') ?? '');
+    if (!ua || BOT.test(ua)) return;
     const a = await activeAffiliate(this.db, (body as { code?: unknown } | null)?.code);
-    if (a) await this.db.query(`INSERT INTO affiliate_visits_daily (affiliate_id, visits) VALUES ($1,1) ON CONFLICT (affiliate_id, day) DO UPDATE SET visits=affiliate_visits_daily.visits+1`, [a.id]);
+    if (a) await this.db.query(`INSERT INTO affiliate_visits_daily (affiliate_id, day, visits) VALUES ($1,${IST_TODAY},1) ON CONFLICT (affiliate_id, day) DO UPDATE SET visits=affiliate_visits_daily.visits+1`, [a.id]);
   }
 
   /** The affiliate's private results page. No customer details. */
@@ -94,7 +102,7 @@ export class AffiliateController {
         FROM affiliate_sales WHERE affiliate_id=$1 ORDER BY received_at DESC LIMIT 200`, [a.id])).rows;
     const totals = (await this.db.query(`SELECT trim(currency_code) currency, status, count(*)::int sales, coalesce(sum(commission),0)::float commission
         FROM affiliate_sales WHERE affiliate_id=$1 AND status<>'void' GROUP BY 1,2 ORDER BY 1,2`, [a.id])).rows;
-    return { name: a.name, code: a.code, status: a.status, joined: a.created_at, visits, sales, totals };
+    return { name: a.name, code: a.code, status: a.status, joined: a.created_at, visits, visitDays: await visitDays(this.db, a.id), sales, totals };
   }
 }
 
@@ -103,20 +111,40 @@ export class AffiliateController {
 export class AffiliateAdminController {
   constructor(@InjectPool() private db: pg.Pool) {}
 
+  /** Totals, the money per currency, open sales, and one page of affiliates (search by name, email, code or channel). */
   @Get()
-  async overview() {
+  async overview(@Query('q') qRaw?: string, @Query('page') pageRaw?: string) {
+    const q = String(qRaw ?? '').trim().slice(0, 100); const page = Math.min(1000, Math.max(1, Number.parseInt(String(pageRaw ?? '1'), 10) || 1));
     const counts = (await this.db.query(`SELECT count(*)::int total, count(*) FILTER (WHERE created_at > now() - interval '24 hours')::int last_24h,
         count(*) FILTER (WHERE status='suspended')::int suspended, (SELECT count(DISTINCT affiliate_id)::int FROM affiliate_visits_daily) with_visits,
-        (SELECT coalesce(sum(visits),0)::int FROM affiliate_visits_daily) visits FROM affiliate_accounts`)).rows[0];
+        (SELECT coalesce(sum(visits),0)::int FROM affiliate_visits_daily) visits,
+        (SELECT coalesce(sum(visits),0)::int FROM affiliate_visits_daily WHERE day = ${IST_TODAY}) visits_today FROM affiliate_accounts`)).rows[0];
     const byDay = (await this.db.query(`SELECT to_char(created_at AT TIME ZONE 'Asia/Kolkata','YYYY-MM-DD') AS day, count(*)::int joined FROM affiliate_accounts GROUP BY 1 ORDER BY 1 DESC LIMIT 14`)).rows;
-    const accounts = (await this.db.query(`SELECT a.id, a.code, a.name, a.email, a.country_code, a.channel, a.status, a.created_at,
-        (SELECT coalesce(sum(v.visits),0)::int FROM affiliate_visits_daily v WHERE v.affiliate_id=a.id) visits,
-        (SELECT count(*)::int FROM affiliate_sales s WHERE s.affiliate_id=a.id AND s.status<>'void') sales
-      FROM affiliate_accounts a ORDER BY sales DESC, visits DESC, a.created_at DESC LIMIT 200`)).rows;
+    const money = (await this.db.query(`SELECT trim(currency_code) currency, status, count(*)::int sales, coalesce(sum(commission),0)::float commission FROM affiliate_sales WHERE status<>'void' GROUP BY 1,2 ORDER BY 1,2`)).rows;
+    const accounts = (await this.db.query(`SELECT a.id, a.code, a.name, a.email, a.country_code, a.channel, a.status, a.created_at, coalesce(v.visits,0)::int visits, coalesce(v.visits_7d,0)::int visits_7d,
+        to_char(v.last_visit,'YYYY-MM-DD') last_visit, coalesce(s.sales,0)::int sales, coalesce(m.money,'[]') money, count(*) OVER ()::int matching
+      FROM affiliate_accounts a
+      LEFT JOIN (SELECT affiliate_id, sum(visits) visits, sum(visits) FILTER (WHERE day > ${IST_TODAY} - 7) visits_7d, max(day) last_visit FROM affiliate_visits_daily GROUP BY 1) v ON v.affiliate_id=a.id
+      LEFT JOIN (SELECT affiliate_id, count(*) sales FROM affiliate_sales WHERE status<>'void' GROUP BY 1) s ON s.affiliate_id=a.id
+      LEFT JOIN (SELECT affiliate_id, json_agg(json_build_object('currency',c,'waiting',w,'due',d,'paid',p) ORDER BY c) money FROM (SELECT affiliate_id, trim(currency_code) c,
+          coalesce(sum(commission) FILTER (WHERE status='waiting'),0)::float w, coalesce(sum(commission) FILTER (WHERE status='due'),0)::float d, coalesce(sum(commission) FILTER (WHERE status='paid'),0)::float p
+          FROM affiliate_sales WHERE status<>'void' GROUP BY 1,2) x GROUP BY 1) m ON m.affiliate_id=a.id
+      WHERE $1='' OR strpos(lower(concat_ws(' ', a.name, a.email, a.code, a.channel)), lower($1)) > 0
+      ORDER BY coalesce(s.sales,0) DESC, coalesce(v.visits,0) DESC, a.created_at DESC, a.id LIMIT ${PAGE} OFFSET $2`, [q, (page - 1) * PAGE])).rows;
     const sales = (await this.db.query(`SELECT s.id, s.source, s.order_id, s.reference, s.item, s.sale_amount::float sale, s.commission::float commission, trim(s.currency_code) currency,
         s.received_at, s.status, s.note, s.payout_reference, s.paid_at, a.code, a.name, a.email
       FROM affiliate_sales s JOIN affiliate_accounts a ON a.id=s.affiliate_id ORDER BY (s.status='due') DESC, (s.status='waiting') DESC, s.received_at DESC LIMIT 200`)).rows;
-    return { counts, byDay, accounts, sales };
+    return { counts, byDay, money, accounts: accounts.map(({ matching: _m, ...a }) => a), matching: accounts[0]?.matching ?? 0, page, pageSize: PAGE, sales };
+  }
+
+  /** One affiliate in full: details, visits per day, and every sale and payout. */
+  @Get(':id')
+  async one(@Param('id') id: string) {
+    const a = Uuid.safeParse(id).success ? (await this.db.query(`SELECT id, code, name, email, country_code, channel, status, status_note, terms_version, terms_accepted_at, last_emailed_at, created_at FROM affiliate_accounts WHERE id=$1`, [id])).rows[0] : null;
+    if (!a) throw new NotFoundException();
+    const sales = (await this.db.query(`SELECT source, reference, order_id, item, sale_amount::float sale, commission::float commission, trim(currency_code) currency, status, note, received_at, payout_reference, paid_at
+        FROM affiliate_sales WHERE affiliate_id=$1 ORDER BY received_at DESC LIMIT 500`, [id])).rows;
+    return { ...a, visitDays: await visitDays(this.db, id), sales };
   }
 
   /** A Petite Forest Studio order taken on WhatsApp, recorded only after the customer paid: 5% of the item price. */

@@ -1,6 +1,7 @@
 # Project status
 
 ## 24 Dec 2026 — affiliate programme (migration 0095)
+Admin → Affiliates (own tab): each affiliate's details, clicks without known bots, sales, commission waiting / due / paid. Affiliates see their clicks per day and payouts at /affiliates/me.
 - /affiliates sign-up with instant links, private results page, admin recording and payout approval. Not yet proven with a real sale. Next migration 0096.
 
 ## 23 Dec 2026 — sales agents per country (migration 0087)

@@ -1,10 +1,16 @@
 # Changelog
 
+## Unreleased — 24 Dec 2026 — Affiliate dashboard (owner: "add in dashboard also for affiliate marketers details and clicks generated and payout")
+No migration.
+- Admin has its own Affiliates tab (moved out of Procurement): totals, clicks today, commission waiting / due / paid per currency, and every affiliate with clicks, last 7 days, last click, sales and payouts. Search, pages of 50, and a Details view (contact, channel, terms, clicks per day, each sale and payout reference).
+- /affiliates/me shows clicks per day for 30 days and the date each commission was paid.
+- Clicks leave out known bots and requests without a browser name, and are counted by IST day.
+
 ## Unreleased — 24 Dec 2026 — BuySense affiliate programme (owner: "add affiliate marketing at our website ... split 50-50 in our margin")
 Migration 0095: `affiliate_accounts`, `affiliate_visits_daily`, `affiliate_sales`, `orders.affiliate_code`.
 - /affiliates: free sign-up, code and product links at once (`?aff=CODE`, remembered 30 days, latest link wins). /affiliates/me: private results page.
 - Commission: half of our margin (price paid less discount and the stored order cost) on items we sell ourselves; 5% of the item price on Petite Forest Studio items. Partner-store items are excluded (Amazon forbids rewarding others for its links; the other networks' sub-network rules are not cleared).
-- Order on WhatsApp buttons carry the affiliate's code; the owner records the paid sale in Admin → Procurement → Affiliates.
+- Order on WhatsApp buttons carry the affiliate's code; the owner records the paid sale in Admin → Affiliates.
 - A38 moves commissions to "due" 30 days after payment and voids refunded ones. Nothing is paid by code: the owner pays and marks it paid.
 - Referral, consultant and creator terms are unchanged. A refer-a-friend order earns the referral reward, not a commission.
 
