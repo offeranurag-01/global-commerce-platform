@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — 24 Dec 2026 — Named sender in automatic emails (D22m)
+No migration.
+- Automatic buyer and supplier emails are now signed "Anurag Srivastava", with the team line from settings and "Phone: +91 91515 54418", both already public on /legal/contact. No job title. Volumes, caps and the bounce brake are unchanged.
+
 ## Unreleased — 24 Dec 2026 — Better terms for the first 100 affiliates (owner's choice on a card) (S18.1a)
 No migration.
 - The first 100 to join get better terms for 90 days from the day Admin confirmed their first post. The figures are set in Admin → Affiliates and kept in the database; until then everyone has the normal terms. Affiliates see theirs privately; public pages say only that the terms are better.
@@ -18,7 +22,7 @@ No migration.
 - Product addresses, prices, photos, order messages and commissions are unchanged. A test fails if a name comes back.
 
 ## Unreleased — 24 Dec 2026 — Two reels a day on Facebook and Instagram (owner: "make reels and post twice a day") (S17.4)
-Migration 0105 (the first two reels, 24 Dec at 7 PM and 9 PM IST: creators for 1 January, affiliates).
+Migration 0105 (the first two reels, 24 Dec at 7 PM and 9 PM IST: creators for 1 January, affiliates). Migration 0106 (14 more, two different services a day, 25 to 31 Dec at 5 PM and 9 PM IST).
 - The videos have a Hinglish voiceover (Kokoro, open source, Apache 2.0), captions, and music made for them. They are served from /reels.
 - A33 posts at most 6 a day on Facebook and Instagram each (was 3), so the reels do not push out the photo posts.
 

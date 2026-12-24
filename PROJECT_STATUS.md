@@ -10,7 +10,7 @@
 - Public pages, affiliate terms (2026-12-24d) and the affiliate email name no studio, maker or supplier. Admin keeps the internal names.
 
 ## 24 Dec 2026 — service reels on Facebook and Instagram (migration 0105)
-Two reels queued for 24 Dec (created_by 'service-reels'), published by A33 through the existing video path. Caps for Facebook and Instagram are now 6 a day. Tested against a stand-in for Meta; the first live run is 24 Dec, 7 PM IST.
+Two reels queued for 24 Dec (created_by 'service-reels'), published by A33 through the existing video path. Caps for Facebook and Instagram are now 6 a day. Tested against a stand-in for Meta; the first live run is 24 Dec, 7 PM IST. Migration 0106 queues 14 more for 25 to 31 Dec, 5 PM and 9 PM IST.
 
 ## 24 Dec 2026 — affiliate sign-up, sign-in and panel; Admin payments (migration 0103)
 - "Affiliate" on /account/signup and /account/login; the panel is /affiliates/me (session, or email and code). An affiliate and an account are matched by the verified email.
@@ -36,6 +36,7 @@ Admin → Affiliates (own tab): each affiliate's details, clicks without known b
 ## 23 Dec 2026 — sales agents per country (migration 0087)
 - D22h: new-supplier welcome email no longer calls public-source companies "buyer matches"; stricter matching. Next migration 0089.
 - D22i: buyer email audit fixes: testing offer only to makers, "... Arms" companies excluded, local-service tenders skipped, follow-ups held for wrongly targeted leads.
+- D22m: automatic buyer/supplier emails signed by the named sender with the public phone (no title).
 - D22l: stricter free address checks, "not monitored" auto-replies, food/FMCG pitch and own-trade pitch for general buyer emails, provable company facts (CIN, DPIIT), demand_focus weighting in GCC/KE/BD/IN.
 - D22k: asked-now leads first for buyer first emails (up to half the cap per country); general first emails halve above 3% bounces and pause above 5%; quick opt-outs shown apart; held countries crawled last.
 - D22j: holiday sending calendar: US emails wait until 2 Jan then restart slowly; other countries skip only their public holidays.

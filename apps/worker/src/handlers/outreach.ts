@@ -20,6 +20,15 @@ import type { AgentContext } from '../context.js';
 import { crawlCompany } from './company-crawler.js';
 import { demandFor, isRequest, openDemand, type Demand } from './supplier-demand.js';
 
+/** Owner 24 Dec 2026: a real, named sender. Name and phone are those already public on /legal/contact. No job title. */
+export const SENDER_NAME = 'Anurag Srivastava';
+export const SENDER_PHONE = '+91 91515 54418';
+/** Signature lines for automatic emails: the person, then the team line saved in settings, then the phone. */
+export function senderLines(teamSignature: string): string {
+  const team = (teamSignature || '').trim();
+  return [SENDER_NAME, team && team !== SENDER_NAME ? team : '', `Phone: ${SENDER_PHONE}`].filter(Boolean).join('\n');
+}
+
 export interface OutreachSettings { enabled: boolean; startDate: string; ramp: number[]; rampStepDays: number; followUpDays: number[]; postalAddress: string; signature: string; linear?: LinearRamp; health?: RampHealth; rampHeld?: RampHold | null }
 const FREE_MAIL = /(^|\.)(gmail|googlemail|yahoo|hotmail|outlook|live|aol|icloud|me|proton|protonmail|gmx|yandex|mail|zoho)\.[a-z.]+$/i;
 const site = (env: Record<string, string | undefined>) => (env.SITE_URL ?? 'https://buysense.online').replace(/\/$/, '');
@@ -88,7 +97,7 @@ export function composeOutreach(p: { name: string; host: string; kind: string; c
   // Owner 23 Dec: one line about free registration and the free business page in the emails we already send.
   // Owner 23 Dec 07:45 UTC: a WhatsApp chat link (they message us first; we never send WhatsApp to anyone who hasn't agreed).
   const wa = whatsappLink(WHATSAPP_SUPPLY_TEXT);
-  const footer = `\n\nRegistering on BuySense is free and includes your own business page: ${site(env)}/supplier${wa ? `\n\nPrefer WhatsApp? Message us: ${wa}` : ''}\n\n--\n${s.signature}\nBuySense · info@buysense.online · ${site(env).replace(/^https?:\/\//, '')}\n${s.postalAddress}\n\nIf you'd rather not hear from us, reply "stop" or use this link and we won't contact you again: ${stop}`;
+  const footer = `\n\nRegistering on BuySense is free and includes your own business page: ${site(env)}/supplier${wa ? `\n\nPrefer WhatsApp? Message us: ${wa}` : ''}\n\n--\n${senderLines(s.signature)}\nBuySense · info@buysense.online · ${site(env).replace(/^https?:\/\//, '')}\n${s.postalAddress}\n\nIf you'd rather not hear from us, reply "stop" or use this link and we won't contact you again: ${stop}`;
   const host = site(env).replace(/^https?:\/\//, '');
   const join = `[[Register as a supplier (free)|${site(env)}/supplier]]`;
   const early = `We found you on your website (${p.host}). We're an early-stage business. We aren't making any commitment or order with this email.`;
