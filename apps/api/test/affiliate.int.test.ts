@@ -171,6 +171,14 @@ describe('results and admin', () => {
     expect(one).toMatchObject({ channel: 'Instagram', visitDays: [{ visits: 1 }] }); expect(one.sales.some((s: any) => s.payout_reference === 'PAY-1' && s.paid_at)).toBe(true); expect(one).not.toHaveProperty('stats_token');
     await request(http).post(`/admin/affiliates/${r.body.accounts[0].id}/suspend`).set(auth).send({ note: 'test' }).expect(200);
     expect(await sale((await buy({ affiliateCode: code })).id)).toBeUndefined();
+    // Owner 24 Dec: remove for good. The code stops earning; recorded sales stay; removal can't be undone from here.
+    const before = Number((await db.query(`SELECT count(*) n FROM affiliate_sales WHERE affiliate_id=$1`, [a.id])).rows[0].n);
+    await request(http).post(`/admin/affiliates/${a.id}/remove`).set(auth).send({ note: 'no' }).expect(400);
+    await request(http).post(`/admin/affiliates/${a.id}/remove`).set(auth).send({ note: 'broke the rules' }).expect(200);
+    expect((await db.query(`SELECT status, status_note FROM affiliate_accounts WHERE id=$1`, [a.id])).rows[0]).toEqual({ status: 'removed', status_note: 'broke the rules' });
+    await request(http).post(`/admin/affiliates/${a.id}/activate`).set(auth).send({}).expect(400);
+    expect(await sale((await buy({ affiliateCode: code })).id)).toBeUndefined();
+    expect(Number((await db.query(`SELECT count(*) n FROM affiliate_sales WHERE affiliate_id=$1`, [a.id])).rows[0].n)).toBe(before);
   });
 });
 
@@ -205,10 +213,10 @@ describe('affiliate sign-up and sign-in on the account pages (owner 24 Dec 2026)
     await request(http).post('/affiliates/mine').set('Cookie', plain).send({ acceptTerms: false }).expect(400);
     expect((await request(http).post('/affiliates/mine').set('Cookie', plain).send({ acceptTerms: true, termsVersion: core.AFFILIATE_TERMS.version }).expect(200)).body).toMatchObject({ isAffiliate: true, name: 'Plain Shopper' });
   });
-  it('someone who joined with the form keeps their code, sales and suspension when they add a password', async () => {
+  it('someone who joined with the form keeps their code and sales, and stays removed, when they add a password', async () => {
     const v = await signUp({ email: 'meera@creators.test', name: 'Meera Creator' });
     const mine = (await request(http).get('/affiliates/mine').set('Cookie', cookieOf(v)).expect(200)).body;
-    expect(mine).toMatchObject({ code, status: 'suspended' }); expect(mine.sales.length).toBeGreaterThan(2);
+    expect(mine).toMatchObject({ code, status: 'removed' }); expect(mine.sales.length).toBeGreaterThan(2);
     const paid = mine.sales.find((s: any) => s.status === 'paid'); expect(paid.payout_reference).toBe('PAY-1');
     const wait = mine.sales.find((s: any) => s.status === 'waiting'); if (wait) expect(new Date(wait.due_on).getTime() - new Date(wait.received_at).getTime()).toBe(core.AFFILIATE_HOLD_DAYS * 86400_000);
     expect(mine.totals.every((t: any) => t.sale > 0)).toBe(true);

@@ -259,10 +259,16 @@ export class AffiliateAdminController {
 
   @Post(':id/:decision') @HttpCode(200)
   async decide(@Param('id') id: string, @Param('decision') decision: string, @Body() body: unknown, @Req() req: AReq) {
-    const status = ({ suspend: 'suspended', activate: 'active' } as Record<string, string>)[decision];
+    // Owner 24 Dec 2026: suspend (pause) and activate, or remove for good. A removed affiliate's link stops counting and earning
+    // at once; sales and commission already recorded stay, and what is due can still be paid. Removing is final.
+    const status = ({ suspend: 'suspended', activate: 'active', remove: 'removed' } as Record<string, string>)[decision];
     const p = z.object({ note: z.string().trim().max(500).optional() }).safeParse(body ?? {});
     if (!Uuid.safeParse(id).success || !status || !p.success) throw new BadRequestException();
-    const r = await this.db.query(`UPDATE affiliate_accounts SET status=$2, status_note=$3 WHERE id=$1 RETURNING id`, [id, status, p.data.note ?? null]);
+    if (decision === 'remove' && (p.data.note ?? '').length < 5) throw new BadRequestException('Write why this affiliate is removed (at least 5 characters).');
+    const cur = (await this.db.query(`SELECT status FROM affiliate_accounts WHERE id=$1`, [id])).rows[0];
+    if (!cur) throw new NotFoundException();
+    if (cur.status === 'removed') throw new BadRequestException('This affiliate was removed. Removing is final.');
+    const r = await this.db.query(`UPDATE affiliate_accounts SET status=$2, status_note=coalesce($3, status_note) WHERE id=$1 RETURNING id`, [id, status, p.data.note ?? null]);
     if (!r.rowCount) throw new NotFoundException();
     await audit(this.db, req.user.id, `affiliate_${decision}`, 'affiliate_account', id, p.data, req.ip);
     return { ok: true, status };
