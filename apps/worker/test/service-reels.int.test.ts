@@ -30,6 +30,10 @@ describe('service reels', () => {
     const rows = (await db.query(`SELECT platform, status, approved_at = scheduled_for same, to_char(scheduled_for AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD HH24:MI') ist, content
       FROM social_posts WHERE created_by='service-reels' ORDER BY scheduled_for, platform`)).rows;
     expect(rows.slice(0, 4).map((r) => `${r.platform} ${r.ist}`)).toEqual(['facebook 2026-12-24 19:00', 'instagram 2026-12-24 19:00', 'facebook 2026-12-24 21:00', 'instagram 2026-12-24 21:00']);
+    // 25 to 31 Dec: two different services a day, 5 PM and 9 PM.
+    const fb = rows.filter((r) => r.platform === 'facebook' && r.ist >= '2026-12-25');
+    expect(fb.map((r) => r.ist)).toEqual([25, 26, 27, 28, 29, 30, 31].flatMap((d) => [`2026-12-${d} 17:00`, `2026-12-${d} 21:00`]));
+    expect(new Set(fb.map((r) => r.content.videoUrl)).size).toBe(14);
     for (const r of rows) {
       expect(r.status).toBe('approved'); expect(r.same).toBe(true);
       expect(r.content.link).toBe(`https://buysense.online${r.content.page}?utm_source=${r.platform}&utm_medium=social&utm_campaign=${r.content.campaign}`);
@@ -41,7 +45,7 @@ describe('service reels', () => {
   });
 
   it('A33 sends a due reel as a Facebook video and an Instagram Reel', async () => {
-    await db.query(`UPDATE social_posts SET status='cancelled' WHERE created_by <> 'service-reels' OR content->>'campaign' <> 'creators-open-call'`);
+    await db.query(`UPDATE social_posts SET status='cancelled' WHERE created_by <> 'service-reels' OR content->>'videoUrl' NOT LIKE '%2026-12-24-creators%'`);
     await db.query(`UPDATE social_posts SET scheduled_for=now() - interval '1 minute', approved_at=now() WHERE status='approved'`);
     const r = await run();
     expect(r.published).toBe(2);
