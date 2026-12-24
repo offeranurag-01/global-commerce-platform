@@ -15,7 +15,7 @@ export async function matchSellersToRfqs(ctx: Pick<AgentContext, 'db' | 'log'>, 
     const words = topicWords(String(r.request_text ?? '')).slice(0, 6);
     if (words.length) {
       const m = (await ctx.db.query(`SELECT b.id, b.name, b.website, b.host, b.country_code, b.sells, b.contact_email, b.contact_source FROM buyer_prospects b
-        WHERE b.contact_email IS NOT NULL AND cardinality(b.sells) > 0 AND b.status <> 'not_suitable'
+        WHERE b.contact_email IS NOT NULL AND cardinality(b.sells) > 0 AND b.status <> 'not_suitable' AND b.discovered_by <> 'hand-found'
           AND EXISTS (SELECT 1 FROM unnest(b.sells) x, unnest($1::text[]) w WHERE lower(x) LIKE '%' || w || '%')
           AND NOT EXISTS (SELECT 1 FROM partner_prospects p WHERE p.host=b.host)
           AND NOT EXISTS (SELECT 1 FROM outreach_suppressions s WHERE s.email=b.contact_email)

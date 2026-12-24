@@ -31,7 +31,7 @@ export async function likelyBuyers(db: AgentContext['db'], words: string[], limi
   const tsq = words.map((w) => w.replace(/[^a-z\u00c0-\u024f]/g, '')).filter(Boolean).join(' | ');
   if (!tsq) return [];
   const a = (await db.query(`SELECT name, country_code, website FROM buyer_prospects
-      WHERE status IN ('prospect','contacted','replied','signed_up') AND audience='buyer'
+      WHERE status IN ('prospect','contacted','replied','signed_up') AND audience='buyer' AND discovered_by <> 'hand-found'
         AND to_tsvector('simple', segment || ' ' || array_to_string(needs, ' ')) @@ to_tsquery('simple', $1)
         AND NOT EXISTS (SELECT 1 FROM outreach_suppressions x WHERE x.email = lower(buyer_prospects.contact_email))
       ORDER BY ts_rank_cd(to_tsvector('simple', segment || ' ' || array_to_string(needs, ' ')), to_tsquery('simple', $1)) DESC, created_at DESC LIMIT $2`, [tsq, limit])).rows;

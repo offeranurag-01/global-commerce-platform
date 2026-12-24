@@ -529,6 +529,50 @@ describe('sales agents per country (owner 23 Dec 09:02 UTC)', () => {
   });
 });
 
+describe('PR B: buyers found by hand by the deal desk (chain handover H4, 24 Dec)', () => {
+  it('imports them as hand-found, marks known companies contacted, keeps stated needs separate from our own reading', async () => {
+    await db.query(`INSERT INTO users (email, password_hash, is_admin) VALUES ('owner-handbuyers@x.test',$1,true)`, [await hashPassword('correct horse battery staple')]);
+    const l = await request(http).post('/auth/login').send({ email: 'owner-handbuyers@x.test', password: 'correct horse battery staple' }).expect(200);
+    const auth = { Authorization: `Bearer ${l.body.token}` };
+    const e = await request(http).post('/auth/mfa/enrol').set(auth).expect(200);
+    await request(http).post('/auth/mfa/verify').set(auth).send({ code: totp(e.body.secret) }).expect(200);
+    await db.query(`INSERT INTO buyer_prospects (name, website, host, country_code, segment, contact_email, discovered_by) VALUES ('Known Co','https://known-hb.example','known-hb.example','AE','food','info@known-hb.example','A37')`);
+    await db.query(`INSERT INTO buyer_prospects (name, website, host, country_code, segment, discovered_by, status) VALUES ('Replied Co','https://replied-hb.example','replied-hb.example','KE','food','A37','replied')`);
+    await db.query(`INSERT INTO outreach_suppressions (email, reason) VALUES ('stop@optout-hb.example','opt_out')`);
+    const r = (await request(http).post('/admin/procurement/buyers/import').set(auth).send({ rows: [
+      { country: 'ae', name: 'Gulf Rice Trading', website: 'https://www.gulfrice-hb.example/about', email: 'Purchase@GulfRice-hb.example', emailedOn: '2026-12-23',
+        need: '1121 sella rice', level: 'asked', quantity: '25 MT', sourceUrl: 'https://tradeboard.example/req/1', seenOn: '2026-12-17', sheet: 'DD11', segment: 'Food importers' },
+      { country: 'MP', name: 'Solar Works', website: 'https://solar-hb.example', email: 'info@solar-hb.example', emailedOn: '2026-12-24', need: 'solar glass', sheet: 'DD12' },
+      { country: 'AE', name: 'Known Co', website: 'https://known-hb.example', email: 'info@known-hb.example', emailedOn: '2026-12-24', need: 'sona masoori rice', level: 'asked', sourceUrl: 'https://known-hb.example/rfq', seenOn: '2026-12-22' },
+      { country: 'KE', name: 'Replied Co', website: 'https://replied-hb.example', emailedOn: '2026-12-24', email: 'a@replied-hb.example' },
+      { country: 'GB', name: 'Opted Out Ltd', website: 'https://optout-hb.example', email: 'stop@optout-hb.example', emailedOn: '2026-12-24' },
+      { country: 'AE', name: 'Gulf Rice again', website: 'https://gulfrice-hb.example' },
+      { country: 'AE', name: 'No proof', website: 'https://noproof-hb.example', need: 'rice', level: 'asked' },
+      { country: 'AE', name: 'Linky', website: 'https://linky-hb.example', need: 'see https://x.example' },
+      { country: 'PK', name: 'Karachi Co', website: 'https://k-hb.example' },
+      { country: 'AE', name: 'Later', website: 'https://later-hb.example', email: 'a@later-hb.example', emailedOn: '2999-01-01' },
+      { country: 'AE', name: 'No address', website: 'https://noaddr-hb.example', emailedOn: '2026-12-24' },
+    ] }).expect(200)).body;
+    expect(r).toMatchObject({ added: 3, updated: 2, asked: 2 });
+    expect(r.skipped).toEqual([
+      { row: 6, reason: 'same company twice in this paste' }, { row: 7, reason: 'a stated need needs the item, the page it was posted on and the date seen' },
+      { row: 8, reason: 'links, addresses or markup in the need, quantity or trade' }, { row: 9, reason: 'PK: not a country we work with' },
+      { row: 10, reason: 'date in the future' }, { row: 11, reason: 'emailed on a date but no address given' }]);
+    const got = async (host: string) => (await db.query(`SELECT discovered_by, status, contact_email, contact_source, segment, needs, need_level, need_product, need_quantity, need_source_url,
+        to_char(need_seen_on, 'YYYY-MM-DD') seen, to_char(last_contacted_at, 'YYYY-MM-DD') contacted FROM buyer_prospects WHERE host=$1`, [host])).rows[0];
+    expect(await got('gulfrice-hb.example')).toEqual({ discovered_by: 'hand-found', status: 'contacted', contact_email: 'purchase@gulfrice-hb.example', contact_source: 'deal desk DD11',
+      segment: 'food importers', needs: ['1121 sella rice'], need_level: 'asked', need_product: '1121 sella rice', need_quantity: '25 MT', need_source_url: 'https://tradeboard.example/req/1', seen: '2026-12-17', contacted: '2026-12-23' });
+    // Our own reading ("likely") never becomes a stated request.
+    expect(await got('solar-hb.example')).toMatchObject({ discovered_by: 'hand-found', status: 'contacted', needs: ['solar glass'], need_level: 'general', need_product: null, need_source_url: null });
+    // A company A37 already had: marked contacted so it isn't emailed twice, need added; a reply is never undone.
+    expect(await got('known-hb.example')).toMatchObject({ discovered_by: 'A37', status: 'contacted', need_level: 'asked', need_product: 'sona masoori rice', contacted: '2026-12-24' });
+    expect((await got('replied-hb.example')).status).toBe('replied');
+    expect((await got('optout-hb.example')).status).toBe('not_suitable');
+    expect((await db.query(`SELECT data FROM audit_logs WHERE action='hand_found_buyers_import'`)).rows[0].data).toEqual({ added: 3, updated: 2, asked: 2, skipped: 6 });
+    await request(http).post('/admin/procurement/buyers/import').send({ rows: [{ country: 'AE', name: 'X Co', website: 'https://x-hb.example' }] }).expect(401);
+  });
+});
+
 describe('D22g open buyer requests on /supplier (coordinator 23 Dec)', () => {
   it('counts RFQs, open tenders and asked leads only; never contracts won, closing tenders or tender duplicates', async () => {
     const before = (await request(http).get('/supplier/open-requests').expect(200)).body;
