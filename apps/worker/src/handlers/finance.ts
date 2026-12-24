@@ -1,7 +1,7 @@
 import { CronExpressionParser } from 'cron-parser';
 import { gapKeyword } from './finder.js';
 import { readGrowthResearch } from './growth-research.js';
-import { financeSummary, catalogueCounts, trafficSummary, agentSummary, ownerActionSummary, sendMail, smtpConfig } from '@gacp/db';
+import { financeSummary, catalogueCounts, trafficSummary, agentSummary, ownerActionSummary, sendMail, smtpConfig, agentEveningReport, agentEveningLines } from '@gacp/db';
 import { chainGaps, chainLines, chainOpen } from './chain.js';
 import { campaignReport, campaignUpkeep } from './campaigns.js';
 import { creatorApplicationLines } from './creator-applications.js';
@@ -283,6 +283,8 @@ export const ownerReporting: AgentHandler = async (ctx) => {
       ...status.filter((a) => !active(a)).map((a) => `  OFF ${a.code} ${a.name}: ${a.paused ? 'paused: needs owner OK (Admin → Agents → Resume to restart)'
         : a.state === 'waiting_dependency' ? `waiting on ${(a.unmet_requirements ?? []).join(', ') || 'a requirement'}`
         : `disabled: ${(a.unmet_requirements ?? []).includes('handler not implemented yet') ? 'no handler' : 'switched off'}`}`),
+      // Owner 24 Dec: every agent says what it did and what the result was (numbers from its run summaries only).
+      ...(await agentEveningReport(ctx.db).then(agentEveningLines).catch(() => ['AGENT RESULTS: not available (check failed).'])),
       gaps.length ? `AGENT PAUSES over 30 min (host asleep or server down): ${gaps.map((g: { from: string; minutes: number }) => `${g.minutes} min from ${new Date(g.from).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', day: '2-digit', month: 'short' })} IST`).join('; ')}.` : 'Agents ran without any pause over 30 min.',
       '',
       ...groupedActions(actions.items),

@@ -7,7 +7,7 @@ import { financeSummary, catalogueCounts, trafficSummary, agentSummary, ownerAct
   cuelinksConfig, cuelinksPing, cuelinksCampaigns, cuelinksConvert, cuelinksTransactionsSince, markCuelinksIntegrated, CUELINKS_LINK_HOSTS,
   awinConfig, awinJoinedProgrammes, syncAwinProgrammes, awinFeedList, syncAwinFeeds, awinRecentTransactions,
   admitadConfig, admitadToken, admitadWebsite, admitadGrantedScopes, admitadConnectedProgrammes, syncAdmitadProgrammes, admitadActions,
-  SUPPLIERS, supplierItems, ensureSupplierFeed, type SupplierCode, shippingDryRun, withdrawWhatsappConsent, ownerOutboxStatus, ownerOutboxRows, auditEvidence } from '@gacp/db';
+  SUPPLIERS, supplierItems, ensureSupplierFeed, type SupplierCode, shippingDryRun, withdrawWhatsappConsent, ownerOutboxStatus, ownerOutboxRows, auditEvidence, agentEveningReport } from '@gacp/db';
 import { parseCommissionReport, flagsFromEnv, MODULE_FLAGS } from '@gacp/core';
 import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
@@ -459,6 +459,10 @@ export class AdminController {
   /** 23 Dec (owner's email audit): the outbox emails themselves, last `hours` (default 48), with bounce / opt-out flags. Read only. */
   @Get('owner-outbox/rows')
   async ownerOutboxList(@Query('hours') hours?: string) { return { rows: await ownerOutboxRows(this.db, Number(hours ?? 48)) }; }
+
+  /** Evening agent report (owner 24 Dec 2026): what each site agent did in the last 24 hours and its result, no-result agents first. Numbers only. */
+  @Get('agents/evening-report')
+  async agentsEveningReport() { return agentEveningReport(this.db); }
 
   /**
    * 24 Dec (a TEST quote request's confirmation never showed in info@): the confirmation emails the site created for
