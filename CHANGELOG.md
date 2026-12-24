@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — 24 Dec 2026 — Named sender in automatic emails (D22m)
+No migration.
+- Automatic buyer and supplier emails are now signed "Anurag Srivastava", with the team line from settings and "Phone: +91 91515 54418", both already public on /legal/contact. No job title. Volumes, caps and the bounce brake are unchanged.
+
 ## Unreleased — 24 Dec 2026 — Better terms for the first 100 affiliates (owner's choice on a card) (S18.1a)
 No migration.
 - The first 100 to join get better terms for 90 days from the day Admin confirmed their first post. The figures are set in Admin → Affiliates and kept in the database; until then everyone has the normal terms. Affiliates see theirs privately; public pages say only that the terms are better.

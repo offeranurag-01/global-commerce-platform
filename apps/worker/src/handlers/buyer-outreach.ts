@@ -25,7 +25,7 @@ import { runIsolated } from '../isolated.js';
 import { TESTING_DAILY, TESTING_SQL_RE, testingEmail, testingFamily, type TestingFamily } from './testing-stream.js';
 import { localServiceTender } from './open-tenders.js';
 import { domainAcceptsMail, sendRunsLeft, holdRamp, linearCap, mailboxRoom, rampHealthProblem, sentYesterday, streamHealth, THROTTLE, type LinearRamp, type RampHealth, type RampHold } from './ramp.js';
-import { acceptableContactEmail, dailyCap, type OutreachSettings } from './outreach.js';
+import { acceptableContactEmail, dailyCap, senderLines, type OutreachSettings } from './outreach.js';
 
 export interface BuyerOutreachSettings extends OutreachSettings {
   countries: string[];
@@ -102,7 +102,7 @@ export function composeBuyerOutreach(p: { name: string; audience?: string; needs
   // Owner 23 Dec: one line about free registration and the free business page in the emails we already send.
   // Owner 23 Dec 07:45 UTC: a WhatsApp chat link (they message us first; we never send WhatsApp to anyone who hasn't agreed).
   const wa = whatsappLink(WHATSAPP_BUY_TEXT);
-  const footer = `\n\nRegistering your business on BuySense is free and includes your own business page: ${site(env)}/supplier${wa ? `\n\nPrefer WhatsApp? Message us: ${wa}` : ''}\n\n--\n${s.signature}\nBuySense · info@buysense.online · ${host}\n${s.postalAddress}\n\nIf this isn't useful, reply "stop" or use this link and we won't write again: ${stop}`;
+  const footer = `\n\nRegistering your business on BuySense is free and includes your own business page: ${site(env)}/supplier${wa ? `\n\nPrefer WhatsApp? Message us: ${wa}` : ''}\n\n--\n${senderLines(s.signature)}\nBuySense · info@buysense.online · ${host}\n${s.postalAddress}\n\nIf this isn't useful, reply "stop" or use this link and we won't write again: ${stop}`;
   const rfqButton = `[[Send your request (free)|${site(env)}/rfq/new]]`;
   // D22l (credibility): only provable facts about us: the company, its CIN, DPIIT recognition and address. No invented people or numbers.
   const intro = `We found your company on your website. This is a one-off introduction from BuySense, run by Shashwatek Innovations Pvt Ltd (CIN ${COMPANY_CIN}), a DPIIT-recognised startup in Lucknow, India.`;
