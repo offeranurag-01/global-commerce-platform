@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — 24 Dec 2026 — Database idle gaps (Neon free plan)
+No migration. Nothing runs less often and no agent is paused.
+- The self-tick starts on the clock grid (20 s after each 5-minute mark), so the quarter-hour agents start together, not up to 5 minutes late and spread out.
+- Page-view counts are written 30 s after each quarter hour instead of every minute (PAGEVIEW_FLUSH_MINUTES, default 15), and at shutdown.
 ## Unreleased — 24 Dec 2026 — Creator applications listed, never counted as replies
 No migration.
 - A18: an email whose subject is "1 January Reel" (the owner's creator open call, until 28 Dec 6 PM IST) is listed in system_settings.creator_applications (sender, subject, date; never the text, each sender once) and is never logged as a buyer or supplier reply.
