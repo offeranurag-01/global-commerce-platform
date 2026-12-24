@@ -95,9 +95,18 @@ describe('admin directory (owner 18 Dec 2026)', () => {
     expect(ld.related.outreach[0]).toMatchObject({ subject: 'Hello', to_email: 'sales@maker.test', status: 'sent' });
     const rfq = (await request(http).get('/admin/directory/rfqs').set(auth)).body.rows[0];
     expect((await request(http).get(`/admin/directory/rfqs/${rfq.id}`).set(auth).expect(200)).body.record.company).toBe('Big Retail');
+    // 24 Dec: the request's confirmation email, as the mail log has it (sent, failed or skipped, with the error)
+    await db.query(`INSERT INTO email_log (kind, to_email, subject, status, error, related_id) VALUES ('request_confirm', 'buy@bigretail.test', 'Confirm your RFQ', 'failed', '550 mailbox unavailable', $1)`, [rfq.id]);
+    const det = (await request(http).get(`/admin/directory/rfqs/${rfq.id}`).set(auth).expect(200)).body;
+    expect(det.related.emails).toEqual([expect.objectContaining({ kind: 'request_confirm', status: 'failed', error: '550 mailbox unavailable' })]);
+    const conf = (await request(http).get('/admin/emails/confirmations?days=7').set(auth).expect(200)).body;
+    expect(conf.byStatus).toContainEqual({ kind: 'request_confirm', status: 'failed', n: 1 });
+    expect(conf.recent[0]).toMatchObject({ status: 'failed', request_kind: 'business', request_missing: false });
+    expect(conf.noEmail.map((r: { id: string }) => r.id)).not.toContain(rfq.id);
+    await request(http).get('/admin/emails/confirmations').expect(401);
     await request(http).get('/admin/directory/suppliers/not-a-uuid').set(auth).expect(400);
     await request(http).get('/admin/directory/suppliers/00000000-0000-0000-0000-000000000000').set(auth).expect(404);
-    expect((await db.query(`SELECT count(*)::int n FROM audit_logs WHERE action='directory_view'`)).rows[0].n).toBe(3);
+    expect((await db.query(`SELECT count(*)::int n FROM audit_logs WHERE action='directory_view'`)).rows[0].n).toBe(4);
   });
 
   it('CSV export escapes formulas and is audited', async () => {

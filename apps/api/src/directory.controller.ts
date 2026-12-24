@@ -336,6 +336,7 @@ export class DirectoryAdminController {
     const outreach = (col: string, v: unknown) => q(`SELECT direction, step, to_email, subject, left(body, 4000) body, status, campaign, coalesce(sent_at, created_at) at, created_by
       FROM outreach_log WHERE ${col}=$1 ORDER BY created_at DESC LIMIT 50`, [v]);
     const related: Record<string, unknown> = {};
+    const requestEmails = (v: unknown) => q(`SELECT kind, to_email, subject, status, error, provider_message_id, sent_at FROM email_log WHERE related_id=$1::text ORDER BY sent_at DESC LIMIT 20`, [v]);
     switch (type) {
       case 'customers': {
         related.orders = await q(`SELECT o.id, o.status, o.total::float total, o.currency_code, o.country_code, o.created_at, o.paid_at, o.shipped_at, o.delivered_at,
@@ -376,8 +377,11 @@ export class DirectoryAdminController {
           FROM rfq_quotes q JOIN supplier_accounts s ON s.id=q.supplier_id WHERE q.request_id=$1 ORDER BY q.created_at`, [id]);
         related.buysenseQuotes = await q(`SELECT q.status, p.title, q.quantity, q.unit_price::float unit_price, q.total::float total, q.margin::float margin, q.currency_code, q.created_at
           FROM business_quotes q JOIN products p ON p.id=q.product_id WHERE q.request_id=$1`, [id]);
+        related.emails = await requestEmails(id);
         break;
       }
+      // 24 Dec: was the confirmation (and later email) for this request created, sent or failed? Read from the mail log.
+      case 'ai_requests': related.emails = await requestEmails(id); break;
       case 'developers': related.usage = await q(`SELECT endpoint, sum(calls)::int calls, sum(errors)::int errors FROM api_usage_daily WHERE key_id=$1 AND day > current_date - 30 GROUP BY 1 ORDER BY 2 DESC`, [id]); break;
       default: break;
     }
