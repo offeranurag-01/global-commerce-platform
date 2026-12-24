@@ -1,5 +1,8 @@
 # Project status
 
+## 24 Dec 2026 — affiliate first steps (migration 0107)
+- Panel and Admin track link copied, first post, first real visitor and first sale separately; ready-made reels, posters and captions are in the panel (apps/web/public/affiliate-kit). Checked with test data in a local browser; no real affiliate has joined yet. Next: creator storefronts (migration 0108).
+
 ## 24 Dec 2026 — "Our products" instead of studio names (no migration)
 - Public pages, affiliate terms (2026-12-24d) and the affiliate email name no studio, maker or supplier. Admin keeps the internal names.
 

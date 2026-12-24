@@ -7,10 +7,14 @@ const day = (d: string) => new Date(d).toLocaleDateString('en-IN', { timeZone: '
 const LABEL: Record<string, string> = { waiting: 'in the 30-day wait', due: 'due to pay', paid: 'paid out', void: 'cancelled' };
 const cash = (n: number | null, c: string) => (n == null ? 'not set' : `${c} ${n.toFixed(2)}`);
 
+/** What this affiliate needs now: our check of their post first, then the next step they have not reached. */
+const nextStep = (a: Json) => a.status !== 'active' ? '' : a.first_post_url && !a.first_post_checked_at ? 'Check their post' : a.sales ? 'Has a sale' : a.real_visitors ? 'Needs a first sale' : a.first_post_url ? 'Needs a real visitor' : a.link_copied_at ? 'Needs a first post' : 'Has not copied a link';
+
 export function Affiliates() {
   const [d, setD] = useState<Json>(null); const [msg, setMsg] = useState(''); const [q, setQ] = useState(''); const [page, setPage] = useState(1); const [open, setOpen] = useState<Json>(null);
   const load = useCallback(() => { void fetch(`/api/admin/affiliates?q=${encodeURIComponent(q)}&page=${page}`, { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).then((x) => x && setD(x)).catch(() => {}); }, [q, page]);
   useEffect(load, [load]);
+  useEffect(() => { try { localStorage.setItem('bs_team', '1'); } catch { /* storage off */ } }, []); // our own clicks never count as real visitors
   const post = async (path: string, body: Json) => {
     const r = await fetch(`/api/admin/affiliates/${path}`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);
     const x = await r?.json().catch(() => null);
@@ -33,6 +37,10 @@ export function Affiliates() {
         ['To pay now', totals('commission', 'due'), 'the 30-day wait is over'], ['In the 30-day wait', totals('commission', 'waiting'), 'not payable yet'],
         ['Paid by you', totals('commission', 'paid'), `${d.payouts.length} ${d.payouts.length === 1 ? 'payment' : 'payments'}`], ['Suspended', d.counts.suspended, 'earn nothing new'],
       ] as [string, string | number, string][]).map(([k, v, note]) => <div key={k} className="rounded-lg border border-ink-100 p-3"><dt className="text-xs text-ink-600">{k}</dt><dd className="tabular mt-1 text-lg font-semibold">{v}<span className="block text-xs font-normal text-ink-600">{note}</span></dd></div>)}</dl>
+      <h4 className="mt-6 text-sm font-semibold">How far they got</h4>
+      <dl className="mt-2 grid grid-cols-2 gap-3 lg:grid-cols-5">{([['Joined', d.stages.joined, 'not removed'], ['Copied or shared a link', d.stages.copied, 'from their panel'], ['Published a post', d.stages.posted, `${d.stages.post_checked} checked by you`],
+        ['Got a real visitor', d.stages.real_visitor, 'who used the page'], ['Made a sale', d.stages.sale, 'the customer paid']] as [string, number, string][]).map(([k, v, note]) => <div key={k} className="rounded-lg border border-ink-100 p-3"><dt className="text-xs text-ink-600">{k}</dt><dd className="tabular mt-1 text-lg font-semibold">{v}<span className="block text-xs font-normal text-ink-600">{note}</span></dd></div>)}</dl>
+      <p className="mt-2 text-xs text-ink-600">Each stage is counted on its own. Stages other than sales are counted from the day this was added.</p>
       <p className="mt-2 text-xs text-ink-600">A click is one visit a day per browser from an affiliate link; known bots are left out.</p>
       {d.byDay.length > 0 && <p className="text-xs text-ink-600">Joined per day (IST): {d.byDay.map((x: Json) => `${x.day.slice(5)}: ${x.joined}`).join(' · ')}</p>}
 
@@ -44,14 +52,16 @@ export function Affiliates() {
           <thead><tr className="text-xs text-ink-600">{['Affiliate', 'Joined', 'Clicks', 'Last 7 days', 'Last click', 'Sales', 'Waiting', 'Due to pay', 'Paid out', ''].map((h, i) => <th key={i} className="py-1 pr-3 font-semibold">{h || <span className="sr-only">Open</span>}</th>)}</tr></thead>
           <tbody>{d.accounts.map((a: Json) => (<Fragment key={a.id}>
             <tr className="border-t border-ink-100 align-top">
-              <td className="py-2 pr-3"><b>{a.name}</b>{a.status !== 'active' ? <span className="text-danger"> {a.status}</span> : null}<span className="block text-xs text-ink-600">{a.email}</span><span className="block text-xs text-ink-600">{a.code} · {a.country_code ?? 'country not given'}</span></td>
-              <td className="py-2 pr-3">{day(a.created_at)}</td><td className="tabular py-2 pr-3">{a.visits}</td><td className="tabular py-2 pr-3">{a.visits_7d}</td><td className="py-2 pr-3">{a.last_visit ? day(a.last_visit) : 'none'}</td><td className="tabular py-2 pr-3">{a.sales}</td>
+              <td className="py-2 pr-3"><b>{a.name}</b>{a.status !== 'active' ? <span className="text-danger"> {a.status}</span> : null}<span className="block text-xs text-ink-600">{a.email}</span><span className="block text-xs text-ink-600">{a.code} · {a.country_code ?? 'country not given'}</span>{nextStep(a) && <span className="block text-xs font-semibold">{nextStep(a)}</span>}</td>
+              <td className="py-2 pr-3">{day(a.created_at)}</td><td className="tabular py-2 pr-3">{a.visits}<span className="block text-xs text-ink-600">{a.real_visitors} real</span></td><td className="tabular py-2 pr-3">{a.visits_7d}</td><td className="py-2 pr-3">{a.last_visit ? day(a.last_visit) : 'none'}</td><td className="tabular py-2 pr-3">{a.sales}</td>
               {['waiting', 'due', 'paid'].map((k) => <td key={k} className="tabular py-2 pr-3">{a.money.filter((m: Json) => m[k] > 0).map((m: Json) => cash(m[k], m.currency)).join(', ') || '0'}</td>)}
               <td className="py-2"><button className="btn-ghost" aria-expanded={open?.id === a.id} onClick={() => void show(a.id)}>{open?.id === a.id ? 'Close' : 'Details'}</button></td>
             </tr>
             {open?.id === a.id && <tr><td colSpan={10} className="space-y-2 bg-ink-50 p-3">
               <p>{open.email} · {a.has_login ? 'has a password login' : 'no password yet, uses the private email link'} · promotes on: {open.channel ?? 'not given'} · accepted terms {open.terms_version} on {day(open.terms_accepted_at)}{open.status_note ? ` · note: ${open.status_note}` : ''}</p>
-              <p><b>Clicks per day (IST, last 30 days):</b> {open.visitDays.length ? open.visitDays.map((v: Json) => `${v.day.slice(5)}: ${v.visits}`).join(' · ') : 'none'}</p>
+              <p><b>Link copied:</b> {open.link_copied_at ? day(open.link_copied_at) : 'not yet'} · <b>First post:</b> {open.first_post_url ? <><a className="break-all underline" href={open.first_post_url} target="_blank" rel="noopener noreferrer nofollow">{open.first_post_url}</a> given on {day(open.first_post_at)}{open.first_post_checked_at ? `, checked on ${day(open.first_post_checked_at)}` : ''}</> : 'none given yet'}</p>
+              {open.first_post_url && !open.first_post_checked_at && <div className="flex flex-wrap gap-2"><button className="btn-ghost" onClick={() => void post(`${a.id}/first-post`, { url: open.first_post_url, live: true })}>I saw this post, it is live</button><button className="btn-ghost" onClick={() => void post(`${a.id}/first-post`, { url: open.first_post_url, live: false })}>The link does not work, clear it</button></div>}
+              <p><b>Clicks per day (IST, last 30 days):</b> {open.visitDays.length ? open.visitDays.map((v: Json) => `${v.day.slice(5)}: ${v.visits} (${v.qualified} real)`).join(' · ') : 'none'}</p>
               <div><b>Sales and payouts</b>{!open.sales.length ? <p>None yet.</p> : <ul>{open.sales.map((s: Json, i: number) => <li key={i}>{day(s.received_at)} · {s.item} · sale {cash(s.sale, s.currency)} · commission {cash(s.commission, s.currency)} · {s.status === 'waiting' ? `payable from ${day(s.due_on)}` : LABEL[s.status]}{s.paid_at ? ` on ${day(s.paid_at)}, ref ${s.payout_reference}` : ''}{s.note ? ` · ${s.note}` : ''}</li>)}</ul>}</div>
               {a.status === 'removed' ? <p><b>Removed.</b> Their link no longer counts or earns. Sales already recorded stay, and what is due can still be paid.</p> : <div className="flex flex-wrap gap-2">
               <button className="btn-ghost" onClick={() => void post(`${a.id}/${a.status === 'active' ? 'suspend' : 'activate'}`, {})}>{a.status === 'active' ? 'Pause (suspend) this affiliate' : 'Activate this affiliate'}</button>

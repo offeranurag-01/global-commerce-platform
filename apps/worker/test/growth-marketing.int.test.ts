@@ -27,6 +27,7 @@ beforeAll(async () => {
   db = new pg.Pool({ connectionString: DB });
   await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await migrate(db); await seed(db);
+  await db.query('DELETE FROM social_posts'); // migrations queue the owner's real posts for fixed dates; once due, they would be published here too
   setMarketingFetchForTests(fakeFetch);
   setMailTransportForTests(() => ({ sendMail: async () => ({ messageId: `m${Math.random()}` }), verify: async () => true }));
   const cat = (await db.query(`SELECT id FROM categories WHERE parent_id IS NULL LIMIT 1`)).rows[0].id;

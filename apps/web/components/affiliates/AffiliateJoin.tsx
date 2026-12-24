@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { AFFILIATE_TERMS, WORLD_COUNTRIES } from '@gacp/core';
 import { Icon } from '@/components/ui/Icon';
 import { formFetch } from '@/lib/form-errors';
+import { rememberOwnCode, sendProgress } from './AffiliateSteps';
 import { AffiliateLinks, type AffiliateEarnings, type AffiliateProduct } from './AffiliateLinks';
 
 /** Free affiliate sign-up (POST /api/affiliates): the code, links and commission details appear at once and are emailed too. */
@@ -28,7 +29,7 @@ export function AffiliateJoin({ products, country }: { products: AffiliateProduc
             name: s('name'), email: s('email'), country: s('country'), channel: s('channel'), acceptTerms: f.get('accept') === 'on', termsVersion: AFFILIATE_TERMS.version, hp: s('hp') }) });
           const d = await res.json().catch(() => null);
           if (res.ok) {
-            setJoined(d); setState('ok');
+            setJoined(d); setState('ok'); if (d?.code) rememberOwnCode(d.code);
             if (d?.token) void fetch('/api/affiliates/me', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: d.token }) }).then((r) => (r.ok ? r.json() : null)).then((m) => m && setMine(m)).catch(() => {});
           } else { setState('err'); setMsg(d?.message ?? 'Please check the form and try again.'); }
         }}>
@@ -46,7 +47,7 @@ export function AffiliateJoin({ products, country }: { products: AffiliateProduc
           {state === 'err' && <p role="alert" className="text-sm text-danger">{msg}</p>}
         </form>
       )}
-      <AffiliateLinks code={joined?.code ?? null} products={mine?.products ?? products} country={mine?.country ?? country} mine={mine} />
+      <AffiliateLinks code={joined?.code ?? null} products={mine?.products ?? products} country={mine?.country ?? country} mine={mine} onShare={joined?.token ? () => void sendProgress({ copied: true }, joined.token ?? null) : undefined} />
     </div>
   );
 }

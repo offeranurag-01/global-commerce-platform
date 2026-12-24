@@ -11,32 +11,32 @@ const money = (n: number, c: string) => new Intl.NumberFormat(c === 'INR' ? 'en-
 
 const share = (price: number, rate: number) => money(Math.floor(price * rate * 100 + 1e-6) / 100, 'INR');
 
-function ShareButtons({ name, url }: { name: string; url: string }) {
+export function ShareButtons({ name, url, onShare }: { name: string; url: string; onShare?: () => void }) {
   const [copied, setCopied] = useState(false);
   return (
     <span className="flex flex-wrap gap-2">
-      <button type="button" className="btn-ghost" onClick={() => { void navigator.clipboard?.writeText(url).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); }).catch(() => window.prompt('Copy this link', url)); }}>{copied ? 'Copied' : 'Copy link'}</button>
+      <button type="button" className="btn-ghost" onClick={() => { onShare?.(); void navigator.clipboard?.writeText(url).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); }).catch(() => window.prompt('Copy this link', url)); }}>{copied ? 'Copied' : 'Copy link'}</button>
       {/* The shared text always carries the disclosure the affiliate terms ask for. */}
-      <a className="btn-ghost" target="_blank" rel="noopener noreferrer" href={`https://wa.me/?text=${encodeURIComponent(`${name}: ${url}\n(Affiliate link: I may earn a commission if you buy.)`)}`}>Share on WhatsApp</a>
+      <a className="btn-ghost" target="_blank" rel="noopener noreferrer" onClick={() => onShare?.()} href={`https://wa.me/?text=${encodeURIComponent(`${name}: ${url}\n(Affiliate link: I may earn a commission if you buy.)`)}`}>Share on WhatsApp</a>
     </span>
   );
 }
 
 /** Items an affiliate can promote. With a code each has its own link, and with their private details, what one sale would earn. */
-export function AffiliateLinks({ code, products, country, mine = null }: { code: string | null; products: AffiliateProduct[]; country: string; mine?: AffiliateEarnings | null }) {
+export function AffiliateLinks({ code, products, country, mine = null, onShare }: { code: string | null; products: AffiliateProduct[]; country: string; mine?: AffiliateEarnings | null; onShare?: () => void }) {
   const [q, setQ] = useState(''); const [shown, setShown] = useState(12);
   const hits = useMemo(() => { const w = q.toLowerCase().split(/\s+/).filter(Boolean); return products.filter((p) => w.every((x) => p.title.toLowerCase().includes(x))); }, [q, products]);
   const row = (key: string, name: string, price: string, earn: string | null, path: string) => (
     <li key={key} className="flex flex-wrap items-center justify-between gap-3 border-t border-line py-3 text-sm">
       <span className="min-w-0 flex-1 basis-60"><a href={path} className="font-semibold text-ink-900 hover:underline">{name}</a><span className="block text-ink-600">{price}{earn && <> · you earn about <strong>{earn}</strong></>}</span></span>
-      {code && <ShareButtons name={name} url={affiliateLink(SITE, path, code)} />}
+      {code && <ShareButtons name={name} url={affiliateLink(SITE, path, code)} onShare={onShare} />}
     </li>
   );
   return (
     <div className="space-y-8">
       {code && <section className="card"><h2 className="text-lg">Your main link</h2>
         <p className="mt-1 break-all font-mono text-sm">{affiliateLink(SITE, '/', code)}</p>
-        <div className="mt-3"><ShareButtons name="BuySense" url={affiliateLink(SITE, '/', code)} /></div>
+        <div className="mt-3"><ShareButtons name="BuySense" url={affiliateLink(SITE, '/', code)} onShare={onShare} /></div>
         <p className="mt-3 text-sm text-ink-600">You can also add <code>?aff={code}</code> to the end of any page address on our site.</p></section>}
       {mine && <section className="card"><h2 className="text-lg">What you earn</h2>
         <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-ink-700">{mine.rates.map((r) => <li key={r}>{r}</li>)}</ul>
