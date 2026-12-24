@@ -202,6 +202,18 @@ export function provenShare(provenToday: number, generalToday: number, freshQuot
 /** 23 Dec: the most first emails one country may get in a day: a quarter of the day's cap (at least 5). */
 export function countryDailyMax(cap: number): number { return Math.max(5, Math.ceil(cap * 0.25)); }
 
+/** D22k (24 Dec report: 328 "asked now" leads waiting, 50 sent, general 0 replies of 556): leads that posted a requirement or
+ *  won a contract may take up to half of the day's cap in one country, so a country with many open tenders is not stopped at a quarter. */
+export function provenCountryDailyMax(cap: number): number { return Math.max(5, Math.ceil(cap * 0.5)); }
+
+/** D22k bounce guard, re-checked on every run from the last 7 days: general first emails halve above 3% bounces and pause
+ *  above 5%; below 3% they are back in full. Proven leads, follow-ups and replies are not cut. Fewer than minSample = no change. */
+export function generalBounceFactor(h: { sent: number; bounces: number }, minSample = 50): { factor: number; rate: number | null } {
+  if (h.sent < minSample) return { factor: 1, rate: null };
+  const rate = h.bounces / h.sent;
+  return { factor: rate > 0.05 ? 0 : rate > 0.03 ? 0.5 : 1, rate: Math.round(rate * 1000) / 10 };
+}
+
 /** Alternate two lists (proven, general, proven, ...) so a stop part-way through a run never starves one half. */
 export function interleave<T>(a: T[], b: T[]): T[] { const out: T[] = []; for (let i = 0; i < Math.max(a.length, b.length); i++) { if (i < a.length) out.push(a[i]!); if (i < b.length) out.push(b[i]!); } return out; }
 
@@ -346,22 +358,24 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean; d
   // Owner 22 Dec (no testing enquiries yet): up to TESTING_DAILY first emails a day about testing, inside the same cap.
   const testingSent = Number((await ctx.db.query(`SELECT count(*) n FROM outreach_log WHERE campaign='testing' AND direction='out' AND status='sent' AND step=0 AND sent_at > now() - interval '24 hours'`)).rows[0].n);
   let testingRoom = testingSent < TESTING_DAILY;
-  // Owner 23 Dec 04:45 UTC: half of the day's first emails to leads with proof of need (asked now, or won a contract), half to
-  // general companies ("some general information may get us a deal sometime"). Proof slots nobody can fill go to general,
-  // so no sending is lost; countries keep taking turns inside each half.
+  // Owner 23 Dec 04:45 UTC: general companies still get emails ("some general information may get us a deal sometime"):
+  // every slot proven leads can't fill goes to general, so no sending is lost; countries keep taking turns.
   const freshQuota = Math.max(0, quota - follow.length);
-  const firstToday = (await ctx.db.query(`SELECT count(*) FILTER (WHERE p.need_level <> 'general')::int proven, count(*) FILTER (WHERE p.need_level = 'general')::int general
-      FROM outreach_log l JOIN buyer_prospects p ON p.id=l.buyer_prospect_id WHERE l.direction='out' AND l.status='sent' AND l.step=0 AND l.sent_at >= date_trunc('day', now())`)).rows[0];
-  const provenRoom = provenShare(Number(firstToday.proven), Number(firstToday.general), freshQuota);
+  // D22k (owner's card needed): leads with proof of need come FIRST and may take every slot; general companies get what is left.
+  // Replaces the 23 Dec 50/50 split (general: 0 replies from 556; asked now: 2 of 50).
+  const provenRoom = freshQuota;
   // 23 Dec live check: 85% of 22 Dec's buyer emails went to the US (3,740 of 4,385 leads are US SAM.gov companies, and the
   // partner and testing turns ran ahead of the country turns). No country gets more than a quarter of the day's first emails.
   const countryMax = countryDailyMax(cap);
   const byCountry = new Map<string, number>((await ctx.db.query(`SELECT p.country_code, count(*)::int n FROM outreach_log l JOIN buyer_prospects p ON p.id=l.buyer_prospect_id
       WHERE l.direction='out' AND l.status='sent' AND l.step=0 AND l.sent_at >= date_trunc('day', now()) GROUP BY 1`)).rows.map((r) => [String(r.country_code), Number(r.n)]));
-  const spread = (rows: any[], n: number) => { const out: any[] = []; for (const r of rows) { if (out.length >= n) break; const k = String(r.country_code); const c = byCountry.get(k) ?? 0; if (c >= countryMax) continue; byCountry.set(k, c + 1); out.push(r); } return out; };
-  const full = () => [...byCountry].filter(([, n]) => n >= countryMax).map(([k]) => k);
-  const proven = provenRoom ? spread((await ctx.db.query(freshSql, [provenRoom * 4, s.countries, campaignKeys, partnerRoom, testingRoom, TESTING_SQL_RE, true, full()])).rows, provenRoom) : [];
-  const general = spread((await ctx.db.query(freshSql, [(freshQuota - proven.length) * 4, s.countries, campaignKeys, partnerRoom, testingRoom, TESTING_SQL_RE, false, full()])).rows, freshQuota - proven.length);
+  const provenMax = provenCountryDailyMax(cap);
+  const spread = (rows: any[], n: number, max = countryMax) => { const out: any[] = []; for (const r of rows) { if (out.length >= n) break; const k = String(r.country_code); const c = byCountry.get(k) ?? 0; if (c >= max) continue; byCountry.set(k, c + 1); out.push(r); } return out; };
+  const full = (max = countryMax) => [...byCountry].filter(([, n]) => n >= max).map(([k]) => k);
+  const proven = provenRoom ? spread((await ctx.db.query(freshSql, [provenRoom * 4, s.countries, campaignKeys, partnerRoom, testingRoom, TESTING_SQL_RE, true, full(provenMax)])).rows, provenRoom, provenMax) : [];
+  const bounceGuard = s.health ? generalBounceFactor(await streamHealth(ctx, 'buyer'), s.health.minSample) : { factor: 1, rate: null };
+  const generalRoom = Math.floor((freshQuota - proven.length) * bounceGuard.factor);
+  const general = generalRoom > 0 ? spread((await ctx.db.query(freshSql, [generalRoom * 4, s.countries, campaignKeys, partnerRoom, testingRoom, TESTING_SQL_RE, false, full()])).rows, generalRoom) : [];
   let fresh = interleave(proven, general);
   let sent = 0, failed = 0, noMx = 0, excluded = 0, heldFollowUps = 0;
   for (const p of [...follow, ...fresh.filter(withinRestart)].slice(0, quota)) {
@@ -419,7 +433,7 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean; d
   // Free first (owner 17 Dec 17:49 UTC): open company data + each company's own contact page, no AI cost. 21 Dec: the crawler
   // runs on EVERY run (it used to wait for the AI discovery gate, so 30,000 queued companies got ~40 crawls in 3 days).
   // Owner 22 Dec: companies that just won a public goods or works contract (known, current need) come before registry companies.
-  if (!discover) return { cap, sentToday: sentToday + sent, sent, failed, followUps: follow.length, heldFollowUps, holidayHeld, newProspects: fresh.length, provenFirst: proven.length, generalFirst: general.length, skippedNoMailDomain: noMx, skippedExcludedTrade: excluded };
+  if (!discover) return { cap, sentToday: sentToday + sent, sent, failed, followUps: follow.length, heldFollowUps, holidayHeld, newProspects: fresh.length, provenFirst: proven.length, generalFirst: general.length, generalBounceGuard: bounceGuard, skippedNoMailDomain: noMx, skippedExcludedTrade: excluded };
   // 23 Dec: Admin can pause only the crawling/downloading part (it runs inside the website process); emails above keep going.
   if (await crawlPaused(ctx.db as never)) return { cap, sentToday: sentToday + sent, sent, failed, followUps: follow.length, crawlPaused: true };
   // 23 Dec: posted buyer requirements (open tenders) from open-licence sources become "asked now" leads.
@@ -452,7 +466,7 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean; d
     }
   }
 
-  return { cap, sentToday: sentToday + sent, sent, failed, partnerFirstEmails24h: partnerSent, followUps: follow.length, newProspects: fresh.length, provenFirst: proven.length, generalFirst: general.length, skippedNoMailDomain: noMx, skippedExcludedTrade: excluded, discovered, crawl: crawlStats, awards, winners, tenders, tenderLeads, ...(discoveryError ? { discoveryError } : {}) };
+  return { cap, sentToday: sentToday + sent, sent, failed, partnerFirstEmails24h: partnerSent, followUps: follow.length, newProspects: fresh.length, provenFirst: proven.length, generalFirst: general.length, generalBounceGuard: bounceGuard, skippedNoMailDomain: noMx, skippedExcludedTrade: excluded, discovered, crawl: crawlStats, awards, winners, tenders, tenderLeads, ...(discoveryError ? { discoveryError } : {}) };
 }
 
 /**

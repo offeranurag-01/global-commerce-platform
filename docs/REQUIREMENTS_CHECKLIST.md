@@ -675,6 +675,7 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 - [x] D22h New-supplier welcome email: "buyer requests" only when real; public-source companies labelled as such; whole-word matching without broad words. Evidence: TEST_RESULTS 23 Dec D22h.
 - [x] D22i Buyer email audit fixes before follow-ups (testing to makers only, arms names, local-service tenders, follow-up hold). Evidence: TEST_RESULTS.md 23 Dec D22i.
 - [x] D22j Holiday sending calendar (US from 2 Jan with slow restart; others skip public holidays only). Evidence: TEST_RESULTS.md 23 Dec D22j.
+- [x] D22k Proven leads first, general bounce guard (3% halve / 5% pause), quick opt-outs apart, held countries crawled last. Evidence: TEST_RESULTS.md 24 Dec D22k (tests; live not yet verified).
 - [x] D22d Posted buyer requirements: open tenders (UK Contracts Finder + 26 open-licence OCP registry publications) become "asked now" leads with an honest tender email. Evidence: worker open-tenders (4 tests); registry live counts pending deploy.
 - [x] D21y Free sources first: PAID_AI_SEARCH fallback/off/on, routine paid search off, free contact and winner lookups, buyer replies matched to collected companies, paid only as fallback — 0.12.37, apps/worker/test/reply-supplier-search.int.test.ts, contract-awards.int.test.ts, ai.int.test.ts
 - [x] D21x Country agents: free Wikidata search of every country daily, A20 5 countries per search, Admin by country — 0.12.36, migration 0081, apps/worker/test/wikidata-worldwide.int.test.ts

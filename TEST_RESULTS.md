@@ -1,5 +1,10 @@
 # Test results
 
+## 24 Dec 2026 — Buyer emails follow the evidence (D22k)
+- apps/worker/test/d22k-proven-first.int.test.ts 5/5: guard halves general first emails at 4% bounces and pauses them at 6% (proven leads still go); asked-now leads take 12 of 24 slots in one country, general goes to another country; opt-outs within 2 minutes counted apart; while the US is held a working country is crawled before US companies and refills read 6 pages instead of 3.
+- apps/worker/test/buyer-need-split.int.test.ts updated: proven first (4 of 6), general the rest.
+- Worker 298/298, core 125/125. Live effect not yet verified: check A37's provenFirst, generalFirst and generalBounceGuard after deploy.
+
 ## 23 Dec 2026 — Holiday sending calendar (D22j)
 - packages/core/test/business-holidays.test.ts 4/4 and apps/worker/test/holiday-calendar.int.test.ts 1/1: US held 22 Dec-1 Jan, 20 US on 2 Jan; GB only public holidays (Boxing Day substitute 28 Dec) and season weekends; IN/Gulf/SE Asia unaffected.
 - Worker 282/282, core 122/122.

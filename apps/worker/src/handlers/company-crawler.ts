@@ -11,7 +11,7 @@
  */
 import { naicsTitle, plainCategories } from './naics.js';
 import { promises as dns } from 'node:dns';
-import { OUTREACH_COLLECT_COUNTRIES, OUTREACH_EMAIL_COUNTRIES, OUTREACH_NEVER, canCollectCountry, excludedTrade } from '@gacp/core';
+import { OUTREACH_COLLECT_COUNTRIES, OUTREACH_EMAIL_COUNTRIES, OUTREACH_NEVER, canCollectCountry, excludedTrade, workingCountries, closedCountries } from '@gacp/core';
 import type { AgentContext } from '../context.js';
 import { acceptableContactEmail } from './outreach.js';
 
@@ -251,7 +251,11 @@ export async function ensureCountryAgents(db: AgentContext['db']): Promise<void>
  * next Wikidata page (owner 22 Dec 16:09 UTC: every country every day). With 3 pages at :20 and 2 at :05/:35/:50 that is ~216
  * country turns a day for 194 Wikidata countries. Wikidata rules: one query at a time, spaced, Retry-After honoured.
  */
-export async function refillCandidates(ctx: AgentContext, minQueued = WIKIDATA_MIN_QUEUED, pages = 3): Promise<{ added: number; country?: string; countries?: string[]; waiting?: string }> {
+/** D22k: while a country is on a holiday hold (US until 2 Jan), the worldwide queue runs dry each day and the held country's
+ *  companies fill the crawl, so each refill reads twice as many Wikidata pages (still one query at a time, spaced, with backoff). */
+export function refillPages(base: number, now: Date): number { return closedCountries(OUTREACH_EMAIL_COUNTRIES, now).length ? base * 2 : base; }
+
+export async function refillCandidates(ctx: AgentContext, minQueued = WIKIDATA_MIN_QUEUED, basePages = 3): Promise<{ added: number; country?: string; countries?: string[]; waiting?: string }> {
   // Only Wikidata's own queue counts here, so a big monthly SAM.gov import never stops the worldwide refill.
   let added = 0; const countries: string[] = [];
   const st0 = ((await ctx.getState<WdState>()) ?? {}) as WdState;
@@ -259,6 +263,7 @@ export async function refillCandidates(ctx: AgentContext, minQueued = WIKIDATA_M
   await ensureCountryAgents(ctx.db);
   // A country whose pages are all read starts again after 30 days (new companies appear).
   await ctx.db.query(`UPDATE country_agents SET wd_offset=0, wd_done_at=NULL WHERE wd_done_at < $1::timestamptz - interval '30 days'`, [ctx.now]);
+  const pages = refillPages(basePages, ctx.now);
   for (let i = 0; i < pages; i++) {
     const queued = Number((await ctx.db.query(`SELECT count(*) n FROM company_candidates WHERE status='queued' AND source='wikidata'`)).rows[0].n);
     if (queued >= minQueued) break;
@@ -334,12 +339,14 @@ export async function crawlCandidates(ctx: AgentContext, maxCompanies = Number(p
   const started = Date.now(); let crawled = 0, found = 0, buyers = 0, suppliers = 0, partners = 0;
   // 22 Dec (owner: not 2-3 countries): every country takes turns, buyers and suppliers alike, so the 25,000 queued US
   // (SAM.gov) companies no longer fill each run. Countries we may email come before collect-only ones (EU, opt-in markets).
+  // D22k (23 Dec report: 82% of the search was US while US emails wait until 2 Jan): countries on a holiday hold come after
+  // the working ones, so their companies are crawled only when nothing else is queued.
   const rows = (await ctx.db.query(`SELECT * FROM (SELECT c.*, row_number() OVER (PARTITION BY c.country_code, c.role
         ORDER BY (coalesce(c.segment, 'general manufacturing') <> 'general manufacturing') DESC, c.created_at) turn
       FROM company_candidates c WHERE c.status='queued' AND (c.checked_at IS NULL OR c.checked_at < now() - interval '2 hours')
       AND NOT (coalesce(c.country_code, '') = ANY($3))
       AND NOT EXISTS (SELECT 1 FROM buyer_prospects b WHERE b.host=c.host) AND NOT EXISTS (SELECT 1 FROM partner_prospects p WHERE p.host=c.host)) q
-    ORDER BY (country_code = ANY($2)) DESC, turn, (role = 'buyer') DESC, source LIMIT $1`, [maxCompanies, OUTREACH_EMAIL_COUNTRIES, Object.keys(OUTREACH_NEVER)])).rows;
+    ORDER BY (country_code = ANY($4)) DESC, (country_code = ANY($2)) DESC, turn, (role = 'buyer') DESC, source LIMIT $1`, [maxCompanies, OUTREACH_EMAIL_COUNTRIES, Object.keys(OUTREACH_NEVER), workingCountries(OUTREACH_EMAIL_COUNTRIES, ctx.now)])).rows;
   // 21 Dec: one site at a time managed ~15 companies a run; several sites in parallel (each still 1 page a second, robots.txt
   // respected) gets through ~100 a run. Each site is still crawled by one worker only.
   let next = 0;

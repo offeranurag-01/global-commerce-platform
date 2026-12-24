@@ -5,6 +5,12 @@ Migration 0094: the launch post for the Facebook Page and Instagram, approved an
 - After Christmas ends (26 Dec 08:00 UTC) the top bar says "Tell us one thing your business needs to buy. We search free →" and links to /rfq/new (utm_campaign=launch-100), instead of "New Year 2027 picks".
 - Launch picture served at /launch/launch-1080x1350.png (for LinkedIn) and /launch/launch-100-1080x1350.jpg (JPEG for Instagram).
 
+## Unreleased — 24 Dec 2026 — D22k buyer emails follow the evidence (coordinator on the 23 Dec report)
+No migration.
+- "Asked now" and "won a contract" leads now come FIRST for automatic first emails and may take every slot; general companies get what is left. This replaces the 23 Dec 50/50 split (owner's card needed). In one country these leads may take up to half the day's cap (general stays at a quarter): 50 of 328 waiting asked-now leads were sent on 23 Dec, almost exactly the 51 per-country limit.
+- Bounce guard, re-checked on every run over the last 7 days: general first emails are halved above 3% bounces and paused above 5%, and back to full below 3%. Proven leads, follow-ups and replies are not cut. A37's result shows `generalBounceGuard`.
+- The daily report's campaign line separates link opt-outs that came within 2 minutes of our email (likely company link scanners) from the rest. They stay suppressed either way.
+- Crawler: countries on a holiday hold (US until 2 Jan) are crawled after the working countries, and each Wikidata refill reads twice the pages while a hold is on (23 Dec: 82% of the search was US).
 ## Unreleased — 24 Dec 2026 — Daily report fixes (owner: "Check" on the 23 Dec report)
 Migration 0093: seeds the Admin market list `demand_focus` with the owner's 23 Dec list (rice, spices, fresh vegetables and fruit, FMCG packaged food, halal buffalo meat, hair care, beauty, ayurvedic wellness, machinery, steel, cotton/textiles, pharma, plastics/packaging, paper, moringa/vegetable powders) only if none is set; `business_targets.monthly_revenue_usd` = 0 (December $5,000 target closed); new `gmv_target_2027_01` = 300,000.
 - `demandTopics(db, limit, scope)`: scope 'business' (A20, A37, A05, A30, the TEAM CHAIN report line) takes only business RFQs, products named in buyers' replies and the market list. Shop searches, find-it requests, CJ gaps and A63 trend keywords stay in scope 'all' (A25 guides, A20 shop turn). In both, our own side (BuySense, our suppliers and registered supplier companies, Matest Labs) is never a demand topic.
