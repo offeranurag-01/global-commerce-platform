@@ -65,7 +65,7 @@ export default async function Home() {
 
       {/* 3. The five divisions, above the product listings */}
       <section className="container-page section pb-0">
-        <SectionHead eyebrow="Five ways to buy" title={`The ${BRAND} platform`} lead="Each part is labelled honestly: Live works today, Beta works and is still improving, In development is being built." />
+        <SectionHead eyebrow="Five ways to buy" title={`The ${BRAND} platform`} lead="Each part is labelled honestly: Live works today, In development is being built." />
         <div className="mt-6"><DivisionsGrid /></div>
       </section>
 

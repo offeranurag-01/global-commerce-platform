@@ -70,7 +70,7 @@ export const DIVISIONS: Division[] = [
   {
     code: 'api', name: 'BuySense API', short: 'API', href: '/developers', audience: 'Apps, marketplaces and AI agents', status: 'beta',
     tagline: 'Purchasing infrastructure for other applications and AI agents: search, price comparison, quote analysis and RFQs, as a REST API and an MCP server.',
-    revenue: 'Usage-based API fees later. The beta is free: 1,000 calls a day per key.',
+    revenue: 'Usage-based API fees later. Free for now: 1,000 calls a day per key.',
     features: [
       { key: 'search', name: 'Product search and price comparison API', text: 'Real offers from approved stores, with prices and when they were checked. Ranked by relevance and price, never by commission.', status: 'beta', href: '/developers/docs' },
       { key: 'quotes', name: 'Quotation analysis API', text: 'Send supplier quotes, get a total-cost comparison.', status: 'beta', capability: 12, href: '/developers/docs' },

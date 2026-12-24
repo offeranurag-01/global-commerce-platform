@@ -15,7 +15,7 @@ export function ApiKeys() {
   useEffect(() => { void load(); }, [load]);
 
   if (signedOut) return (
-    <div className="card space-y-3"><p className="text-sm text-ink-600">Sign in with a BuySense account to create API keys. It's free during the beta.</p>
+    <div className="card space-y-3"><p className="text-sm text-ink-600">Sign in with a BuySense account to create API keys. It's free for now.</p>
       <div className="flex gap-2"><Link href="/account/login?next=/developers/keys" className="btn-primary">Sign in</Link>
         <Link href="/account/signup?next=/developers/keys" className="btn-ghost">Create an account</Link></div></div>
   );
@@ -51,7 +51,7 @@ export function ApiKeys() {
             </tr>))}</tbody>
         </table></div>
       )}
-      <p className="text-xs text-ink-500">Free beta: {keys[0]?.daily_limit ?? 1000} calls a day and {keys[0]?.per_minute ?? 60} a minute per key, up to 3 active keys. See the <Link href="/developers/docs" className="underline">API and MCP docs</Link>.</p>
+      <p className="text-xs text-ink-500">Free: {keys[0]?.daily_limit ?? 1000} calls a day and {keys[0]?.per_minute ?? 60} a minute per key, up to 3 active keys. See the <Link href="/developers/docs" className="underline">API and MCP docs</Link>.</p>
     </div>
   );
 }
