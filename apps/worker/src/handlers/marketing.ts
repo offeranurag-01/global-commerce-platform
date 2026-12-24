@@ -18,6 +18,17 @@ import { demandTopics } from './demand-topics.js';
 export { marketOfTheDay } from './signals.js';
 
 const site = (ctx: AgentContext) => (ctx.env.SITE_URL ?? 'https://buysense.online').replace(/\/$/, '');
+/**
+ * Instagram captions can't hold clickable links, so the post's link is shown as text. 24 Dec 2026 (traffic thread): it used to
+ * show only the home page, which dropped the campaign tag (utm_campaign), so campaign visits could not be counted. Now the
+ * caption shows the post's own page and tags, without "https://", and falls back to the home page for links elsewhere.
+ */
+export function instagramLinkText(link: string | undefined, home: string): string {
+  if (!link) return home.replace(/^https?:\/\//, '');
+  try { const u = new URL(link); const h = new URL(home);
+    if (u.hostname !== h.hostname) return home.replace(/^https?:\/\//, '');
+    return `${u.hostname}${u.pathname === '/' ? '' : u.pathname}${u.search}`; } catch { return home.replace(/^https?:\/\//, ''); }
+}
 const day = (d: Date) => d.toISOString().slice(0, 10);
 /**
  * Meta blocks API access when Facebook puts the developer account through a checkpoint ("Account confirmation needed",
@@ -381,12 +392,12 @@ async function publishApproved(ctx: AgentContext, platforms: string[]) {
         if (c.videoUrl && platform === 'facebook') id = await publishFacebookVideo(ctx.env, { description: c.text, videoUrl: c.videoUrl });
         else if (c.videoUrl && platform === 'instagram') {
           // Reels are processed by Meta first: start once, then publish on a later run when ready.
-          const container = c.igContainer ?? await startInstagramReel(ctx.env, { caption: `${c.text.replace(c.link, '')}\nLink: ${site(ctx)}`, videoUrl: c.videoUrl });
+          const container = c.igContainer ?? await startInstagramReel(ctx.env, { caption: `${c.text.replace(c.link, '')}\nLink: ${instagramLinkText(c.link, site(ctx))}`, videoUrl: c.videoUrl });
           if (!c.igContainer) await ctx.db.query(`UPDATE social_posts SET content = content || $2::jsonb WHERE id=$1`, [r.id, JSON.stringify({ igContainer: container })]);
           id = await finishInstagramReel(ctx.env, container);
           if (!id) { out.skipped!++; await ctx.enqueueTask('A33', 'run_now', {}, `a33-reel-${container}-${Math.floor(ctx.now.getTime() / 600_000)}`); continue; }
         } else id = platform === 'facebook' ? await publishFacebook(ctx.env, { message: c.text, link: c.link })
-          : platform === 'instagram' ? await publishInstagram(ctx.env, { caption: `${c.text.replace(c.link, '')}\nLink: ${site(ctx)}`, imageUrl: c.imageUrl! })
+          : platform === 'instagram' ? await publishInstagram(ctx.env, { caption: `${c.text.replace(c.link, '')}\nLink: ${instagramLinkText(c.link, site(ctx))}`, imageUrl: c.imageUrl! })
           : await publishPinterest(ctx.env, { title: c.title, description: c.text, link: c.link, imageUrl: c.imageUrl! });
         await ctx.db.query(`UPDATE social_posts SET status='published', published_at=now(), platform_post_id=$2, error=NULL WHERE id=$1`, [r.id, id]);
         if (platform === 'pinterest') await ctx.db.query(`DELETE FROM system_settings WHERE key='pinterest_blocked'`);
