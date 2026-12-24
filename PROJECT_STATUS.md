@@ -103,7 +103,7 @@ Owner: clean message, no download, what we do for them / what we want. Outreach 
 Owner: emails must be well formatted so buyers and suppliers read them. All site emails now HTML with plain-text fallback; outreach templates have bold highlights and a button. Previews: /mnt/project-files/marketing/email-preview/.
 
 ## 19 Dec 2026 — 0.12.10 emails from info@
-Owner: all emails from info@buysense.online, not Gmail. New workflow "Send email from info@" queues owner-requested emails; A36 sends them hourly. Next: Paper Arizona invite (to ankit_ait@msn.com, cc paperarizonadm@gmail.com) after merge.
+Owner: all emails from info@buysense.online, not Gmail. New workflow "Send email from info@" queues owner-requested emails; A36 sends them hourly. Next: Paper Arizona invite after merge.
 
 ## 19 Dec 2026 — 0.12.9 supplier verification + emails from info@
 Owner couldn't find where to confirm suppliers: Verify is now at the top of Admin → Procurement and emails the supplier. Registration sends a thank-you email. Owner wants all emails from info@buysense.online, not Gmail. Paper Arizona (paperarizona.com, Delhi) to be invited via Add supplier after merge.
