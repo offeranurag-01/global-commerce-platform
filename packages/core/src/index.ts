@@ -14,6 +14,7 @@ export * from './affiliate.js';
 export * from './content.js';
 export * from './category-keywords.js';
 export * from './referral.js';
+export * from './affiliate-programme.js';
 export * from './divisions.js';
 export * from './listing-text.js';
 export * from './monetization.js';

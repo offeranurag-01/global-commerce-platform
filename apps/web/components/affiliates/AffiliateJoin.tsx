@@ -1,0 +1,47 @@
+'use client';
+import { useState } from 'react';
+import { AFFILIATE_TERMS, WORLD_COUNTRIES } from '@gacp/core';
+import { Icon } from '@/components/ui/Icon';
+import { formFetch } from '@/lib/form-errors';
+import { AffiliateLinks, type AffiliateProduct } from './AffiliateLinks';
+
+/** Free affiliate sign-up (POST /api/affiliates): the code and links appear at once and are emailed too. */
+export function AffiliateJoin({ products, country }: { products: AffiliateProduct[]; country: string }) {
+  const [state, setState] = useState<'idle' | 'sending' | 'ok' | 'err'>('idle'); const [msg, setMsg] = useState('');
+  const [joined, setJoined] = useState<{ code?: string; token?: string; emailed?: boolean } | null>(null);
+  return (
+    <div className="space-y-8">
+      {state === 'ok' ? (
+        <div className="card" role="status">
+          <h2 className="flex items-center gap-2 text-xl"><Icon name="checkCircle" className="text-teal-700" />{joined?.code ? 'You’re in' : 'You already joined'}</h2>
+          {joined?.code ? <>
+            <p className="mt-2">Your affiliate code is <strong className="font-mono text-lg">{joined.code}</strong>. Your links are below.</p>
+            <p className="mt-2 text-sm text-ink-600"><a className="underline" href={`/affiliates/me#t=${joined.token}`}>Open your private results page</a> and save its address. {joined.emailed ? 'We’ve emailed it to you too.' : 'We couldn’t email it just now, so please save it before you leave.'}</p>
+          </> : <p className="mt-2">This email is already registered. We send your links to that mailbox, at most once an hour. If nothing arrives, write to info@buysense.online.</p>}
+        </div>
+      ) : (
+        <form className="card space-y-4 p-6" onSubmit={async (e) => {
+          e.preventDefault(); setState('sending');
+          const f = new FormData(e.currentTarget); const s = (k: string) => String(f.get(k) ?? '').trim() || undefined;
+          const res = await formFetch('/api/affiliates', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
+            name: s('name'), email: s('email'), country: s('country'), channel: s('channel'), acceptTerms: f.get('accept') === 'on', termsVersion: AFFILIATE_TERMS.version, hp: s('hp') }) });
+          const d = await res.json().catch(() => null);
+          if (res.ok) { setJoined(d); setState('ok'); } else { setState('err'); setMsg(d?.message ?? 'Please check the form and try again.'); }
+        }}>
+          <h2 className="text-xl">Get your link</h2>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div><label className="label" htmlFor="a-name">Your name</label><input id="a-name" name="name" autoComplete="name" required minLength={2} maxLength={120} className="input" /></div>
+            <div><label className="label" htmlFor="a-email">Email</label><input id="a-email" name="email" type="email" autoComplete="email" required className="input" /></div>
+            <div><label className="label" htmlFor="a-country">Country (optional)</label><select id="a-country" name="country" className="input" defaultValue=""><option value="">Choose…</option>{WORLD_COUNTRIES.map(([c, n]) => <option key={c} value={c}>{n}</option>)}</select></div>
+            <div><label className="label" htmlFor="a-channel">Where will you share? (optional)</label><input id="a-channel" name="channel" maxLength={300} placeholder="Instagram page, blog, WhatsApp…" className="input" /></div>
+          </div>
+          <input name="hp" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden="true" />
+          <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="accept" required className="mt-1" /><span>I am 18 or older and accept the <a href="#terms" className="underline">affiliate terms</a>.</span></label>
+          <button className="btn-primary" disabled={state === 'sending'}>{state === 'sending' ? 'Joining…' : 'Join free and get my link'}</button>
+          {state === 'err' && <p role="alert" className="text-sm text-danger">{msg}</p>}
+        </form>
+      )}
+      <AffiliateLinks code={joined?.code ?? null} products={products} country={country} />
+    </div>
+  );
+}

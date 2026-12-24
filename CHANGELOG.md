@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — 24 Dec 2026 — BuySense affiliate programme (owner: "add affiliate marketing at our website ... split 50-50 in our margin")
+Migration 0095: `affiliate_accounts`, `affiliate_visits_daily`, `affiliate_sales`, `orders.affiliate_code`.
+- /affiliates: free sign-up, code and product links at once (`?aff=CODE`, remembered 30 days, latest link wins). /affiliates/me: private results page.
+- Commission: half of our margin (price paid less discount and the stored order cost) on items we sell ourselves; 5% of the item price on Petite Forest Studio items. Partner-store items are excluded (Amazon forbids rewarding others for its links; the other networks' sub-network rules are not cleared).
+- Order on WhatsApp buttons carry the affiliate's code; the owner records the paid sale in Admin → Procurement → Affiliates.
+- A38 moves commissions to "due" 30 days after payment and voids refunded ones. Nothing is paid by code: the owner pays and marks it paid.
+- Referral, consultant and creator terms are unchanged. A refer-a-friend order earns the referral reward, not a commission.
+
 ## Unreleased — 24 Dec 2026 — 1 January launch: top bar and launch post (owner approved "100 requirements")
 Migration 0094: the launch post for the Facebook Page and Instagram, approved and scheduled for 1 Jan 2027 05:00 UTC (10:30 AM IST); A33 publishes it at its next hourly run (about 11:00 AM IST). Cancel in Admin → Marketing if plans change.
 - After Christmas ends (26 Dec 08:00 UTC) the top bar says "Tell us one thing your business needs to buy. We search free →" and links to /rfq/new (utm_campaign=launch-100), instead of "New Year 2027 picks".

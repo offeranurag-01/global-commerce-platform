@@ -29,6 +29,7 @@ export const LEGAL: Record<string, LegalDoc> = {
     'What we do not do: we never store card details (payments are processed by PayPal), and we do not sell your personal data.',
     'WhatsApp: if you tick the WhatsApp box on our quote request or supplier form, we keep the number you give, the exact wording you agreed to and the date, and use them only to contact you on WhatsApp about your requests, matching buyers or suppliers, and quotes. Without the tick we never message you on WhatsApp first. Reply STOP on WhatsApp or email ' + CONTACT + ' to stop; we then mark the consent as withdrawn. Clicking a “Chat on WhatsApp” button opens WhatsApp with a message you can edit before sending; WhatsApp (Meta) then processes the chat under its own privacy policy. We count those clicks per day and country only, with no cookie or identifier.',
     'Partner links: when you click to a partner store, that store receives a referral identifier from us. Their own privacy policy then applies.',
+    'Affiliate links: if you arrive through a BuySense affiliate\u2019s link, your browser remembers that affiliate\u2019s code for 30 days so a purchase can be credited to them. We count visits per affiliate per day, with nothing about you. The affiliate sees the item, amount and date of a sale, never your name or contact details. If you order on WhatsApp, the code is shown in the message and you can delete it.',
     'Price Watch: we keep the email, product, maximum price, brand and country you give us until the watch ends or you stop it, and use them only to email matching offers.',
     `Browser extension: on product pages of shopping websites (or when you click “Compare this page”) the ${B} extension sends the product name it reads from the page and the store’s country to ${B} to look up other offers. It collects no browsing history, no personal data and sets no cookies; turn it off in its popup at any time.`,
     `Website widgets: ${B} widgets shown on other websites load from our site in an iframe and set no cookies on those websites.`,
@@ -43,6 +44,7 @@ export const LEGAL: Record<string, LegalDoc> = {
   'affiliate-disclosure': { title: 'Affiliate disclosure', body: [
     `${B} takes part in affiliate programmes. When you click a “Buy from seller” link and make a purchase, we may earn a commission. You do not pay more.`,
     'Commission never decides rankings. Products are ranked by relevance, quality, value, availability and your preferences.',
+    `Our own affiliates: people who recommend ${B} can earn a share of our margin when you buy an item we sell ourselves. The price you pay is the same.`,
     'Links to partner stores are marked as sponsored to search engines.'] },
   'advertising-disclosure': { title: 'Advertising disclosure', body: [
     'Any paid placement, featured seller listing or sponsored product is labelled “Sponsored” where it appears.',

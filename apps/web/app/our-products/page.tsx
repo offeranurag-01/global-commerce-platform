@@ -49,12 +49,12 @@ export default function OurProducts() {
         <p className="mt-2 max-w-2xl text-ink-600">Bonsai, terrariums and succulents from our own studio. We ship anywhere in India and abroad, for example to Nepal. Delivery abroad depends on the destination country's rules for importing live plants, so we confirm whether we can send it, the delivery cost and the timing on WhatsApp before you pay. Prices are in Indian rupees and do not include delivery.</p>
         <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {STUDIO_PRODUCTS.map((p) => (
-            <li key={p.id} className="card flex flex-col items-start gap-3">
+            <li key={p.id} id={p.id} className="card scroll-mt-40 flex flex-col items-start gap-3">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={studioPhoto(p.photo)} alt={p.name} width={600} height={600} loading="lazy" className="aspect-square w-full rounded-lg object-cover" />
               <h3 className="text-base">{p.name}</h3>
               <p className="text-sm text-ink-600">₹{studioPrice(p.priceInr).toLocaleString('en-IN')} plus delivery</p>
-              <WhatsAppButton text={studioOrderText(p)} label="Order on WhatsApp" className="mt-auto" />
+              <WhatsAppButton text={studioOrderText(p)} label="Order on WhatsApp" className="mt-auto" creditAffiliate />
             </li>
           ))}
         </ul>

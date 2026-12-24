@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
+import { Affiliates } from './Affiliates';
 
 /* Admin → Procurement (owner mandate 17 Dec 2026): BuySense quotes waiting for approval, partner prospects with evidence,
    weekly experiments and division demand. Every row comes from the database; buttons call real endpoints. */
@@ -36,6 +37,7 @@ export function Procurement() {
   const post = async (path: string, body?: Json) => { const r = await call(path, { method: 'POST', body: body ? JSON.stringify(body) : undefined }); setMsg(r.ok ? 'Done.' : `Not done: ${r.data?.message ?? `HTTP ${r.status}`}`); if (r.ok) load(); };
   return (<div className="space-y-6 text-sm">
     {msg && <p role="status" className="text-ink-700">{msg}</p>}
+    <Affiliates />
     <section className="card">
       <h3 className="text-base">Consultants{consultants.filter((x) => x.status === 'pending').length ? <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-900">{consultants.filter((x) => x.status === 'pending').length} waiting for verification</span> : null}</h3>
       <p className="mt-1 text-xs text-ink-500">Sales and import consultants who send client RFQs with their code (/partners/consultants). Their share is worked out from fees we actually receive; you approve every payout.</p>

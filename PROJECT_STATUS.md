@@ -1,5 +1,8 @@
 # Project status
 
+## 24 Dec 2026 — affiliate programme (migration 0095)
+- /affiliates sign-up with instant links, private results page, admin recording and payout approval. Not yet proven with a real sale. Next migration 0096.
+
 ## 23 Dec 2026 — sales agents per country (migration 0087)
 - D22h: new-supplier welcome email no longer calls public-source companies "buyer matches"; stricter matching. Next migration 0089.
 - D22i: buyer email audit fixes: testing offer only to makers, "... Arms" companies excluded, local-service tenders skipped, follow-ups held for wrongly targeted leads.

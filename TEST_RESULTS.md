@@ -431,3 +431,7 @@ _Run: 13 Dec 2026, build session 1, Node 22, PostgreSQL 16 + pgvector, Redis 7. 
 ## 17 Dec 2026 — 0.10.1 categorisation
 - packages/core 70 passed (new category-rules.test.ts: the 4 live misplacements fixed, correct ones kept, whole-word only, nothing guessed).
 - apps/worker new categorisation.int.test.ts 1/1 (4 moved, sensible and unmatched ones kept, new import placed, re-check runs once per version). Full worker suite: 133 passed; 3 failures (suppliers CJ delivery estimate, outreach x2) fail identically on main without this change.
+
+## 24 Dec 2026 — affiliate programme
+- packages/core 129, apps/web 41, apps/worker 301, apps/api 132, apps/server 9: all passed. New: affiliate-programme.test.ts (4), affiliate.int.test.ts (10, PayPal stand-in), A38 commission case (1).
+- Real browser against the built site with a local database: sign-up gave a code and links, the WhatsApp order text carried the code, one visit counted, results page opened, no page errors, no sideways scroll at 390 px. A real sale has not been made.
