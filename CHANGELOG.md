@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — 24 Dec 2026 — Creator applications listed, never counted as replies
+No migration.
+- A18: an email whose subject is "1 January Reel" (the owner's creator open call, until 28 Dec 6 PM IST) is listed in system_settings.creator_applications (sender, subject, date; never the text, each sender once) and is never logged as a buyer or supplier reply.
+- A60 morning email: CREATOR APPLICATIONS line with the total and the last 24 hours by sender.
 ## Unreleased — 24 Dec 2026 — 1 January launch: top bar and launch post (owner approved "100 requirements")
 Migration 0094: the launch post for the Facebook Page and Instagram, approved and scheduled for 1 Jan 2027 05:00 UTC (10:30 AM IST); A33 publishes it at its next hourly run (about 11:00 AM IST). Cancel in Admin → Marketing if plans change.
 - After Christmas ends (26 Dec 08:00 UTC) the top bar says "Tell us one thing your business needs to buy. We search free →" and links to /rfq/new (utm_campaign=launch-100), instead of "New Year 2027 picks".

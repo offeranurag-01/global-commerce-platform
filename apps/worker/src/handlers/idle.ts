@@ -14,6 +14,7 @@ import { affiliateMarketOfTheDay } from './signals.js';
 import { saveProspects } from './procurement.js';
 import { recordOutreachReply, recordBounceReport } from './outreach.js';
 import { recordBuyerReply } from './buyer-outreach.js';
+import { isCreatorApplication, recordCreatorApplication } from './creator-applications.js';
 import { alertNewReplies, alertNewRequests, extractPlainText, isAutoReply, hasAutoReplyHeaders, stripQuoted, purgeAutoReplies } from './owner-alerts.js';
 import { queueReplySearches, runReplySearches } from './reply-supplier-search.js';
 import { createRequire } from 'node:module';
@@ -136,7 +137,7 @@ export const approvalMonitor: AgentHandler = async (ctx) => {
   const st = await ctx.getState<{ lastUid?: number; bounceRescan?: boolean }>();
   const client = new ImapFlow({ host: ctx.env.IMAP_HOST ?? 'imap.hostinger.com', port: Number(ctx.env.IMAP_PORT ?? 993), secure: true,
     auth: { user: ctx.env.IMAP_USER ?? ctx.env.SMTP_USER!, pass: ctx.env.IMAP_PASSWORD ?? ctx.env.SMTP_PASSWORD! }, logger: false, socketTimeout: 30_000 });
-  let seen = 0, flagged = 0, outreachReplies = 0, autoReplies = 0, bounces = 0, lastUid = st.lastUid ?? 0; const bounceUids: number[] = [];
+  let seen = 0, flagged = 0, outreachReplies = 0, autoReplies = 0, creatorApplications = 0, bounces = 0, lastUid = st.lastUid ?? 0; const bounceUids: number[] = [];
   const replyUids: { uid: number; addr: string }[] = [];
   // Owner 22 Dec: new RFQs and find-it requests alert the owner within minutes, even if the mailbox cannot be read.
   const requestAlerts = await alertNewRequests(ctx).catch(async (e) => { await ctx.log('warn', 'request alerts failed', { error: (e as Error).message }); return { sent: 0 }; });
@@ -156,6 +157,9 @@ export const approvalMonitor: AgentHandler = async (ctx) => {
         // 23 Dec: out-of-office notes and helpdesk ticket receipts are not replies. They are not logged as replies, so the
         // prospect stays "contacted" (follow-ups continue) and reply counts in Admin and the reports stay real.
         if (addr.includes('@') && isAutoReply(subject)) { autoReplies++; continue; }
+        // 24 Dec (owner's creator open call for the 1 January videos): applications arrive with the subject "1 January Reel".
+        // They are listed for the owner (A60 email) and are never logged as a buyer or supplier reply.
+        if (addr.includes('@') && isCreatorApplication(subject)) { await recordCreatorApplication(ctx.db, addr, subject, m.envelope?.date ?? ctx.now); creatorApplications++; continue; }
         if (addr.includes('@') && (await recordOutreachReply(ctx.db, addr, subject) || await recordBuyerReply(ctx.db, addr, subject))) { outreachReplies++; replyUids.push({ uid: m.uid, addr: addr.toLowerCase() }); continue; }
         const net = NETWORKS.find(([re]) => re.test(addr) || re.test(from?.name ?? ''))?.[1];
         if (!net) continue;
@@ -207,5 +211,5 @@ export const approvalMonitor: AgentHandler = async (ctx) => {
   // 22 Dec (demand first): a genuine buyer reply that names a product gets a supplier search straight away (max 10 a day).
   const replySearch = await queueReplySearches(ctx).then(async (q) => ({ ...q, ...(await runReplySearches(ctx)) }))
     .catch(async (e) => { await ctx.log('warn', 'reply supplier search failed', { error: (e as Error).message }); return null; });
-  return { emailsChecked: seen, partnerEmailsFlagged: flagged, outreachReplies, autoRepliesIgnored: autoReplies, autoRepliesRemovedFromCounts: autoPurged, bounces, ownerAlerts: { replies: replyAlerts.sent, autoRepliesSkipped: replyAlerts.skippedAuto, requests: requestAlerts.sent }, ...(replySearch ? { replySupplierSearch: replySearch } : {}) };
+  return { emailsChecked: seen, partnerEmailsFlagged: flagged, outreachReplies, autoRepliesIgnored: autoReplies, autoRepliesRemovedFromCounts: autoPurged, creatorApplications, bounces, ownerAlerts: { replies: replyAlerts.sent, autoRepliesSkipped: replyAlerts.skippedAuto, requests: requestAlerts.sent }, ...(replySearch ? { replySupplierSearch: replySearch } : {}) };
 };

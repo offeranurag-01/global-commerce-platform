@@ -3,6 +3,7 @@ import { gapKeyword } from './finder.js';
 import { readGrowthResearch } from './growth-research.js';
 import { financeSummary, catalogueCounts, trafficSummary, agentSummary, ownerActionSummary, sendMail, smtpConfig } from '@gacp/db';
 import { chainGaps, chainLines, chainOpen } from './chain.js';
+import { creatorApplicationLines } from './creator-applications.js';
 import type { AgentHandler } from '../context.js';
 import { procurementReport, gmvTotals } from './procurement.js';
 
@@ -258,6 +259,7 @@ export const ownerReporting: AgentHandler = async (ctx) => {
       ...procurement.lines,
       '',
       ...(await chainGaps(ctx.db).then(chainLines).catch(() => ['TEAM CHAIN: not available (check failed).'])),
+      ...(await creatorApplicationLines(ctx.db, ctx.now).catch(() => [] as string[])),
       '',
       ...ideasBlock,
       '',
