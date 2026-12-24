@@ -3,6 +3,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import pg from 'pg';
 import { migrate, seed, setMailTransportForTests, outreachStopToken, emailPlainText, emailHtml, mailBodies } from '@gacp/db';
 import { linearCap } from '../src/handlers/ramp.js';
+import { isBounceNotice } from '../src/handlers/idle.js';
 import { supplierOutreach, recordOutreachReply, acceptableContactEmail, dailyCap, composeOutreach, inputsLine, recordBounceReport } from '../src/handlers/outreach.js';
 import { saveProspects } from '../src/handlers/procurement.js';
 import { discoveryFocus, REGIONS, REGION_GROUPS } from '../src/handlers/ai.js';
@@ -366,5 +367,28 @@ describe('bounce reports suppress the failed address', () => {
     expect(await recordBounceReport(db, plain('Your message to info@tenant.example could not be delivered. 550 5.4.1 Recipient address rejected: Access denied.'))).toBe('info@tenant.example');
     expect(await recordBounceReport(db, plain('Your message to info@full.example could not be delivered. 552 5.2.2 Mailbox full.'))).toBeNull();
     expect((await db.query(`SELECT count(*)::int n FROM outreach_suppressions WHERE email='info@full.example'`)).rows[0].n).toBe(0);
+  });
+
+  it('24 Dec: domain-not-found and "permanent error" reports count, our own address is skipped, and a person\'s reply never does', async () => {
+    await db.query(`INSERT INTO outreach_log (direction, subject, status, created_by, to_email) VALUES ('out','Hi','sent','A37','buyer@nodomain.example'),
+      ('out','Hi','sent','A37','info@dnsgone.example'),('out','Hi','sent','A37','ceo@realco.example')`);
+    // Exim style: our own sending address comes first, the failed one after it; no DSN status line.
+    const exim = `From: Mail Delivery System <Mailer-Daemon@relay.example>\r\nSubject: Mail delivery failed: returning message to sender\r\n\r\nA message that you sent from info@buysense.online could not be delivered to one or more of its recipients. This is a permanent error. The following address(es) failed:\r\n\r\n  buyer@nodomain.example\r\n    host lookup failed\r\n`;
+    expect(await recordBounceReport(db, exim)).toBe('buyer@nodomain.example');
+    const gmail = `From: Mail Delivery Subsystem <mailer-daemon@googlemail.com>\r\nSubject: Delivery Status Notification (Failure)\r\n\r\nAddress not found\r\nYour message wasn't delivered to info@dnsgone.example because the domain dnsgone.example couldn't be found.\r\nDNS Error: DNS type 'mx' lookup of dnsgone.example responded with code NXDOMAIN\r\n`;
+    expect(await recordBounceReport(db, gmail)).toBe('info@dnsgone.example');
+    // A person writing from an address we emailed is never counted as a bounce of that address.
+    const human = `From: Ceo <ceo@realco.example>\r\nSubject: Re: Hi\r\n\r\nThanks. Your earlier email could not be delivered to our old desk, which does not exist now; write to me at ceo@realco.example.\r\n`;
+    expect(await recordBounceReport(db, human)).toBeNull();
+    expect((await db.query(`SELECT count(*)::int n FROM outreach_suppressions WHERE email='ceo@realco.example'`)).rows[0].n).toBe(0);
+  });
+
+  it('24 Dec: a report is known by sender, sender name or subject; a reply never is', () => {
+    expect(isBounceNotice('MAILER-DAEMON@mx.example', '', 'anything')).toBe(true);
+    expect(isBounceNotice('noreply@mx.example', 'Mail Delivery Subsystem', 'Delivery Status Notification (Failure)')).toBe(true);
+    expect(isBounceNotice('it@company.example', 'Company IT', 'Undeliverable: Wholesale enquiry from BuySense')).toBe(true);
+    expect(isBounceNotice('jane@company.example', 'Jane', 'Re: Undeliverable: Wholesale enquiry')).toBe(false);
+    expect(isBounceNotice('jane@company.example', 'Jane', 'Re: Wholesale enquiry from BuySense')).toBe(false);
+    expect(isBounceNotice('jane@company.example', 'Jane', 'Your delivery request for rice')).toBe(false);
   });
 });

@@ -110,6 +110,12 @@ describe('idle agents started 15 Dec', () => {
     mail.sources['20'] = 'Final-Recipient: rfc822; gone@deadco.example\r\nAction: failed\r\nStatus: 5.1.1\r\n';
     const b = await run('A18'); expect(b.result ?? b).toMatchObject({ bounces: 1 });
     expect((await db.query(`SELECT reason FROM outreach_suppressions WHERE email='gone@deadco.example'`)).rows[0]?.reason).toBe('bounce');
+    // 24 Dec: a report from a sender that isn't mailer-daemon/postmaster is read by its name or subject; a reply is not
+    await db.query(`INSERT INTO outreach_log (direction, subject, status, created_by, to_email) VALUES ('out','Hi','sent','A37','gone2@deadco2.example')`);
+    mail.messages = [{ uid: 21, envelope: { from: [{ address: 'noreply@relay.example', name: 'Mail Delivery Subsystem' }], subject: 'Delivery Status Notification (Failure)', messageId: '<d2@mx>' } }];
+    mail.sources['21'] = 'From: Mail Delivery Subsystem <noreply@relay.example>\r\n\r\nAddress not found. Your message wasn\'t delivered to gone2@deadco2.example because the domain deadco2.example couldn\'t be found.\r\n';
+    const b2 = await run('A18'); expect(b2.result ?? b2).toMatchObject({ bounces: 1 });
+    expect((await db.query(`SELECT reason FROM outreach_suppressions WHERE email='gone2@deadco2.example'`)).rows[0]?.reason).toBe('bounce');
     const { SMTP_PASSWORD, ...noMail } = env;
     const s = await run('A18', noMail);
     expect(JSON.stringify(s)).toMatch(/SMTP_PASSWORD/);
