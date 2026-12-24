@@ -26,14 +26,13 @@ export const amazonInLink = (asin: string) => `https://www.amazon.in/dp/${asin}?
  * (same name and price) is left out as a duplicate.
  * Owner, 24 Dec: "add 10% our margin", and "we can ship anywhere in India or abroad, Nepal etc". Our price is the shop price plus
  * 10%, rounded up to the next ₹10; buyers order through WhatsApp (no link to the shop, which shows the lower price).
+ * Owner, 24 Dec 5:02 PM: "instead of company name just write our products", "same for vegetable powder etc". Never put a studio,
+ * maker or supplier name in text a visitor can see or in a string in this file: it is part of the public page scripts.
  */
-export const STUDIO_SHOP = { name: 'Petite Forest Studio', city: 'Lucknow', url: 'https://petite-forest-studio.ownmy.shop/c/terrarium', pricesCheckedOn: '24 Dec 2026' };
 /** priceInr is the studio shop's own price; buyers see studioPrice(priceInr). */
 export interface StudioProduct { id: string; name: string; priceInr: number; kind: 'bonsai' | 'terrarium' | 'succulent'; photo: string }
 /** The studio's own product photo (its image host), resized to a 600 px square. */
 export const studioPhoto = (photo: string) => `https://res.cloudinary.com/dumfb836q/image/upload/c_fill,w_600,h_600,q_auto,f_auto/${photo}`;
-const SHOP = 'https://petite-forest-studio.ownmy.shop/p/';
-export const studioLink = (id: string) => `${SHOP}${id}?c=terrarium`; // internal reference only; not shown to buyers
 export const STUDIO_MARGIN = 0.10;
 /** Our price in INR: the studio's price plus 10%, rounded up to the next ₹10. */
 export const studioPrice = (shopPriceInr: number) => Math.ceil(Math.round(shopPriceInr * (1 + STUDIO_MARGIN) * 100) / 1000) * 10;

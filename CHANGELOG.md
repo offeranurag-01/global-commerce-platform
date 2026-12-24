@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — 24 Dec 2026 — "Our products" instead of studio names (owner: "insted of company name just write our products", "same for vegetable powder etc") (S18.1a)
+No migration.
+- /our-products, /affiliates, the affiliate panel, the affiliate terms (version 2026-12-24d) and the affiliate email no longer name a studio, maker or supplier. The heading is "Our products", with the kind of product under it. The seller's legal name stays in the Amazon.in note and the footer.
+- Product addresses, prices, photos, order messages and commissions are unchanged. A test fails if a name comes back.
+
 ## Unreleased — 24 Dec 2026 — Affiliates sign up and sign in on the account pages, and get their own panel (owner: "at sign up page and login page also") (S18.1a)
 Migration 0103 (accounts may register as an affiliate).
 - Sign-up has an "Affiliate" choice with the affiliate terms; the person joins only after confirming the emailed code. Sign-in has "Customer or business" or "Affiliate" and opens the panel. People who joined with the short form keep their code when they make an account with the same email.

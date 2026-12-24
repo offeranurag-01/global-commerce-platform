@@ -6,7 +6,7 @@
  * (Associates Program Policies, Participation Requirements) and the networks have separate sub-network rules we have not cleared.
  */
 export const AFFILIATE_MARGIN_SHARE = 0.5;
-/** Petite Forest Studio items: a flat share of the item price the customer paid, delivery not counted. */
+/** Our bonsai, terrariums and succulents ("studio" items): a flat share of the item price the customer paid, delivery not counted. */
 export const AFFILIATE_STUDIO_RATE = 0.05;
 export const AFFILIATE_LINK_DAYS = 30;
 export const AFFILIATE_HOLD_DAYS = 30;
@@ -51,16 +51,16 @@ export function withAffiliateCode(text: string, code: string | null): string {
  */
 export const AFFILIATE_RATES = [
   'Items BuySense sells and ships itself: half of our margin on the sale. Margin is the price paid, less any discount and our costs for that order (supplier, delivery, payment fees and provisions).',
-  'Petite Forest Studio bonsai, terrariums and succulents: 5% of the item price the customer pays, not counting delivery.',
+  'Our bonsai, terrariums and succulents: 5% of the item price the customer pays, not counting delivery.',
 ];
 
 /** Public terms, without the rates. Any change to the rates or the wording needs a new version. */
 export const AFFILIATE_TERMS = {
-  version: '2026-12-24c',
+  version: '2026-12-24d',
   title: 'BuySense affiliate terms',
   sections: [
     { heading: 'What you earn', body: [
-      'You earn a commission on items BuySense sells and ships itself, on powders ordered on WhatsApp, and on Petite Forest Studio bonsai, terrariums and succulents.',
+      'You earn a commission on items BuySense sells and ships itself, on powders ordered on WhatsApp, and on our bonsai, terrariums and succulents.',
       'Your commission rates are part of these terms. You see them on your private page and in your welcome email as soon as you join. If they do not suit you, do not use your link, or ask us to delete your details.',
       'The amounts on your private page are estimates for one item at today\'s price. The amount recorded for the actual order is the one that counts.'] },
     { heading: 'What does not earn', body: [

@@ -1,12 +1,12 @@
-import { liveOwnProducts, amazonInLink, type OwnProduct, STUDIO_PRODUCTS, STUDIO_SHOP, studioPrice, studioOrderText, studioPhoto, BULK_POWDERS, POWDER_MIN_KG, bulkOrderText, POWDER_JARS, powderPriceText, powderOrderText } from '@/lib/own-products';
+import { liveOwnProducts, amazonInLink, type OwnProduct, STUDIO_PRODUCTS, studioPrice, studioOrderText, studioPhoto, BULK_POWDERS, POWDER_MIN_KG, bulkOrderText, POWDER_JARS, powderPriceText, powderOrderText } from '@/lib/own-products';
 import { WhatsAppButton } from '@/components/WhatsAppButton';
 import { BRAND } from '@/lib/api';
 import { BUSINESS } from '@/lib/business';
 import { breadcrumbLd, ldJson } from '@/lib/seo';
 
 export const metadata = {
-  title: `Bonsai, terrariums and powders from ${BRAND} (India)`,
-  description: `Jade and ficus bonsai, succulents and terrariums from ${BRAND}'s own range, on Amazon.in (India) and from our ${STUDIO_SHOP.name} studio, shipped across India and abroad. Fruit, vegetable and spice powders in bulk and in jars, India only.`,
+  title: 'Our products: bonsai, terrariums and powders (India)',
+  description: `Jade and ficus bonsai, succulents and terrariums from ${BRAND}'s own range, on Amazon.in (India) or ordered from us on WhatsApp, shipped across India and abroad. Fruit, vegetable and spice powders in bulk and in jars, India only.`,
   alternates: { canonical: '/our-products' },
 };
 
@@ -30,14 +30,15 @@ export default function OurProducts() {
   const items = liveOwnProducts();
   return (
     <div className="mx-auto max-w-5xl px-4 py-10">
-      <p className="text-sm font-medium text-teal-700">India only · Sold on Amazon.in</p>
-      <h1 className="mt-1 text-3xl">Bonsai and terrariums from {BRAND}</h1>
-      <p className="mt-2 max-w-2xl text-ink-600">Our own range of living plants, sold and shipped through Amazon.in, delivery within India only. Prices, photos and delivery dates are on each Amazon.in page.</p>
+      <h1 className="text-3xl">Our products</h1>
+      <p className="mt-6 text-sm font-medium text-teal-700">India only · Sold on Amazon.in</p>
+      <h2 className="mt-1 text-2xl">Bonsai and terrariums on Amazon.in</h2>
+      <p className="mt-2 max-w-2xl text-ink-600">Living plants, sold and shipped through Amazon.in, delivery within India only. Prices, photos and delivery dates are on each Amazon.in page.</p>
       <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {items.map((p) => (
           <li key={p.asin} className="card flex flex-col items-start gap-3">
             <Icon kind={p.kind} />
-            <h2 className="text-base">{p.name}</h2>
+            <h3 className="text-base">{p.name}</h3>
             <p className="text-sm text-ink-600">See the price and delivery date on Amazon.in.</p>
             <a href={amazonInLink(p.asin)} rel="sponsored nofollow noopener" target="_blank" className="btn-primary mt-auto">View on Amazon.in</a>
           </li>
@@ -45,8 +46,8 @@ export default function OurProducts() {
       </ul>
       <section className="mt-12" aria-labelledby="studio">
         <p className="text-sm font-medium text-teal-700">Ships across India and abroad · Order on WhatsApp</p>
-        <h2 id="studio" className="mt-1 text-2xl">Handmade at {STUDIO_SHOP.name}, {STUDIO_SHOP.city}</h2>
-        <p className="mt-2 max-w-2xl text-ink-600">Bonsai, terrariums and succulents from our own studio. We ship anywhere in India and abroad, for example to Nepal. Delivery abroad depends on the destination country's rules for importing live plants, so we confirm whether we can send it, the delivery cost and the timing on WhatsApp before you pay. Prices are in Indian rupees and do not include delivery.</p>
+        <h2 id="studio" className="mt-1 text-2xl">Bonsai, terrariums and succulents</h2>
+        <p className="mt-2 max-w-2xl text-ink-600">Handmade in Lucknow. We ship anywhere in India and abroad, for example to Nepal. Delivery abroad depends on the destination country's rules for importing live plants, so we confirm whether we can send it, the delivery cost and the timing on WhatsApp before you pay. Prices are in Indian rupees and do not include delivery.</p>
         <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {STUDIO_PRODUCTS.map((p) => (
             <li key={p.id} id={p.id} className="card scroll-mt-40 flex flex-col items-start gap-3">
