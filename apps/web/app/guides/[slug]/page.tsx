@@ -27,6 +27,12 @@ export default async function GuidePage({ params }: { params: Promise<{ slug: st
       <h1 className="mt-3 text-3xl">{g.title}</h1>
       <p className="mt-2 text-xs text-ink-500">By the BuySense editorial team · Last reviewed {new Date(g.reviewed).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })} · <Link href="/legal/editorial-methodology" className="underline">How we write guides</Link></p>
       <p className="mt-6 rounded-xl bg-teal-50 p-4 text-ink-800"><strong>Short answer:</strong> {g.answer}</p>
+      {g.cta && (
+        <aside className="mt-6 rounded-xl border border-teal-200 p-4">
+          <p className="text-ink-800">{g.cta.text}</p>
+          <Link href={g.cta.href} className="btn-primary mt-3 inline-block">{g.cta.label}</Link>
+        </aside>
+      )}
       {tools.length > 0 && (
         <aside className="mt-6 card">
           <h2 className="text-base">Work it out for yourself</h2>
