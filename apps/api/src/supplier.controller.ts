@@ -608,6 +608,46 @@ export class SupplierAdminController {
       ORDER BY coalesce(c.found, 0) DESC, a.country_code`)).rows;
   }
 
+  /**
+   * 25 Dec (Tracker and DIV, for the 6:45 PM reports): automatic emails split two ways, read only.
+   * - byVersion: per audience and email version over `days` (default 7): sent, bounced, replied. Version = the campaign tag when
+   *   the email has one, else the first words of the first email's subject ("Re: " removed), which tell the templates apart.
+   *   Follow-ups count under the version of that prospect's first email. Bounced = the address was suppressed for a bounce after
+   *   our email; replied = an inbound message logged for that prospect after our email.
+   * - byCountryDay: emails sent per day (IST) and prospect country, buyers and suppliers apart.
+   * Counts only, no addresses or names.
+   */
+  @Get('procurement/outreach/breakdown')
+  async outreachBreakdown(@Query('days') daysQ?: string) {
+    const days = Math.min(Math.max(Number(daysQ) || 7, 1), 30);
+    const byVersion = (await this.db.query(`
+      WITH sent AS (
+        SELECT l.id, l.to_email, coalesce(l.sent_at, l.created_at) at, l.buyer_prospect_id, l.prospect_id,
+               CASE WHEN l.buyer_prospect_id IS NOT NULL THEN 'buyer' ELSE 'supplier' END audience,
+               coalesce(l.buyer_prospect_id, l.prospect_id) pid
+          FROM outreach_log l WHERE l.direction='out' AND l.status='sent' AND l.sent_at > now() - make_interval(days => $1)),
+      first AS (
+        SELECT DISTINCT ON (coalesce(l.buyer_prospect_id, l.prospect_id)) coalesce(l.buyer_prospect_id, l.prospect_id) pid,
+               coalesce(nullif(l.campaign, ''), array_to_string((regexp_split_to_array(regexp_replace(coalesce(l.subject, '?'), '^(Re|RE|Fwd):\\s*', ''), '\\s+'))[1:4], ' ')) version
+          FROM outreach_log l WHERE l.direction='out' AND l.status='sent' AND coalesce(l.buyer_prospect_id, l.prospect_id) IN (SELECT pid FROM sent)
+         ORDER BY coalesce(l.buyer_prospect_id, l.prospect_id), l.sent_at)
+      SELECT s.audience, f.version, count(*)::int sent,
+             count(DISTINCT s.pid) FILTER (WHERE s.step_first)::int first_emails,
+             count(DISTINCT s.pid) FILTER (WHERE EXISTS (SELECT 1 FROM outreach_suppressions x WHERE x.email = s.to_email AND x.reason='bounce' AND x.created_at >= s.at))::int bounced,
+             count(DISTINCT s.pid) FILTER (WHERE EXISTS (SELECT 1 FROM outreach_log i WHERE i.direction='in' AND coalesce(i.buyer_prospect_id, i.prospect_id) = s.pid AND i.created_at >= s.at))::int replied
+        FROM (SELECT sent.*, NOT EXISTS (SELECT 1 FROM outreach_log e WHERE e.direction='out' AND e.status='sent' AND coalesce(e.buyer_prospect_id, e.prospect_id)=sent.pid AND e.sent_at < sent.at) step_first FROM sent) s
+        JOIN first f ON f.pid = s.pid
+       GROUP BY 1, 2 ORDER BY 1, 3 DESC`, [days])).rows;
+    const byCountryDay = (await this.db.query(`
+      SELECT to_char((l.sent_at AT TIME ZONE 'Asia/Kolkata')::date, 'YYYY-MM-DD') day_ist,
+             CASE WHEN l.buyer_prospect_id IS NOT NULL THEN 'buyer' ELSE 'supplier' END audience,
+             coalesce(b.country_code, p.country_code, '--') country, count(*)::int sent
+        FROM outreach_log l LEFT JOIN buyer_prospects b ON b.id=l.buyer_prospect_id LEFT JOIN partner_prospects p ON p.id=l.prospect_id
+       WHERE l.direction='out' AND l.status='sent' AND l.sent_at > now() - make_interval(days => $1)
+       GROUP BY 1, 2, 3 ORDER BY 1 DESC, 2, 4 DESC`, [days])).rows;
+    return { days, byVersion, byCountryDay, note: 'Read only. Bounced and replied count prospects, not emails. Version = campaign tag, else the first 4 words of the first email subject.' };
+  }
+
   @Get('procurement/outreach')
   async outreach() {
     const settings = (await this.db.query(`SELECT value FROM system_settings WHERE key='supplier_outreach'`)).rows[0]?.value ?? null;
