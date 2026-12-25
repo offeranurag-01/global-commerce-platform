@@ -158,6 +158,21 @@ describe('newsletter, marketing approvals and growth (A36, A30-A39, A61)', () =>
 });
 
 describe('product review (A09 flags, A10 no category)', () => {
+  it('counts live product descriptions by length, without returning their text', async () => {
+    const before = (await admin('get', '/admin/products/description-lengths').expect(200)).body;
+    await db.query(`INSERT INTO products (slug, title, product_type, status, indexable, description) VALUES
+      ('dl-short','Short','physical','active',true,'<p>Tiny&nbsp;text</p>'),
+      ('dl-mid','Mid','physical','active',true,$1), ('dl-long','Long','physical','active',true,$2),
+      ('dl-hidden','Hidden','physical','active',false,'x'), ('dl-draft','Draft','physical','pending',true,'x')`, ['m'.repeat(150), 'l'.repeat(400)]);
+    await db.query(`INSERT INTO products (slug, title, product_type, status, indexable, is_synthetic, description) VALUES ('dl-synth','Synth','physical','active',true,true,'x')`);
+    const r = (await admin('get', '/admin/products/description-lengths').expect(200)).body;
+    expect(r.total - before.total).toBe(3);
+    expect(r.buckets.under_120.products - before.buckets.under_120.products).toBe(1);
+    expect(r.buckets['120_299'].products - before.buckets['120_299'].products).toBe(1);
+    expect(r.buckets['300_plus'].products - before.buckets['300_plus'].products).toBe(1);
+    expect(JSON.stringify(r)).not.toContain('Tiny');
+    await request(srv).get('/admin/products/description-lengths').expect(401);
+  });
   it('owner can approve a flagged product back to scoring, or remove it', async () => {
     const a = (await db.query(`INSERT INTO products (slug, title, product_type, status, compliance) VALUES ('knife-set','Knife set','physical','needs_review','{"legal":false,"safety":false,"flags":["weapons"]}') RETURNING id`)).rows[0].id;
     const b = (await db.query(`INSERT INTO products (slug, title, product_type, status, compliance) VALUES ('odd-thing','Odd thing','physical','needs_review','{}') RETURNING id`)).rows[0].id;
