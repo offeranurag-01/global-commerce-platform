@@ -67,3 +67,11 @@ export function restartDailyLimit(country: string | null | undefined, now: Date)
 export const workingCountries = (countries: string[], now: Date): string[] => countries.filter((c) => !businessHoliday(c, now));
 /** The countries from a list that are closed today (their emails wait). */
 export const closedCountries = (countries: string[], now: Date): string[] => countries.filter((c) => !!businessHoliday(c, now));
+
+/**
+ * Owner 25 Dec 2026 (permanent): a buyer that posted a real requirement gets our first email the same day, or the next day at the
+ * latest. So the short Christmas and New Year closures do not hold those buyers' first emails; only the long US hold still does.
+ * General first emails and follow-ups keep waiting for the country to reopen.
+ */
+export const askedBuyerPassCountries = (countries: string[], now: Date): string[] =>
+  closedCountries(countries, now).filter((c) => !LONG_HOLD.includes(c.toUpperCase()));
