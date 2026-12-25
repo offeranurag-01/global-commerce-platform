@@ -54,57 +54,122 @@ export const POWDER_JARS: PowderJar[] = [
 ];
 
 /**
- * India online checkout (Cashfree). Prices shown to the buyer include GST, with one delivery charge per order.
- * The owner (or their CA) sets the GST rates and the delivery charge; until then they are null and nothing can be bought online,
- * because we never guess a tax rate or a delivery cost. Only these own products: never drop-shipped or partner items (Cashfree's
- * terms exclude them). Bulk powders stay on WhatsApp until they have a fixed 10 kg pack price.
+ * India online checkout (Cashfree). Prices shown to the buyer include GST.
+ * Delivery (owner, 25 Dec 2026: "make 99 per box for single and upto five 299"): Rs 99 for one item, Rs 299 in all for two
+ * to five items, anywhere in India. Above five items there is no online payment; the buyer asks on WhatsApp.
+ * Plants have their own setting (same figures today) so the owner can change it for heavy plants without touching jars.
+ * We never guess a tax rate: items whose GST rate is null are not sold online.
+ * Only these own products: never drop-shipped or partner items (Cashfree's terms exclude them). Bulk powders stay on WhatsApp.
  */
+/** Delivery by number of items in the order: the first tier the count fits in. */
+export interface IndiaDeliveryTiers { tiers: { upToItems: number; inr: number }[] }
 export interface IndiaShopSettings {
-  /** GST rate as a fraction (0.05 = 5%); null = not set. */
+  /** GST rate as a fraction (0.05 = 5%); null = not set, not sold online. */
   gstJar: number | null;
+  /** Plain live plants only (a bonsai or succulent with no decorative pot or figurine). */
   gstPlant: number | null;
-  /** True when the studio prices (and so studioPrice) already include GST; then gstPlant only says which rate is inside them. */
+  /** Terrariums, and plants sold in a decorative pot or with a figurine: the CA decides the rate. */
+  gstDecorated: number | null;
+  /** True when the studio prices (and so studioPrice) already include GST. */
   plantPricesIncludeGst: boolean;
-  /** One delivery charge in INR for an order anywhere in India; null = not set, 0 = free delivery. */
-  deliveryInr: number | null;
+  /** Delivery for orders of jars only; null = not set. */
+  deliveryJars: IndiaDeliveryTiers | null;
+  /** Delivery for any order with a plant in it; null = not set. */
+  deliveryPlants: IndiaDeliveryTiers | null;
 }
-export const INDIA_SHOP: IndiaShopSettings = { gstJar: null, gstPlant: null, plantPricesIncludeGst: false, deliveryInr: null };
+const OWNER_DELIVERY: IndiaDeliveryTiers = { tiers: [{ upToItems: 1, inr: 99 }, { upToItems: 5, inr: 299 }] };
+/**
+ * GST from the owner, 25 Dec 2026 ("gst - correct"): 5% on powder jars, 0% on plain live plants; terrariums and plants in
+ * decorative pots wait for the CA. Delivery: the owner's figures above.
+ */
+export const INDIA_SHOP: IndiaShopSettings = {
+  gstJar: 0.05, gstPlant: 0, gstDecorated: null, plantPricesIncludeGst: false, deliveryJars: OWNER_DELIVERY, deliveryPlants: OWNER_DELIVERY,
+};
+
+export type StudioGstGroup = 'plain' | 'decorated';
+/** A bonsai or succulent with nothing but the plant is 'plain'; terrariums and anything in a decorative pot or with a figurine are not. */
+export const studioGstGroup = (p: StudioProduct): StudioGstGroup =>
+  p.kind === 'terrarium' || /\b(pot|figurine|arch|terrarium)\b/i.test(p.name) ? 'decorated' : 'plain';
 
 export interface IndiaShopItem { id: string; name: string; kind: 'jar' | 'plant'; priceInr: number; gstRate: number }
 const withGst = (net: number, rate: number) => Math.round(net * (1 + rate));
+const rateOk = (r: number | null): r is number => r !== null && r >= 0 && r < 1;
+const tiersOk = (t: IndiaDeliveryTiers | null): t is IndiaDeliveryTiers =>
+  !!t && t.tiers.length > 0 && t.tiers.every((x, i) => Number.isInteger(x.upToItems) && x.upToItems > 0 && x.inr >= 0 && (!i || x.upToItems > t.tiers[i - 1]!.upToItems));
 
-/** Items that can be paid for online, at their final price including GST. Empty until the figures are set. */
+/** Items that can be paid for online, at their final price including GST: GST rate set and a delivery charge set. */
 export function indiaShopItems(s: IndiaShopSettings = INDIA_SHOP): IndiaShopItem[] {
-  if (s.deliveryInr === null || !(s.deliveryInr >= 0)) return [];
   const out: IndiaShopItem[] = [];
-  if (s.gstJar !== null && s.gstJar >= 0) for (const j of POWDER_JARS) out.push({ id: j.id, name: `${j.name}, ${j.grams} g jar`, kind: 'jar', priceInr: withGst(j.priceInr, s.gstJar), gstRate: s.gstJar });
-  if (s.gstPlant !== null && s.gstPlant >= 0) for (const p of STUDIO_PRODUCTS) {
+  if (rateOk(s.gstJar) && tiersOk(s.deliveryJars)) for (const j of POWDER_JARS) out.push({ id: j.id, name: `${j.name}, ${j.grams} g jar`, kind: 'jar', priceInr: withGst(j.priceInr, s.gstJar), gstRate: s.gstJar });
+  if (tiersOk(s.deliveryPlants)) for (const p of STUDIO_PRODUCTS) {
+    const rate = studioGstGroup(p) === 'plain' ? s.gstPlant : s.gstDecorated;
+    if (!rateOk(rate)) continue;
     const ours = studioPrice(p.priceInr);
-    out.push({ id: p.id, name: p.name, kind: 'plant', priceInr: s.plantPricesIncludeGst ? ours : withGst(ours, s.gstPlant), gstRate: s.gstPlant });
+    out.push({ id: p.id, name: p.name, kind: 'plant', priceInr: s.plantPricesIncludeGst ? ours : withGst(ours, rate), gstRate: rate });
   }
   return out;
 }
 
+/** Most items in one online order; larger orders are quoted on WhatsApp. */
+export const indiaMaxItems = (s: IndiaShopSettings = INDIA_SHOP, kind: 'jar' | 'plant' = 'plant'): number => {
+  const t = kind === 'jar' ? s.deliveryJars : s.deliveryPlants;
+  return tiersOk(t) ? t.tiers[t.tiers.length - 1]!.upToItems : 0;
+};
+
+/** Delivery for an order of `count` items (a plant in it uses the plant charge); null when over the online limit or not set. */
+export function indiaDeliveryFor(count: number, hasPlant: boolean, s: IndiaShopSettings = INDIA_SHOP): number | null {
+  const t = hasPlant ? s.deliveryPlants : s.deliveryJars;
+  if (!tiersOk(t) || !(count >= 1)) return null;
+  return t.tiers.find((x) => count <= x.upToItems)?.inr ?? null;
+}
+
+/** Delivery for one unit of an item, for its product page and the Merchant Center feed; null when not sold online. */
+export const indiaSingleDelivery = (id: string, s: IndiaShopSettings = INDIA_SHOP): number | null => {
+  const it = indiaShopItems(s).find((i) => i.id === id);
+  return it ? indiaDeliveryFor(1, it.kind === 'plant', s) : null;
+};
+
+/** The buyer-facing delivery rule in words, e.g. "Delivery ₹99 for one item, ₹299 for 2 to 5 items, anywhere in India". */
+export function indiaDeliveryText(kind: 'jar' | 'plant', s: IndiaShopSettings = INDIA_SHOP): string | null {
+  const t = kind === 'jar' ? s.deliveryJars : s.deliveryPlants;
+  if (!tiersOk(t)) return null;
+  const r = (n: number) => `₹${n.toLocaleString('en-IN')}`;
+  let from = 1;
+  const parts = t.tiers.map((x) => {
+    const p = x.upToItems === from ? `${r(x.inr)} for ${from === 1 ? 'one item' : `${from} items`}` : `${r(x.inr)} for ${from} to ${x.upToItems} items`;
+    from = x.upToItems + 1;
+    return p;
+  });
+  return `Delivery ${parts.join(', ')}, anywhere in India`;
+}
+
 export const INDIA_MAX_QTY = 20;
 export interface IndiaCartLine { id: string; quantity: number }
-export interface IndiaQuote { lines: { id: string; name: string; quantity: number; unitInr: number; lineInr: number; gstInr: number }[]; itemsInr: number; gstIncludedInr: number; deliveryInr: number; totalInr: number }
+export interface IndiaQuote {
+  lines: { id: string; name: string; quantity: number; unitInr: number; lineInr: number; gstInr: number }[];
+  itemsInr: number; gstIncludedInr: number; deliveryInr: number; totalInr: number; itemCount: number;
+}
 
-/** The order total, from our prices only. Throws on an unknown item, a bad quantity or when online payment isn't set up. */
+/** The order total, from our prices only. Throws on an unknown item, a bad quantity, too many items, or when payment isn't set up. */
 export function indiaQuote(cart: IndiaCartLine[], s: IndiaShopSettings = INDIA_SHOP): IndiaQuote {
   const items = new Map(indiaShopItems(s).map((i) => [i.id, i]));
   if (!items.size) throw new Error('online payment is not set up yet');
   if (!cart.length || cart.length > 20) throw new Error('empty or too large cart');
   const seen = new Set<string>();
+  let hasPlant = false;
   const lines = cart.map((c) => {
     const it = items.get(c.id);
     if (!it) throw new Error(`not sold online: ${c.id}`);
     if (seen.has(c.id)) throw new Error(`listed twice: ${c.id}`);
     seen.add(c.id);
     if (!Number.isInteger(c.quantity) || c.quantity < 1 || c.quantity > INDIA_MAX_QTY) throw new Error('bad quantity');
+    if (it.kind === 'plant') hasPlant = true;
     const lineInr = it.priceInr * c.quantity;
     return { id: it.id, name: it.name, quantity: c.quantity, unitInr: it.priceInr, lineInr, gstInr: Math.round((lineInr - lineInr / (1 + it.gstRate)) * 100) / 100 };
   });
+  const itemCount = lines.reduce((a, l) => a + l.quantity, 0);
+  const deliveryInr = indiaDeliveryFor(itemCount, hasPlant, s);
+  if (deliveryInr === null) throw new Error(`orders of more than ${indiaMaxItems(s, hasPlant ? 'plant' : 'jar')} items are quoted on WhatsApp; please order there`);
   const itemsInr = lines.reduce((a, l) => a + l.lineInr, 0);
-  const deliveryInr = s.deliveryInr ?? 0;
-  return { lines, itemsInr, gstIncludedInr: Math.round(lines.reduce((a, l) => a + l.gstInr, 0) * 100) / 100, deliveryInr, totalInr: itemsInr + deliveryInr };
+  return { lines, itemsInr, gstIncludedInr: Math.round(lines.reduce((a, l) => a + l.gstInr, 0) * 100) / 100, deliveryInr, totalInr: itemsInr + deliveryInr, itemCount };
 }

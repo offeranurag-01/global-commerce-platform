@@ -26,8 +26,8 @@ export function IndiaCheckoutForm({ itemId, quantity }: { itemId: string; quanti
   useEffect(() => { void loadIndiaConfig().then(setCfg); }, []);
   if (cfg === undefined) return <p>Loading…</p>;
   const item = cfg?.available ? cfg.items.find((i) => i.id === itemId) : undefined;
-  if (!cfg || !item) return <p className="rounded-lg bg-mist p-4">Online payment is not open for this item right now. Please order on WhatsApp from the product page.</p>;
-  const delivery = cfg.deliveryInr ?? 0;
+  if (!cfg || !item || quantity < 1 || quantity > item.deliveryByQty.length) return <p className="rounded-lg bg-mist p-4">Online payment is not open for this item right now. Please order on WhatsApp from the product page.</p>;
+  const delivery = item.deliveryByQty[quantity - 1]!;
   const total = item.priceInr * quantity + delivery;
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
 

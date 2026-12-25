@@ -177,7 +177,7 @@ describe('owner powders on /our-products (24 Dec 2026)', () => {
       expect(existsSync(new URL(`../public${p.photo}`, import.meta.url))).toBe(true);
       expect(Number.isInteger(p.priceInr) && p.priceInr > 0).toBe(true);
     }
-    expect(powderPriceText(POWDER_JARS[1]!)).toBe('₹58 plus GST and delivery');
-    expect(powderOrderText(POWDER_JARS[1]!)).toBe("Hi BuySense, I'd like to order: Beetroot powder, 100 g jar (₹58). Number of jars and delivery to (city in India, PIN code): ");
+    expect(powderPriceText(POWDER_JARS[1]!)).toBe('₹61 incl. GST, plus delivery'); // ₹58 + 5% GST (owner, 25 Dec)
+    expect(powderOrderText(POWDER_JARS[1]!)).toBe("Hi BuySense, I'd like to order: Beetroot powder, 100 g jar (₹61). Number of jars and delivery to (city in India, PIN code): ");
   });
 });

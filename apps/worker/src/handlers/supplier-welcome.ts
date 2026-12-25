@@ -1,3 +1,4 @@
+import { notTestRequestSql } from '@gacp/core';
 /**
  * Owner 23 Dec 2026: "we can find buyers or sellers within 24-48 hours". Every new supplier (registered in the last 7 days)
  * gets one email, in the first A40 run after registering (hourly), with:
@@ -56,7 +57,7 @@ export async function supplierWelcomeMatches(ctx: AgentContext): Promise<{ suppl
      ORDER BY s.created_at LIMIT 20`)).rows as Sup[];
   if (!sups.length) return out;
   const rfqs = (await ctx.db.query(`SELECT terms, request_text, country_code, quantity FROM shopping_requests
-      WHERE kind='business' AND active AND confirmed_at IS NOT NULL AND expires_at > now() ORDER BY confirmed_at DESC LIMIT 200`)).rows;
+      WHERE kind='business' AND active AND confirmed_at IS NOT NULL AND expires_at > now() AND ${notTestRequestSql()} ORDER BY confirmed_at DESC LIMIT 200`)).rows;
   const site = (ctx.env.SITE_URL ?? 'https://buysense.online').replace(/\/$/, ''); const brand = ctx.env.BRAND_NAME ?? 'BuySense';
   for (const s of sups) {
     out.suppliers++;

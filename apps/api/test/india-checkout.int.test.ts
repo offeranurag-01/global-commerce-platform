@@ -45,6 +45,11 @@ const buyer = (over: Record<string, unknown> = {}) => ({
 });
 const sign = (raw: string, ts: string) => createHmac('sha256', SECRET).update(ts + raw).digest('base64');
 
+// Synthetic test figures only; the real ones live in packages/core own-products-in.ts.
+const OFF = { gstJar: null, gstPlant: null, gstDecorated: null, plantPricesIncludeGst: false, deliveryJars: null, deliveryPlants: null };
+const TIERS = { tiers: [{ upToItems: 1, inr: 80 }, { upToItems: 5, inr: 150 }] };
+const SET = { gstJar: 0.05, gstPlant: 0.18, gstDecorated: null, plantPricesIncludeGst: false, deliveryJars: TIERS, deliveryPlants: TIERS };
+let SAVED: any;
 beforeAll(async () => {
   await new Promise<void>((r) => mock.listen(0, '127.0.0.1', () => r()));
   const port = (mock.address() as { port: number }).port;
@@ -55,13 +60,15 @@ beforeAll(async () => {
   delete process.env.CASHFREE_CHECKOUT;
   const { migrate, seed } = await import('@gacp/db');
   core = await import('@gacp/core');
+  SAVED = { ...core.INDIA_SHOP };
+  Object.assign(core.INDIA_SHOP, OFF);
   const { createApp } = await import('../dist/main.js');
   db = new pg.Pool({ connectionString: process.env.TEST_DATABASE_URL });
   await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await migrate(db); await seed(db);
   app = await createApp(); await app.init(); srv = app.getHttpServer();
 });
-afterAll(async () => { await app?.close(); await db?.end(); mock.close(); });
+afterAll(async () => { if (SAVED) Object.assign(core.INDIA_SHOP, SAVED); await app?.close(); await db?.end(); mock.close(); });
 
 describe('India checkout (Cashfree)', () => {
   it('is off by default and India availability stays closed', async () => {
@@ -79,34 +86,37 @@ describe('India checkout (Cashfree)', () => {
     process.env.CASHFREE_ENV = 'production';
     const c = await request(srv).get('/india-checkout/config').expect(200);
     expect(c.body.available).toBe(false);
-    expect(c.body.reasons.join(' ')).toContain('GST rates and the delivery charge are not set');
+    expect(c.body.reasons.join(' ')).toContain('GST rates or delivery charges are not set');
     await request(srv).post('/india-checkout/orders').send(buyer()).expect(400);
   });
 
   it('prices from our list (GST included, one delivery charge) and ignores anything else in the request', async () => {
-    Object.assign(core.INDIA_SHOP, { gstJar: 0.05, gstPlant: 0.18, plantPricesIncludeGst: false, deliveryInr: 80 }); // synthetic test values
+    Object.assign(core.INDIA_SHOP, SET);
     const jar = core.POWDER_JARS.find((j: any) => j.id === 'powder-amla');
     const unit = Math.round(jar.priceInr * 1.05);
     const c = await request(srv).get('/india-checkout/config').expect(200);
     expect(c.body.available).toBe(true);
     expect(c.body.items.find((i: any) => i.id === 'powder-amla').priceInr).toBe(unit);
+    expect(c.body.items.find((i: any) => i.id === 'powder-amla').deliveryByQty).toEqual([80, 150, 150, 150, 150]);
     const a = await request(srv).get('/checkout/availability/IN').expect(200);
     expect(a.body).toMatchObject({ available: true, provider: 'cashfree', scope: 'own-products' });
 
     const r = await request(srv).post('/india-checkout/orders').send({ ...buyer(), totalInr: 1, priceInr: 1 }).expect(201);
-    expect(r.body.totalInr).toBe(unit * 2 + 80);
+    expect(r.body.totalInr).toBe(unit * 2 + 150); // two items: the 2-5 item charge
     expect(r.body.paymentSessionId).toBe('session_' + r.body.orderRef);
-    expect(lastCreate).toMatchObject({ order_amount: unit * 2 + 80, order_currency: 'INR', customer_details: { customer_phone: '9876543210' } });
+    expect(lastCreate).toMatchObject({ order_amount: unit * 2 + 150, order_currency: 'INR', customer_details: { customer_phone: '9876543210' } });
     expect(lastCreate.order_meta.return_url).toContain(`order_id=${r.body.orderRef}`);
     expect(lastIdem).toMatch(/^[0-9a-f]{36}$/);
     const row = (await db.query(`SELECT status, address_enc, total_inr::float t FROM india_orders WHERE order_ref=$1`, [r.body.orderRef])).rows[0];
-    expect(row).toMatchObject({ status: 'payment_pending', t: unit * 2 + 80 });
+    expect(row).toMatchObject({ status: 'payment_pending', t: unit * 2 + 150 });
     expect(row.address_enc).not.toContain('Test Road');
   });
 
   it('rejects items we do not sell online, bad phone numbers and bulk powders', async () => {
     await request(srv).post('/india-checkout/orders').send(buyer({ items: [{ id: 'bulk-amla-seedless', quantity: 1 }] })).expect(400);
     await request(srv).post('/india-checkout/orders').send(buyer({ items: [{ id: 'some-partner-item', quantity: 1 }] })).expect(400);
+    const six = await request(srv).post('/india-checkout/orders').send(buyer({ items: [{ id: 'powder-amla', quantity: 6 }] })).expect(400);
+    expect(six.body.message).toContain('WhatsApp'); // above five items: no online payment
     await request(srv).post('/india-checkout/orders').send(buyer({ phone: '12345' })).expect(400);
   });
 
@@ -155,7 +165,7 @@ describe('India checkout (Cashfree)', () => {
     expect((await request(srv).get('/checkout/availability/IN').expect(200)).body.available).toBe(false);
     expect((await request(srv).get('/india-checkout/config').expect(200)).body.available).toBe(false);
     await request(srv).get('/admin/india-orders').expect(401);
-    Object.assign(core.INDIA_SHOP, { gstJar: null, gstPlant: null, plantPricesIncludeGst: false, deliveryInr: null });
+    Object.assign(core.INDIA_SHOP, OFF);
     process.env.CASHFREE_CHECKOUT = 'off';
   });
 });

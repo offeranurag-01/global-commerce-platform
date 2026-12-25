@@ -29,7 +29,7 @@ export const amazonInLink = (asin: string) => `https://www.amazon.in/dp/${asin}?
  * Owner, 24 Dec 5:02 PM: "instead of company name just write our products", "same for vegetable powder etc". Never put a studio,
  * maker or supplier name in text a visitor can see or in a string in this file: it is part of the public page scripts.
  */
-export { STUDIO_MARGIN, STUDIO_PRODUCTS, studioPhoto, studioPrice, studioOrderText, POWDER_JARS, INDIA_SHOP, indiaShopItems, indiaQuote } from '@gacp/core';
+export { STUDIO_MARGIN, STUDIO_PRODUCTS, studioPhoto, studioPrice, studioOrderText, POWDER_JARS, INDIA_SHOP, indiaShopItems, indiaQuote, indiaDeliveryText } from '@gacp/core';
 export type { StudioProduct, PowderJar, IndiaShopItem, IndiaShopSettings } from '@gacp/core';
 import { INDIA_SHOP, indiaShopItems, studioPrice, type PowderJar } from '@gacp/core';
 

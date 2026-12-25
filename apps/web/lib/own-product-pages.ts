@@ -7,7 +7,7 @@
  * name, no commission rate, and no health, medical or organic claim (the texts below say how a powder is used, never what it
  * does for the body). Prices come from own-products.ts, so a price changes in one place.
  */
-import { BULK_POWDERS, INDIA_SHOP, POWDER_JARS, POWDER_MIN_KG, STUDIO_PRODUCTS, bulkOrderText, indiaShopItems, powderOrderText, studioOrderText, studioPhoto, studioPrice, type PowderJar } from './own-products';
+import { BULK_POWDERS, INDIA_SHOP, indiaDeliveryText, POWDER_JARS, POWDER_MIN_KG, STUDIO_PRODUCTS, bulkOrderText, indiaShopItems, powderOrderText, studioOrderText, studioPhoto, studioPrice, type PowderJar } from './own-products';
 
 export type OwnPageGroup = 'powder' | 'jar' | 'plant';
 export interface OwnProductPage {
@@ -27,15 +27,15 @@ export interface OwnProductPage {
   /** For structured data: the lowest price we show, in INR, and its unit. */
   offer: { priceInr: number; unit: string };
   /** Set when this item can be paid for online in India (Cashfree): its id and final price, GST included. */
-  online?: { id: string; priceInr: number; deliveryInr: number };
+  online?: { id: string; priceInr: number; deliveryText: string };
 }
 
-/** Final prices (GST included) once the owner has set the GST rates and the delivery charge; empty until then. */
+/** Final prices (GST included) once the owner has set the GST rate and the delivery charge for the item; none until then. */
 const onlinePrice = (id: string) => {
   const it = indiaShopItems(INDIA_SHOP).find((i) => i.id === id);
-  return it && INDIA_SHOP.deliveryInr !== null ? { id, priceInr: it.priceInr, deliveryInr: INDIA_SHOP.deliveryInr } : undefined;
+  const deliveryText = it ? indiaDeliveryText(it.kind, INDIA_SHOP) : null;
+  return it && deliveryText ? { id, priceInr: it.priceInr, deliveryText } : undefined;
 };
-const deliveryLine = (d: number) => (d === 0 ? 'Free delivery anywhere in India' : `Delivery ${inr(d)} per order, anywhere in India`);
 
 const slugify = (s: string) => s.toLowerCase().replace(/'/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 const inr = (n: number) => `₹${n.toLocaleString('en-IN')}`;
@@ -81,8 +81,8 @@ const POWDER_FAQ = (name: string, jar?: PowderJar) => [
   { q: 'Can I see the label or a specification first?', a: 'Yes. Ask on WhatsApp or in the form on this page and we send what we have before you order.' },
 ];
 
-const JAR_FAQ = (j: PowderJar, online?: { priceInr: number; deliveryInr: number }) => [
-  { q: 'Is GST included?', a: online ? `Yes. ${inr(online.priceInr)} per jar includes GST. ${deliveryLine(online.deliveryInr)}.` : 'No. GST and delivery are extra; we confirm the total before you pay.' },
+const JAR_FAQ = (j: PowderJar, online?: { priceInr: number; deliveryText: string }) => [
+  { q: 'Is GST included?', a: online ? `Yes. ${inr(online.priceInr)} per jar includes GST. ${online.deliveryText}.` : 'No. GST and delivery are extra; we confirm the total before you pay.' },
   { q: 'Can I pay online?', a: 'Where the Buy now button shows, you pay on Cashfree\'s payment page by UPI, card or net banking. You can always order on WhatsApp instead.' },
   { q: 'Where do you deliver?', a: 'Anywhere in India.' },
   { q: `Can I buy ${j.name.toLowerCase()} in bulk?`, a: `Yes, from ${POWDER_MIN_KG} kg in total, any mix of powders. See the bulk page or ask on WhatsApp.` },
@@ -120,7 +120,7 @@ export function ownProductPages(): OwnProductPage[] {
     const key = (JAR_OF[j.id] ?? '').replace(/^bulk-/, '');
     return {
       slug: jarSlug(j), name: `${j.name}, ${j.grams} g jar`, titleName: `${j.name}, ${j.grams} g jar`, group: 'jar', kind: 'Powder jar',
-      priceLines: online ? [`${inr(online.priceInr)} per ${j.grams} g jar, GST included`, deliveryLine(online.deliveryInr)] : [`${inr(j.priceInr)} per ${j.grams} g jar`, 'GST and delivery extra'],
+      priceLines: online ? [`${inr(online.priceInr)} per ${j.grams} g jar, GST included`, online.deliveryText] : [`${inr(j.priceInr)} per ${j.grams} g jar`, 'GST and delivery extra'],
       minOrder: 'One jar',
       photo: j.photo,
       uses: POWDER_USES[key] ?? [],
@@ -134,7 +134,7 @@ export function ownProductPages(): OwnProductPage[] {
   const plants: OwnProductPage[] = STUDIO_PRODUCTS.map((p) => { const online = onlinePrice(p.id); return {
     // Several plants share a name, so the slug carries a short piece of the id to stay unique and stable.
     slug: `${slugify(p.name)}-${p.id.slice(0, 6)}`, name: p.name, titleName: designName(p), group: 'plant', kind: p.kind === 'succulent' ? 'Succulent' : p.kind === 'bonsai' ? 'Bonsai' : 'Terrarium',
-    priceLines: online ? [`${inr(online.priceInr)} each, GST included`, deliveryLine(online.deliveryInr)] : [`${inr(studioPrice(p.priceInr))} each`, 'Delivery extra'],
+    priceLines: online ? [`${inr(online.priceInr)} each, GST included`, online.deliveryText] : [`${inr(studioPrice(p.priceInr))} each`, 'Delivery extra'],
     minOrder: 'One piece',
     photo: studioPhoto(p.photo),
     uses: [p.kind === 'terrarium' ? 'A living table piece for a home, office desk or reception' : 'A small living plant for a desk, shelf or window sill',

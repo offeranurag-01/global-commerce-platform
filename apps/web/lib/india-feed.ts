@@ -7,11 +7,12 @@
  * - the price is the price paid, GST included (tax is left out only in the US and Canada);
  * - India needs a delivery cost; the landing page must show the same price and a way to buy.
  *
- * Until the owner sets the GST rates and the delivery charge below, every list is empty: we never guess a tax rate or a delivery cost.
+ * An item is listed only once its GST rate and delivery charge are set in INDIA_SHOP: we never guess a tax rate or a delivery cost.
  * Bulk powders are left out (sold from 10 kg, priced per kg). Jars are left out until each jar has its own page that shows its own
  * price first (JAR_PAGES_LIVE); today a jar sits on its powder page under the bulk price, and Google would see a different price.
  * Photos are the real ones already on the site. No maker, studio or supplier name goes in the feed.
  */
+import { indiaSingleDelivery, studioGstGroup } from '@gacp/core';
 import { INDIA_SHOP, POWDER_JARS, STUDIO_PRODUCTS, studioPhoto, studioPrice } from './own-products';
 import { ownProductHref } from './own-product-pages';
 
@@ -19,8 +20,12 @@ export interface IndiaFeedSettings {
   /** GST rate as a fraction (0.05 = 5%), from the owner or the CA. null = not set, item not listed. */
   gstJar: number | null;
   gstPlant: number | null;
-  /** One delivery charge in INR for anywhere in India, shown on the pages too. null = not set. 0 = free delivery. */
+  /** Terrariums and plants in a decorative pot or with a figurine (the CA decides). null = not listed. */
+  gstDecorated?: number | null;
+  /** Delivery in INR for one item anywhere in India (owner: Rs 99 for one), shown on the pages too. null = not set. */
   deliveryInr: number | null;
+  /** The same for one jar, if it differs; null = use deliveryInr. */
+  deliveryJarInr?: number | null;
   /** True once every jar has its own page showing the jar price (BUILD). */
   jarPagesLive: boolean;
   /** True when the plant prices already include GST (then the price is not raised again). */
@@ -32,7 +37,9 @@ export interface IndiaFeedSettings {
  * feed, the product pages and Cashfree always show the same price. Jars have had their own pages since 25 Dec (BUILD).
  */
 export const INDIA_FEED: IndiaFeedSettings = {
-  get gstJar() { return INDIA_SHOP.gstJar; }, get gstPlant() { return INDIA_SHOP.gstPlant; }, get deliveryInr() { return INDIA_SHOP.deliveryInr; },
+  get gstJar() { return INDIA_SHOP.gstJar; }, get gstPlant() { return INDIA_SHOP.gstPlant; }, get gstDecorated() { return INDIA_SHOP.gstDecorated; },
+  get deliveryInr() { return indiaSingleDelivery(STUDIO_PRODUCTS.find((p) => studioGstGroup(p) === 'plain')!.id); },
+  get deliveryJarInr() { return indiaSingleDelivery(POWDER_JARS[0]!.id); },
   get plantPricesIncludeGst() { return INDIA_SHOP.plantPricesIncludeGst; }, jarPagesLive: true,
 };
 
@@ -48,18 +55,20 @@ export const withGst = (net: number, rate: number) => Math.round(net * (1 + rate
 export function indiaFeedItems(site: string, only: string[] | 'all', s: IndiaFeedSettings = INDIA_FEED): IndiaFeedItem[] {
   if (s.deliveryInr === null || s.deliveryInr < 0) return [];
   const items: IndiaFeedItem[] = [];
-  if (s.gstPlant !== null) for (const p of STUDIO_PRODUCTS) {
+  for (const p of STUDIO_PRODUCTS) {
+    const rate = studioGstGroup(p) === 'plain' ? s.gstPlant : (s.gstDecorated ?? null);
     const href = ownProductHref(p.id);
-    if (!href) continue;
+    if (rate === null || !href) continue;
     items.push({ id: `in-${p.id}`, title: p.name, description: `${p.name}. A live ${p.kind === "terrarium" ? "plant terrarium" : p.kind}, sent within India. Order on BuySense.`,
-      link: `${site}${href}`, image: studioPhoto(p.photo), priceInr: s.plantPricesIncludeGst ? studioPrice(p.priceInr) : withGst(studioPrice(p.priceInr), s.gstPlant), deliveryInr: s.deliveryInr,
+      link: `${site}${href}`, image: studioPhoto(p.photo), priceInr: s.plantPricesIncludeGst ? studioPrice(p.priceInr) : withGst(studioPrice(p.priceInr), rate), deliveryInr: s.deliveryInr,
       category: 'Home & Garden > Plants' });
   }
-  if (s.gstJar !== null && s.jarPagesLive) for (const j of POWDER_JARS) {
+  const jarDelivery = s.deliveryJarInr === undefined ? s.deliveryInr : s.deliveryJarInr;
+  if (s.gstJar !== null && s.jarPagesLive && jarDelivery !== null) for (const j of POWDER_JARS) {
     const href = ownProductHref(j.id);
     if (!href) continue;
     items.push({ id: `in-${j.id}`, title: `${j.name}, ${j.grams} g jar`, description: `${j.name} in a ${j.grams} g jar, for cooking and home use. Sent within India.`,
-      link: `${site}${href}`, image: `${site}${j.photo}`, priceInr: withGst(j.priceInr, s.gstJar), deliveryInr: s.deliveryInr,
+      link: `${site}${href}`, image: `${site}${j.photo}`, priceInr: withGst(j.priceInr, s.gstJar), deliveryInr: jarDelivery,
       category: 'Food, Beverages & Tobacco > Food Items' });
   }
   if (only === 'all') return items;

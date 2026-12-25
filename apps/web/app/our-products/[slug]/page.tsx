@@ -47,7 +47,7 @@ export default async function OwnProductPage({ params }: { params: Promise<{ slu
             ? <p className="mt-1 text-sm text-ink-600">Prices are in Indian rupees and include GST.{p.group === 'plant' ? ' For delivery outside India, ask on WhatsApp.' : ''}</p>
             : <p className="mt-1 text-sm text-ink-600">Prices are in Indian rupees. We confirm the price, stock and delivery cost before you pay.</p>}
           {/* Online payment (Cashfree) appears only when it is switched on; WhatsApp ordering always stays. */}
-          {p.online ? <IndiaBuyNow itemId={p.online.id} name={p.name} priceInr={p.online.priceInr} deliveryInr={p.online.deliveryInr} /> : null}
+          {p.online ? <IndiaBuyNow itemId={p.online.id} name={p.name} priceInr={p.online.priceInr} /> : null}
           <div className="mt-5 flex flex-wrap gap-3">{p.whatsapp.map((w) => <WhatsAppButton key={w.label} text={w.text} label={w.label} creditAffiliate />)}</div>
           <h2 className="mt-8 text-lg">How it is used</h2>
           <ul className="mt-2 list-disc space-y-1 pl-5 text-ink-700">{p.uses.map((u) => <li key={u}>{u}</li>)}</ul>

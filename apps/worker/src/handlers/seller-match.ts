@@ -1,3 +1,4 @@
+import { notTestRequestSql } from '@gacp/core';
 /**
  * Owner 21 Dec 2026 12:58 UTC: "buyers can be our sellers for their products .. but not for all companies - just keep that
  * when we get any their product enquiry we will contact them". Every buyer prospect keeps what it makes or sells
@@ -9,7 +10,7 @@ import { topicWords } from './buyer-outreach.js';
 
 export async function matchSellersToRfqs(ctx: Pick<AgentContext, 'db' | 'log'>, perRfq = 5): Promise<{ rfqs: number; added: number }> {
   const rfqs = (await ctx.db.query(`SELECT id, request_text, details FROM shopping_requests
-    WHERE kind='business' AND confirmed_at IS NOT NULL AND sellers_matched_at IS NULL AND created_at > now() - interval '30 days' ORDER BY created_at LIMIT 20`)).rows;
+    WHERE kind='business' AND confirmed_at IS NOT NULL AND sellers_matched_at IS NULL AND ${notTestRequestSql()} AND created_at > now() - interval '30 days' ORDER BY created_at LIMIT 20`)).rows;
   let added = 0;
   for (const r of rfqs) {
     const words = topicWords(String(r.request_text ?? '')).slice(0, 6);

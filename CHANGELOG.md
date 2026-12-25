@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — 25 Dec 2026 — India checkout: the owner's GST and delivery figures; TEST quote requests stay internal
+- INDIA_SHOP (packages/core own-products-in.ts): GST 5% on powder jars, 0% on plain live plants (owner: "gst - correct"). Terrariums and plants in a decorative pot or with a figurine stay off online payment until the CA gives a rate (gstDecorated null).
+- Delivery (owner: "make 99 per box for single and upto five 299"): Rs 99 for one item, Rs 299 for 2 to 5 items, anywhere in India; above 5 items the checkout refuses and points to WhatsApp. Plants have their own delivery setting (same figures today). Config returns delivery per quantity; quantity choice stops at 5.
+- Pages show the GST-included price and the delivery rule; the Merchant Center India feed lists only items with a GST rate and sends the Rs 99 one-item charge. Shoppers still can't pay until CASHFREE_CHECKOUT=on with production keys.
+- Internal test requests: a business request whose text starts with "TEST -" from an @buysense.online address goes through confirmation and A40's first answer, but supplier alerts, supplier welcome lists, open demand in outreach and seller matching all skip it (core test-requests.ts).
+- Tests: core india-shop (4) and test-requests (2); api india-checkout (now 7 with the over-5 check); web pages and feed updated.
+
 ## Unreleased — 25 Dec 2026 — India checkout for our own jars and plants (Cashfree), switched off
 Migration 0113 (india_orders, cashfree_webhook_events). Owner, 25 Dec: "then lets go with cashfree".
 - packages/core own-products-in.ts: the studio plants and powder jars moved here from apps/web, plus INDIA_SHOP (GST rates, whether plant prices include GST, one delivery charge; all null until the owner sets them) and indiaQuote(), so the pages, the Merchant Center India feed and the checkout use one price.
