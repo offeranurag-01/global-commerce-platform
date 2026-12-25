@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — 25 Dec 2026 — Free purchasing assistant for businesses (S12, owner 25 Dec, R110)
+- /business/assistant: a business says what it needs in its own words; the request form is filled in, missing quantity, country or date is named, and up to 3 product questions are asked. The buyer checks and sends it through the existing POST /rfq (email confirmation unchanged). No migration.
+- POST /rfq/assist reads the text and stores nothing. AI reads at most ASSIST_DAILY_AI (30) texts a day in all and 5 per visitor, inside the USD 2 daily cap, recorded under A41; otherwise plain rules (packages/core purchase-brief.ts) read it. Quantities, unit prices and dates the buyer did not write are dropped.
+- /assistant sends trade-size requests ("600 kg neem powder to Dubai") there; before, it showed unrelated shop products.
+
 ## Unreleased — 25 Dec 2026 — Category page introductions (AdSense thin content)
 All 18 category pages get an original introduction and a "What to check before you buy" list (apps/web/lib/category-intros.ts), on the main list only. No prices, ratings, reviews or delivery promises. Test: web category-intros.
 

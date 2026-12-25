@@ -33,6 +33,7 @@ export const DIVISIONS: Division[] = [
     tagline: 'Buy for your business: bulk requests, supplier quotes compared, repeat orders ready for approval.',
     revenue: 'When Business checkout opens, we will charge suppliers a transaction commission. Until then the tools on this page are free.',
     features: [
+      { key: 'purchasing-assistant', name: 'Free AI purchasing assistant', text: 'Say what your business needs in your own words. It writes the request, asks for what is missing and sends it to us when you say so.', status: 'beta', href: '/business/assistant', capability: 1 },
       { key: 'bulk-request', name: 'Bulk purchase request', text: 'Tell us what you need, how many and by when. Our agents look for it and suppliers can quote.', status: 'beta', href: '/rfq/new', capability: 1 },
       { key: 'quote-analysis', name: 'AI quotation analysis', text: 'Upload supplier PDFs or paste quotes, see the best commercial offer with the arithmetic shown, and download it as CSV.', status: 'beta', href: '/rfq/analyse', capability: 12 },
       { key: 'budget', name: 'Budget planner', text: 'Give a budget and a shopping list; get the cheapest set of real products that fits.', status: 'beta', href: '/ai/budget', capability: 7 },

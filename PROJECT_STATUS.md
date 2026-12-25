@@ -1,5 +1,8 @@
 # Project status
 
+## 25 Dec 2026 — free purchasing assistant for businesses (no migration)
+- Built and tested on branch claude/project-thread-nl6cgh, not live until merged. The AI reading is tested with a stand-in only. After the deploy: open /business/assistant, read one real sentence with AI (nothing is sent), check the form and the A41 cost row in Admin.
+
 ## 25 Dec 2026 — 27 December creators reel, new terms (migration 0115)
 - Tested, not live until merged; must be live before 27 Dec, 5 PM IST. After the deploy: /reels/2026-12-27-lastcall-v2.mp4 opens and the queue row points to it.
 

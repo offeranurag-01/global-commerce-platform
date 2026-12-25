@@ -1,5 +1,10 @@
 # Test results
 
+## 25 Dec 2026 — free purchasing assistant for businesses
+- core 149/149, web 62/62, api 158/158, worker 350/350, server 12/12. Build clean. Browser check on a local copy at 1280 and 390 px: a trade-size question on /assistant opens the assistant, the form is filled in, answers travel with the request, no page errors, no sideways scroll.
+- The AI answer was a stand-in (no key here): reading quality and real cost per use are not proven until one live reading.
+- Before, read on the live site 25 Dec: "600 kg neem leaf powder ... Dubai" on /assistant gave a cooking spoon, a dog bowl and a bottle warmer; "200 office chairs ... Nairobi" gave a car storage bag and a massager.
+
 ## 25 Dec 2026 — request form units, first answer, browser titles
 - core 141/141, web 59/59, worker 343/343, api 156/156. Build clean.
 - Local browser check at 375 and 1200 px: the unit is sent with the request, comes back with the saved draft, and the page does not scroll sideways.
