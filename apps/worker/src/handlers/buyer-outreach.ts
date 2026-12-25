@@ -12,7 +12,7 @@
  * Discovery runs every hour and never stops at a number (owner 21 Dec: 1,000 fresh addresses a day is a floor); only companies whose site
  * appeared in the search results are kept, so invented entries are dropped.
  */
-import { whatsappLink, WHATSAPP_BUY_TEXT, WORLD_COUNTRIES, closedCountries, workingCountries, restartDailyLimit } from '@gacp/core';
+import { whatsappLink, WHATSAPP_BUY_TEXT, WORLD_COUNTRIES, closedCountries, workingCountries, restartDailyLimit, notHeldEmailSql } from '@gacp/core';
 import { plainCategories } from './naics.js';
 import { llmComplete, llmConfigured, routinePaidSearch, outreachStopToken, parseJsonFromText, sendMail, smtpConfig } from '@gacp/db';
 import { TRADE_SECTORS, tradeSectorBuyers, OUTREACH_EMAIL_COUNTRIES, OUTREACH_MAJOR_MARKETS, canEmailCountry, excludedTrade, outreachSubject } from '@gacp/core';
@@ -358,7 +358,7 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean; d
      WHERE p.status='contacted' AND last.step < $3 AND p.country_code = ANY($4) AND p.discovered_by <> 'hand-found'
        AND NOT EXISTS (SELECT 1 FROM outreach_log i WHERE i.buyer_prospect_id=p.id AND i.direction='in')
        AND NOT EXISTS (SELECT 1 FROM outreach_log d WHERE d.buyer_prospect_id=p.id AND d.direction='out' AND d.status='draft' AND d.step > last.step) -- 25 Dec: maybe sent by a cut-off run
-       AND NOT EXISTS (SELECT 1 FROM outreach_suppressions x WHERE x.email=p.contact_email)
+       AND NOT EXISTS (SELECT 1 FROM outreach_suppressions x WHERE x.email=p.contact_email) AND ${notHeldEmailSql('p.contact_email')}
        AND last.sent_at <= now() - make_interval(days => ($2::int[])[last.step + 1])
      ORDER BY last.sent_at LIMIT $1`, [quota * 4, s.followUpDays, s.followUpDays.length, s.countries])).rows;
   follow = follow.filter(withinRestart).slice(0, quota);
@@ -369,7 +369,7 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean; d
         row_number() OVER (PARTITION BY p.country_code ORDER BY (p.audience <> 'channel_partner' AND (p.country_code || '|' || p.segment) = ANY($3::text[])) DESC, p.created_at) turn FROM buyer_prospects p
       WHERE p.status='prospect' AND p.contact_email IS NOT NULL AND p.country_code = ANY($2) AND p.discovered_by <> 'hand-found' -- the deal desk emails these by hand (PR B)
         AND (p.need_level <> 'general') = $7::boolean AND NOT (p.country_code = ANY($8::text[]))
-        AND NOT EXISTS (SELECT 1 FROM outreach_suppressions x WHERE x.email=p.contact_email)
+        AND NOT EXISTS (SELECT 1 FROM outreach_suppressions x WHERE x.email=p.contact_email) AND ${notHeldEmailSql('p.contact_email')}
         AND NOT EXISTS (SELECT 1 FROM outreach_log l WHERE l.buyer_prospect_id=p.id AND l.direction='out')
         AND NOT EXISTS (SELECT 1 FROM owner_outbox o WHERE lower(split_part(o.to_email, '@', 2)) = p.host)) q
       ORDER BY (audience = 'channel_partner' AND $4::boolean) DESC, (award_id IS NOT NULL) DESC, (audience = 'buyer' AND $5::boolean AND (coalesce(segment, '') || ' ' || array_to_string(sells, ' ') || ' ' || array_to_string(needs, ' ')) ~* $6) DESC, turn, (audience <> 'channel_partner' AND (country_code || '|' || segment) = ANY($3::text[])) DESC, created_at LIMIT $1`; // one country at a time in turn, campaign matches first within each round (22 Dec check: a campaign's 6 countries used to take every buyer slot ahead of the rest of the world)

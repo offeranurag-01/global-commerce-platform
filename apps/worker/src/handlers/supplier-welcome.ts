@@ -1,4 +1,4 @@
-import { notTestRequestSql, requestLine } from '@gacp/core';
+import { notTestRequestSql, notHeldEmailSql, requestLine } from '@gacp/core';
 /**
  * Owner 23 Dec 2026: "we can find buyers or sellers within 24-48 hours". Every new supplier (registered in the last 7 days)
  * gets one email, in the first A40 run after registering (hourly), with:
@@ -34,7 +34,7 @@ export async function likelyBuyers(db: AgentContext['db'], words: string[], limi
   const a = (await db.query(`SELECT name, country_code, website FROM buyer_prospects
       WHERE status IN ('prospect','contacted','replied','signed_up') AND audience='buyer' AND discovered_by <> 'hand-found'
         AND to_tsvector('simple', segment || ' ' || array_to_string(needs, ' ')) @@ to_tsquery('simple', $1)
-        AND NOT EXISTS (SELECT 1 FROM outreach_suppressions x WHERE x.email = lower(buyer_prospects.contact_email))
+        AND NOT EXISTS (SELECT 1 FROM outreach_suppressions x WHERE x.email = lower(buyer_prospects.contact_email)) AND ${notHeldEmailSql('buyer_prospects.contact_email')}
       ORDER BY ts_rank_cd(to_tsvector('simple', segment || ' ' || array_to_string(needs, ' ')), to_tsquery('simple', $1)) DESC, created_at DESC LIMIT $2`, [tsq, limit])).rows;
   const out = a.map((x) => ({ name: String(x.name), country: x.country_code ?? null, website: String(x.website) }));
   if (out.length < limit) {

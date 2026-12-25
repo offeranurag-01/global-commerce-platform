@@ -15,7 +15,7 @@
 import { createGunzip } from 'node:zlib';
 import { Readable } from 'node:stream';
 import { createInterface } from 'node:readline';
-import { canEmailCountry, parseCountry, excludedTrade } from '@gacp/core';
+import { canEmailCountry, parseCountry, excludedTrade, notHeldEmailSql } from '@gacp/core';
 import type { AgentContext } from '../context.js';
 import { crawlerGet, crawlerFetchStubbed } from './company-crawler.js';
 
@@ -142,7 +142,7 @@ export async function promoteOpenTenders(ctx: AgentContext, limit = 50): Promise
     if (localServiceTender(t)) { await ctx.db.query(`UPDATE open_tenders SET status='skipped', note='local service or works: we source goods and equipment' WHERE id=$1`, [t.id]); continue; }
     const host = String(t.contact_email).split('@')[1]!.toLowerCase();
     const seen = await ctx.db.query(`SELECT 1 WHERE EXISTS (SELECT 1 FROM buyer_prospects WHERE host=$1) OR EXISTS (SELECT 1 FROM outreach_suppressions WHERE email=$2)
-        OR EXISTS (SELECT 1 FROM owner_outbox WHERE lower(split_part(to_email, '@', 2))=$1)`, [host, t.contact_email]);
+        OR EXISTS (SELECT 1 FROM owner_outbox WHERE lower(split_part(to_email, '@', 2))=$1) OR NOT ${notHeldEmailSql('$2')}`, [host, t.contact_email]);
     if (seen.rowCount) { await ctx.db.query(`UPDATE open_tenders SET status='skipped', note='buyer already a lead or contacted' WHERE id=$1`, [t.id]); continue; }
     const p = await ctx.db.query(`INSERT INTO buyer_prospects (name, website, host, country_code, segment, needs, contact_email, contact_source, discovered_by, audience,
         need_level, need_product, need_source_url, need_seen_on, tender_id)

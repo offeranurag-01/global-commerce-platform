@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — 25 Dec 2026 — Outreach holds: companies we write to by hand get no automatic email
+Migration 0114 (outreach_holds). For MATEST (and any thread) writing to companies by hand from info@.
+- A hold is a domain (covers subdomains) or one address (for free-mail senders; a whole free-mail domain is refused). Optional end date.
+- Skipped while held: A37 supplier first emails and follow-ups, buyer first emails and follow-ups (all campaigns), seller matching, supplier welcome lists; award and tender finders don't add a held company as a lead. The owner outbox ("Send email from info@") is NOT blocked.
+- Admin: GET /admin/procurement/outreach/holds (with automatic emails ever sent to each), POST .../holds (1-50 targets, reason, until), POST .../holds/remove. Audited.
+- Tests: core outreach-holds (3), worker outreach-holds.int (3).
 ## Unreleased — 25 Dec 2026 — Jars wait for the FSSAI number; order checks in Admin
 - INDIA_SHOP.jarFssai (14 digits, null today). FSSAI's e-commerce rules: a food listing must show the seller's licence number. Until it is set, shoppers can't pay for jars and the India feed leaves them out; the owner's admin test still can. Once set, each jar page shows "FSSAI licence no. ...". Plants are unaffected.
 - GET /admin/india-orders now shows, per order: Cashfree payment id recorded, webhooks received, notified time, and the buyer email and owner alert with the mail server's status (for the owner's first test order).
