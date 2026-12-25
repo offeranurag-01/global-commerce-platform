@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import pg from 'pg';
 import { migrate } from '@gacp/db';
-import { POST_PRIORITY_SQL } from '../src/handlers/marketing.js';
+import { POST_PRIORITY_SQL, duePosts } from '../src/handlers/marketing.js';
 
 const DB = process.env.TEST_DATABASE_URL!;
 let db: pg.Pool;
@@ -28,5 +28,27 @@ describe('waiting social posts go out by priority, then oldest first', () => {
     await add('reel later', { campaign: 'reel-requirement' }, 5);
     const order = (await db.query(`SELECT content->>'title' t FROM social_posts WHERE status='approved' ORDER BY ${POST_PRIORITY_SQL}, approved_at`)).rows.map((r) => r.t);
     expect(order).toEqual(['reel late', 'reel later', 'creator', 'launch', 'routine old', 'no campaign']);
+  });
+
+  it("other posts cannot use up the reels' places, and reels cannot exceed 3 in 24 hours", async () => {
+    await db.query('DELETE FROM social_posts');
+    const add = (title: string, campaign: string, status: string, hoursAgo: number, by = 'test') => db.query(
+      `INSERT INTO social_posts (platform, content, disclosure_included, created_by, status, approved_at, scheduled_for, published_at)
+       VALUES ('instagram', $1, true, $4, $2, now() - make_interval(hours => $3), now() - make_interval(hours => $3),
+         CASE WHEN $2 = 'published' THEN now() - make_interval(hours => $3) END)`,
+      [JSON.stringify({ title, text: 'x', link: 'https://buysense.online/', campaign }), status, hoursAgo, by]);
+    const due = async () => (await duePosts(db, 'instagram', 6)).map((r) => (r.content as { title: string }).title);
+    // 25 Dec 2026, 5 PM IST: 4 other posts and yesterday's 2 reels had filled the 6 places, and the reel waited until 7:15 PM.
+    for (let i = 1; i <= 4; i++) await add(`other ${i}`, 'c48', 'published', i);
+    await add('reel yesterday 1', 'creators-open-call', 'published', 22, 'service-reels');
+    await add('reel yesterday 2', 'affiliate-reel', 'published', 20, 'service-reels');
+    await add('waiting post', 'creators-open-call', 'approved', 3);
+    await add('reel today', 'plant-gifts', 'approved', 0, 'service-reels');
+    expect(await due()).toEqual(['reel today']);
+    await db.query(`UPDATE social_posts SET status='published', published_at=now() WHERE content->>'title'='reel today'`);
+    await add('reel extra', 'reel-requirement', 'approved', 0);
+    expect(await due()).toEqual([]);
+    await db.query(`UPDATE social_posts SET published_at = now() - interval '25 hours' WHERE content->>'title' IN ('other 4', 'reel yesterday 1')`);
+    expect(await due()).toEqual(['reel extra', 'waiting post']);
   });
 });

@@ -4,6 +4,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import pg from 'pg';
 import { migrate, seed, setMarketingFetchForTests } from '@gacp/db';
 import { processJob } from '../src/orchestrator.js';
+import { IS_REEL_SQL } from '../src/handlers/marketing.js';
 
 const DB = process.env.TEST_DATABASE_URL!;
 let db: pg.Pool;
@@ -42,6 +43,12 @@ describe('service reels', () => {
       expect(r.content.text.length).toBeLessThan(2200);
       expect(r.content.text).not.toMatch(/\d\s?%|petite|ownmy\.shop|nutridry/i);
     }
+  });
+
+  it('counts all 16 reels on both platforms as reels, whatever their campaign name', async () => {
+    const plain = (await db.query(`SELECT count(*)::int n FROM social_posts WHERE created_by='service-reels' AND content->>'campaign' NOT LIKE 'reel-%'`)).rows[0].n;
+    expect(plain).toBe(16);
+    expect((await db.query(`SELECT count(*)::int n FROM social_posts WHERE created_by='service-reels' AND ${IS_REEL_SQL}`)).rows[0].n).toBe(32);
   });
 
   it('the 27 Dec last call carries the creator terms in force since 25 Dec (0115)', async () => {

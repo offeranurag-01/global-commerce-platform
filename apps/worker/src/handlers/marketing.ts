@@ -367,14 +367,39 @@ async function ingestVideos(ctx: AgentContext, auto: boolean): Promise<number> {
   return made;
 }
 
+/** The series marker, not only the campaign: 8 of the 16 December reels carry another campaign name (plant-gifts, creators-open-call, ...). */
+export const IS_REEL_SQL = `(created_by = 'service-reels' OR coalesce(content->>'campaign' LIKE 'reel-%', false))`;
+
 /**
  * Coordinator, 25 Dec 2026: when the daily cap is full, the waiting posts go out in this order, not just oldest first:
  * the daily service reels, then the creator call (applications close 28 Dec), then the 1 January launch posts, then the rest.
  * Nothing is skipped or deleted and the cap is unchanged; a post still never goes out before its scheduled time.
  */
-export const POST_PRIORITY_SQL = `CASE WHEN content->>'campaign' LIKE 'reel-%' THEN 0
+export const POST_PRIORITY_SQL = `CASE WHEN ${IS_REEL_SQL} THEN 0
   WHEN content->>'campaign' = 'creators-open-call' THEN 1
   WHEN content->>'campaign' LIKE 'launch%' OR content->>'link' LIKE '%utm_campaign=launch-%' THEN 2 ELSE 3 END`;
+
+/**
+ * Owner, 24 Dec 2026: two service reels every day at 5 PM and 9 PM IST. Reels and other posts have separate limits, so other
+ * posts can no longer use up the reels' places. Reels get 3, not 2: today's reel may run a little earlier than yesterday's did.
+ */
+export const REEL_CAP = 3;
+export const REEL_SLOTS = 2;
+
+/** The approved posts that may go out now on one platform, in priority order. */
+export async function duePosts(db: Pick<AgentContext['db'], 'query'>, platform: string, cap: number): Promise<{ id: string; content: unknown }[]> {
+  const split = platform === 'facebook' || platform === 'instagram';
+  const n = (await db.query(`SELECT count(*) FILTER (WHERE ${IS_REEL_SQL})::int reels, count(*) FILTER (WHERE NOT ${IS_REEL_SQL})::int others
+    FROM social_posts WHERE platform=$1 AND status='published' AND published_at > now() - interval '24 hours'`, [platform])).rows[0];
+  const others = Math.max(0, split ? cap - REEL_SLOTS - n.others : cap - n.reels - n.others);
+  const reels = split && cap > 0 ? Math.max(0, REEL_CAP - n.reels) : others;
+  const due = `SELECT id, content, approved_at FROM social_posts WHERE platform=$1 AND status='approved' AND (scheduled_for IS NULL OR scheduled_for <= now())`;
+  if (!split) return (await db.query(`${due} ORDER BY ${POST_PRIORITY_SQL}, approved_at LIMIT $2`, [platform, others])).rows;
+  return [
+    ...(await db.query(`${due} AND ${IS_REEL_SQL} ORDER BY approved_at LIMIT $2`, [platform, reels])).rows,
+    ...(await db.query(`${due} AND NOT ${IS_REEL_SQL} ORDER BY ${POST_PRIORITY_SQL}, approved_at LIMIT $2`, [platform, others])).rows,
+  ];
+}
 
 async function publishApproved(ctx: AgentContext, platforms: string[]) {
   const cfg = socialConfig(ctx.env) as Record<string, boolean>;
@@ -392,8 +417,7 @@ async function publishApproved(ctx: AgentContext, platforms: string[]) {
         WHERE platform=$1 AND status='failed' AND created_at > now() - interval '2 days' AND error ~* 'API access blocked|5258005' AND NOT (content ? 'retriedBlocked')`, [platform]);
     if (platform === 'facebook') await ctx.db.query(`UPDATE social_posts SET status='approved', error=NULL, content = content || '{"retriedPageToken":true}'::jsonb
         WHERE platform='facebook' AND status='failed' AND created_at > now() - interval '3 days' AND error LIKE 'Meta 403: (#200)%' AND NOT (content ? 'retriedPageToken')`);
-    const today = Number((await ctx.db.query(`SELECT count(*) n FROM social_posts WHERE platform=$1 AND status='published' AND published_at > now() - interval '24 hours'`, [platform])).rows[0].n);
-    const rows = (await ctx.db.query(`SELECT id, content FROM social_posts WHERE platform=$1 AND status='approved' AND (scheduled_for IS NULL OR scheduled_for <= now()) ORDER BY ${POST_PRIORITY_SQL}, approved_at LIMIT $2`, [platform, Math.max(0, Number(ctx.env.SOCIAL_DAILY_POST_CAP ?? CAPS[platform] ?? 2) - today)])).rows;
+    const rows = await duePosts(ctx.db, platform, Number(ctx.env.SOCIAL_DAILY_POST_CAP ?? CAPS[platform] ?? 2));
     for (const r of rows) {
       const c = r.content as { text: string; link: string; title: string; imageUrl?: string; videoUrl?: string; igContainer?: string };
       try {
