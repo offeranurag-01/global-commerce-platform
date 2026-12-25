@@ -20,6 +20,7 @@ import type { AgentContext } from '../context.js';
 import { reconcileOutreachDrafts, takeSendLease, renewSendLease, releaseSendLease } from './outreach-safety.js';
 import { crawlCompany } from './company-crawler.js';
 import { demandFor, isRequest, openDemand, type Demand } from './supplier-demand.js';
+import { interestOnly, interestBounceStopped, supplierInterestHealth, totalDailyRoom, SUPPLIER_REQUEST_CAMPAIGN } from './interest-only.js';
 
 /** Owner 24 Dec 2026: a real, named sender. Name and phone are those already public on /legal/contact. No job title. */
 export const SENDER_NAME = 'Anurag Srivastava';
@@ -219,12 +220,19 @@ export async function supplierOutreach(ctx: AgentContext, opts: { lookUp?: boole
     if (problem) { await holdRamp(ctx, 'supplier', s, Math.max(25, await sentYesterday(ctx, 'supplier')), problem); cap = linearCap(s.linear, s.rampHeld, ctx.now, dailyCap(s, ctx.now)); }
     if (await mailboxRoom(ctx, s.health) <= 0) return { cap, sent: 0, skipped: 'mailbox 24-hour limit reached (250 kept for replies)' };
   }
+  // Owner 25 Dec 6:09 PM IST: suppliers only for a real buyer request, with their own daily limit and bounce stop (interest-only.ts).
+  const io = await interestOnly(ctx.db);
+  const interestStop = io.on ? interestBounceStopped(await supplierInterestHealth(ctx.db), io) : null;
+  if (io.on) cap = interestStop?.stop ? 0 : Math.min(cap, io.supplierDaily);
   // 25 Dec: settle emails an interrupted run sent but never marked, before counting today's emails or picking follow-ups.
   const reconciled = await reconcileOutreachDrafts(ctx, 'supplier');
   const sentToday = Number((await ctx.db.query(`SELECT count(*) n FROM outreach_log WHERE direction='out' AND status='sent' AND buyer_prospect_id IS NULL AND sent_at >= date_trunc('day', now())`)).rows[0].n);
+  // Owner 25 Dec: 100-150 emails a day in all, hand-written and automatic together.
+  if (io.on) cap = Math.min(cap, sentToday + await totalDailyRoom(ctx.db, io.totalDaily));
+  const interest = io.on ? { cap: io.supplierDaily, bounceRate: interestStop?.rate ?? null, stopped: Boolean(interestStop?.stop) } : null;
   const runsLeft = sendRunsLeft(ctx.now); // every A37 run 06:00-22:59 UTC: Asia, Europe and US business hours
   const quota = Math.max(0, Math.min(cap - sentToday, Math.ceil((cap - sentToday) / runsLeft)));
-  if (quota <= 0) return { cap, sentToday, sent: 0, reconciled };
+  if (quota <= 0) return { cap, sentToday, sent: 0, reconciled, ...(interest ? { interestOnly: interest } : {}) };
   // 25 Dec: only one run sends at a time (a retry can start while a run cut off by the 15-minute limit is still sending).
   if (!(await takeSendLease(ctx, 'supplier'))) { await ctx.log('info', 'supplier emails skipped: another run is still sending', {}); return { cap, sentToday, sent: 0, reconciled, skipped: 'another run is still sending' }; }
 
@@ -234,7 +242,7 @@ export async function supplierOutreach(ctx: AgentContext, opts: { lookUp?: boole
   const openCountries = workingCountries(OUTREACH_EMAIL_COUNTRIES, ctx.now);
   const skipTlds = [...OUTREACH_BLOCKED_TLDS, ...holidayHeld.map((c) => (c === 'GB' ? 'uk' : c.toLowerCase()))];
   // Follow-ups first (due, no reply, not suppressed), then new prospects with a published business email, one country at a time in turn so every region gets mail (owner: worldwide).
-  const follow = (await ctx.db.query(`
+  let follow = (await ctx.db.query(`
     SELECT p.id, p.name, p.host, p.kind, p.categories, p.country_code, p.contact_email, p.discovered_by, last.step + 1 next_step
       FROM partner_prospects p
       JOIN LATERAL (SELECT step, sent_at FROM outreach_log l WHERE l.prospect_id=p.id AND l.direction='out' AND l.status='sent' ORDER BY sent_at DESC LIMIT 1) last ON true
@@ -255,6 +263,9 @@ export async function supplierOutreach(ctx: AgentContext, opts: { lookUp?: boole
   // D22g: suppliers with open demand in their trade go ahead of the rest (within the same daily cap).
   const demand = await openDemand(ctx.db).catch(async (e) => { await ctx.log('warn', 'open demand lookup failed', { error: (e as Error).message }); return [] as Demand[]; });
   const need = (x: { categories?: string[] | null }) => demandFor(demand, plainCategories(x.categories ?? []));
+  // Owner 25 Dec: only a supplier matched to a real request (confirmed RFQ, open tender, a buyer's posted requirement).
+  const forRequest = (x: { discovered_by?: string | null; categories?: string[] | null }) => { if (x.discovered_by === 'A37-rfq-match') return true; const d = need(x); return Boolean(d && isRequest(d)); };
+  if (io.on) { follow = follow.filter(forRequest); fresh = fresh.filter(forRequest); }
   fresh = [...fresh.filter((f) => f.discovered_by !== 'A37-rfq-match' && need(f)), ...fresh.filter((f) => f.discovered_by === 'A37-rfq-match' || !need(f))]
     .sort((a, b) => Number(b.discovered_by === 'A37-rfq-match') - Number(a.discovered_by === 'A37-rfq-match'))
     .slice(0, Math.max(0, quota - follow.length));
@@ -266,7 +277,7 @@ export async function supplierOutreach(ctx: AgentContext, opts: { lookUp?: boole
       WHERE p.status='prospect' AND p.contact_email IS NOT NULL AND NOT (p.id = ANY($2)) AND p.kind NOT IN ('affiliate_network','affiliate_programme') AND (p.country_code = ANY($3) OR (p.country_code IS NULL AND coalesce(substring(lower(p.host) from '\\.([a-z]{2})$'), '') <> ALL($4)))
         AND NOT EXISTS (SELECT 1 FROM outreach_suppressions x WHERE x.email=p.contact_email) AND ${notHeldEmailSql('p.contact_email')}
         AND NOT EXISTS (SELECT 1 FROM outreach_log l WHERE l.prospect_id=p.id AND l.direction='out')
-      ORDER BY p.created_at LIMIT $1`, [quota - follow.length - fresh.length, fresh.map((f) => f.id), openCountries, skipTlds])).rows);
+      ORDER BY p.created_at LIMIT $1`, [quota - follow.length - fresh.length, fresh.map((f) => f.id), openCountries, skipTlds])).rows.filter((x) => !io.on || forRequest(x)));
   }
 
   let sent = 0, failed = 0, noMx = 0, excluded = 0, withDemand = 0;
@@ -277,8 +288,9 @@ export async function supplierOutreach(ctx: AgentContext, opts: { lookUp?: boole
     const d = p.discovered_by === 'A37-rfq-match' ? null : need(p);
     if (d) withDemand++;
     const m = composeOutreach({ name: p.name, host: p.host, kind: p.kind, categories: p.categories ?? [], country_code: p.country_code, discovered_by: p.discovered_by }, Number(p.next_step), s, ctx.env, to, d);
-    const log = (await ctx.db.query(`INSERT INTO outreach_log (prospect_id, direction, subject, body, status, created_by, to_email, step) VALUES ($1,'out',$2,$3,'draft','A37',$4,$5) RETURNING id`,
-      [p.id, m.subject, m.text, to, p.next_step])).rows[0].id;
+    const requestLed = p.discovered_by === 'A37-rfq-match' || Boolean(d && isRequest(d));
+    const log = (await ctx.db.query(`INSERT INTO outreach_log (prospect_id, direction, subject, body, status, created_by, to_email, step, campaign) VALUES ($1,'out',$2,$3,'draft','A37',$4,$5,$6) RETURNING id`,
+      [p.id, m.subject, m.text, to, p.next_step, requestLed ? SUPPLIER_REQUEST_CAMPAIGN : null])).rows[0].id;
     const r = await sendMail(ctx.db, ctx.env, { kind: 'supplier_outreach', to, subject: outreachSubject(m.subject, p.country_code), text: m.text, replyTo: ctx.env.SMTP_USER, relatedId: log, listUnsubscribe: m.stop });
     if (r.status === 'sent') {
       sent++;
@@ -306,7 +318,7 @@ export async function supplierOutreach(ctx: AgentContext, opts: { lookUp?: boole
   }
   await releaseSendLease(ctx, 'supplier');
   await ctx.setState({ lastOutreachAt: ctx.now.toISOString(), cap, sentToday: sentToday + sent });
-  return { cap, sentToday: sentToday + sent, sent, failed, followUps: follow.length, holidayHeld, newProspects: fresh.length, contactsFound: looked, skippedNoMailDomain: noMx, skippedExcludedTrade: excluded, ledWithDemand: withDemand, openDemand: demand.length, reconciled };
+  return { cap, sentToday: sentToday + sent, sent, failed, followUps: follow.length, holidayHeld, newProspects: fresh.length, contactsFound: looked, skippedNoMailDomain: noMx, skippedExcludedTrade: excluded, ledWithDemand: withDemand, openDemand: demand.length, reconciled, ...(interest ? { interestOnly: interest } : {}) };
 }
 
 /** Called by A18 for each inbound email: a reply from a contacted supplier is logged, marks it "replied" and stops follow-ups. */
