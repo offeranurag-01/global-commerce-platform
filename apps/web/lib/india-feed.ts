@@ -1,0 +1,65 @@
+/**
+ * Google Merchant Center feed for our own jars and plants in India (owner, 25 Dec 2026: "at google merchent .. our vegetable powders and
+ * terranium products add them", then "lets go with cashfree"). Kept apart from the US feed, so a problem here can't touch the US listings.
+ *
+ * Google's rules (checked 25 Dec 2026; see /mnt/project-files/marketing/merchant-center/india-own-products-2026-12-25.md):
+ * - the shopper must be able to buy on our site, so nothing is listed until India checkout is live (the route checks it);
+ * - the price is the price paid, GST included (tax is left out only in the US and Canada);
+ * - India needs a delivery cost; the landing page must show the same price and a way to buy.
+ *
+ * Until the owner sets the GST rates and the delivery charge below, every list is empty: we never guess a tax rate or a delivery cost.
+ * Bulk powders are left out (sold from 10 kg, priced per kg). Jars are left out until each jar has its own page that shows its own
+ * price first (JAR_PAGES_LIVE); today a jar sits on its powder page under the bulk price, and Google would see a different price.
+ * Photos are the real ones already on the site. No maker, studio or supplier name goes in the feed.
+ */
+import { POWDER_JARS, STUDIO_PRODUCTS, studioPhoto, studioPrice } from './own-products';
+import { ownProductHref } from './own-product-pages';
+
+export interface IndiaFeedSettings {
+  /** GST rate as a fraction (0.05 = 5%), from the owner or the CA. null = not set, item not listed. */
+  gstJar: number | null;
+  gstPlant: number | null;
+  /** One delivery charge in INR for anywhere in India, shown on the pages too. null = not set. 0 = free delivery. */
+  deliveryInr: number | null;
+  /** True once every jar has its own page showing the jar price (BUILD). */
+  jarPagesLive: boolean;
+}
+
+export const INDIA_FEED: IndiaFeedSettings = { gstJar: null, gstPlant: null, deliveryInr: null, jarPagesLive: false };
+
+export interface IndiaFeedItem { id: string; title: string; description: string; link: string; image: string; priceInr: number; deliveryInr: number; category: string }
+
+/** Price including GST, rounded to the rupee. */
+export const withGst = (net: number, rate: number) => Math.round(net * (1 + rate));
+
+/**
+ * The items that may be listed. `only` limits the list to these ids (the first test of 2-3 items); 'all' or no list
+ * means every eligible item. A list that is not 'all' and is empty gives nothing.
+ */
+export function indiaFeedItems(site: string, only: string[] | 'all', s: IndiaFeedSettings = INDIA_FEED): IndiaFeedItem[] {
+  if (s.deliveryInr === null || s.deliveryInr < 0) return [];
+  const items: IndiaFeedItem[] = [];
+  if (s.gstPlant !== null) for (const p of STUDIO_PRODUCTS) {
+    const href = ownProductHref(p.id);
+    if (!href) continue;
+    items.push({ id: `in-${p.id}`, title: p.name, description: `${p.name}. A live ${p.kind === "terrarium" ? "plant terrarium" : p.kind}, sent within India. Order on BuySense.`,
+      link: `${site}${href}`, image: studioPhoto(p.photo), priceInr: withGst(studioPrice(p.priceInr), s.gstPlant), deliveryInr: s.deliveryInr,
+      category: 'Home & Garden > Plants' });
+  }
+  if (s.gstJar !== null && s.jarPagesLive) for (const j of POWDER_JARS) {
+    const href = ownProductHref(j.id);
+    if (!href) continue;
+    items.push({ id: `in-${j.id}`, title: `${j.name}, ${j.grams} g jar`, description: `${j.name} in a ${j.grams} g jar, for cooking and home use. Sent within India.`,
+      link: `${site}${href}`, image: `${site}${j.photo}`, priceInr: withGst(j.priceInr, s.gstJar), deliveryInr: s.deliveryInr,
+      category: 'Food, Beverages & Tobacco > Food Items' });
+  }
+  if (only === 'all') return items;
+  return items.filter((i) => only.includes(i.id));
+}
+
+/** MERCHANT_IN_FEED_ITEMS: unset or empty = nothing, "all" = everything eligible, else a comma list of feed ids. */
+export function parseOnly(v: string | undefined): string[] | 'all' {
+  const t = (v ?? '').trim();
+  if (t === 'all') return 'all';
+  return t ? t.split(',').map((x) => x.trim()).filter(Boolean) : [];
+}
