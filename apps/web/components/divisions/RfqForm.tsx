@@ -5,7 +5,7 @@ import { WORLD_COUNTRIES, SCOPE_EXCLUDED_COUNTRIES } from '@gacp/core';
 // Owner's rule: every country except Pakistan and sanctioned ones (the API refuses those too).
 const DELIVERY_COUNTRIES = WORLD_COUNTRIES.filter(([c]) => !SCOPE_EXCLUDED_COUNTRIES.includes(c));
 import { Icon } from '@/components/ui/Icon';
-import { WHATSAPP_CONSENT_TEXT } from '@gacp/core';
+import { REQUEST_UNITS, WHATSAPP_CONSENT_TEXT } from '@gacp/core';
 import { formFetch, formErrorMessage } from '@/lib/form-errors';
 import { FormDraft } from '@/lib/form-draft';
 import { countStep } from '@/lib/funnel';
@@ -34,7 +34,7 @@ function Progress({ confirmed }: { confirmed: boolean }) {
 
 /**
  * BuySense RFQ: post a request for quotation in three required fields (what, how much, email; 23 Dec: price ceiling optional); everything else is optional and folded away.
- * Payload is unchanged (POST /api/rfq: email, company, product, details, quantity, maxUnitPrice, currency, neededBy, country, website).
+ * Payload is unchanged (POST /api/rfq: email, company, product, details, quantity, unit, maxUnitPrice, currency, neededBy, country, website).
  */
 export function RfqForm({ defaultProduct, defaultDetails }: { defaultProduct?: string; defaultDetails?: string } = {}) {
   const [state, setState] = useState<'idle' | 'sending' | 'ok' | 'err'>('idle'); const [msg, setMsg] = useState(''); const [sent, setSent] = useState(false);
@@ -63,7 +63,7 @@ export function RfqForm({ defaultProduct, defaultDetails }: { defaultProduct?: s
       const f = new FormData(e.currentTarget); const s = (k: string) => String(f.get(k) ?? '').trim() || undefined;
       const q = new URLSearchParams(window.location.search); // source tags from the link the buyer clicked
       const res = await formFetch('/api/rfq', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
-        email: s('email'), company: s('company'), product: s('product'), details: s('details'), quantity: Number(f.get('quantity')),
+        email: s('email'), company: s('company'), product: s('product'), details: s('details'), quantity: Number(f.get('quantity')), unit: s('unit'),
         maxUnitPrice: Number(f.get('maxUnitPrice')) > 0 ? Number(f.get('maxUnitPrice')) : undefined, currency: s('currency'), neededBy: s('neededBy'), country: s('country')?.toUpperCase(), website: s('website'), ref,
         whatsapp: s('whatsapp'), whatsappConsent: f.get('whatsappConsent') === 'on',
         utmSource: q.get('utm_source') ?? undefined, utmCampaign: q.get('utm_campaign') ?? undefined }) })
@@ -78,7 +78,14 @@ export function RfqForm({ defaultProduct, defaultDetails }: { defaultProduct?: s
         <input id="rfq-product" name="product" key={pre.product ?? 'p'} defaultValue={pre.product ?? defaultProduct} required minLength={3} maxLength={300} className="input py-3 text-base" placeholder="e.g. Ergonomic office chair with lumbar support" />
       </div>
       <div className="grid gap-4 sm:grid-cols-[1fr_1.4fr]">
-        <div><label className="label" htmlFor="rfq-qty">Quantity</label><input id="rfq-qty" name="quantity" key={pre.qty ?? 'q'} defaultValue={pre.qty} type="number" inputMode="numeric" min={1} step={1} required className="input" placeholder="100" /></div>
+        <div>
+          <label className="label" htmlFor="rfq-qty">Quantity</label>
+          <div className="flex">
+            <input id="rfq-qty" name="quantity" key={pre.qty ?? 'q'} defaultValue={pre.qty} type="number" inputMode="numeric" min={1} step={1} required className="input min-w-0 rounded-r-none" placeholder="100" />
+            <label htmlFor="rfq-unit" className="sr-only">Unit</label>
+            <select id="rfq-unit" name="unit" defaultValue="" className="input w-40 rounded-l-none border-l-0">{REQUEST_UNITS.map((u) => <option key={u} value={u === 'pieces' ? '' : u}>{u}</option>)}</select>
+          </div>
+        </div>
         <div>
           <label className="label" htmlFor="rfq-max">Most you would pay per unit <span className="font-normal text-ink-500">(optional)</span></label>
           <div className="flex">

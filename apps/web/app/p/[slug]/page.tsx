@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { cleanTitle, cleanDescription, listingSummary, buyTiming, deliveredTotal, sortByDeliveredTotal } from '@gacp/core';
+import { cleanTitle, cleanDescription, dropResellerNotes, listingSummary, buyTiming, deliveredTotal, sortByDeliveredTotal } from '@gacp/core';
 import { api, money, ago, SITE_URL, type SearchResult } from '@/lib/api';
 import { ProductGrid } from '@/components/ProductGrid';
 import { PriceAlertForm } from '@/components/PriceAlertForm';
@@ -23,9 +23,11 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const d = await load(slug);
   if (!d) return {};
   const title = cleanTitle(d.product.title);
-  const description = d.seo?.description ?? (listingSummary(d.product.description) || undefined);
+  // Stored search titles were built from the supplier's raw title, so its notes to resellers are dropped here too.
+  const seoTitle = d.seo?.title ? dropResellerNotes(d.seo.title) : null;
+  const description = (d.seo?.description ? dropResellerNotes(d.seo.description) : null) ?? (listingSummary(d.product.description) || undefined);
   const image = d.images[0]?.url;
-  return { title: d.seo?.title ? { absolute: d.seo.title } : title, description, alternates: { canonical: `/p/${d.product.slug}` }, robots: { index: d.product.indexable, follow: true },
+  return { title: seoTitle ? { absolute: seoTitle } : title, description, alternates: { canonical: `/p/${d.product.slug}` }, robots: { index: d.product.indexable, follow: true },
     openGraph: { type: 'website', title, description, url: `/p/${d.product.slug}`, ...(image ? { images: [{ url: image, alt: d.images[0]?.alt_text ?? title }] } : {}) } };
 }
 
