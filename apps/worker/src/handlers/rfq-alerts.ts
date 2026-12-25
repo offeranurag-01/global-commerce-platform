@@ -6,7 +6,7 @@
  */
 import type { AgentContext } from '../context.js';
 import { sendMail, smtpConfig } from '@gacp/db';
-import { rfqFeePerRequest, termsAccepted } from '@gacp/core';
+import { rfqFeePerRequest, termsAccepted, notTestRequestSql } from '@gacp/core';
 
 const words = (t: string) => t.toLowerCase().replace(/[^a-z0-9\s-]/g, ' ').split(/\s+/).filter((w) => w.length >= 3);
 
@@ -24,7 +24,7 @@ export function rfqMatches(rfq: { terms: string; request_text: string; country_c
 export async function rfqSupplierAlerts(ctx: AgentContext): Promise<{ suppliers: number; emailed: number; rfqs: number; skipped?: string }> {
   if (!smtpConfig(ctx.env)) return { suppliers: 0, emailed: 0, rfqs: 0, skipped: 'email not configured' };
   const rfqs = (await ctx.db.query(`SELECT id, terms, request_text, country_code, quantity, needed_by, confirmed_at, rfq_fee_rate FROM shopping_requests
-      WHERE kind='business' AND active AND confirmed_at IS NOT NULL AND confirmed_at > now() - interval '7 days' AND expires_at > now()
+      WHERE kind='business' AND active AND confirmed_at IS NOT NULL AND confirmed_at > now() - interval '7 days' AND expires_at > now() AND ${notTestRequestSql()}
       ORDER BY confirmed_at DESC LIMIT 200`)).rows;
   if (!rfqs.length) return { suppliers: 0, emailed: 0, rfqs: 0 };
   // Owner 18 Dec 2026: BuySense states its fee on each RFQ. Suppliers on terms 2026-12-18+ can quote only once it is set, so ask the owner.

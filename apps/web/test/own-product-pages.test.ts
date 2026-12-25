@@ -30,17 +30,19 @@ describe('own product pages', () => {
     const text = JSON.stringify(pages.map((p) => ({ n: p.name, l: p.priceLines, u: p.uses, f: p.faq, m: p.minOrder }))).toLowerCase();
     for (const w of ['organic', 'cure', 'immun', 'diabet', 'weight loss', 'detox', 'medicin', 'boost', 'heal', 'petite', 'forest studio', 'commission']) expect(text).not.toContain(w);
   });
-  it('shows no online price until GST and delivery are set, then GST-included prices and one delivery charge', () => {
-    expect(pages.some((p) => p.online)).toBe(false);
-    Object.assign(INDIA_SHOP, { gstJar: 0.05, gstPlant: 0.18, plantPricesIncludeGst: false, deliveryInr: 80 }); // synthetic test values
-    try {
-      const after = ownProductPages();
-      const j = POWDER_JARS[0]; const jp = after.find((p) => p.online?.id === j.id)!;
-      expect(jp.priceLines).toEqual([`₹${Math.round(j.priceInr * 1.05).toLocaleString('en-IN')} per ${j.grams} g jar, GST included`, 'Delivery ₹80 per order, anywhere in India']);
-      expect(powderPriceText(j)).toContain('incl. GST');
-      const pl = STUDIO_PRODUCTS[0]; const pp = after.find((p) => p.online?.id === pl.id)!;
-      expect(pp.online!.priceInr).toBe(Math.round(studioPrice(pl.priceInr) * 1.18));
-      expect(after.filter((p) => p.group === 'powder').every((p) => !p.online)).toBe(true); // bulk stays on WhatsApp
-    } finally { Object.assign(INDIA_SHOP, { gstJar: null, gstPlant: null, plantPricesIncludeGst: false, deliveryInr: null }); }
+  it('online prices: jars 5% GST and plain plants 0%; terrariums and decorated plants wait; the owner\'s delivery rule', () => {
+    const jp = pages.find((p) => p.online?.id === POWDER_JARS[0].id)!;
+    const j = POWDER_JARS[0];
+    expect(jp.priceLines).toEqual([`₹${Math.round(j.priceInr * 1.05).toLocaleString('en-IN')} per ${j.grams} g jar, GST included`, 'Delivery ₹99 for one item, ₹299 for 2 to 5 items, anywhere in India']);
+    expect(powderPriceText(j)).toContain('incl. GST');
+    const plain = STUDIO_PRODUCTS.find((p) => p.name === 'Dwarf jade bonsai')!;
+    expect(pages.find((p) => p.online?.id === plain.id)!.online!.priceInr).toBe(studioPrice(plain.priceInr));
+    for (const id of STUDIO_PRODUCTS.filter((p) => p.kind === 'terrarium' || /pot|figurine|arch/i.test(p.name)).map((p) => p.id)) expect(pages.some((p) => p.online?.id === id)).toBe(false);
+    expect(pages.filter((p) => p.group === 'powder').every((p) => !p.online)).toBe(true); // bulk stays on WhatsApp
+  });
+  it('shows no online price when the figures are unset', () => {
+    const saved = { ...INDIA_SHOP };
+    Object.assign(INDIA_SHOP, { gstJar: null, gstPlant: null, gstDecorated: null, deliveryJars: null, deliveryPlants: null });
+    try { expect(ownProductPages().some((p) => p.online)).toBe(false); } finally { Object.assign(INDIA_SHOP, saved); }
   });
 });

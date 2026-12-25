@@ -29,3 +29,4 @@ export * from './trade-sectors.js';
 export * from './agent-scope.js';
 export * from './whatsapp.js';
 export * from './own-products-in.js';
+export * from './test-requests.js';

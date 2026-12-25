@@ -9,7 +9,7 @@
  *   <country>", never counted.
  * - No buyer names, ever. A public tender says so and links the notice so the supplier can check it.
  */
-import { WORLD_COUNTRIES, excludedTrade } from '@gacp/core';
+import { WORLD_COUNTRIES, excludedTrade, notTestRequestSql } from '@gacp/core';
 import type { AgentContext } from '../context.js';
 import { topicWords } from './buyer-outreach.js';
 
@@ -33,7 +33,7 @@ export async function openDemand(db: AgentContext['db'], limit = 400): Promise<D
     out.push({ kind, item: it.toLowerCase(), quantity: quantity == null || quantity === '' ? null : clean(quantity, 40), country: countryName(country), noticeUrl: kind === 'tender' ? httpsUrl(url) : null, words });
   };
   for (const r of (await db.query(`SELECT request_text, quantity, country_code FROM shopping_requests
-      WHERE kind='business' AND archived_at IS NULL AND confirmed_at IS NOT NULL AND expires_at > now() AND created_at > now() - interval '30 days'
+      WHERE kind='business' AND archived_at IS NULL AND confirmed_at IS NOT NULL AND expires_at > now() AND created_at > now() - interval '30 days' AND ${notTestRequestSql()}
       ORDER BY created_at DESC LIMIT $1`, [limit])).rows) add('rfq', r.request_text, r.quantity, r.country_code, null);
   for (const r of (await db.query(`SELECT coalesce(nullif(category, ''), title) item, title, country_code, notice_url FROM open_tenders
       WHERE status <> 'skipped' AND closes_at > now() + interval '3 days' AND created_at > now() - interval '30 days'

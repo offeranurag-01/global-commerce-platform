@@ -13,7 +13,7 @@ import type { Request } from 'express';
 import type pg from 'pg';
 import { randomBytes, createHash } from 'node:crypto';
 import { z } from 'zod';
-import { INDIA_SHOP, indiaQuote, indiaShopItems, type IndiaQuote } from '@gacp/core';
+import { INDIA_SHOP, indiaDeliveryFor, indiaDeliveryText, indiaMaxItems, indiaQuote, indiaShopItems, type IndiaQuote } from '@gacp/core';
 import { sendMail } from '@gacp/db';
 import { InjectPool } from './db.js';
 import { AdminGuard, loadSession } from './auth.js';
@@ -52,14 +52,19 @@ export class IndiaCheckoutController {
     const items = indiaShopItems(INDIA_SHOP);
     const reasons: string[] = [];
     if (c.problem) reasons.push(c.problem);
-    if (!items.length) reasons.push('GST rates and the delivery charge are not set yet');
+    if (!items.length) reasons.push('GST rates or delivery charges are not set yet');
     let adminOk = false;
     if (c.mode === 'admin' && req) { const u = await loadSession(this.db, req).catch(() => null); adminOk = !!(u?.isAdmin && u.mfaEnabled && u.mfaVerified); }
     const open = !reasons.length && (c.mode === 'on' || adminOk);
     if (!reasons.length && c.mode === 'admin' && !adminOk) reasons.push('India online payment is being tested by the owner');
     return {
       available: open, mode: c.env, testOnly: c.mode === 'admin' || c.env === 'sandbox',
-      deliveryInr: INDIA_SHOP.deliveryInr, items: items.map((i) => ({ id: i.id, name: i.name, kind: i.kind, priceInr: i.priceInr })), reasons,
+      items: items.map((i) => {
+        const plant = i.kind === 'plant';
+        // Delivery for 1, 2, ... items of this product alone (the owner's per-order charge); larger orders go to WhatsApp.
+        const deliveryByQty = Array.from({ length: indiaMaxItems(INDIA_SHOP, i.kind) }, (_, n) => indiaDeliveryFor(n + 1, plant, INDIA_SHOP)!);
+        return { id: i.id, name: i.name, kind: i.kind, priceInr: i.priceInr, deliveryByQty, deliveryText: indiaDeliveryText(i.kind, INDIA_SHOP) };
+      }), reasons,
     };
   }
 
@@ -68,7 +73,7 @@ export class IndiaCheckoutController {
     const c = cashfreeConfig(env);
     if (c.problem) return { open: false, reason: c.problem, mode: c.env };
     if (c.mode !== 'on') return { open: false, reason: 'India online payment is in the owner test (CASHFREE_CHECKOUT=admin)', mode: c.env };
-    if (!indiaShopItems(INDIA_SHOP).length) return { open: false, reason: 'GST rates and the delivery charge are not set yet', mode: c.env };
+    if (!indiaShopItems(INDIA_SHOP).length) return { open: false, reason: 'GST rates or delivery charges are not set yet', mode: c.env };
     return { open: true, reason: null, mode: c.env };
   }
 
