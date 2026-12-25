@@ -1,4 +1,4 @@
-import { liveOwnProducts, amazonInLink, type OwnProduct, STUDIO_PRODUCTS, studioPrice, studioOrderText, studioPhoto, BULK_POWDERS, POWDER_MIN_KG, bulkOrderText, POWDER_JARS, powderPriceText, powderOrderText } from '@/lib/own-products';
+import { liveOwnProducts, amazonInLink, type OwnProduct, STUDIO_PRODUCTS, studioPriceText, studioOrderText, studioPhoto, BULK_POWDERS, POWDER_MIN_KG, bulkOrderText, POWDER_JARS, powderPriceText, powderOrderText } from '@/lib/own-products';
 import { WhatsAppButton } from '@/components/WhatsAppButton';
 import { BRAND } from '@/lib/api';
 import { BUSINESS } from '@/lib/business';
@@ -56,7 +56,7 @@ export default function OurProducts() {
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={studioPhoto(p.photo)} alt={p.name} width={600} height={600} loading="lazy" className="aspect-square w-full rounded-lg object-cover" />
               <h3 className="text-base"><Link className="hover:underline" href={ownProductHref(p.id)!}>{p.name}</Link></h3>
-              <p className="text-sm text-ink-600">₹{studioPrice(p.priceInr).toLocaleString('en-IN')} plus delivery</p>
+              <p className="text-sm text-ink-600">{studioPriceText(p)}</p>
               <WhatsAppButton text={studioOrderText(p)} label="Order on WhatsApp" className="mt-auto" creditAffiliate />
             </li>
           ))}

@@ -12,7 +12,7 @@
  * price first (JAR_PAGES_LIVE); today a jar sits on its powder page under the bulk price, and Google would see a different price.
  * Photos are the real ones already on the site. No maker, studio or supplier name goes in the feed.
  */
-import { POWDER_JARS, STUDIO_PRODUCTS, studioPhoto, studioPrice } from './own-products';
+import { INDIA_SHOP, POWDER_JARS, STUDIO_PRODUCTS, studioPhoto, studioPrice } from './own-products';
 import { ownProductHref } from './own-product-pages';
 
 export interface IndiaFeedSettings {
@@ -23,9 +23,18 @@ export interface IndiaFeedSettings {
   deliveryInr: number | null;
   /** True once every jar has its own page showing the jar price (BUILD). */
   jarPagesLive: boolean;
+  /** True when the plant prices already include GST (then the price is not raised again). */
+  plantPricesIncludeGst?: boolean;
 }
 
-export const INDIA_FEED: IndiaFeedSettings = { gstJar: null, gstPlant: null, deliveryInr: null, jarPagesLive: false };
+/**
+ * The figures live in one place, INDIA_SHOP in packages/core own-products-in.ts, which the checkout uses too (25 Dec), so the
+ * feed, the product pages and Cashfree always show the same price. Jars have had their own pages since 25 Dec (BUILD).
+ */
+export const INDIA_FEED: IndiaFeedSettings = {
+  get gstJar() { return INDIA_SHOP.gstJar; }, get gstPlant() { return INDIA_SHOP.gstPlant; }, get deliveryInr() { return INDIA_SHOP.deliveryInr; },
+  get plantPricesIncludeGst() { return INDIA_SHOP.plantPricesIncludeGst; }, jarPagesLive: true,
+};
 
 export interface IndiaFeedItem { id: string; title: string; description: string; link: string; image: string; priceInr: number; deliveryInr: number; category: string }
 
@@ -43,7 +52,7 @@ export function indiaFeedItems(site: string, only: string[] | 'all', s: IndiaFee
     const href = ownProductHref(p.id);
     if (!href) continue;
     items.push({ id: `in-${p.id}`, title: p.name, description: `${p.name}. A live ${p.kind === "terrarium" ? "plant terrarium" : p.kind}, sent within India. Order on BuySense.`,
-      link: `${site}${href}`, image: studioPhoto(p.photo), priceInr: withGst(studioPrice(p.priceInr), s.gstPlant), deliveryInr: s.deliveryInr,
+      link: `${site}${href}`, image: studioPhoto(p.photo), priceInr: s.plantPricesIncludeGst ? studioPrice(p.priceInr) : withGst(studioPrice(p.priceInr), s.gstPlant), deliveryInr: s.deliveryInr,
       category: 'Home & Garden > Plants' });
   }
   if (s.gstJar !== null && s.jarPagesLive) for (const j of POWDER_JARS) {

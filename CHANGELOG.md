@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — 25 Dec 2026 — India checkout for our own jars and plants (Cashfree), switched off
+Migration 0113 (india_orders, cashfree_webhook_events). Owner, 25 Dec: "then lets go with cashfree".
+- packages/core own-products-in.ts: the studio plants and powder jars moved here from apps/web, plus INDIA_SHOP (GST rates, whether plant prices include GST, one delivery charge; all null until the owner sets them) and indiaQuote(), so the pages, the Merchant Center India feed and the checkout use one price.
+- API: GET /india-checkout/config, POST /india-checkout/orders (totals from our prices only, Cashfree Create Order with an idempotency key), GET /india-checkout/orders/:ref and POST /india-checkout/webhook (HMAC on the raw body, timestamp within 10 minutes, each event once). An order is paid only after Cashfree's Get Order says PAID for the same amount in INR. Receipt to the buyer, alert with the delivery address to the owner. Admin: GET /admin/india-orders, POST /admin/india-orders/:ref/status (shipped, delivered).
+- /checkout/availability/IN reports Cashfree live only when CASHFREE_CHECKOUT=on with production keys and the figures set (the India feed waits for it). CASHFREE_CHECKOUT=admin lets only the owner (admin with MFA) pay, for the first real test.
+- Web: every jar has its own page with the jar price first (INDIA_FEED.jarPagesLive=true); Buy now with quantity on jar and plant pages when open; /checkout/india and /checkout/india/return. Once figures are set, pages show GST-included prices and the delivery charge instead of "plus GST" and "we confirm the price before you pay". Bulk powders stay on WhatsApp. WhatsApp ordering stays everywhere.
+- Shipping, returns and privacy pages: India sections for own products and Cashfree (need the owner's OK).
+- Tests: api india-checkout.int.test.ts (7), web own-product-pages (jar pages, prices after figures are set).
+
 ## Unreleased — 25 Dec 2026 — A37 emails: an interrupted run never sends twice or leaves a send unrecorded (S10.4)
 Migrations 0111 (index on email_log.related_id) and 0112 (full company address in both automatic email streams, as on the site).
 - 24 Dec: 24 of 84 A37 runs failed (17 cut by a restart or the 15-minute limit, 7 by a database connection timeout, the latter retried since PR 161).
