@@ -37,10 +37,12 @@ function bands(cb: Cb, marginKey: string | null, model: string): Cb {
 }
 
 export async function syncCountryOffers(db: pg.Pool, env: Record<string, string | undefined>,
-  opts: { maxQuotes?: number; products?: number; quote?: Quote } = {}): Promise<CountryOfferStats> {
+  opts: { maxQuotes?: number; products?: number; maxMs?: number; quote?: Quote } = {}): Promise<CountryOfferStats> {
   const quote = opts.quote ?? shippingQuote;
-  const maxQuotes = Math.max(0, opts.maxQuotes ?? Number(env.COUNTRY_OFFER_QUOTES_PER_RUN ?? 24));
-  const topN = Math.min(200, Math.max(1, opts.products ?? Number(env.COUNTRY_OFFER_PRODUCTS ?? 60)));
+  const maxQuotes = Math.max(0, opts.maxQuotes ?? Number(env.COUNTRY_OFFER_QUOTES_PER_RUN ?? 60));
+  const topN = Math.min(300, Math.max(1, opts.products ?? Number(env.COUNTRY_OFFER_PRODUCTS ?? 200)));
+  // One quote takes about 3 seconds (two supplier calls a second apart). Stop well inside the tick's lease; the next run carries on.
+  const maxMs = Math.max(0, opts.maxMs ?? Number(env.COUNTRY_OFFER_MAX_MS ?? 200_000));
   // A price far above the US one would never sell: delivery that costs that much stays closed (default: at most 1.5x the US price).
   const maxRatio = Math.max(1, Number(env.COUNTRY_OFFER_MAX_PRICE_RATIO ?? 1.5));
   const countries = await openShopCountries(db);
@@ -65,7 +67,8 @@ export async function syncCountryOffers(db: pg.Pool, env: Record<string, string 
         AND (c.cost_breakdown->'fixed'->'supplierCost' IS DISTINCT FROM u.cost_breakdown->'fixed'->'supplierCost' OR c.availability IS DISTINCT FROM u.availability)
       RETURNING c.id`)).rowCount ?? 0;
 
-  // Freight quotes (CJ allows 1 request a second): products never quoted for the country first, then the oldest quote.
+  // Freight quotes (CJ allows 1 request a second): offers on sale whose quote is about to expire (48 h) first,
+  // then products never quoted for the country, then the rest. A product the supplier can't ship there is asked again weekly.
   const todo = (await db.query(`WITH top AS (
         SELECT u.*, c.margin_key, p.slug,
           coalesce((SELECT sum(v.views) FROM page_views_daily v WHERE v.path = '/p/' || p.slug AND v.day > current_date - 30), 0) views
@@ -77,10 +80,12 @@ export async function syncCountryOffers(db: pg.Pool, env: Record<string, string 
              t.permitted_usage, t.commercial_rights, t.attribution, t.cost_breakdown, t.margin_key, k.code country, x.last_verified_at
         FROM top t CROSS JOIN unnest($1::text[]) k(code)
         LEFT JOIN offers x ON x.source_merchant=t.source_merchant AND x.source_product_id=t.source_product_id AND x.country_code=k.code
-       WHERE x.id IS NULL OR x.last_verified_at IS NULL OR x.last_verified_at < now() - interval '20 hours'
-       ORDER BY x.last_verified_at NULLS FIRST, t.views DESC LIMIT $3`, [countries, topN, maxQuotes])).rows;
+       WHERE x.id IS NULL OR x.last_verified_at IS NULL OR x.last_verified_at < now() - CASE WHEN x.status='disabled' THEN interval '7 days' ELSE interval '20 hours' END
+       ORDER BY (x.status IN ('active','pending') AND x.last_verified_at < now() - interval '34 hours') DESC NULLS LAST, x.last_verified_at NULLS FIRST, t.views DESC LIMIT $3`, [countries, topN, maxQuotes])).rows;
 
+  const started = Date.now();
   for (const r of todo) {
+    if (Date.now() - started >= maxMs) break;
     let q: ShippingQuote | null = null;
     try { q = await quote(env, r.source_product_id, r.country); st.quoted++; } catch { st.errors++; continue; }
     const usCb = bands(r.cost_breakdown as Cb, r.margin_key, r.model);
