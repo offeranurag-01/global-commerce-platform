@@ -26,6 +26,7 @@ import { TESTING_DAILY, TESTING_SQL_RE, testingEmail, testingFamily, type Testin
 import { localServiceTender } from './open-tenders.js';
 import { domainAcceptsMail, sendRunsLeft, holdRamp, linearCap, mailboxRoom, rampHealthProblem, sentYesterday, streamHealth, THROTTLE, type LinearRamp, type RampHealth, type RampHold } from './ramp.js';
 import { acceptableContactEmail, dailyCap, senderLines, type OutreachSettings } from './outreach.js';
+import { reconcileOutreachDrafts, takeSendLease, renewSendLease, releaseSendLease } from './outreach-safety.js';
 
 export interface BuyerOutreachSettings extends OutreachSettings {
   countries: string[];
@@ -333,9 +334,14 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean; d
     if (problem) { await holdRamp(ctx, 'buyer', s, Math.max(25, await sentYesterday(ctx, 'buyer')), problem); cap = buyerDailyCap(s, ctx.now); }
     if (send && await mailboxRoom(ctx, s.health) <= 0) return { cap, sent: 0, skipped: 'mailbox 24-hour limit reached (250 kept for replies)' };
   }
+  // 25 Dec: settle emails an interrupted run sent but never marked, before counting today's emails or picking follow-ups.
+  const reconciled = send ? await reconcileOutreachDrafts(ctx, 'buyer') : null;
   const sentToday = Number((await ctx.db.query(`SELECT count(*) n FROM outreach_log WHERE direction='out' AND status='sent' AND buyer_prospect_id IS NOT NULL AND sent_at >= date_trunc('day', now())`)).rows[0].n);
   const runsLeft = sendRunsLeft(ctx.now);
-  const quota = send ? Math.max(0, Math.min(cap - sentToday, Math.ceil((cap - sentToday) / runsLeft))) : 0;
+  // 25 Dec: only one run sends at a time (a retry can start while a run cut off by the 15-minute limit is still sending).
+  const leased = send && cap - sentToday > 0 ? await takeSendLease(ctx, 'buyer') : false;
+  const quota = send && leased ? Math.max(0, Math.min(cap - sentToday, Math.ceil((cap - sentToday) / runsLeft))) : 0;
+  if (send && !leased && cap - sentToday > 0) await ctx.log('info', 'buyer emails skipped: another run is still sending', {});
   if (send && quota <= 0 && !discover) return { cap, sentToday, sent: 0 };
 
   // After the US hold (2 Jan) the held follow-ups restart slowly: a small daily allowance that grows each day.
@@ -351,6 +357,7 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean; d
       JOIN LATERAL (SELECT step, sent_at, campaign FROM outreach_log l WHERE l.buyer_prospect_id=p.id AND l.direction='out' AND l.status='sent' ORDER BY sent_at DESC LIMIT 1) last ON true
      WHERE p.status='contacted' AND last.step < $3 AND p.country_code = ANY($4) AND p.discovered_by <> 'hand-found'
        AND NOT EXISTS (SELECT 1 FROM outreach_log i WHERE i.buyer_prospect_id=p.id AND i.direction='in')
+       AND NOT EXISTS (SELECT 1 FROM outreach_log d WHERE d.buyer_prospect_id=p.id AND d.direction='out' AND d.status='draft' AND d.step > last.step) -- 25 Dec: maybe sent by a cut-off run
        AND NOT EXISTS (SELECT 1 FROM outreach_suppressions x WHERE x.email=p.contact_email)
        AND last.sent_at <= now() - make_interval(days => ($2::int[])[last.step + 1])
      ORDER BY last.sent_at LIMIT $1`, [quota * 4, s.followUpDays, s.followUpDays.length, s.countries])).rows;
@@ -424,6 +431,7 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean; d
       sent++;
       await ctx.db.query(`UPDATE outreach_log SET status='sent', sent_at=now() WHERE id=$1`, [log]);
       await ctx.db.query(`UPDATE buyer_prospects SET status='contacted', last_contacted_at=now(), updated_at=now() WHERE id=$1 AND status IN ('prospect','contacted')`, [p.id]);
+      if (!(await renewSendLease(ctx, 'buyer'))) { await ctx.log('warn', 'buyer emails stopped: another run took over sending', { sent }); break; }
     } else if (r.status === 'blocked') {
       // 23 Dec: the address's own domain is in a country we may not cold-email (e.g. .de); never try this prospect again.
       await ctx.db.query(`DELETE FROM outreach_log WHERE id=$1`, [log]);
@@ -442,13 +450,14 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean; d
       else break;
     }
   }
+  if (leased) await releaseSendLease(ctx, 'buyer');
   // 22 Dec: emails go out FIRST, from prospects already found; the slow work (contract awards, company sources, the crawler,
   // the AI search) runs after, for the next run. A restart or a long crawl used to cut runs before a single email went out.
   let discovered = 0; let crawlStats: Record<string, number> | null = null; let discoveryError: string | null = null;
   // Free first (owner 17 Dec 17:49 UTC): open company data + each company's own contact page, no AI cost. 21 Dec: the crawler
   // runs on EVERY run (it used to wait for the AI discovery gate, so 30,000 queued companies got ~40 crawls in 3 days).
   // Owner 22 Dec: companies that just won a public goods or works contract (known, current need) come before registry companies.
-  if (!discover) return { cap, sentToday: sentToday + sent, sent, failed, followUps: follow.length, heldFollowUps, holidayHeld, newProspects: fresh.length, provenFirst: proven.length, generalFirst: general.length, generalBounceGuard: bounceGuard, skippedNoMailDomain: noMx, skippedExcludedTrade: excluded };
+  if (!discover) return { cap, sentToday: sentToday + sent, sent, failed, followUps: follow.length, heldFollowUps, holidayHeld, newProspects: fresh.length, provenFirst: proven.length, generalFirst: general.length, generalBounceGuard: bounceGuard, skippedNoMailDomain: noMx, skippedExcludedTrade: excluded, ...(reconciled ? { reconciled } : {}) };
   // 23 Dec: Admin can pause only the crawling/downloading part (it runs inside the website process); emails above keep going.
   if (await crawlPaused(ctx.db as never)) return { cap, sentToday: sentToday + sent, sent, failed, followUps: follow.length, crawlPaused: true };
   // 23 Dec: posted buyer requirements (open tenders) from open-licence sources become "asked now" leads.
@@ -481,7 +490,7 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean; d
     }
   }
 
-  return { cap, sentToday: sentToday + sent, sent, failed, partnerFirstEmails24h: partnerSent, followUps: follow.length, newProspects: fresh.length, provenFirst: proven.length, generalFirst: general.length, generalBounceGuard: bounceGuard, skippedNoMailDomain: noMx, skippedExcludedTrade: excluded, discovered, crawl: crawlStats, awards, winners, tenders, tenderLeads, ...(discoveryError ? { discoveryError } : {}) };
+  return { cap, sentToday: sentToday + sent, sent, failed, partnerFirstEmails24h: partnerSent, followUps: follow.length, newProspects: fresh.length, provenFirst: proven.length, generalFirst: general.length, generalBounceGuard: bounceGuard, skippedNoMailDomain: noMx, skippedExcludedTrade: excluded, ...(reconciled ? { reconciled } : {}), discovered, crawl: crawlStats, awards, winners, tenders, tenderLeads, ...(discoveryError ? { discoveryError } : {}) };
 }
 
 /**

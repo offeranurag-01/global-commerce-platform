@@ -17,6 +17,7 @@ import { domainAcceptsMail, sendRunsLeft, holdRamp, linearCap, mailboxRoom, ramp
 import { llmComplete, llmConfigured, routinePaidSearch, outreachStopToken, parseJsonFromText, sendMail, smtpConfig, syncDueCatalogFeeds } from '@gacp/db';
 import { OUTREACH_BLOCKED_TLDS, OUTREACH_EMAIL_COUNTRIES, excludedTrade, outreachSubject, closedCountries, workingCountries } from '@gacp/core';
 import type { AgentContext } from '../context.js';
+import { reconcileOutreachDrafts, takeSendLease, renewSendLease, releaseSendLease } from './outreach-safety.js';
 import { crawlCompany } from './company-crawler.js';
 import { demandFor, isRequest, openDemand, type Demand } from './supplier-demand.js';
 
@@ -218,10 +219,14 @@ export async function supplierOutreach(ctx: AgentContext, opts: { lookUp?: boole
     if (problem) { await holdRamp(ctx, 'supplier', s, Math.max(25, await sentYesterday(ctx, 'supplier')), problem); cap = linearCap(s.linear, s.rampHeld, ctx.now, dailyCap(s, ctx.now)); }
     if (await mailboxRoom(ctx, s.health) <= 0) return { cap, sent: 0, skipped: 'mailbox 24-hour limit reached (250 kept for replies)' };
   }
+  // 25 Dec: settle emails an interrupted run sent but never marked, before counting today's emails or picking follow-ups.
+  const reconciled = await reconcileOutreachDrafts(ctx, 'supplier');
   const sentToday = Number((await ctx.db.query(`SELECT count(*) n FROM outreach_log WHERE direction='out' AND status='sent' AND buyer_prospect_id IS NULL AND sent_at >= date_trunc('day', now())`)).rows[0].n);
   const runsLeft = sendRunsLeft(ctx.now); // every A37 run 06:00-22:59 UTC: Asia, Europe and US business hours
   const quota = Math.max(0, Math.min(cap - sentToday, Math.ceil((cap - sentToday) / runsLeft)));
-  if (quota <= 0) return { cap, sentToday, sent: 0 };
+  if (quota <= 0) return { cap, sentToday, sent: 0, reconciled };
+  // 25 Dec: only one run sends at a time (a retry can start while a run cut off by the 15-minute limit is still sending).
+  if (!(await takeSendLease(ctx, 'supplier'))) { await ctx.log('info', 'supplier emails skipped: another run is still sending', {}); return { cap, sentToday, sent: 0, reconciled, skipped: 'another run is still sending' }; }
 
   // Owner 23 Dec 13:45 UTC: no supplier emails to countries on their Christmas and New Year break; a prospect without a
   // country is held too when its web address ends in that country's domain.
@@ -235,6 +240,7 @@ export async function supplierOutreach(ctx: AgentContext, opts: { lookUp?: boole
       JOIN LATERAL (SELECT step, sent_at FROM outreach_log l WHERE l.prospect_id=p.id AND l.direction='out' AND l.status='sent' ORDER BY sent_at DESC LIMIT 1) last ON true
      WHERE p.status='contacted' AND p.contact_email IS NOT NULL AND last.step < 2 AND (p.country_code = ANY($3) OR (p.country_code IS NULL AND coalesce(substring(lower(p.host) from '\\.([a-z]{2})$'), '') <> ALL($4)))
        AND NOT EXISTS (SELECT 1 FROM outreach_log i WHERE i.prospect_id=p.id AND i.direction='in')
+       AND NOT EXISTS (SELECT 1 FROM outreach_log d WHERE d.prospect_id=p.id AND d.direction='out' AND d.status='draft' AND d.step > last.step) -- 25 Dec: maybe sent by a cut-off run
        AND NOT EXISTS (SELECT 1 FROM outreach_suppressions x WHERE x.email=p.contact_email)
        AND last.sent_at <= now() - make_interval(days => (($2::int[])[last.step + 1] - coalesce(($2::int[])[last.step], 0)))
      ORDER BY last.sent_at LIMIT $1`, [quota, s.followUpDays, openCountries, skipTlds])).rows;
@@ -278,6 +284,7 @@ export async function supplierOutreach(ctx: AgentContext, opts: { lookUp?: boole
       sent++;
       await ctx.db.query(`UPDATE outreach_log SET status='sent', sent_at=now() WHERE id=$1`, [log]);
       await ctx.db.query(`UPDATE partner_prospects SET status='contacted', last_contacted_at=now(), updated_at=now() WHERE id=$1 AND status IN ('prospect','contacted')`, [p.id]);
+      if (!(await renewSendLease(ctx, 'supplier'))) { await ctx.log('warn', 'supplier emails stopped: another run took over sending', { sent }); break; }
     } else if (r.status === 'blocked') {
       // 23 Dec: the address's own domain is in a country we may not cold-email (e.g. .de); never try this prospect again.
       await ctx.db.query(`DELETE FROM outreach_log WHERE id=$1`, [log]);
@@ -297,8 +304,9 @@ export async function supplierOutreach(ctx: AgentContext, opts: { lookUp?: boole
       else break;
     }
   }
+  await releaseSendLease(ctx, 'supplier');
   await ctx.setState({ lastOutreachAt: ctx.now.toISOString(), cap, sentToday: sentToday + sent });
-  return { cap, sentToday: sentToday + sent, sent, failed, followUps: follow.length, holidayHeld, newProspects: fresh.length, contactsFound: looked, skippedNoMailDomain: noMx, skippedExcludedTrade: excluded, ledWithDemand: withDemand, openDemand: demand.length };
+  return { cap, sentToday: sentToday + sent, sent, failed, followUps: follow.length, holidayHeld, newProspects: fresh.length, contactsFound: looked, skippedNoMailDomain: noMx, skippedExcludedTrade: excluded, ledWithDemand: withDemand, openDemand: demand.length, reconciled };
 }
 
 /** Called by A18 for each inbound email: a reply from a contacted supplier is logged, marks it "replied" and stops follow-ups. */
