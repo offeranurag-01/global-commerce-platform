@@ -290,6 +290,25 @@ describe('Send email from info@ (owner 19 Dec 2026: all emails from info@buysens
     expect(JSON.stringify(ev)).not.toMatch(/event@inputs|From the event/);
     expect((await db.query(`SELECT subject, body, priority FROM owner_outbox WHERE id=$1`, [ev.queued])).rows[0]).toEqual({ subject: 'From the event file', body: 'Line one of the body\nline two of it.', priority: 'reply' });
     await db.query(`DELETE FROM owner_outbox WHERE id=$1`, [ev.queued]);
+    // 25 Dec: a batch in one run (Actions minutes): all checked first, opted-out skipped, only ids and counts logged.
+    const { ownerEmailBatch } = await import('../../../scripts/send-owner-email.mjs');
+    expect(ownerEmailBatch([base, { ...base, to: 'bad' }]).error).toMatch(/email 2/);
+    expect(ownerEmailBatch([base, base]).error).toMatch(/twice/);
+    expect(ownerEmailBatch(Array.from({ length: 26 }, (_, i) => ({ ...base, to: `p${i}@x.test` }))).error).toMatch(/at most 25/);
+    await db.query(`INSERT INTO outreach_suppressions (email, reason) VALUES ('batch.gone@optout.test','opt_out') ON CONFLICT DO NOTHING`);
+    const batch = [{ to: 'batch.one@inputs.test', subject: 'Batch subject one', body: 'Body of the first batch email.' },
+      { to: 'batch.two@inputs.test', cc: ['batch.cc@inputs.test'], subject: 'Batch subject two', body: 'Body of the second batch email.', priority: 'deal' },
+      { to: 'batch.gone@optout.test', subject: 'Batch subject three', body: 'Body of the third batch email.' }];
+    writeFileSync('/tmp/owner-batch-event.json', JSON.stringify({ inputs: { to: '', subject: '', body: '', priority: 'bulk', batch: JSON.stringify(batch) } }));
+    const bo = JSON.parse(execFileSync('node', [script, '--event-file', '/tmp/owner-batch-event.json'], { env: { ...process.env, DATABASE_URL: DB } }).toString());
+    expect(bo).toMatchObject({ emails: 2, optedOut: 1 });
+    expect(JSON.stringify(bo)).not.toMatch(/inputs\.test|Batch subject|Body of/);
+    expect((await db.query(`SELECT to_email, cc, priority FROM owner_outbox WHERE id = ANY($1) ORDER BY to_email`, [bo.queued])).rows)
+      .toEqual([{ to_email: 'batch.one@inputs.test', cc: [], priority: 'bulk' }, { to_email: 'batch.two@inputs.test', cc: ['batch.cc@inputs.test'], priority: 'deal' }]);
+    writeFileSync('/tmp/owner-batch-bad.json', JSON.stringify({ inputs: { batch: JSON.stringify([batch[0], { to: 'x' }]) } }));
+    expect(() => execFileSync('node', [script, '--event-file', '/tmp/owner-batch-bad.json'], { env: { ...process.env, DATABASE_URL: DB }, stdio: 'pipe' })).toThrow();
+    expect((await db.query(`SELECT count(*)::int n FROM owner_outbox WHERE to_email='batch.one@inputs.test'`)).rows[0].n).toBe(1); // nothing from the bad batch
+    await db.query(`DELETE FROM owner_outbox WHERE id = ANY($1)`, [bo.queued]);
     await db.query(`INSERT INTO owner_outbox (to_email, subject, body, requested_by) VALUES ('gone@optout.test','Hello there','This person opted out earlier on.','test')`);
     await db.query(`INSERT INTO outreach_suppressions (email, reason) VALUES ('gone@optout.test','opt_out') ON CONFLICT DO NOTHING`);
     sent.length = 0;
