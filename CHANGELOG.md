@@ -7,6 +7,13 @@ Migrations 0111 (index on email_log.related_id) and 0112 (full company address i
 - One run sends at a time (lease per stream, renewed after every email): a retry started after the 15-minute cut-off no longer sends alongside the old run.
 - sendMail never reports a delivered email as failed when recording it fails (it used to, and the caller could send it again).
 - Run results now include `reconciled` counts.
+## Unreleased — 25 Dec 2026 — India Merchant Center feed, ready but empty (owner: "lets go with cashfree")
+No migration.
+- New `/feeds/google-merchant-in.xml` for our own plants and powder jars in India, separate from the US feed.
+- It lists nothing until all of these hold: India checkout is live (`/checkout/availability/IN`), the owner's GST rates and India delivery charge are set in `lib/india-feed.ts`, and `MERCHANT_IN_FEED_ITEMS` names the items (start with 2-3; `all` later).
+- Prices include GST; every item carries the India delivery charge, its own /our-products page and its real photo; no maker or studio name.
+- Bulk powders are left out (sold from 10 kg). Jars wait for pages of their own that show the jar price first (`jarPagesLive`).
+- Test: `apps/web/test/india-feed.test.ts`.
 
 ## Unreleased — 25 Dec 2026 — Sitemap lists only product pages with content of their own (S16.5, AC22)
 No migration.
