@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased — 25 Dec 2026 — Product Finder adds new items every day again (S8.1, S8.2)
+Owner, 25 Dec: more and more products for affiliates. A62's market sourcing read the same first items for each keyword every three days, so it added nothing after 22 Dec. It now skips items the site already has, carries on to the supplier's next page and starts again after the last one. At most 100 new items a day (PRODUCT_FINDER_TREND_DAILY); the quality, price and compliance checks are unchanged. No migration. Test: worker shopping-agents.int.
+
 ## Unreleased — 25 Dec 2026 — 27 December creators reel: new terms (S17.4)
 Migration 0115 swaps the video and caption of the waiting last-call reel (27 Dec, 5 PM IST) for the owner's 25 Dec terms: Rs 250 to 500 agreed before recording, 1,000 to 10,000 followers. The old video is removed from the site. Test: worker service-reels.int.
 
