@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — 25 Dec 2026 — More of our own items in Singapore and Canada (owner: "Search more products which can be given to affiliates") (S14.3)
+No migration.
+- `syncCountryOffers()` looked at the 60 most viewed own products per country; now 200 (`COUNTRY_OFFER_PRODUCTS`, at most 300). Up to 60 delivery quotes per pricing run instead of 24 (`COUNTRY_OFFER_QUOTES_PER_RUN`), and the run stops after 200 seconds (`COUNTRY_OFFER_MAX_MS`) so other agents are not held up.
+- Offers on sale whose quote is about to expire are asked first. A product the supplier can't deliver to a country, or not at a sensible price, is asked again after 7 days instead of daily.
+- Unchanged: real supplier delivery costs only, the same margin and price limits, and no US price is touched.
+
 ## Unreleased — 25 Dec 2026 — Gap fixes (owner: "Find more gaps in marketing and other areas and fix them") (S9.5, S14, S16.5, S16.7, S27, S28.2)
 Migration 0109 (archives duplicate guides; nothing is deleted).
 - Buying guides: A26 overwrote the category A25 stores, so the "no guide in 30 days" rule never matched and 33 guides covered 4 categories. A26 now adds to it, and a category also counts as covered by the guide's own products. The newest guide per category stays; the others redirect to it.

@@ -54,6 +54,19 @@ describe('Singapore and Canada offers (24 Dec, owner opened both)', () => {
     expect((await syncCountryOffers(db, {}, { quote: quote as never })).costsSynced).toBe(1);
     expect((await db.query(`SELECT (cost_breakdown->'fixed'->>'supplierCost')::float c FROM offers WHERE country_code='SG' AND source_product_id='cj:PID1'`)).rows[0].c).toBe(5);
 
+    // An offer on sale about to expire is quoted before a product never quoted; a "can't ship there" answer is kept for a week; the time limit stops the run.
+    const p3 = (await db.query(`INSERT INTO products (slug, title, product_type, category_id, status, compliance) VALUES ('tote','Tote','physical',$1,'active','{}') RETURNING id`, [cat])).rows[0].id;
+    await db.query(`INSERT INTO offers (product_id, model, country_code, currency_code, price, shipping_price, min_price, status, availability, source_merchant, source_product_id, cost_breakdown)
+      VALUES ($1,'dropship','US','USD',16.5,5,12,'active','in_stock','CJdropshipping','cj:PID3',$2)`, [p3, JSON.stringify(cb)]);
+    await db.query(`UPDATE offers SET last_verified_at=now() - interval '40 hours' WHERE country_code<>'US' AND (status='disabled' OR source_product_id='cj:PID1')`);
+    const asked: string[] = [];
+    const log = async (_e: unknown, id: string, c: string) => { asked.push(`${c} ${id}`); return q(6); };
+    expect((await syncCountryOffers(db, {}, { quote: log as never, maxMs: 0 })).quoted).toBe(0);
+    await syncCountryOffers(db, {}, { quote: log as never });
+    expect(asked[0]).toBe('SG cj:PID1');
+    expect(asked.slice(1).sort()).toEqual(['CA cj:PID3', 'SG cj:PID3']);
+    await db.query(`DELETE FROM offers WHERE source_product_id='cj:PID3'`);
+
     // The US offer goes out of stock: the Singapore one closes with it.
     await db.query(`UPDATE offers SET availability='out_of_stock' WHERE country_code='US' AND source_product_id='cj:PID2'`);
     expect((await syncCountryOffers(db, {}, { quote: quote as never })).closedWithUsOffer).toBe(1);

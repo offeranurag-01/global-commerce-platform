@@ -1,5 +1,8 @@
 # Project status
 
+## 25 Dec 2026 — more own items in Singapore and Canada (no migration)
+- The limit of 60 products per country is raised to 200. country-offers.int.test.ts 2/2 against a stand-in for the supplier. Not proven live: after the deploy, count /api/public/affiliates/products for SG (41 before) and CA (45 before); it fills up over about two days.
+
 ## 25 Dec 2026 — gap fixes (migration 0109)
 - Duplicate buying guides, reseller notes in titles, keyword screen v3 on live titles, draft line on policy pages, one database retry, search tags. Not verified live until merged and deployed. After the deploy: /articles lists 4 A25 guides, old addresses redirect, A09's log names the products sent to review (the owner clears or removes them in Admin).
 - Still open: a professional's review of the seven draft policies (OWNER_ACTIONS 2.3).
