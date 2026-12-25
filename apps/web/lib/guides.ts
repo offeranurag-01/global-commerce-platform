@@ -18,6 +18,8 @@ export interface Guide {
   reviewed: string; // ISO date
   sections: GuideSection[];
   faq: { q: string; a: string }[];
+  /** Optional call to action shown after the short answer (B2B sourcing guides send buyers to the quote request form). */
+  cta?: { text: string; label: string; href: string };
 }
 
 const REVIEWED = '2026-12-14';
@@ -420,5 +422,183 @@ export const GUIDES: Guide[] = [
     ],
   },
 ];
+
+/**
+ * B2B sourcing guides (owner 25 Dec 2026, "What about seo??"). Each answers a question a business buyer
+ * searches for and ends at the quote request form. They describe how to specify and compare; they never
+ * claim stock, prices, capacity or named suppliers we don't have.
+ */
+const B2B_REVIEWED = '2026-12-25';
+const rfq = (slug: string) => `/rfq/new?utm_source=guide&utm_medium=organic&utm_campaign=guide-${slug}`;
+const RFQ_TEXT = 'Post what you need, free. We start searching right away and send you what we have found within 24–48 hours; supplier quotes follow as they reply. We can’t promise a match, and you decide whether to buy.';
+function b2b(g: Omit<Guide, 'reviewed' | 'cta'>): Guide {
+  return { ...g, reviewed: B2B_REVIEWED, cta: { text: RFQ_TEXT, label: 'Post your requirement', href: rfq(g.slug) } };
+}
+
+const B2B_GUIDES: Guide[] = [
+  b2b({
+    slug: 'how-to-import-rice-from-india-in-bulk',
+    title: 'How to import rice from India in bulk: grades, specs and documents',
+    description: 'What to put in a bulk rice enquiry: variety, grade, broken %, moisture, packing, Incoterm and port, plus the documents and checks before you pay.',
+    answer: 'Name the variety (for example 1121 basmati, Sona Masoori or IR64), the processing (raw, steam or parboiled), the broken percentage, moisture, packing, quantity in tonnes or containers, the Incoterm and your port. Check India’s current export rules for that type of rice and your own country’s import rules, then compare quotes on landed cost.',
+    category: 'office-business',
+    tools: ['currency', 'tco'],
+    sections: [
+      { h: 'Specify the rice exactly', p: ['Two quotes for “rice” are rarely comparable. Exporters price on these points, so put all of them in your enquiry:'], list: [
+        'Variety: basmati (such as 1121, 1509 or Pusa) or non-basmati (such as Sona Masoori, IR64, Swarna or Ponni).',
+        'Processing: raw (white), steam or parboiled, and for basmati whether it is aged.',
+        'Grain and quality: average grain length, broken percentage (for example 2% or 5% max), moisture (commonly 12–14% max), damaged and discoloured grains, chalky grains and admixture.',
+        'Sortex (colour-sorted) cleaning, and whether the rice must be free of foreign matter and weevils.',
+        'Packing: bag type (PP woven, non-woven or jute), bag size (5, 10, 25 or 50 kg), your brand or private label, and marking.',
+        'Quantity: tonnes per shipment, containers per month and how many months.',
+      ] },
+      { h: 'Terms that change the price', p: [
+        'Ask every exporter to quote on the same Incoterm (FOB an Indian port, or CFR/CIF your port) and the same payment terms. A letter of credit, a deposit with balance against documents, and cash against documents carry different costs and risks, so put the terms you want in the enquiry.',
+        'Container loads differ by bag size and density, so ask the exporter how many tonnes fit in a 20 ft container for your packing rather than assuming a figure.',
+      ] },
+      { h: 'Check the rules on both sides', p: [
+        'India’s export policy for rice has changed several times since 2023, at times with bans, duties or minimum export prices on some types. Before you agree a price, check the current notification from the Directorate General of Foreign Trade (DGFT) for your rice type, or ask the exporter to show it.',
+        'Your own country may require an import permit, a phytosanitary certificate, a certificate of origin, a fumigation certificate, lab analysis or registration of the importer or brand. Ask your customs broker or food authority which ones apply, and ask the exporter to confirm they can supply each document.',
+      ] },
+      { h: 'Before you pay', p: ['For a first order, buyers commonly:'], list: [
+        'Ask for a sealed sample and keep it as the reference for quality.',
+        'Appoint an independent inspection company to check quality, weight and packing at loading.',
+        'Verify the exporter’s GSTIN and IEC (see our guide to sourcing from India) and pay only into an account in the exporter’s registered name.',
+        'Compare quotes on landed cost: price, freight, insurance, duty, port charges and payment cost.',
+      ] },
+    ],
+    faq: [
+      { q: 'What is the difference between steam and parboiled rice?', a: 'Both are heat-treated before milling. Parboiled rice is soaked and steamed in the husk, which makes the grain firmer and more yellow; steam rice is a lighter treatment that keeps the grain whiter. Ask exporters which process they use, since buyers in different markets prefer different ones.' },
+      { q: 'Can I ask for my own brand on the bags?', a: 'Many exporters print private-label bags, usually with a minimum quantity of bags per design. Ask for it in the enquiry, and check that your label meets your country’s food labelling rules.' },
+      { q: 'How do I compare two rice quotes?', a: 'Make sure both are for the same variety, broken %, packing, Incoterm and payment terms, then add freight, duty and port costs to each. Our free quote comparison at /rfq/analyse does the landed-cost maths side by side.' },
+    ],
+  }),
+  b2b({
+    slug: 'how-to-specify-school-furniture-for-a-tender',
+    title: 'How to specify school furniture for a project or tender',
+    description: 'A checklist for contractors buying classroom desks, chairs, lab benches and storage: sizes by age, materials, standards, packing and installation.',
+    answer: 'List every item with its quantity and the age group it is for, then give sizes, materials, finishes, the standard it must meet (for example EN 1729 in Europe), packing, delivery site and installation. Ask every manufacturer to quote against the same schedule so you can compare like with like.',
+    category: 'office-business',
+    tools: ['business-equipment-budget', 'tco'],
+    sections: [
+      { h: 'Start from the schedule of items', p: ['Turn the classroom plan into a schedule with one line per item, for example:'], list: [
+        'Student desks and chairs, by age group or size mark, with quantities per size.',
+        'Teacher desks, whiteboards or chalkboards, notice boards and lockers.',
+        'Laboratory benches, stools, fume cupboards and storage for science rooms.',
+        'Library shelving, computer tables and staff-room furniture.',
+        'Spares: a small percentage of extra chairs and fittings is common on large projects.',
+      ] },
+      { h: 'Sizes and standards', p: [
+        'Chairs and desks must suit the pupils’ height. In Europe, EN 1729 sets size marks for educational chairs and tables and safety and strength requirements; other countries and funding bodies have their own rules. Write the standard into your enquiry and ask for test reports from an accredited laboratory, not a general claim of compliance.',
+        'For each item give: overall dimensions, seat and desk heights, frame material and tube thickness, top material (such as laminated board or HPL) and its thickness, edge banding, finish colour, and any requirement for stackable or nestable designs.',
+      ] },
+      { h: 'Packing, delivery and installation', p: [
+        'Flat-packed (knock-down) furniture costs far less to ship than assembled furniture, but someone has to assemble it on site. Say which you want, who installs it, and the delivery address or port. For export, ask for the packed volume per item so you can estimate how many fit in a container.',
+      ] },
+      { h: 'Compare quotes properly', p: [
+        'Ask every manufacturer to price your schedule line by line, on the same Incoterm, with lead time, warranty and the test reports they can provide. Then compare total delivered and installed cost, not unit price alone.',
+      ] },
+    ],
+    faq: [
+      { q: 'What is EN 1729?', a: 'A European standard for chairs and tables in educational institutions. Part 1 covers functional sizes; part 2 covers safety requirements and test methods. Check which version your tender asks for.' },
+      { q: 'Should I ask for samples?', a: 'For a large order, a sample set of the main items is common, so you can check build quality and finish before bulk production. Agree who pays for samples and freight.' },
+    ],
+  }),
+  b2b({
+    slug: 'how-to-buy-led-lighting-for-a-project',
+    title: 'How to buy LED lighting for a project: the specs that matter',
+    description: 'Compare LED fittings for offices, roads, warehouses and sites: lumens, efficacy, CCT, CRI, IP and IK ratings, drivers, warranty and test reports.',
+    answer: 'Specify light output in lumens (not watts), efficacy in lumens per watt, colour temperature (CCT), colour rendering (CRI), protection ratings (IP and IK), the driver and surge protection, the warranty, and the test reports you need, such as LM-79 photometry and LM-80 data for the LEDs. Then compare quotes on cost over the fittings’ life.',
+    category: 'industrial-commercial',
+    tools: ['appliance-running-cost', 'tco'],
+    sections: [
+      { h: 'Output and efficiency', p: [
+        'Watts tell you how much power a fitting uses, not how much light it gives. Ask for the luminous flux of the complete fitting in lumens and its efficacy in lumens per watt, measured on the fitting (an LM-79 report or equivalent), not just the LED chip’s figure.',
+      ] },
+      { h: 'Light quality', p: [], list: [
+        'Colour temperature (CCT) in kelvin: around 3000 K is warm white, 4000 K neutral and 5700–6500 K cool daylight. Offices and schools often use 4000 K.',
+        'Colour rendering index (CRI or Ra): 80 is common for general lighting; ask for 90 where colour matters, such as retail or clinics.',
+        'Beam angle and light distribution: ask for the photometric file (IES or LDT) so a designer can check the light levels.',
+        'Flicker and glare, for offices and classrooms.',
+      ] },
+      { h: 'Durability and safety', p: [], list: [
+        'IP rating (IEC 60529) for dust and water: for example IP65 for outdoor and wash-down areas.',
+        'IK rating (IEC 62262) for impact resistance, for vandal-prone or sports areas.',
+        'Driver make, power factor and surge protection (in kV) for street and flood lights.',
+        'Lifetime claims, such as L70 at 50,000 hours, should be backed by LM-80 test data for the LEDs and a TM-21 projection, not a bare number.',
+        'Certification your market requires, such as CE or UKCA, BIS in India, or listings required by your authority.',
+      ] },
+      { h: 'Compare on cost over the life', p: [
+        'A cheaper fitting with lower efficacy can cost more over its life. Put the price, wattage, operating hours and your electricity rate into a running-cost comparison, and include warranty terms and the cost of replacing failed fittings.',
+      ] },
+    ],
+    faq: [
+      { q: 'How many lumens do I need?', a: 'It depends on the space and the required light level in lux. A lighting designer or the manufacturer can run a calculation from your room sizes using the photometric file; ask suppliers to include one with their quote.' },
+      { q: 'What warranty is normal?', a: 'Project-grade fittings are often sold with three to five years’ warranty. Read what it covers (driver, LEDs, labour) and how claims are handled across borders.' },
+    ],
+  }),
+  b2b({
+    slug: 'how-to-specify-corrugated-boxes-for-export',
+    title: 'How to specify corrugated boxes and export packaging',
+    description: 'What to tell a packaging supplier: box style, inside size, ply and flute, board grade, strength tests, printing, pallets and ISPM 15 for wood.',
+    answer: 'Give the box style, inside dimensions, ply and flute, paper grades or board strength (burst, ECT or BCT), the weight it must carry and how high it is stacked, printing, quantity per order and yearly use. For export pallets and crates, ask for ISPM 15 treated and marked wood, or use plastic or paper pallets.',
+    category: 'industrial-commercial',
+    tools: ['tco'],
+    sections: [
+      { h: 'The basics of a box specification', p: [], list: [
+        'Style: regular slotted carton (RSC) is the most common; die-cut, telescopic and tray styles cost differently.',
+        'Inside dimensions (length × width × depth) in mm, since your product goes inside.',
+        'Construction: 3-ply (single wall), 5-ply (double wall) or 7-ply, and the flute (A, B, C, E or combinations such as BC).',
+        'Paper: the grammage (GSM) and type of each layer (kraft or recycled), or a target board strength instead.',
+        'Printing: number of colours, flexo or offset, and your artwork.',
+      ] },
+      { h: 'Strength: say what the box must survive', p: [
+        'Suppliers can meet a strength target in different ways, so the most useful thing you can give is the job: the weight of the packed box, how many boxes are stacked on a pallet, how long they sit in a warehouse or container, and the humidity. Then ask the supplier to state the tested burst strength, edge crush test (ECT) or box compression test (BCT) they will guarantee.',
+      ] },
+      { h: 'Pallets and wood for export', p: [
+        'Most countries require wooden pallets, crates and dunnage in international trade to meet ISPM 15: heat-treated or fumigated and stamped with the IPPC mark. Ask for it in writing, or use plastic, presswood or paper pallets, which are outside ISPM 15.',
+      ] },
+      { h: 'Ordering and comparing', p: [
+        'Give the quantity per order and per year, because tooling and set-up costs are spread over the run. Ask for samples for a drop and stack test with your real product before the first bulk order, and compare quotes per thousand boxes delivered.',
+      ] },
+    ],
+    faq: [
+      { q: 'What is the difference between 3-ply and 5-ply?', a: 'A 3-ply board has one fluted layer between two liners; 5-ply has two fluted layers and three liners, so it is stronger and heavier. Choose by the weight and stacking the box has to take.' },
+      { q: 'Do I need ISPM 15 for cardboard boxes?', a: 'No. ISPM 15 applies to wood packaging material such as pallets, crates and dunnage. Paper and cardboard packaging are outside it, though your country may have other rules.' },
+    ],
+  }),
+  b2b({
+    slug: 'what-to-do-when-a-supplier-lets-you-down',
+    title: 'Supplier late or out of stock? How to find a replacement fast',
+    description: 'A step-by-step plan when a supplier misses a date, stops replying or can’t deliver: what to gather, who to ask and how to compare emergency quotes.',
+    answer: 'Gather the exact specification, quantity, delivery place and the real latest date first. Then ask several alternative suppliers at once with the same information, check each one quickly, and compare offers on total delivered cost and confirmed lead time, not price alone. Keep your contract rights with the original supplier in writing.',
+    category: 'industrial-commercial',
+    tools: ['tco'],
+    sections: [
+      { h: 'Step 1: Write down what you actually need', p: ['Replacement suppliers can only quote quickly if you give them everything at once:'], list: [
+        'The specification, drawing or part number, material grade and any certificates required.',
+        'Quantity now and over the next months.',
+        'Delivery address or port, and the latest date that still works for you.',
+        'Whether a close equivalent is acceptable, and who must approve it.',
+      ] },
+      { h: 'Step 2: Ask several suppliers at once', p: [
+        'Send the same request to several possible suppliers on the same day rather than one after another. Ask each to confirm the lead time they can commit to in writing and whether stock is available now or must be produced.',
+      ] },
+      { h: 'Step 3: Check them quickly', p: [
+        'Even in a hurry, confirm that each supplier is a registered business, ask for a recent reference or test certificate for the same item, and pay only into an account in its registered name. Fast, small first orders reduce the risk while you check quality.',
+      ] },
+      { h: 'Step 4: Compare and decide', p: [
+        'Compare offers on total delivered cost, including air freight if speed needs it, and on the lead time each one has confirmed. A slightly higher price with a confirmed date is often cheaper than a line stoppage.',
+        'Keep a record of the original supplier’s failure and your contract terms; a lawyer or your purchasing team can advise on penalties or cancellation.',
+      ] },
+    ],
+    faq: [
+      { q: 'Should I tell the new supplier it is urgent?', a: 'Yes, and give the real date. Suppliers can then tell you honestly whether they can meet it, and some will offer part shipments.' },
+      { q: 'How do I avoid this next time?', a: 'Keep a second approved supplier for critical items, agree lead times and penalties in the contract, and hold a little safety stock of the parts that would stop your work.' },
+    ],
+  }),
+];
+
+GUIDES.push(...B2B_GUIDES);
 
 export const guideBySlug = (slug: string) => GUIDES.find((g) => g.slug === slug);

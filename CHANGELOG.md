@@ -9,6 +9,10 @@ Migration 0109 (archives duplicate guides; nothing is deleted).
 - Database: one more try when no connection could be made in time (the database was still waking up). A statement that may have reached the database is never repeated.
 - Search tags: canonical addresses on policy, supplier and developer pages, descriptions on policy pages, own titles for plants that share a name, and the brand once on /refer.
 
+## Unreleased — 25 Dec 2026 — Five business sourcing guides (SEO, owner "What about seo??")
+No migration.
+- New /guides pages for business buyers: importing rice from India in bulk, specifying school furniture, buying LED lighting for projects, specifying corrugated boxes and export packaging, and replacing a supplier that let you down. Each ends with a button to /rfq/new tagged utm_source=guide, utm_campaign=guide-<slug>. They describe how to specify and compare, and claim no stock, prices or suppliers. They join the sitemap automatically.
+
 ## Unreleased — 24 Dec 2026 — Named sender in automatic emails (D22m)
 No migration.
 - Automatic buyer and supplier emails are now signed "Anurag Srivastava", with the team line from settings and "Phone: +91 91515 54418", both already public on /legal/contact. No job title. Volumes, caps and the bounce brake are unchanged.
