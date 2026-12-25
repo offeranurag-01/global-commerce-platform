@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — 25 Dec 2026 — Jars wait for the FSSAI number; order checks in Admin
+- INDIA_SHOP.jarFssai (14 digits, null today). FSSAI's e-commerce rules: a food listing must show the seller's licence number. Until it is set, shoppers can't pay for jars and the India feed leaves them out; the owner's admin test still can. Once set, each jar page shows "FSSAI licence no. ...". Plants are unaffected.
+- GET /admin/india-orders now shows, per order: Cashfree payment id recorded, webhooks received, notified time, and the buyer email and owner alert with the mail server's status (for the owner's first test order).
+- Order emails leave out "includes GST of Rs 0" when no GST applies (plain plants).
+
 ## Unreleased — 25 Dec 2026 — India checkout: the owner's GST and delivery figures; TEST quote requests stay internal
 - INDIA_SHOP (packages/core own-products-in.ts): GST 5% on powder jars, 0% on plain live plants (owner: "gst - correct"). Terrariums and plants in a decorative pot or with a figurine stay off online payment until the CA gives a rate (gstDecorated null).
 - Delivery (owner: "make 99 per box for single and upto five 299"): Rs 99 for one item, Rs 299 for 2 to 5 items, anywhere in India; above 5 items the checkout refuses and points to WhatsApp. Plants have their own delivery setting (same figures today). Config returns delivery per quantity; quantity choice stops at 5.

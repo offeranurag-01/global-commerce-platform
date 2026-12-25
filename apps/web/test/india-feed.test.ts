@@ -3,14 +3,15 @@ import { INDIA_FEED, indiaFeedItems, parseOnly, withGst } from '../lib/india-fee
 import { STUDIO_PRODUCTS, POWDER_JARS } from '../lib/own-products';
 
 const S = 'https://buysense.online';
-const set = { gstJar: 0.05, gstPlant: 0.05, gstDecorated: 0.05, deliveryInr: 99, jarPagesLive: false };
+const set = { gstJar: 0.05, gstPlant: 0.05, gstDecorated: 0.05, deliveryInr: 99, jarPagesLive: false, jarFssai: '10000000000001' };
 
 describe('India Merchant Center feed (25 Dec 2026)', () => {
   it('reads the owner\'s figures: GST 5% jars, 0% plain plants, Rs 99 delivery for one item; decorated plants wait for the CA', () => {
     expect(INDIA_FEED.gstJar).toBe(0.05); expect(INDIA_FEED.gstPlant).toBe(0); expect(INDIA_FEED.gstDecorated).toBeNull();
     expect(INDIA_FEED.deliveryInr).toBe(99); expect(INDIA_FEED.deliveryJarInr).toBe(99);
     const ids = indiaFeedItems(S, 'all').map((i) => i.id);
-    expect(ids.length).toBeGreaterThan(POWDER_JARS.length);
+    expect(ids.length).toBe(7); // the plain plants; jars wait for the FSSAI number
+    expect(INDIA_FEED.jarFssai).toBeNull();
     expect(ids).not.toContain(`in-${STUDIO_PRODUCTS.find((p) => p.kind === 'terrarium')!.id}`);
     expect(indiaFeedItems(S, 'all', { gstJar: null, gstPlant: null, deliveryInr: null, jarPagesLive: true })).toEqual([]);
   });

@@ -7,7 +7,7 @@
  * name, no commission rate, and no health, medical or organic claim (the texts below say how a powder is used, never what it
  * does for the body). Prices come from own-products.ts, so a price changes in one place.
  */
-import { BULK_POWDERS, INDIA_SHOP, indiaDeliveryText, POWDER_JARS, POWDER_MIN_KG, STUDIO_PRODUCTS, bulkOrderText, indiaShopItems, powderOrderText, studioOrderText, studioPhoto, studioPrice, type PowderJar } from './own-products';
+import { BULK_POWDERS, INDIA_SHOP, indiaDeliveryText, jarsListable, POWDER_JARS, POWDER_MIN_KG, STUDIO_PRODUCTS, bulkOrderText, indiaShopItems, powderOrderText, studioOrderText, studioPhoto, studioPrice, type PowderJar } from './own-products';
 
 export type OwnPageGroup = 'powder' | 'jar' | 'plant';
 export interface OwnProductPage {
@@ -120,7 +120,7 @@ export function ownProductPages(): OwnProductPage[] {
     const key = (JAR_OF[j.id] ?? '').replace(/^bulk-/, '');
     return {
       slug: jarSlug(j), name: `${j.name}, ${j.grams} g jar`, titleName: `${j.name}, ${j.grams} g jar`, group: 'jar', kind: 'Powder jar',
-      priceLines: online ? [`${inr(online.priceInr)} per ${j.grams} g jar, GST included`, online.deliveryText] : [`${inr(j.priceInr)} per ${j.grams} g jar`, 'GST and delivery extra'],
+      priceLines: (online ? [`${inr(online.priceInr)} per ${j.grams} g jar, GST included`, online.deliveryText] : [`${inr(j.priceInr)} per ${j.grams} g jar`, 'GST and delivery extra']).concat(jarsListable(INDIA_SHOP) ? [`FSSAI licence no. ${INDIA_SHOP.jarFssai!.trim()}`] : []),
       minOrder: 'One jar',
       photo: j.photo,
       uses: POWDER_USES[key] ?? [],
