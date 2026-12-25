@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { ProductGrid } from '@/components/ProductGrid';
 import { Pager, slugify } from '@/components/Pager';
 import { categoryCounts } from '@/lib/category-counts';
+import { CATEGORY_INTROS } from '@/lib/category-intros';
 import { breadcrumbLd, categoryDescription, guidesForCategory, ldJson } from '@/lib/seo';
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
@@ -50,10 +51,13 @@ export default async function Category({ params, searchParams }: { params: Promi
   const stocked = nothing ? (await categoryCounts()).filter((x) => x.total > 0) : [];
   const shown = localTotal || abroadTotal;
   const chip = 'rounded-full px-3 py-1';
+  // Original intro and buying checks (AdSense thin-content fix, 25 Dec 2026): on the main list only, not on filtered or later pages.
+  const intro = !subName && page === 1 ? CATEGORY_INTROS[c.slug] : undefined;
   return (
     <div className="mx-auto max-w-7xl px-4 py-6">
       <h1 className="text-2xl md:text-3xl">{subName ? <>{subName} <span className="text-ink-400">in {c.name}</span></> : c.name}</h1>
       {shown > 0 && <p className="mt-1 text-sm text-ink-600">{localTotal ? `${localTotal} products with offers for ${country}` : `${abroadTotal} products from partner stores in other countries`}{localTotal > 0 && abroadTotal > 0 ? `, plus more from other countries below` : ''}. Sizes and colours of one product show as one card.</p>}
+      {intro && <div className="mt-3 max-w-3xl space-y-2 text-ink-700">{intro.lead.map((t) => <p key={t}>{t}</p>)}</div>}
       <ul className="mt-3 flex gap-2 overflow-x-auto whitespace-nowrap text-xs text-ink-600 [scrollbar-width:none]">
         <li><Link href={link({ sub: null })} className={`${chip} block ${subName ? 'bg-ink-50 hover:bg-ink-100' : 'bg-ink-900 text-white'}`} aria-current={subName ? undefined : 'page'}>All</Link></li>
         {c.children.map((s) => <li key={s}><Link href={link({ sub: slugify(s) })} className={`${chip} block ${subName === s ? 'bg-ink-900 text-white' : 'bg-ink-50 hover:bg-ink-100'}`} aria-current={subName === s ? 'page' : undefined}>{s}</Link></li>)}
@@ -81,6 +85,11 @@ export default async function Category({ params, searchParams }: { params: Promi
         <p className="card mt-8 text-ink-600">{page > 1 ? <>This page is past the end of the list. <Link href={link({ page: 1 })} className="text-teal-700 underline">Back to page 1</Link>.</> : <>No {(subName ?? c.name).toLowerCase()} products yet. <Link href={link({ sub: null })} className="text-teal-700 underline">See all of {c.name}</Link>.</>}</p>
       )}
       {localTotal > 0 && abroad.length > 0 && <section className="mt-10"><h2 className="text-xl">From partner stores in other countries</h2><p className="mt-1 text-sm text-ink-600">Prices in the store’s currency; check delivery to {country} before you buy.</p><div className="mt-4"><ProductGrid market={country} items={abroad} empty={null} /></div></section>}
+      {intro && (
+        <section className="mt-12 max-w-3xl"><h2 className="text-xl">What to check before you buy</h2>
+          <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-ink-700">{intro.checks.map((t) => <li key={t}>{t}</li>)}</ul>
+        </section>
+      )}
       {guidesForCategory(c.slug).length > 0 && (
         <section className="mt-12"><h2 className="text-xl">Buying guides</h2>
           <ul className="mt-3 space-y-1 text-sm">{guidesForCategory(c.slug).map((g) => <li key={g.slug}><Link href={`/guides/${g.slug}`} className="text-teal-700 underline">{g.title}</Link></li>)}</ul>
