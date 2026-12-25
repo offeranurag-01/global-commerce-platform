@@ -1,4 +1,4 @@
-import { notTestRequestSql, notHeldEmailSql } from '@gacp/core';
+import { notTestRequestSql, notHeldEmailSql, requestLine } from '@gacp/core';
 /**
  * Owner 23 Dec 2026: "we can find buyers or sellers within 24-48 hours". Every new supplier (registered in the last 7 days)
  * gets one email, in the first A40 run after registering (hourly), with:
@@ -66,7 +66,7 @@ export async function supplierWelcomeMatches(ctx: AgentContext): Promise<{ suppl
     const verified = s.status === 'verified';
     const parts = [`Hello ${s.company} team,`, '', `Thank you for registering on ${brand}. We searched straight away for buyers of what you sell.`, ''];
     if (fit.length) parts.push(`**Open requests for quotation that match what you sell (${fit.length}):**`,
-      ...fit.map((r, i) => `${i + 1}. ${String(r.request_text).slice(0, 120)}: ${r.quantity ?? '?'} units${r.country_code ? `, deliver to ${r.country_code}` : ''}`),
+      ...fit.map((r, i) => `${i + 1}. ${requestLine(String(r.request_text), r.quantity)}${r.country_code ? `, deliver to ${r.country_code}` : ''}`),
       verified ? `Send a quote at ${site}/supplier.` : 'You can quote on them in the supplier portal as soon as we have verified your company.', '');
     if (!fit.length) parts.push('**There are no open buyer requests for what you sell right now.** We email you as soon as one comes in.', '');
     if (buyers.length) parts.push(`**Companies that may need what you sell** (found in public sources by their industry; they have not asked for it, and we have not contacted them about you):`,

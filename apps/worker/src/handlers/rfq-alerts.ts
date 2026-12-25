@@ -6,7 +6,7 @@
  */
 import type { AgentContext } from '../context.js';
 import { sendMail, smtpConfig } from '@gacp/db';
-import { rfqFeePerRequest, termsAccepted, notTestRequestSql } from '@gacp/core';
+import { rfqFeePerRequest, termsAccepted, notTestRequestSql, requestLine } from '@gacp/core';
 
 const words = (t: string) => t.toLowerCase().replace(/[^a-z0-9\s-]/g, ' ').split(/\s+/).filter((w) => w.length >= 3);
 
@@ -45,7 +45,7 @@ export async function rfqSupplierAlerts(ctx: AgentContext): Promise<{ suppliers:
     const fit = rfqs.filter((r) => new Date(r.confirmed_at) > since && !quoted.has(r.id) && !(needsFee && r.rfq_fee_rate == null)
       && rfqMatches(r, { ships_to: s.ships_to ?? [], categories: s.categories ?? [], catalogue: s.catalogue ?? [] })).slice(0, 10);
     if (!fit.length) continue;
-    const list = fit.map((r, i) => `${i + 1}. ${String(r.request_text).slice(0, 120)}: ${r.quantity ?? '?'} units${r.country_code ? `, deliver to ${r.country_code}` : ''}${r.needed_by ? `, needed by ${new Date(r.needed_by).toISOString().slice(0, 10)}` : ''}${needsFee && r.rfq_fee_rate != null ? `, BuySense fee ${+(Number(r.rfq_fee_rate) * 100).toFixed(2)}% on a completed order` : ''}`).join('\n');
+    const list = fit.map((r, i) => `${i + 1}. ${requestLine(String(r.request_text), r.quantity)}${r.country_code ? `, deliver to ${r.country_code}` : ''}${r.needed_by ? `, needed by ${new Date(r.needed_by).toISOString().slice(0, 10)}` : ''}${needsFee && r.rfq_fee_rate != null ? `, BuySense fee ${+(Number(r.rfq_fee_rate) * 100).toFixed(2)}% on a completed order` : ''}`).join('\n');
     const sent = await sendMail(ctx.db, ctx.env, { kind: 'supplier_notice', to: s.email, relatedId: s.id,
       subject: `${fit.length} new request${fit.length === 1 ? '' : 's'} for quotation on ${brand}`,
       text: `Hello ${s.company} team,\n\nNew business requests for quotation that match what you sell:\n\n${list}\n\nSee the details and send a quote: ${site}/supplier\n\nBuyers see quotes side by side by total cost. Quoting is free. A quote is not an order: if a buyer wants to go ahead, we contact you first.\n\nYou get at most one of these emails a day. Switch them off in your supplier portal: ${site}/supplier\n\n${brand}` });

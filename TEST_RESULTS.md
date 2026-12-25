@@ -1,5 +1,10 @@
 # Test results
 
+## 25 Dec 2026 — request form units, first answer, browser titles
+- core 141/141, web 59/59, worker 343/343, api 156/156. Build clean.
+- Local browser check at 375 and 1200 px: the unit is sent with the request, comes back with the saved draft, and the page does not scroll sideways.
+- Not yet verified live. Before, read live on 25 Dec: one product page had the browser title "2 Wall-mounted Bathroom Shelves, Banned From Amazon". The first answer has never run for a real buyer (0 confirmed requests known).
+
 ## 25 Dec 2026 — gap fixes (migration 0109)
 - core 133/133, web 52/52, worker 336/336, api 146/146, server 12/12; one api test for archived guides added afterwards, its file 10/10. Build clean.
 - Before the fix, read from the live site on 25 Dec: 33 published guides, their products in 4 categories (Jewellery, Women's clothing, Fashion accessories, Cookware).

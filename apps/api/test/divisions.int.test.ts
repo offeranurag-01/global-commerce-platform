@@ -153,6 +153,16 @@ describe('divisions Phase 1', () => {
       expect(q).toMatchObject({ kind: 'business', quantity: 25, company: 'Acme Ltd', active: false });
       expect(sent[0].text).toContain(`/api/requests/confirm?token=${q.confirm_token}`);
       expect(sent[0].text).toMatch(/never buy or accept a quote/);
+      // 25 Dec: the unit a trade buyer picks reaches the request, the email and the team's copy; an unknown unit is refused.
+      const kg = await request(http).post('/rfq').send({ ...body, email: 'kg@biz.test', product: 'neem leaf powder', quantity: 600, unit: 'kg' }).expect(201);
+      const kq = (await db.query(`SELECT request_text, terms, confirm_token FROM shopping_requests WHERE id=$1`, [kg.body.id])).rows[0];
+      expect(kq).toMatchObject({ request_text: 'neem leaf powder (quantity in kg)', terms: 'neem leaf powder' });
+      expect(sent.at(-1).text).toContain('600 × "neem leaf powder (quantity in kg)"');
+      expect((await db.query(`SELECT body FROM customer_enquiries WHERE email='kg@biz.test'`)).rows[0].body).toContain('Quantity: 600 kg');
+      await request(http).post('/rfq').send({ ...body, email: 'kg2@biz.test', unit: 'bags of' }).expect(400);
+      // The confirmation page tells a business buyer what the form promised.
+      const page = await request(http).get('/requests/confirm').query({ token: kq.confirm_token }).expect(200);
+      expect(page.text).toContain('within 24-48 hours'); expect(page.text).not.toContain('products in our catalogue');
       // WhatsApp (owner 23 Dec): kept only with the tick, with the wording; a bad number is refused before anything is stored.
       expect((await db.query(`SELECT count(*)::int n FROM whatsapp_consents`)).rows[0].n).toBe(0);
       const before = (await db.query(`SELECT count(*)::int n FROM shopping_requests`)).rows[0].n;
