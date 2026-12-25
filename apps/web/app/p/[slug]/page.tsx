@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { PRODUCT_SUMMARIES } from '@/lib/product-summaries';
 import { notFound } from 'next/navigation';
 import { cleanTitle, cleanDescription, dropResellerNotes, listingSummary, buyTiming, deliveredTotal, sortByDeliveredTotal } from '@gacp/core';
 import { api, money, ago, SITE_URL, type SearchResult } from '@/lib/api';
@@ -25,7 +26,8 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const title = cleanTitle(d.product.title);
   // Stored search titles were built from the supplier's raw title, so its notes to resellers are dropped here too.
   const seoTitle = d.seo?.title ? dropResellerNotes(d.seo.title) : null;
-  const description = (d.seo?.description ? dropResellerNotes(d.seo.description) : null) ?? (listingSummary(d.product.description) || undefined);
+  const own = PRODUCT_SUMMARIES[d.product.id];
+  const description = own?.meta ?? (d.seo?.description ? dropResellerNotes(d.seo.description) : null) ?? (listingSummary(d.product.description) || undefined);
   const image = d.images[0]?.url;
   return { title: seoTitle ? { absolute: seoTitle } : title, description, alternates: { canonical: `/p/${d.product.slug}` }, robots: { index: d.product.indexable, follow: true },
     openGraph: { type: 'website', title, description, url: `/p/${d.product.slug}`, ...(image ? { images: [{ url: image, alt: d.images[0]?.alt_text ?? title }] } : {}) } };
@@ -54,6 +56,8 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
   const cheaper = (await api<{ results: (SearchResult & { saving: number })[] }>(`/catalog/products/${p.slug}/alternatives`, { revalidate: 600 }))?.results ?? [];
   const title = cleanTitle(p.title);
   const text = cleanDescription(p.description);
+  // Our own summary (AdSense thin-content fix, 25 Dec 2026) replaces the supplier's overview text; its facts stay in the specs table.
+  const own = PRODUCT_SUMMARIES[p.id];
   // Specifications: verified specs from our database first, then facts the supplier stated in the description.
   const specRows = [...specs.map((s) => ({ key: s.key, value: `${s.value}${s.unit ? ` ${s.unit}` : ''}` })),
     ...text.facts.filter((f) => !specs.some((s) => s.key.toLowerCase() === f.key.toLowerCase()))];
@@ -68,7 +72,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
   const timing = buyTiming(history.map((h) => ({ price: h.price, currency: h.currency_code, observedAt: h.observed_at, offerId: h.offer_id, validUntil: h.valid_until })), best ? { price: best.price, currency: best.currency_code } : null);
   const TIMING_STYLE: Record<string, string> = { good_price: 'bg-teal-50 text-teal-800', typical: 'bg-mist text-ink-700', high: 'bg-amber-100 text-ink-800', not_enough_data: 'bg-mist text-ink-600' };
   const jsonLd = {
-    '@context': 'https://schema.org', '@type': 'Product', name: title, description: listingSummary(p.description, 500) || undefined, brand: p.brand ? { '@type': 'Brand', name: p.brand } : undefined,
+    '@context': 'https://schema.org', '@type': 'Product', name: title, description: own ? own.paragraphs.join(' ') : listingSummary(p.description, 500) || undefined, brand: p.brand ? { '@type': 'Brand', name: p.brand } : undefined,
     image: images.map((i) => i.url), url: `${SITE_URL}/p/${p.slug}`,
     offers: offers.map((o) => ({ '@type': 'Offer', url: `${SITE_URL}/p/${p.slug}`, price: o.price.toFixed(2), priceCurrency: o.currency_code, availability: o.availability === 'in_stock' ? 'https://schema.org/InStock' : o.availability === 'preorder' ? 'https://schema.org/PreOrder' : 'https://schema.org/OutOfStock', seller: o.merchant ? { '@type': 'Organization', name: o.merchant } : undefined })),
   };
@@ -129,7 +133,13 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
             <a href="#price-alert" className="btn-ghost"><Icon name="bell" size={18} />Price alert</a>
           </div>
 
-          {(text.paragraphs.length > 0 || text.bullets.length > 0) && (
+          {own ? (
+            <section className="mt-8" aria-labelledby="overview">
+              <h2 id="overview" className="text-lg">Overview</h2>
+              {own.paragraphs.map((x) => <p key={x} className="mt-2 text-ink-700">{x}</p>)}
+              <p className="mt-2 text-xs text-ink-500">Written by BuySense from the seller’s specifications. Check details with the store before you buy.</p>
+            </section>
+          ) : (text.paragraphs.length > 0 || text.bullets.length > 0) && (
             <section className="mt-8" aria-labelledby="overview">
               <h2 id="overview" className="text-lg">Overview</h2>
               {text.paragraphs.map((x) => <p key={x} className="mt-2 text-ink-700">{x}</p>)}
@@ -138,7 +148,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
           )}
           {!!p.benefits?.length && <section className="mt-6"><h2 className="text-lg">Benefits</h2><ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-ink-700">{p.benefits.map((b) => <li key={b}>{b}</li>)}</ul></section>}
           {!!p.limitations?.length && <section className="mt-6"><h2 className="text-lg">Limitations</h2><ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-ink-700">{p.limitations.map((b) => <li key={b}>{b}</li>)}</ul></section>}
-          {!text.paragraphs.length && !text.bullets.length && !specRows.length && <p className="mt-8 text-sm text-ink-500">The seller has not provided a description yet. Ask the seller or <Link href="/assistant" className="link">ask our assistant</Link> about similar products.</p>}
+          {!own && !text.paragraphs.length && !text.bullets.length && !specRows.length && <p className="mt-8 text-sm text-ink-500">The seller has not provided a description yet. Ask the seller or <Link href="/assistant" className="link">ask our assistant</Link> about similar products.</p>}
         </div>
       </div>
 
