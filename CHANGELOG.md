@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased — 25 Dec 2026 — Admin read: automatic emails by version and by country
+- GET /admin/procurement/outreach/breakdown?days=7 (read only, counts only): sent, bounced and replied per email version (campaign tag, else the first 4 words of the first subject), buyers and suppliers apart; and emails sent per IST day and prospect country. For the Tracker countries check and DIV's 6:45 PM report.
+
 ## Unreleased — 25 Dec 2026 — India checkout for our own jars and plants (Cashfree), switched off
 Migration 0113 (india_orders, cashfree_webhook_events). Owner, 25 Dec: "then lets go with cashfree".
 - packages/core own-products-in.ts: the studio plants and powder jars moved here from apps/web, plus INDIA_SHOP (GST rates, whether plant prices include GST, one delivery charge; all null until the owner sets them) and indiaQuote(), so the pages, the Merchant Center India feed and the checkout use one price.
