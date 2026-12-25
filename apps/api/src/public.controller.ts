@@ -151,7 +151,10 @@ export class PublicController {
   @Get('catalog/articles/:slug')
   async article(@Param('slug') slug: string) {
     if (!/^[a-z0-9-]{1,200}$/.test(slug)) throw new BadRequestException();
-    const a = (await this.db.query(`SELECT slug, title, kind, body_md, published_at, updated_at FROM articles WHERE slug=$1 AND status='published'`, [slug])).rows[0];
+    // An archived duplicate answers with the guide that replaced it; the page then redirects to that guide's own address.
+    const a = (await this.db.query(`SELECT k.slug, k.title, k.kind, k.body_md, k.published_at, k.updated_at FROM articles a
+        JOIN articles k ON k.status='published' AND k.slug = CASE WHEN a.status='archived' THEN a.verification->>'replacedBy' ELSE a.slug END
+       WHERE a.slug=$1 AND a.status IN ('published','archived') LIMIT 1`, [slug])).rows[0];
     if (!a) throw new NotFoundException();
     return a;
   }

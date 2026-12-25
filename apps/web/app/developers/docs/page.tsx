@@ -4,6 +4,7 @@ import Link from 'next/link';
 export const metadata: Metadata = {
   title: 'BuySense API and MCP server docs',
   description: 'Product search, offers, quote comparison and RFQs for apps and AI agents. REST API and MCP server, free to use.',
+  alternates: { canonical: '/developers/docs' },
 };
 
 const BASE = 'https://buysense.online/api';

@@ -162,7 +162,7 @@ Update the mark **only** when the evidence column can point at a test or file.
 | S9.2 | Weights configurable | ☑ weights passed per call; profile table |
 | S9.3 | Separate profiles: affiliate, software, digital, physical | ☑ 4 profiles each sum to 100 (test) |
 | S9.4 | Publish threshold 70 (configurable); below stays in research | ☑ business_targets.publish_threshold |
-| S9.5 | Legal/licence/safety checks override scores | ☑ compliance override test |
+| S9.5 | Legal/licence/safety checks override scores | ☑ compliance override test; 25 Dec: live titles re-screened when the keyword list changes (`growth-marketing.int.test.ts`) |
 | S9.6 | Commission is not primary criterion for customer rankings; rankings = relevance, quality, value, availability, preference | ☑ customerRank has no commission input (test) |
 
 ## S10 — Pricing and margin management
@@ -283,7 +283,7 @@ Each tool must be functional, create genuine value, and recommend real catalogue
 | S16.2 | Unique URLs, canonicals, Product + Offer structured data, breadcrumbs, Organisation, Article, accurate availability | ◐ canonicals on all public pages; Product+Offer, BreadcrumbList, Organization, WebSite, Article+FAQPage (guides), WebApplication (tools); test `apps/web/test/seo.test.ts` (14 Dec) |
 | S16.3 | Automated sitemaps + sitemap index, robots.txt, pagination, controlled filter indexing | ☐ |
 | S16.4 | Regional SEO, localisation, dynamic metadata, optimised images, SSR | ☐ |
-| S16.5 | Do not index thin/duplicate/unavailable/low-value pages (`indexable` computed flag) | ☐ |
+| S16.5 | Do not index thin/duplicate/unavailable/low-value pages (`indexable` computed flag) | ◐ 25 Dec: duplicate guides archived and redirected (0109), one title per own-product page; `content.int.test.ts`, `directory.int.test.ts` |
 | S16.6 | Original content types: comparisons, alternatives, cost calcs, buying guides, compatibility, analyses, data insights, FAQs, differences | ◐ 6 evidence-based buying guides at /guides with FAQs, linked to the live calculators (14 Dec) |
 | S16.7 | Never claim hands-on testing; no spam, doorways, fake reviews, artificial backlinks, copied descriptions | ☐ content verification agent 26 |
 | S16.8 | Monthly objectives: 30 comparisons, 20 guides, 20 alternatives, 10 analyses, 10 educational, 3+ tools; adjust by quality | ☐ configurable |

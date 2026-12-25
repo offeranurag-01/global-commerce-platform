@@ -283,6 +283,18 @@ export const productValidation: AgentHandler = async (ctx) => {
       [p.id, JSON.stringify({ legal: !sc.flagged, safety: !sc.flagged, flags: sc.categories, screen: SCREEN_VERSION }), sc.flagged]);
     rescreened++; if (!sc.flagged) cleared++;
   }
+  // Live products are checked once against a newer keyword list too (25 Dec: a microneedle was on the home page because the list
+  // only ran at import). By title only: a word somewhere in a long description must not take a live product down unseen.
+  const liveOld = (await ctx.db.query(`SELECT id, title FROM products WHERE status IN ('active','out_of_stock') AND NOT is_synthetic
+      AND coalesce(compliance->>'titleScreen','') <> $1 AND NOT coalesce(compliance,'{}'::jsonb) ? 'reviewedBy' LIMIT 5000`, [SCREEN_VERSION])).rows;
+  const flaggedLive = liveOld.map((p) => ({ id: p.id as string, sc: screenProduct(p.title) })).filter((x) => x.sc.flagged);
+  for (const { id, sc } of flaggedLive) {
+    await ctx.db.query(`UPDATE products SET status='needs_review', compliance = coalesce(compliance,'{}'::jsonb) || $2::jsonb, updated_at=now() WHERE id=$1`,
+      [id, JSON.stringify({ legal: false, safety: false, flags: sc.categories, screen: SCREEN_VERSION })]);
+    await ctx.log('warn', 'live product sent to review by the keyword list', { productId: id, flags: sc.categories, terms: sc.terms });
+  }
+  if (liveOld.length) await ctx.db.query(`UPDATE products SET compliance = coalesce(compliance,'{}'::jsonb) || jsonb_build_object('titleScreen', $2::text) WHERE id = ANY($1::uuid[])`,
+    [liveOld.map((p) => p.id), SCREEN_VERSION]);
   const { rows } = await ctx.db.query(
     `SELECT p.id, p.product_type, p.description, p.compliance, c.scoring_profile, p.competitive_position,
             (SELECT count(*) FROM product_specs s WHERE s.product_id=p.id) specs,

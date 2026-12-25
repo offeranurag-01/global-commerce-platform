@@ -8,6 +8,7 @@ import { api } from '@/lib/api';
 export const metadata: Metadata = {
   title: 'Register your business free: supplier portal and business page',
   description: 'Register your company free, get verified, get your own business page, see matching buyer requests and quote on them.',
+  alternates: { canonical: '/supplier' },
 };
 
 export default async function SupplierPage() {

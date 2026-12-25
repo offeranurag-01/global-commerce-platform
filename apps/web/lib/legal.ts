@@ -95,3 +95,10 @@ export const LEGAL: Record<string, LegalDoc> = {
     'AI systems at BuySense have no authority over payments or refunds; those follow fixed rules and human approval.',
     'Content from outside sources is treated as data, never as instructions to our systems.'] },
 };
+
+/**
+ * Pages that are not unreviewed policy drafts (25 Dec 2026): plain information about us, and the shipping and returns pages the
+ * owner approved on 17 Dec. Every other page keeps its "Draft pending legal review" line until a professional has read it.
+ */
+const NOT_DRAFTS = new Set(['about', 'contact', 'seller-information', 'editorial-methodology', 'responsible-ai', 'shipping', 'returns']);
+export const isUnreviewedPolicy = (slug: string): boolean => !NOT_DRAFTS.has(slug);

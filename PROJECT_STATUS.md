@@ -1,5 +1,9 @@
 # Project status
 
+## 25 Dec 2026 — gap fixes (migration 0109)
+- Duplicate buying guides, reseller notes in titles, keyword screen v3 on live titles, draft line on policy pages, one database retry, search tags. Not verified live until merged and deployed. After the deploy: /articles lists 4 A25 guides, old addresses redirect, A09's log names the products sent to review (the owner clears or removes them in Admin).
+- Still open: a professional's review of the seven draft policies (OWNER_ACTIONS 2.3).
+
 ## 24 Dec 2026 — better terms for the first 100 affiliates (no migration)
 - Off until the owner's figures are saved in Admin → Affiliates → "Better terms for the first 100 to join". affiliate.int.test.ts 17/17.
 

@@ -1,5 +1,11 @@
 # Test results
 
+## 25 Dec 2026 — gap fixes (migration 0109)
+- core 133/133, web 52/52, worker 336/336, api 146/146, server 12/12; one api test for archived guides added afterwards, its file 10/10. Build clean.
+- Before the fix, read from the live site on 25 Dec: 33 published guides, their products in 4 categories (Jewellery, Women's clothing, Fashion accessories, Cookware).
+- Local copy of the built site: an archived guide answers 308 to the kept one, an unknown one 404; titles, canonicals, descriptions and the draft line checked on 7 pages.
+- Not yet verified live. The slow wake-up (500 after 15.6 s, then 200) was seen once from outside; the cause is inferred from the 15 s connection limit, not read from the server log.
+
 ## 24 Dec 2026 — D22m named sender
 - apps/worker/test/d22m-named-sender.int.test.ts: 3/3 pass. With packages/core and packages/db freshly built, outreach, buyer-outreach, referral-apply and d22m together: 53/53 pass (an earlier referral-apply failure came from a stale local core build, not this change). Worker tsc clean. Live: not yet verified.
 

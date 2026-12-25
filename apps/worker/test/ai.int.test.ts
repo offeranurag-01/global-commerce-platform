@@ -46,6 +46,19 @@ describe('AI agents', () => {
     expect((await db.query(`SELECT status FROM articles`)).rows[0].status).toBe('published');
   });
 
+  it('A25 does not write about a covered category again, even when the guide lost its categoryId (S16.7, 25 Dec)', async () => {
+    await db.query(`UPDATE articles SET verification='{}'::jsonb`);
+    const n = requests.length;
+    expect((await run('A25')).written).toBe(0);
+    expect(requests.length).toBe(n);
+    // 31 days after publishing the category is open again, although A26's weekly recheck keeps updated_at fresh.
+    await db.query(`UPDATE articles SET published_at=now() - interval '31 days', updated_at=now()`);
+    reply = msg(`# Choosing a kettle again\n\n${words(420)}`);
+    expect((await run('A25')).written).toBe(1);
+    await db.query(`DELETE FROM articles WHERE title='Choosing a kettle again'`);
+    await db.query(`UPDATE articles SET published_at=now()`);
+  });
+
   it('A25 answers an open Search Console query first, with products that match it, and marks the query used (24 Dec)', async () => {
     const cat = (await db.query(`SELECT id FROM categories WHERE id NOT IN (SELECT category_id FROM products WHERE category_id IS NOT NULL) ORDER BY slug LIMIT 1`)).rows[0].id;
     for (const s of ['steel bottle 1', 'steel bottle 2', 'steel bottle 3', 'plastic cup 1']) {

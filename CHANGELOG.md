@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — 25 Dec 2026 — Gap fixes (owner: "Find more gaps in marketing and other areas and fix them") (S9.5, S14, S16.5, S16.7, S27, S28.2)
+Migration 0109 (archives duplicate guides; nothing is deleted).
+- Buying guides: A26 overwrote the category A25 stores, so the "no guide in 30 days" rule never matched and 33 guides covered 4 categories. A26 now adds to it, and a category also counts as covered by the guide's own products. The newest guide per category stays; the others redirect to it.
+- Titles: notes suppliers write to resellers ("Banned From Amazon", "Prohibit Tk Sales") are left out on the site and in the Google feed.
+- Keyword screen v3: needling devices and "famous brand" titles go to review. A09 now also checks the titles of live products once per list version, except those the owner reviewed.
+- Policy pages: "Draft pending legal review" is gone from the information pages and from Shipping and Returns (approved 17 Dec). It stays on terms, privacy, cookies, the two disclosures, digital downloads and intellectual property.
+- Database: one more try when no connection could be made in time (the database was still waking up). A statement that may have reached the database is never repeated.
+- Search tags: canonical addresses on policy, supplier and developer pages, descriptions on policy pages, own titles for plants that share a name, and the brand once on /refer.
+
 ## Unreleased — 25 Dec 2026 — Five business sourcing guides (SEO, owner "What about seo??")
 No migration.
 - New /guides pages for business buyers: importing rice from India in bulk, specifying school furniture, buying LED lighting for projects, specifying corrugated boxes and export packaging, and replacing a supplier that let you down. Each ends with a button to /rfq/new tagged utm_source=guide, utm_campaign=guide-<slug>. They describe how to specify and compare, and claim no stock, prices or suppliers. They join the sitemap automatically.

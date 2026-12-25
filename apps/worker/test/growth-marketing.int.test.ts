@@ -223,6 +223,20 @@ describe('A09 re-screen and A15 margin floor (14 Dec fixes)', () => {
     expect(p.compliance).toMatchObject({ legal: true, safety: true, flags: [] });
   });
 
+  it('sends a live product the newer keyword list flags to review, once, never one the owner reviewed (S9.5)', async () => {
+    const add = async (slug: string, title: string, compliance: object) => (await db.query(`INSERT INTO products (slug, title, description, product_type, status, compliance) VALUES ($1,$2,'A famous brand story in the text','physical','active',$3) RETURNING id`, [slug, title, JSON.stringify(compliance)])).rows[0].id;
+    const old = { legal: true, safety: true, licence: true, distributionRights: true, flags: [], screen: 'keyword screen v2 (not a legal review)' };
+    const needle = await add('needle', 'Manual Microneedle', old), reviewed = await add('needle-ok', 'Derma roller', { ...old, reviewedBy: 'owner' }), shelf = await add('shelf', 'Bathroom shelf', old);
+    const get = async (id: string) => (await db.query(`SELECT status, compliance FROM products WHERE id=$1`, [id])).rows[0];
+    await run('A09');
+    expect(await get(needle)).toMatchObject({ status: 'needs_review', compliance: { legal: false, flags: ['medical_device'] } });
+    expect((await get(reviewed)).status).toBe('active');
+    expect(await get(shelf)).toMatchObject({ status: 'active', compliance: { legal: true, titleScreen: expect.stringContaining('v3') } }); // only the title counts
+    await run('A09');
+    expect((await get(needle)).status).toBe('needs_review');
+    await db.query(`DELETE FROM products WHERE id = ANY($1::uuid[])`, [[needle, reviewed, shelf]]);
+  });
+
   it('A15 fills a missing margin floor on an already-priced supplier offer and sends it back to A09', async () => {
     const p = (await db.query(`INSERT INTO products (slug, title, product_type, status, compliance) VALUES ('pod-mug','Logo mug','physical','research','{}') RETURNING id`)).rows[0].id;
     const cb = { fixed: { supplierCost: 8, shipping: 5, packaging: 0, paymentFixedFee: 0.3, dutiesAndTaxes: 0 },

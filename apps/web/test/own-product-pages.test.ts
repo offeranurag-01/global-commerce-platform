@@ -9,6 +9,10 @@ describe('own product pages', () => {
     expect(new Set(pages.map((p) => p.slug)).size).toBe(pages.length);
     for (const p of pages) expect(p.slug).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
   });
+  it('gives every page its own browser title (S16.5)', () => {
+    expect(new Set(pages.map((p) => p.titleName)).size).toBe(pages.length);
+    expect(pages.filter((p) => p.name === 'Dwarf jade bonsai').map((p) => p.titleName)[1]).toBe('Dwarf jade bonsai, design 2');
+  });
   it('puts every jar on its powder page and links every product from /our-products', () => {
     for (const j of POWDER_JARS) { const h = ownProductHref(j.id); expect(h).toBeTruthy(); expect(ownProductPage(h!.split('/').pop()!)?.photo).toBe(j.photo); }
     for (const x of [...BULK_POWDERS, ...STUDIO_PRODUCTS]) expect(ownProductPage(ownProductHref(x.id)!.split('/').pop()!)).not.toBeNull();

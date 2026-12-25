@@ -248,6 +248,16 @@ describe('keyword screen v2', () => {
   });
 });
 
+describe('keyword screen v3 (S9.5, 25 Dec 2026)', () => {
+  it('flags needling devices and "famous brand" titles, not ordinary needles or brands', async () => {
+    const { screenProduct } = await import('../src/compliance.js');
+    expect(screenProduct('Manual Microneedle, Banned Platform Amazon').categories).toEqual(['medical_device']);
+    expect(screenProduct('Derma Roller 0.5 mm').categories).toEqual(['medical_device']);
+    expect(screenProduct('Shoulder Bag Famous Brand High Quality Bags').categories).toEqual(['counterfeit']);
+    expect(screenProduct('Knitting needle set, brand new').flagged).toBe(false);
+  });
+});
+
 describe('feed images', () => {
   it('takes the first https image column (Awin merchant_image_url is often http)', async () => {
     const { normaliseFeed } = await import('../src/feeds.js');
