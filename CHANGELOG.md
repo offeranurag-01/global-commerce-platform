@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased — 25 Dec 2026 — Automatic emails only to real buyer or supplier interest (D22n)
+Owner 25 Dec, 6:09-6:12 PM IST: no general emails; 100-150 a day in all; each email about the company's own need. Migration 0116 adds the setting `interest_only` (on; totalDaily 150 counting hand-written owner_outbox sends; buyerDaily 50; supplierDaily 25; bounceStop 3%; levels ["asked"]). While on: buyer first emails and follow-ups only to buyers that posted a requirement, with the item and the notice link (tenders also show the closing date); no general, testing, award or campaign emails; supplier emails only for a confirmed RFQ, open tender or posted buyer need, logged as campaign `request`; each stream stops for the day above its own 7-day bounce stop. Test: worker interest-only.int (6).
+
 ## Unreleased — 25 Dec 2026 — AdSense: correct ads.txt, ad-cookie disclosure
 - /ads.txt used the wrong certification ID; now Google's TAG ID `f08c47fec0942fa0` (same line as the owner's other sites).
 - Privacy and cookie policies disclose Google AdSense advertising cookies and how to opt out (AdSense policy). Still no ad script on the site.
