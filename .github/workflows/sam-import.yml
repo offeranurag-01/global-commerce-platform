@@ -22,7 +22,7 @@ jobs:
         run: if [ -z "$SAM_API_KEY" ] || [ -z "$DATABASE_URL" ]; then echo "SAM_API_KEY or DATABASE_URL not set; skipping"; echo "skip=1" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/checkout@v4
         if: steps.check.outputs.skip != '1'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         if: steps.check.outputs.skip != '1'
         with: { node-version: 22 }
       - name: Download the public monthly extract
