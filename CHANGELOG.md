@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased — 25 Dec 2026 — Merchant Center "Misrepresentation" fixes
+Supplier claims we cannot prove (quality superlatives, "non-toxic", UV, health, guarantees) are dropped from product pages and the US feed (core UNPROVEN_CLAIM, feedDescription). The feed uses our own summaries or the cleaned text, never raw supplier HTML, and leaves out items whose title makes such a claim. Shipping policy: who fulfils orders, and the US duty line replaced with wording we know is true (de minimis suspended). About page: who we are and the two kinds of offers. Tests: core unproven-claims, listing-text.
+
 ## Unreleased — 25 Dec 2026 — Our own text on the 15 most-viewed product pages (AdSense thin content)
 The supplier overview on these pages was boilerplate or wrong (a car-wash brush on a car seat bag, shipping-label text on a power bank). apps/web/lib/product-summaries.ts holds a short summary per product id, written from the specifications only; it replaces the overview text, meta description and JSON-LD description. The specs table stays. Test: web product-summaries.
 
