@@ -11,7 +11,9 @@ import { BULK_POWDERS, POWDER_JARS, POWDER_MIN_KG, STUDIO_PRODUCTS, bulkOrderTex
 
 export type OwnPageGroup = 'powder' | 'plant';
 export interface OwnProductPage {
-  slug: string; name: string; group: OwnPageGroup; kind: string;
+  slug: string; name: string;
+  /** The name for the browser title: "Dwarf jade bonsai, design 2" when several plants share one name. */
+  titleName: string; group: OwnPageGroup; kind: string;
   /** Shown under the title, e.g. "₹385 per kg in bulk (from 10 kg)". */
   priceLines: string[];
   minOrder: string;
@@ -76,12 +78,17 @@ const PLANT_FAQ = [
   { q: 'Can I order several for gifts or an event?', a: 'Yes. Tell us how many you need and your city, and we reply with what is available.' },
 ];
 
+const designName = (p: { id: string; name: string }) => {
+  const same = STUDIO_PRODUCTS.filter((x) => x.name === p.name);
+  return same.length > 1 ? `${p.name}, design ${same.findIndex((x) => x.id === p.id) + 1}` : p.name;
+};
+
 export function ownProductPages(): OwnProductPage[] {
   const jarsByBulk = new Map(POWDER_JARS.map((j) => [JAR_OF[j.id], j] as const));
   const powders: OwnProductPage[] = BULK_POWDERS.map((p) => {
     const key = p.id.replace(/^bulk-/, ''); const jar = jarsByBulk.get(p.id);
     return {
-      slug: slugify(p.name), name: p.name, group: 'powder', kind: 'Powder',
+      slug: slugify(p.name), name: p.name, titleName: p.name, group: 'powder', kind: 'Powder',
       priceLines: [`${inr(p.pricePerKg)} per kg in bulk (from ${POWDER_MIN_KG} kg in total, any mix)`, ...(jar ? [`${inr(jar.priceInr)} per ${jar.grams} g jar`] : []), 'GST and delivery extra'],
       minOrder: `${POWDER_MIN_KG} kg in total, any mix of powders${jar ? `, or jars of ${jar.grams} g` : ''}`,
       photo: jar?.photo,
@@ -94,7 +101,7 @@ export function ownProductPages(): OwnProductPage[] {
   });
   const plants: OwnProductPage[] = STUDIO_PRODUCTS.map((p) => ({
     // Several plants share a name, so the slug carries a short piece of the id to stay unique and stable.
-    slug: `${slugify(p.name)}-${p.id.slice(0, 6)}`, name: p.name, group: 'plant', kind: p.kind === 'succulent' ? 'Succulent' : p.kind === 'bonsai' ? 'Bonsai' : 'Terrarium',
+    slug: `${slugify(p.name)}-${p.id.slice(0, 6)}`, name: p.name, titleName: designName(p), group: 'plant', kind: p.kind === 'succulent' ? 'Succulent' : p.kind === 'bonsai' ? 'Bonsai' : 'Terrarium',
     priceLines: [`${inr(studioPrice(p.priceInr))} each`, 'Delivery extra'],
     minOrder: 'One piece',
     photo: studioPhoto(p.photo),

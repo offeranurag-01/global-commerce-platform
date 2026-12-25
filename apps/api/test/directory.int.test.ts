@@ -49,6 +49,16 @@ beforeAll(async () => {
 afterAll(async () => { await app?.close(); await db?.end(); });
 
 describe('admin directory (owner 18 Dec 2026)', () => {
+  it('an archived duplicate guide answers with the guide that replaced it; other unpublished ones stay hidden (S16.5)', async () => {
+    await db.query(`INSERT INTO articles (slug, kind, title, body_md, status, published_at, verification) VALUES ('guide-new','buying_guide','New','x','published',now(),'{}'),
+      ('guide-old','buying_guide','Old','x','archived',now(),'{"replacedBy":"guide-new"}'), ('guide-gone','buying_guide','Gone','x','archived',now(),'{}'), ('guide-draft','buying_guide','Draft','x','rejected',NULL,'{"replacedBy":"guide-new"}')`);
+    expect((await request(http).get('/catalog/articles/guide-new').expect(200)).body.slug).toBe('guide-new');
+    expect((await request(http).get('/catalog/articles/guide-old').expect(200)).body.slug).toBe('guide-new');
+    await request(http).get('/catalog/articles/guide-gone').expect(404);
+    await request(http).get('/catalog/articles/guide-draft').expect(404);
+    expect((await request(http).get('/catalog/articles').expect(200)).body.articles.map((a: any) => a.slug)).toEqual(['guide-new']);
+  });
+
   it('needs an admin session', async () => {
     await request(http).get('/admin/directory/summary').expect(401);
     await request(http).get('/admin/directory/suppliers').expect(401);

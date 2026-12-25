@@ -9,6 +9,15 @@ describe('cleanTitle', () => {
     expect(t.match(/\bLash\b/g)?.length).toBe(1);
     expect(t.length).toBeLessThanOrEqual(80);
   });
+  it('drops notes meant for other resellers, keeps the product words (S14, 25 Dec: real live titles)', () => {
+    expect(cleanTitle('2 Wall-mounted Bathroom Shelves, Banned From Amazon')).toBe('2 Wall-mounted Bathroom Shelves');
+    expect(cleanTitle('Bathroom Shelf, Banned Platform Amazon')).toBe('Bathroom Shelf');
+    expect(cleanTitle('S925 Silver Bracelet Comparable To Natural Diamonds Prohibit Tk Sales')).toBe('S925 Silver Bracelet Comparable To Natural Diamonds');
+    expect(cleanTitle('Men Automatic Quartz Watch Top Brand Luxury')).toBe('Men Automatic Quartz Watch');
+    expect(cleanTitle('Shelf (Not Allowed On Tiktok) White')).toBe('Shelf White');
+    expect(cleanTitle('No Smoking Prohibited Sign For Shops')).toBe('No Smoking Prohibited Sign For Shops');
+    expect(cleanTitle('Forbidden Forest Poster')).toBe('Forbidden Forest Poster');
+  });
   it('title-cases shouting titles and leaves normal ones alone', () => {
     expect(cleanTitle('WIRELESS BLUETOOTH SPEAKER WATERPROOF')).toBe('Wireless Bluetooth Speaker Waterproof');
     expect(cleanTitle('Power Bank')).toBe('Power Bank');

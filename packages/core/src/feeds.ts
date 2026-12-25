@@ -9,6 +9,8 @@
  * Feed content is untrusted data (HR.11): values are only ever stored, never executed.
  */
 
+import { dropResellerNotes } from './listing-text.js';
+
 export type FeedFormat = 'csv' | 'xml' | 'json';
 
 export interface FeedItem {
@@ -197,7 +199,7 @@ export function parseFeed(format: FeedFormat, text: string, opts: { mapping?: Fi
  */
 const PROMO_WORDS = /\b(?:(?:20\d\d\s+)?new\s+(?:arrival|product|style|design|upgrade)s?|(?:20\d\d\s+)?new|hot\s+(?:sale|selling|item)s?|hot|best\s*sell(?:er|ing)|free\s+shipping|on\s+sale|sale|promotion|discount|limited\s+time)\b/gi;
 export function cleanFeedTitle(title: string, max = 150): string {
-  let t = title.replace(PROMO_WORDS, ' ').replace(/\s*([,/|+-])\s*(?=[,/|+-])/g, '$1').replace(/^[\s,/|+-]+|[\s,/|+-]+$/g, '').replace(/\s+([,;:])/g, '$1').replace(/\s{2,}/g, ' ').trim();
+  let t = dropResellerNotes(title).replace(PROMO_WORDS, ' ').replace(/\s*([,/|+-])\s*(?=[,/|+-])/g, '$1').replace(/^[\s,/|+-]+|[\s,/|+-]+$/g, '').replace(/\s+([,;:])/g, '$1').replace(/\s{2,}/g, ' ').trim();
   t = t.replace(/^[,;:\-\s]+/, '').replace(/[,;:\-\s]+$/, '');
   if (!t) t = title.trim();
   if (t.length <= max) return t;

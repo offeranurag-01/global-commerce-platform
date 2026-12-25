@@ -94,9 +94,13 @@ export const contentWriting: AgentHandler = async (ctx) => {
   return { published, written: 1, title, category: cat.name, ...(topic ? { topic: topic.topic, topicFrom: topic.from } : {}), products: products.length, costUsd: Math.round(res.costUsd * 10000) / 10000 };
 };
 
+// A category counts as covered by the stored categoryId or by the guide's own products (25 Dec: guides checked before the
+// A26 fix lost their categoryId, and 33 guides had been written about 4 categories). published_at, because A26's weekly
+// recheck moves updated_at and would block a category for ever.
 const GUIDE_CATEGORY_SQL = `SELECT c.id, c.name, c.slug, count(DISTINCT p.id)::int n FROM categories c JOIN products p ON p.category_id=c.id AND p.status='active' AND NOT p.is_synthetic
       JOIN offers o ON o.product_id=p.id AND o.status='active' AND o.country_code=$1
-     WHERE NOT EXISTS (SELECT 1 FROM articles a WHERE a.generated_by='A25' AND a.verification->>'categoryId' = c.id::text AND a.updated_at > now() - interval '30 days')
+     WHERE NOT EXISTS (SELECT 1 FROM articles a WHERE a.generated_by='A25' AND coalesce(a.published_at, a.updated_at) > now() - interval '30 days'
+             AND (a.verification->>'categoryId' = c.id::text OR EXISTS (SELECT 1 FROM products ap WHERE ap.id = ANY(a.product_ids) AND ap.category_id = c.id)))
        AND cardinality($2::uuid[]) >= 0`;
 /** The words of a search or demand topic a guide's products must contain (3+ letters, no filler, at most 4). */
 export function guideWords(topic: string): string[] {

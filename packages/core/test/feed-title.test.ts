@@ -9,6 +9,9 @@ describe('cleanFeedTitle (Merchant Center "additional text")', () => {
     expect(cleanFeedTitle('Newborn Baby Blanket')).toBe('Newborn Baby Blanket');
     expect(cleanFeedTitle('Hotel Towel Set Free Shipping')).toBe('Hotel Towel Set');
   });
+  it('drops notes meant for other resellers', () => {
+    expect(cleanFeedTitle('2 Wall-mounted Bathroom Shelves, Banned From Amazon')).toBe('2 Wall-mounted Bathroom Shelves');
+  });
   it('cuts long titles at a word boundary', () => {
     const t = cleanFeedTitle('Portable '.repeat(30) + 'Printer', 50);
     expect(t.length).toBeLessThanOrEqual(50);

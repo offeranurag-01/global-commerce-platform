@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
+import { notFound, permanentRedirect } from 'next/navigation';
 import { api } from '@/lib/api';
 import { Markdown } from '@/lib/md';
 
@@ -14,8 +14,10 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 }
 
 export default async function ArticlePage({ params }: { params: Promise<{ slug: string }> }) {
-  const a = await api<Article>(`/catalog/articles/${(await params).slug}`, { revalidate: 900 });
+  const { slug } = await params;
+  const a = await api<Article>(`/catalog/articles/${slug}`, { revalidate: 900 });
   if (!a) notFound();
+  if (a.slug !== slug) permanentRedirect(`/articles/${a.slug}`); // a duplicate that was archived in favour of this guide
   return (
     <article className="mx-auto max-w-3xl px-4 py-10">
       <nav aria-label="Breadcrumb" className="text-sm text-ink-500"><Link href="/">Home</Link> › <Link href="/guides">Buying guides</Link></nav>

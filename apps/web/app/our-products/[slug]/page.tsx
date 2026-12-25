@@ -13,8 +13,8 @@ export const dynamicParams = false;
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
   const p = ownProductPage((await params).slug);
   if (!p) return {};
-  const title = p.group === 'powder' ? `${p.name}: price per kg in India, bulk and jars` : `${p.name}: price in India, order online`;
-  const description = `${p.name}. ${p.priceLines.join('. ')}. ${p.uses[0] ?? ''}. Order on WhatsApp or tell us your quantity and city.`;
+  const title = p.group === 'powder' ? `${p.titleName}: price per kg in India, bulk and jars` : `${p.titleName}: price in India, order online`;
+  const description = `${p.titleName}. ${p.priceLines.join('. ')}. ${p.uses[0] ?? ''}. Order on WhatsApp or tell us your quantity and city.`;
   return { title, description, alternates: { canonical: `/our-products/${p.slug}` },
     openGraph: { type: 'website', title, description, url: `/our-products/${p.slug}`, ...(p.photo ? { images: [{ url: p.photo, alt: p.name }] } : {}) } };
 }

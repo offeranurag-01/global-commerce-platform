@@ -21,9 +21,17 @@ export function stripHtml(s: string): string {
 // Words suppliers stuff into titles that say nothing about the product to a shopper.
 const TITLE_NOISE = /\b(dropshipping|drop shipping|hot sale|hot selling|new arrivals?|best seller|free shipping|wholesale|factory direct|cross[- ]border|amazon|ebay|aliexpress|temu|shein|in stock|2023|2024|2025)\b/gi;
 
+/**
+ * Notes a supplier writes to other resellers inside a title ("Banned From Amazon", "Prohibit Tk Sales"), with the comma before
+ * them. They are about where resellers may list the item, not about the product. Shared with the Google feed titles.
+ */
+const MARKETPLACE = '(?:amazon|temu|tik\\s?tok|tk|ebay|walmart|shein|aliexpress|etsy|shopee|lazada|wish)';
+const RESELLER_NOTE = new RegExp(`[\\s,;:(/-]*\\b(?:banned|prohibit(?:ed)?|forbidden|not allowed)\\s+(?:(?:from|on|by|platforms?|sales?|selling)\\s+){0,3}${MARKETPLACE}\\b(?:\\s+(?:sales?|platforms?))?\\)?|\\btop brand luxury\\b`, 'gi');
+export const dropResellerNotes = (s: string): string => s.replace(RESELLER_NOTE, ' ').replace(/\s{2,}/g, ' ').trim();
+
 /** Title without supplier noise, repeated words or shouting, at most ~90 characters, cut at a word boundary. */
 export function cleanTitle(raw: string, maxLen = 80): string {
-  let t = stripHtml(raw).replace(/\n/g, ' ').replace(TITLE_NOISE, ' ').replace(/[|_]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
+  let t = dropResellerNotes(stripHtml(raw).replace(/\n/g, ' ')).replace(TITLE_NOISE, ' ').replace(/[|_]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
   // Drop a word the title already used (suppliers repeat "Mug ... Mug ... Cup"), keeping the first occurrence.
   const seen = new Set<string>();
   const words = t.split(' ').filter((w) => {

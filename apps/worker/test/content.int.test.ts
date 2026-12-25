@@ -1,6 +1,7 @@
 /** A07, A12, A26, A41 on real Postgres data. Requires TEST_DATABASE_URL. */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import pg from 'pg';
+import { readFileSync } from 'node:fs';
 import { migrate, seed } from '@gacp/db';
 import { processJob } from '../src/orchestrator.js';
 
@@ -33,6 +34,30 @@ describe('content and support agents', () => {
     expect(r).toMatchObject({ approved: 1, rejected: 1 });
     const bad = (await db.query(`SELECT status, verification FROM articles WHERE slug='bad'`)).rows[0];
     expect(bad.status).toBe('rejected'); expect(bad.verification.issues).toContain('prohibited claim: unverifiable price claim');
+  });
+
+  it('A26 adds its result to what A25 stored and never wipes the category (S16.7)', async () => {
+    await db.query(`INSERT INTO articles (slug, kind, title, body_md, status, generated_by, verification) VALUES ('kept','buying_guide','Kettles',$1,'verifying','A25','{"categoryId":"c1","model":"m"}')`, ['word '.repeat(320)]);
+    await run('A26');
+    const v = async () => (await db.query(`SELECT verification FROM articles WHERE slug='kept'`)).rows[0].verification;
+    expect(await v()).toMatchObject({ categoryId: 'c1', model: 'm', agent: 'A26', ok: true });
+    await db.query(`UPDATE articles SET status='published', published_at=now(), updated_at=now() - interval '8 days' WHERE slug='kept'`);
+    expect((await run('A26')).publishedRechecked).toBe(1);
+    expect(await v()).toMatchObject({ categoryId: 'c1', agent: 'A26' });
+  });
+
+  it('migration 0109 keeps the newest guide per category, archives the others with a pointer, and leaves the rest alone', async () => {
+    const cats = (await db.query(`SELECT id FROM categories ORDER BY slug LIMIT 2`)).rows.map((r) => r.id);
+    const p = async (slug: string, cat: string) => (await db.query(`INSERT INTO products (slug, title, product_type, status, category_id) VALUES ($1,$1,'physical','research',$2) RETURNING id`, [slug, cat])).rows[0].id;
+    const [a, b] = [await p('dup-a', cats[0]), await p('dup-b', cats[1])];
+    const add = (slug: string, pid: string | null, days: number, by: string | null, verification = '{}') => db.query(`INSERT INTO articles (slug, kind, title, body_md, status, generated_by, product_ids, published_at, verification)
+      VALUES ($1,'buying_guide',$1,'x','published',$2,$3,now() - make_interval(days => $4),$5)`, [slug, by, pid ? [pid] : [], days, verification]);
+    await add('old-1', a, 9, 'A25'); await add('old-2', a, 5, 'A25', JSON.stringify({ categoryId: cats[0] })); await add('newest', a, 1, 'A25');
+    await add('other-cat', b, 9, 'A25'); await add('by-hand', a, 9, null); await add('no-products', null, 9, 'A25');
+    await db.query(readFileSync(new URL('../../../packages/db/migrations/0109_duplicate_guides.sql', import.meta.url), 'utf8'));
+    const rows = (await db.query(`SELECT slug, status, verification->>'replacedBy' r FROM articles WHERE slug IN ('old-1','old-2','newest','other-cat','by-hand','no-products') ORDER BY slug`)).rows;
+    expect(rows).toEqual([{ slug: 'by-hand', status: 'published', r: null }, { slug: 'newest', status: 'published', r: null }, { slug: 'no-products', status: 'published', r: null },
+      { slug: 'old-1', status: 'archived', r: 'newest' }, { slug: 'old-2', status: 'archived', r: 'newest' }, { slug: 'other-cat', status: 'published', r: null }]);
   });
 
   it('A07 reports rising and unmet searches from our own data only', async () => {

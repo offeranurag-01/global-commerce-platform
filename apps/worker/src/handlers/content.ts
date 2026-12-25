@@ -36,13 +36,14 @@ export const contentVerification: AgentHandler = async (ctx) => {
   const out = { approved: 0, rejected: 0, publishedRechecked: 0, publishedWithIssues: 0 };
   for (const a of articles) {
     const v = verifyArticle({ title: a.title, body: a.body_md, productIds: a.product_ids, liveProductIds: live, hasAffiliateOffers: a.has_aff });
+    // Merged into what is stored, never replacing it: A25 keeps the guide's category there and must not write it twice.
     const verification = { checkedAt: ctx.now.toISOString(), agent: 'A26', ...v };
     if (a.status === 'verifying') {
-      await ctx.db.query(`UPDATE articles SET status=$2, verification=$3, updated_at=now() WHERE id=$1`, [a.id, v.ok ? 'approved' : 'rejected', JSON.stringify(verification)]);
+      await ctx.db.query(`UPDATE articles SET status=$2, verification=coalesce(verification,'{}'::jsonb) || $3::jsonb, updated_at=now() WHERE id=$1`, [a.id, v.ok ? 'approved' : 'rejected', JSON.stringify(verification)]);
       v.ok ? out.approved++ : out.rejected++;
     } else {
       out.publishedRechecked++;
-      await ctx.db.query(`UPDATE articles SET verification=$2, updated_at=now() WHERE id=$1`, [a.id, JSON.stringify(verification)]);
+      await ctx.db.query(`UPDATE articles SET verification=coalesce(verification,'{}'::jsonb) || $2::jsonb, updated_at=now() WHERE id=$1`, [a.id, JSON.stringify(verification)]);
       if (!v.ok) { out.publishedWithIssues++; await ctx.log('warn', 'published article now fails verification', { article: a.id, issues: v.issues }); }
     }
   }
