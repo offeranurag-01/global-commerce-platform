@@ -130,6 +130,21 @@ describe('public catalogue and affiliate redirect', () => {
       VALUES ($1,'affiliate','US','USD',799,'active','in_stock','m','sku1','https://merchant.example/p/1?tag=store-21') RETURNING id`, [p.rows[0].id]);
     offerId = o.rows[0].id;
   });
+  it('sitemap lists only product pages with real content of their own (25 Dec 2026, Search Console: 1,497 discovered, not indexed)', async () => {
+    const cat = (await db.query(`SELECT id FROM categories WHERE slug='electronics--laptops'`)).rows[0].id;
+    const make = async (slug: string, desc: string, specs: number) => {
+      const id = (await db.query(`INSERT INTO products (slug, title, description, product_type, category_id, status, indexable) VALUES ($1,$2,$3,'physical',$4,'active',true) RETURNING id`, [slug, slug, desc, cat])).rows[0].id;
+      for (let i = 0; i < specs; i++) await db.query(`INSERT INTO product_specs (product_id, key, value) VALUES ($1,$2,'v')`, [id, `k${i}`]);
+    };
+    await make('sitemap-rich', 'x'.repeat(320), 4);
+    await make('sitemap-short-description', 'x'.repeat(150), 4);
+    await make('sitemap-few-specs', 'x'.repeat(400), 2);
+    const slugs = (await request(http).get('/catalog/sitemap').expect(200)).body.map((r: any) => r.slug);
+    expect(slugs).toContain('sitemap-rich');
+    expect(slugs).not.toContain('sitemap-short-description');
+    expect(slugs).not.toContain('sitemap-few-specs');
+    expect(slugs.length).toBeLessThanOrEqual(200);
+  });
   it('search finds real products and logs the query', async () => {
     const r = await request(http).get('/catalog/search?q=video%20editing&country=US&maxPrice=800').expect(200);
     expect(r.body.results[0].slug).toBe('test-laptop');

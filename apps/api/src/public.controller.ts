@@ -27,6 +27,11 @@ const page = (title: string, msg: string) => `<!doctype html><html lang="en"><he
 const paymentsLive = (country: string) => process.env.NODE_ENV !== 'production' || process.env.ALLOW_SANDBOX_CHECKOUT === 'true'
   || selectPaymentProvider(country, flagsFromEnv(process.env), process.env).mode === 'live';
 
+/** Sitemap thresholds for product pages (25 Dec 2026, Search Console reading). */
+export const SITEMAP_MIN_DESCRIPTION = 300;
+export const SITEMAP_MIN_SPECS = 3;
+export const SITEMAP_MAX_PRODUCTS = 200;
+
 @Controller()
 export class PublicController {
   constructor(@InjectPool() private db: pg.Pool) {}
@@ -231,10 +236,20 @@ export class PublicController {
     };
   }
 
-  /** Products eligible for the sitemap: only those the SEO agent marked indexable (S16.5, AC22). */
+  /**
+   * Products listed in the sitemap (S16.5, AC22). Indexable is the floor; on top of that only product pages with real content of their own are listed:
+   * a description of at least SITEMAP_MIN_DESCRIPTION characters AND at least SITEMAP_MIN_SPECS specs, richest first, at most SITEMAP_MAX_PRODUCTS.
+   * Search Console, 25 Dec 2026: 52 pages indexed and 1,497 "discovered, not indexed", so a new site's crawl goes to its strongest pages first.
+   * Thin pages stay reachable and indexable through links; they are only not advertised in the sitemap.
+   */
   @Get('catalog/sitemap')
   async sitemap() {
-    return (await this.db.query(`SELECT slug, updated_at FROM products WHERE indexable AND status='active' AND merged_into IS NULL AND NOT is_synthetic ORDER BY updated_at DESC LIMIT 50000`)).rows;
+    return (await this.db.query(`SELECT p.slug, p.updated_at FROM products p
+      WHERE p.indexable AND p.status='active' AND p.merged_into IS NULL AND NOT p.is_synthetic
+        AND length(coalesce(p.description,'')) >= $1
+        AND (SELECT count(*) FROM product_specs s WHERE s.product_id=p.id) >= $2
+      ORDER BY (SELECT count(*) FROM product_specs s WHERE s.product_id=p.id) DESC, length(p.description) DESC, p.updated_at DESC
+      LIMIT $3`, [SITEMAP_MIN_DESCRIPTION, SITEMAP_MIN_SPECS, SITEMAP_MAX_PRODUCTS])).rows;
   }
 
   @Get('catalog/products/:slug/price-history')
