@@ -1,4 +1,4 @@
-import { BadRequestException, Controller, Get, NotFoundException, Param, Query, Req, Res, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, NotFoundException, Param, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
 import type pg from 'pg';
 import { InjectPool } from './db.js';
@@ -62,7 +62,7 @@ export const DIRECTORY: Record<string, ListType> = {
   },
   rfqs: {
     label: 'Business RFQs', division: 'business', description: 'Purchase requests from businesses (RFQ form, API). Confirmed means the buyer clicked the email link.',
-    base: `SELECT r.id::text id, r.company, r.email, r.request_text, r.quantity, r.max_price::float max_price, r.currency_code, r.country_code, r.needed_by, r.details, r.source,
+    base: `SELECT r.id::text id, r.company, r.email, r.request_text, r.quantity, r.max_price::float max_price, r.currency_code, r.country_code, r.needed_by, r.details, r.source, r.utm_source, r.utm_campaign,
         CASE WHEN r.confirmed_at IS NULL THEN 'unconfirmed' WHEN r.active THEN 'active' ELSE 'closed' END AS status,
         (SELECT count(*)::int FROM rfq_quotes q WHERE q.request_id=r.id) supplier_quotes,
         (SELECT count(*)::int FROM business_quotes q WHERE q.request_id=r.id) buysense_quotes,
@@ -129,6 +129,17 @@ export const DIRECTORY: Record<string, ListType> = {
     base: `SELECT w.id::text id, w.division, w.feature, w.email, w.company, w.note, w.division AS status, w.created_at FROM division_waitlist w`,
     search: ['email', 'company', 'note', 'feature'], filters: { division: { column: 'division', pattern: LOWER, options: ['shop', 'business', 'ai', 'rfq', 'api'] } }, order: 'created_at DESC', idPattern: UUID,
   },
+};
+
+/** What each Directory list allows (shown in Admin as one button). Lists not here keep every record. */
+export const DIRECTORY_ACTIONS: Record<string, { action: string; label: string; explain: string }> = {
+  buyer_leads: { action: 'stop', label: 'Remove from outreach', explain: 'Marked not suitable and the address goes on the do-not-email list. The record and past emails are kept.' },
+  supplier_leads: { action: 'stop', label: 'Remove from outreach', explain: 'Marked not suitable and the address goes on the do-not-email list. The record and past emails are kept.' },
+  companies: { action: 'skip', label: 'Remove from the crawler', explain: 'Marked skipped, so the crawler and outreach leave it alone.' },
+  ai_requests: { action: 'close', label: 'Close this request', explain: 'No more match emails are sent. The request is kept.' },
+  developers: { action: 'revoke', label: 'Revoke this API key', explain: 'The key stops working at once. Usage history is kept.' },
+  newsletter: { action: 'delete', label: 'Delete this sign-up', explain: 'The address is removed from the newsletter list for good.' },
+  waitlist: { action: 'delete', label: 'Delete this sign-up', explain: 'The early-access entry is removed for good.' },
 };
 
 const PAGE = 50;
@@ -273,6 +284,46 @@ export class DirectoryAdminController {
     res.send(body);
   }
 
+  /**
+   * Owner 24 Dec 2026 ("apply everywhere"): stop, close or delete a record from the Directory. Records we must keep are never
+   * deleted: leads are marked not suitable and their address goes on the do-not-email list; requests are closed; API keys
+   * are revoked. Only sign-up lists with nothing attached (newsletter, early access) can be deleted. Suppliers, business
+   * requests, affiliates and consultants have their own controls in Admin; customers (orders) and programmes are kept.
+   */
+  @Post(':type/:id/action') @HttpCode(200)
+  async act(@Param('type') type: string, @Param('id') id: string, @Body() body: unknown, @Req() req: { user: SessionUser; ip?: string }) {
+    const t = this.type(type);
+    if (!t.idPattern.test(id)) throw new BadRequestException();
+    const b = (body ?? {}) as { action?: unknown; reason?: unknown };
+    const action = String(b.action ?? ''); const reason = String(b.reason ?? '').trim().slice(0, 300);
+    if (reason.length < 3) throw new BadRequestException('Give a short reason.');
+    const allowed = DIRECTORY_ACTIONS[type];
+    if (!allowed || allowed.action !== action) throw new BadRequestException('That action is not available for this list.');
+    let n = 0;
+    const one = async (sql: string, p: unknown[]) => { n = (await this.db.query(sql, p)).rowCount ?? 0; };
+    switch (type) {
+      case 'buyer_leads': {
+        const r = (await this.db.query(`UPDATE buyer_prospects SET status='not_suitable', updated_at=now() WHERE id=$1 RETURNING contact_email`, [id])).rows[0];
+        n = r ? 1 : 0; if (r?.contact_email) await this.db.query(`INSERT INTO outreach_suppressions (email, reason) VALUES ($1,'owner') ON CONFLICT DO NOTHING`, [r.contact_email]);
+        break;
+      }
+      case 'supplier_leads': {
+        const r = (await this.db.query(`UPDATE partner_prospects SET status='not_suitable', status_evidence=coalesce(status_evidence,'') || ' Removed by owner.', updated_at=now()
+          WHERE id=$1 AND kind NOT IN ('affiliate_network','affiliate_programme') RETURNING contact_email`, [id])).rows[0];
+        n = r ? 1 : 0; if (r?.contact_email) await this.db.query(`INSERT INTO outreach_suppressions (email, reason) VALUES ($1,'owner') ON CONFLICT DO NOTHING`, [r.contact_email]);
+        break;
+      }
+      case 'companies': await one(`UPDATE company_candidates SET status='skipped', note=left(coalesce(note,'') || ' Removed by owner.', 500) WHERE id=$1`, [id]); break;
+      case 'ai_requests': await one(`UPDATE shopping_requests SET active=false WHERE id=$1 AND kind='personal'`, [id]); break;
+      case 'developers': await one(`UPDATE api_keys SET status='revoked' WHERE id=$1`, [id]); break;
+      case 'newsletter': await one(`DELETE FROM newsletter_signups WHERE md5(token)=$1`, [id]); break;
+      case 'waitlist': await one(`DELETE FROM division_waitlist WHERE id=$1`, [id]); break;
+    }
+    if (!n) throw new NotFoundException();
+    await audit(this.db, req.user.id, `directory_${action}`, type, id, { reason }, req.ip);
+    return { ok: true, action };
+  }
+
   /** One record with everything linked to it (outreach emails, quotes, orders, addresses). Audited. */
   @Get(':type/:id')
   async detail(@Param('type') type: string, @Param('id') id: string, @Req() req: { user: SessionUser; ip?: string }) {
@@ -285,6 +336,7 @@ export class DirectoryAdminController {
     const outreach = (col: string, v: unknown) => q(`SELECT direction, step, to_email, subject, left(body, 4000) body, status, campaign, coalesce(sent_at, created_at) at, created_by
       FROM outreach_log WHERE ${col}=$1 ORDER BY created_at DESC LIMIT 50`, [v]);
     const related: Record<string, unknown> = {};
+    const requestEmails = (v: unknown) => q(`SELECT kind, to_email, subject, status, error, provider_message_id, sent_at FROM email_log WHERE related_id=$1::text ORDER BY sent_at DESC LIMIT 20`, [v]);
     switch (type) {
       case 'customers': {
         related.orders = await q(`SELECT o.id, o.status, o.total::float total, o.currency_code, o.country_code, o.created_at, o.paid_at, o.shipped_at, o.delivered_at,
@@ -325,12 +377,15 @@ export class DirectoryAdminController {
           FROM rfq_quotes q JOIN supplier_accounts s ON s.id=q.supplier_id WHERE q.request_id=$1 ORDER BY q.created_at`, [id]);
         related.buysenseQuotes = await q(`SELECT q.status, p.title, q.quantity, q.unit_price::float unit_price, q.total::float total, q.margin::float margin, q.currency_code, q.created_at
           FROM business_quotes q JOIN products p ON p.id=q.product_id WHERE q.request_id=$1`, [id]);
+        related.emails = await requestEmails(id);
         break;
       }
+      // 24 Dec: was the confirmation (and later email) for this request created, sent or failed? Read from the mail log.
+      case 'ai_requests': related.emails = await requestEmails(id); break;
       case 'developers': related.usage = await q(`SELECT endpoint, sum(calls)::int calls, sum(errors)::int errors FROM api_usage_daily WHERE key_id=$1 AND day > current_date - 30 GROUP BY 1 ORDER BY 2 DESC`, [id]); break;
       default: break;
     }
     await audit(this.db, req.user.id, 'directory_view', type, String(id).slice(0, 200), undefined, req.ip);
-    return { type, label: t.label, record, related };
+    return { type, label: t.label, record, related, action: DIRECTORY_ACTIONS[type] ?? null };
   }
 }

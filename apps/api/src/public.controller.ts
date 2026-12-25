@@ -6,7 +6,7 @@ import type pg from 'pg';
 import { z } from 'zod';
 import { randomBytes } from 'node:crypto';
 import { InjectPool } from './db.js';
-import { flagsFromEnv, selectPaymentProvider, buildTsQuery } from '@gacp/core';
+import { flagsFromEnv, selectPaymentProvider, buildTsQuery, SCOPE_EXCLUDED_COUNTRIES, countryName } from '@gacp/core';
 import { loadSession } from './auth.js';
 
 const Country = z.string().regex(/^[A-Z]{2}$/);
@@ -27,9 +27,18 @@ const page = (title: string, msg: string) => `<!doctype html><html lang="en"><he
 const paymentsLive = (country: string) => process.env.NODE_ENV !== 'production' || process.env.ALLOW_SANDBOX_CHECKOUT === 'true'
   || selectPaymentProvider(country, flagsFromEnv(process.env), process.env).mode === 'live';
 
+/** Sitemap thresholds for product pages (25 Dec 2026, Search Console reading). */
+export const SITEMAP_MIN_DESCRIPTION = 300;
+export const SITEMAP_MIN_SPECS = 3;
+export const SITEMAP_MAX_PRODUCTS = 200;
+
 @Controller()
 export class PublicController {
   constructor(@InjectPool() private db: pg.Pool) {}
+
+  /** 23 Dec: liveness without the database, for the keep-awake call (lets the Neon database sleep when nobody is using it). */
+  @Get('ping')
+  ping() { return { ok: true, at: new Date().toISOString() }; }
 
   @Get('health')
   async health() {
@@ -132,7 +141,11 @@ export class PublicController {
          AND EXISTS (SELECT 1 FROM product_images i WHERE i.product_id=p.id)
        ORDER BY p.id, o.price
        LIMIT 5000`);
-    return { items: r.rows };
+    // 23 Dec (Merchant Center "promotional overlay"): Admin can point an item at a cleaner photo of the same product, or
+    // leave it out until one exists. Only photos already stored for that product are accepted (PATCH settings/merchant_feed_overrides).
+    const ov = ((await this.db.query(`SELECT value FROM system_settings WHERE key='merchant_feed_overrides'`)).rows[0]?.value ?? {}) as Record<string, { image?: string; exclude?: boolean }>;
+    const items = r.rows.filter((x) => !ov[x.id]?.exclude).map((x) => (ov[x.id]?.image ? { ...x, image: ov[x.id]!.image } : x));
+    return { items };
   }
 
   /** Buying guides written by A25 and approved by A26. */
@@ -143,7 +156,10 @@ export class PublicController {
   @Get('catalog/articles/:slug')
   async article(@Param('slug') slug: string) {
     if (!/^[a-z0-9-]{1,200}$/.test(slug)) throw new BadRequestException();
-    const a = (await this.db.query(`SELECT slug, title, kind, body_md, published_at, updated_at FROM articles WHERE slug=$1 AND status='published'`, [slug])).rows[0];
+    // An archived duplicate answers with the guide that replaced it; the page then redirects to that guide's own address.
+    const a = (await this.db.query(`SELECT k.slug, k.title, k.kind, k.body_md, k.published_at, k.updated_at FROM articles a
+        JOIN articles k ON k.status='published' AND k.slug = CASE WHEN a.status='archived' THEN a.verification->>'replacedBy' ELSE a.slug END
+       WHERE a.slug=$1 AND a.status IN ('published','archived') LIMIT 1`, [slug])).rows[0];
     if (!a) throw new NotFoundException();
     return a;
   }
@@ -220,10 +236,20 @@ export class PublicController {
     };
   }
 
-  /** Products eligible for the sitemap: only those the SEO agent marked indexable (S16.5, AC22). */
+  /**
+   * Products listed in the sitemap (S16.5, AC22). Indexable is the floor; on top of that only product pages with real content of their own are listed:
+   * a description of at least SITEMAP_MIN_DESCRIPTION characters AND at least SITEMAP_MIN_SPECS specs, richest first, at most SITEMAP_MAX_PRODUCTS.
+   * Search Console, 25 Dec 2026: 52 pages indexed and 1,497 "discovered, not indexed", so a new site's crawl goes to its strongest pages first.
+   * Thin pages stay reachable and indexable through links; they are only not advertised in the sitemap.
+   */
   @Get('catalog/sitemap')
   async sitemap() {
-    return (await this.db.query(`SELECT slug, updated_at FROM products WHERE indexable AND status='active' AND merged_into IS NULL AND NOT is_synthetic ORDER BY updated_at DESC LIMIT 50000`)).rows;
+    return (await this.db.query(`SELECT p.slug, p.updated_at FROM products p
+      WHERE p.indexable AND p.status='active' AND p.merged_into IS NULL AND NOT p.is_synthetic
+        AND length(coalesce(p.description,'')) >= $1
+        AND (SELECT count(*) FROM product_specs s WHERE s.product_id=p.id) >= $2
+      ORDER BY (SELECT count(*) FROM product_specs s WHERE s.product_id=p.id) DESC, length(p.description) DESC, p.updated_at DESC
+      LIMIT $3`, [SITEMAP_MIN_DESCRIPTION, SITEMAP_MIN_SPECS, SITEMAP_MAX_PRODUCTS])).rows;
   }
 
   @Get('catalog/products/:slug/price-history')
@@ -378,10 +404,11 @@ export class PublicController {
       maxPrice: z.number().positive().max(10_000_000), currency: z.string().regex(/^[A-Z]{3}$/), country: Country.optional(),
       // Price Watch (owner 18 Dec): optional preferred brand, how long to watch, and where the watch was set up.
       brand: z.string().trim().min(1).max(60).optional(), days: z.union([z.literal(30), z.literal(60), z.literal(90)]).optional(),
-      source: z.enum(['site', 'watch', 'extension', 'widget']).optional(),
+      source: z.enum(['site', 'watch', 'extension', 'widget', 'empty_search']).optional(),
       website: z.string().max(0).optional(),
     }).safeParse(body);
     if (!p.success) throw new BadRequestException('Please describe what you need, give a budget and a valid email.');
+    if (p.data.country && SCOPE_EXCLUDED_COUNTRIES.includes(p.data.country)) throw new BadRequestException(`Sorry, we can't take requests for delivery to ${countryName(p.data.country)}.`);
     if (!smtpConfig(process.env)) throw new ServiceUnavailableException('Email requests are not available yet. Please check back soon.');
     if (await mailCeilingReached(this.db)) throw new ServiceUnavailableException('Sign-ups are busy right now. Please try again in an hour.');
     const recent = Number((await this.db.query(`SELECT count(*) n FROM shopping_requests WHERE email=$1 AND created_at > now() - interval '24 hours'`, [p.data.email])).rows[0].n);
@@ -397,18 +424,23 @@ export class PublicController {
     const what = `"${p.data.request}"${p.data.brand ? ` (brand: ${p.data.brand})` : ''} up to ${p.data.maxPrice} ${p.data.currency}${p.data.country ? `, delivered to ${p.data.country}` : ''}`;
     const sent = await sendMail(this.db, process.env, { kind: 'request_confirm', to: p.data.email, relatedId: r.rows[0].id,
       subject: `Confirm: ${brand} will look for "${p.data.request.slice(0, 60)}"`,
-      text: `Someone (hopefully you) asked ${brand} to watch for ${what} and email matching offers.\n\nConfirm: ${site}/api/requests/confirm?token=${confirm}\n\nWe check every hour and email at most once a day, only with new matches, for ${days} days. We never buy anything for you: you choose and buy on the store's own page.\n\nIf this was not you, ignore this email and nothing will be sent.\n\n${brand}`,
+      text: `Someone (hopefully you) asked ${brand} to watch for ${what} and email matching offers.\n\nConfirm: ${site}/api/requests/confirm?token=${confirm}\n\n${p.data.source === 'empty_search' ? 'Once you confirm, our agent searches stores and sellers and emails you first options within 24 hours. After that we' : 'We'} check every hour and email at most once a day, only with new matches, for ${days} days. We never buy anything for you: you choose and buy on the store's own page.\n\nIf this was not you, ignore this email and nothing will be sent.\n\n${brand}`,
     });
     return { id: r.rows[0].id, status: sent.status === 'sent' ? 'confirmation_sent' : 'confirmation_not_sent' };
   }
 
   @Get('requests/confirm')
   async requestConfirm(@Query('token') token: string, @Res() res: Response) {
-    const ok = typeof token === 'string' && /^[A-Za-z0-9_-]{20,64}$/.test(token)
-      && ((await this.db.query(`UPDATE shopping_requests SET confirmed_at=coalesce(confirmed_at, now()), active=true WHERE confirm_token=$1 AND expires_at > now() RETURNING id`, [token])).rowCount ?? 0) > 0;
+    const row = typeof token === 'string' && /^[A-Za-z0-9_-]{20,64}$/.test(token)
+      ? (await this.db.query(`UPDATE shopping_requests SET confirmed_at=coalesce(confirmed_at, now()), active=true WHERE confirm_token=$1 AND expires_at > now() RETURNING kind`, [token])).rows[0] : undefined;
+    const ok = !!row;
+    // 25 Dec: a business buyer is told what the form promised, not the shopper text about catalogue matches.
+    const next = row?.kind === 'business'
+      ? 'We are searching for suppliers now and will email you what we have found within 24-48 hours (a search update, not a quote). Supplier quotes follow as suppliers reply. You can reply to any of our emails to add details, and every email about this request has a link to stop it.'
+      : 'We are looking. You will get an email when products in our catalogue match your request and budget. Every email has a link to stop it.';
     if (ok) await this.db.query(`INSERT INTO agent_tasks (agent_code, created_by, kind, dedupe_key) VALUES ('A40','api','run_now',$1) ON CONFLICT (dedupe_key) DO NOTHING`, [`a40-request:${token.slice(0, 16)}`]);
     res.setHeader('Cache-Control', 'no-store'); res.setHeader('X-Robots-Tag', 'noindex');
-    res.status(ok ? 200 : 404).type('html').send(page(ok ? 'Request confirmed' : 'Link not valid', ok ? 'We are looking. You will get an email when products in our catalogue match your request and budget. Every email has a link to stop it.' : 'This confirmation link is not valid or has expired.'));
+    res.status(ok ? 200 : 404).type('html').send(page(ok ? 'Request confirmed' : 'Link not valid', ok ? next : 'This confirmation link is not valid or has expired.'));
   }
   @Get('requests/stop')
   async requestStopGet(@Query('token') token: string, @Res() res: Response) { return this.requestStop(token, res); }
@@ -552,6 +584,22 @@ export class PublicController {
     if (!p.success) throw new BadRequestException();
     await this.db.query(`INSERT INTO analytics_events (event, session_id, path, source, medium, country_code, props) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
       [p.data.event, p.data.sessionId, p.data.path, p.data.source ?? null, p.data.medium ?? null, p.data.country ?? null, JSON.stringify(p.data.props ?? {})]);
+  }
+
+  /**
+   * Cookie-free shop funnel counts (23 Dec): Buy now click, checkout open, checkout blocked for the shopper's country.
+   * Stores only day, step and country, never an IP, cookie or identifier, so it needs no consent (same basis as page counts).
+   */
+  @Post('funnel/:step') @HttpCode(204) @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  async funnel(@Param('step') step: string, @Body() body: unknown, @Req() req: Request) {
+    if (!['buy_now_click', 'checkout_open', 'checkout_blocked', 'whatsapp_click', 'rfq_form_start', 'rfq_submit_ok', 'rfq_submit_error',
+      'rfq_page_engaged', 'supplier_page_engaged', 'affiliate_page_engaged'].includes(step)) throw new BadRequestException();
+    if (/bot|crawl|spider|headless|lighthouse|curl|wget|python/i.test(String(req.get('user-agent') ?? ''))) return;
+    const c = z.object({ country: Country.optional() }).safeParse(body ?? {});
+    const header = String(req.get('cf-ipcountry') ?? req.get('x-country-code') ?? '').toUpperCase();
+    const country = (c.success && c.data.country) || (/^[A-Z]{2}$/.test(header) ? header : '');
+    await this.db.query(`INSERT INTO funnel_daily (day, step, country_code, n) VALUES (current_date, $1, $2, 1)
+      ON CONFLICT (day, step, country_code) DO UPDATE SET n = funnel_daily.n + 1`, [step, country]);
   }
 
   @Get('meta/markets')

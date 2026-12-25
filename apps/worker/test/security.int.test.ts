@@ -18,7 +18,7 @@ afterAll(async () => { await db?.end(); });
 
 describe('A55 defensive security (T: S27 threat watch)', () => {
   it('runs hourly and keeps IPs only as a keyed hash', async () => {
-    expect((await db.query(`SELECT schedule FROM agent_definitions WHERE code='A55'`)).rows[0].schedule).toBe('17 * * * *');
+    expect((await db.query(`SELECT schedule FROM agent_definitions WHERE code='A55'`)).rows[0].schedule).toBe('15 * * * *');
     const h = ipHash('203.0.113.9', { APP_ENCRYPTION_KEY: 'k' } as never);
     expect(h).toMatch(/^[0-9a-f]{16}$/);
     expect(h).not.toContain('203');

@@ -185,7 +185,7 @@ export const MCP_TOOLS = [
     description: 'Post a business request for quotation on BuySense for your user. Only with the user\'s consent: they receive an email and must confirm it; verified suppliers can then quote. Nothing is bought or charged.',
     inputSchema: { type: 'object', properties: { email: { type: 'string' }, product: { type: 'string' }, quantity: { type: 'integer' }, max_unit_price: { type: 'number' },
       currency: { type: 'string', description: '3 letters, e.g. USD' }, needed_by: { type: 'string', description: 'YYYY-MM-DD' }, country: { type: 'string' }, company: { type: 'string' }, details: { type: 'string' } },
-      required: ['email', 'product', 'quantity', 'max_unit_price', 'currency'] },
+      required: ['email', 'product', 'quantity'] }, // 23 Dec: price ceiling and currency optional (USD default)
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true } },
   { name: 'create_price_watch', title: 'Start a BuySense Price Watch',
     description: 'Watch for a product for your user: BuySense checks live offers from authorised stores every hour and emails matches at or under the maximum price (optionally a preferred brand and delivery country) for 30, 60 or 90 days. Only with the user\'s consent: they receive an email and must confirm it. Nothing is bought or charged.',

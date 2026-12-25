@@ -1,6 +1,8 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   transpilePackages: ['@gacp/core'],
+  // Owner 23 Dec: the WhatsApp number for "Chat on WhatsApp" (digits with country code). Empty = built-in default.
+  env: { WHATSAPP_NUMBER: process.env.WHATSAPP_NUMBER ?? '' },
   poweredByHeader: false,
   async headers() {
     // Every page refuses to be framed, except the free embeddable widgets under /embed (owner 18 Dec 2026), which other

@@ -64,7 +64,8 @@ describe('supplier portal', () => {
     expect(reg.body.status).toBe('pending');
     expect((await db.query(`SELECT status FROM partner_prospects WHERE host='chairs.test'`)).rows[0].status).toBe('applied');
     expect((await db.query(`SELECT title FROM owner_actions WHERE dedupe_key=$1`, [`supplier-verify-${reg.body.id}`])).rows[0].title).toMatch(/Verify new supplier: Chairs Co/);
-    await request(http).post('/supplier/register').set(sup2).send({ company: 'Desks Ltd', contactName: 'Kim', country: 'GB', shipsTo: ['US', 'GB'], acceptTerms: true }).expect(201);
+    await request(http).post('/supplier/register').set(sup2).send({ company: 'Desks Ltd', contactName: 'Kim', country: 'GB', shipsTo: ['US', 'GB'], acceptTerms: true, utmSource: 'linkedin', utmCampaign: 'bad tag <x>' }).expect(201);
+    expect((await db.query(`SELECT utm_source, utm_campaign FROM supplier_accounts WHERE company='Desks Ltd'`)).rows[0]).toEqual({ utm_source: 'linkedin', utm_campaign: null }); // unsafe tags are dropped, never a failed sign-up
 
     // Catalogue upload works while pending; RFQs and quoting do not.
     const up = await request(http).put('/supplier/catalog').set(sup).send({ csv: 'sku,title,unit_price,currency,moq\nC1,Mesh office chair,74,USD,10\n' }).expect(200);
@@ -153,15 +154,22 @@ describe('supplier portal', () => {
 });
 
 describe('supplier outreach opt-out', () => {
-  it('valid link suppresses the address and closes the prospect; bad token refused; one-click POST works', async () => {
+  it('opening the link only asks (scanners open links); the button POST suppresses; bad token refused; one-click POST works', async () => {
     await db.query(`INSERT INTO partner_prospects (kind, name, website, host, discovered_by, contact_email, status) VALUES ('wholesaler','Zed','https://zed.test','zed.test','A20','sales@zed.test','contacted')`);
     await request(http).get('/outreach/stop?e=sales@zed.test&t=wrong').expect(400);
+    await request(http).post('/outreach/stop?e=sales@zed.test&t=wrong').expect(400);
     const t = outreachStopToken(process.env, 'sales@zed.test');
-    const ok = await request(http).get(`/outreach/stop?e=${encodeURIComponent('Sales@Zed.test')}&t=${t}`).expect(200);
-    expect(ok.text).toContain('You are unsubscribed');
+    const page = await request(http).get(`/outreach/stop?e=${encodeURIComponent('Sales@Zed.test')}&t=${t}`).expect(200);
+    expect(page.text).toContain('Stop BuySense emails?');
+    expect(page.text).toContain('method="post"');
+    expect((await db.query(`SELECT 1 FROM outreach_suppressions WHERE email='sales@zed.test'`)).rowCount).toBe(0);
+    expect((await db.query(`SELECT status FROM partner_prospects WHERE host='zed.test'`)).rows[0].status).toBe('contacted');
+    const done = await request(http).post(`/outreach/stop?e=${encodeURIComponent('sales@zed.test')}&t=${t}`).set('Accept', 'text/html').expect(200);
+    expect(done.text).toContain('You are unsubscribed');
     expect((await db.query(`SELECT reason FROM outreach_suppressions WHERE email='sales@zed.test'`)).rows[0].reason).toBe('opt_out');
     expect((await db.query(`SELECT status FROM partner_prospects WHERE host='zed.test'`)).rows[0].status).toBe('not_suitable');
-    await request(http).post(`/outreach/stop?e=sales@zed.test&t=${t}`).expect(200);
+    const oneClick = await request(http).post(`/outreach/stop?e=sales@zed.test&t=${t}`).type('form').send('List-Unsubscribe=One-Click').expect(200);
+    expect(oneClick.body).toEqual({ ok: true });
   });
 });
 
@@ -316,6 +324,7 @@ describe('supplier terms version 2026-12-21 (owner 21 Dec 2026: no % in the cont
   });
 });
 
+let campaignsAdmin: Record<string, string> = {};
 describe('buyer email campaigns (daily tactics, 18 Dec)', () => {
   it('admin sets campaigns inside the outreach countries, no links, audited; the outreach summary shows them with results', async () => {
     await db.query(`INSERT INTO users (email, password_hash, is_admin) VALUES ('owner-campaigns@x.test',$1,true)`, [await hashPassword('correct horse battery staple')]);
@@ -323,6 +332,7 @@ describe('buyer email campaigns (daily tactics, 18 Dec)', () => {
     const auth = { Authorization: `Bearer ${l.body.token}` };
     const e = await request(http).post('/auth/mfa/enrol').set(auth).expect(200);
     await request(http).post('/auth/mfa/verify').set(auth).send({ code: totp(e.body.secret) }).expect(200);
+    campaignsAdmin = auth;
     const seeded = (await request(http).get('/admin/procurement/outreach').set(auth).expect(200)).body.buyers;
     expect(seeded.campaigns.map((c: any) => c.id)).toEqual(['india-2027-sourcing', 'packaging-january']);
     expect(seeded.campaignStats).toEqual([]);
@@ -484,5 +494,168 @@ describe('supplier form fixes (owner 18 Dec 2026: country dropdowns, PDF/Excel c
     expect((await request(http).get('/supplier/catalog/files').set(s).expect(200)).body.find((x: any) => x.id === pdf.id)).toMatchObject({ status: 'added', status_note: '12 items added' });
     expect((await db.query(`SELECT status FROM owner_actions WHERE dedupe_key=$1`, [`supplier-catalog-file-${pdf.id}`])).rows[0].status).toBe('done');
     expect((await db.query(`SELECT count(*)::int n FROM audit_logs WHERE action='catalog_file_added'`)).rows[0].n).toBe(1);
+  });
+});
+
+describe('sales agents per country (owner 23 Dec 09:02 UTC)', () => {
+  it('admin adds hand-found agents as partner leads; own-site email only, country rules, duplicates and opt-outs skipped; stop replies suppressed', async () => {
+    await db.query(`INSERT INTO users (email, password_hash, is_admin) VALUES ('owner-agents@x.test',$1,true)`, [await hashPassword('correct horse battery staple')]);
+    const l = await request(http).post('/auth/login').send({ email: 'owner-agents@x.test', password: 'correct horse battery staple' }).expect(200);
+    const auth = { Authorization: `Bearer ${l.body.token}` };
+    const e = await request(http).post('/auth/mfa/enrol').set(auth).expect(200);
+    await request(http).post('/auth/mfa/verify').set(auth).send({ code: totp(e.body.secret) }).expect(200);
+    await db.query(`INSERT INTO owner_outbox (to_email, subject, body, requested_by) VALUES ('sales@sent.example','Hello there','A body of twenty characters or more','test')`);
+    await db.query(`INSERT INTO outreach_suppressions (email, reason) VALUES ('info@stopped.example','opt_out')`);
+    const row = (o: Record<string, unknown>) => ({ country: 'ng', name: 'Lagos Agents Ltd', website: 'https://www.lagosagents.example', email: 'Sales@LagosAgents.example', sourceUrl: 'https://lagosagents.example/contact', needs: ['solar mini-grid components', 'school solar systems'], ...o });
+    const r = (await request(http).post('/admin/procurement/partners/import').set(auth).send({ rows: [
+      row({}),
+      row({ name: 'Dup', website: 'https://lagosagents.example', email: 'other@lagosagents.example' }),
+      row({ name: 'Paris Agent', country: 'FR', website: 'https://paris.example', sourceUrl: 'https://paris.example/c', email: 'a@paris.example' }),
+      row({ name: 'Karachi Agent', country: 'PK', website: 'https://k.example', sourceUrl: 'https://k.example/c', email: 'a@k.example' }),
+      row({ name: 'Directory copy', website: 'https://dir.example', sourceUrl: 'https://businesslist.example/dir', email: 'a@dir.example' }),
+      row({ name: 'Sent before', website: 'https://sent.example', sourceUrl: 'https://sent.example/c', email: 'sales@sent.example' }),
+      row({ name: 'Opted out', website: 'https://stopped.example', sourceUrl: 'https://stopped.example/c', email: 'info@stopped.example' }),
+      { country: 'TZ' },
+    ] }).expect(200)).body;
+    expect(r.added).toBe(1);
+    expect(r.skipped).toEqual([
+      { row: 2, reason: 'company already in our lists' }, { row: 3, reason: "FR: we don't email businesses there" }, { row: 4, reason: "PK: we don't email businesses there" },
+      { row: 5, reason: "the email must come from a page on the agent's own website" }, { row: 6, reason: 'already emailed from info@' }, { row: 7, reason: 'opted out earlier' }, { row: 8, reason: 'invalid name' }]);
+    expect((await db.query(`SELECT audience, country_code, host, contact_email, contact_source, needs, discovered_by, status FROM buyer_prospects WHERE host='lagosagents.example'`)).rows[0])
+      .toEqual({ audience: 'channel_partner', country_code: 'NG', host: 'lagosagents.example', contact_email: 'sales@lagosagents.example', contact_source: 'https://lagosagents.example/contact', needs: ['solar mini-grid components', 'school solar systems'], discovered_by: 'admin-agent', status: 'prospect' });
+    await request(http).post('/admin/procurement/suppress').set(auth).send({ email: 'Sales@LagosAgents.example' }).expect(200);
+    expect((await db.query(`SELECT reason FROM outreach_suppressions WHERE email='sales@lagosagents.example'`)).rows[0].reason).toBe('replied_stop');
+    expect((await db.query(`SELECT status FROM buyer_prospects WHERE host='lagosagents.example'`)).rows[0].status).toBe('not_suitable');
+    expect((await db.query(`SELECT count(*)::int n FROM audit_logs WHERE action IN ('partner_agents_import','outreach_suppress')`)).rows[0].n).toBe(2);
+    await request(http).post('/admin/procurement/partners/import').send({ rows: [row({})] }).expect(401);
+  });
+});
+
+let handAdmin: Record<string, string> = {};
+describe('PR B: buyers found by hand by the deal desk (chain handover H4, 24 Dec)', () => {
+  it('imports them as hand-found, marks known companies contacted, keeps stated needs separate from our own reading', async () => {
+    await db.query(`INSERT INTO users (email, password_hash, is_admin) VALUES ('owner-handbuyers@x.test',$1,true)`, [await hashPassword('correct horse battery staple')]);
+    const l = await request(http).post('/auth/login').send({ email: 'owner-handbuyers@x.test', password: 'correct horse battery staple' }).expect(200);
+    const auth = { Authorization: `Bearer ${l.body.token}` };
+    const e = await request(http).post('/auth/mfa/enrol').set(auth).expect(200);
+    await request(http).post('/auth/mfa/verify').set(auth).send({ code: totp(e.body.secret) }).expect(200);
+    handAdmin = auth; // reused by the PR C test (logins are rate-limited)
+    await db.query(`INSERT INTO buyer_prospects (name, website, host, country_code, segment, contact_email, discovered_by) VALUES ('Known Co','https://known-hb.example','known-hb.example','AE','food','info@known-hb.example','A37')`);
+    await db.query(`INSERT INTO buyer_prospects (name, website, host, country_code, segment, discovered_by, status) VALUES ('Replied Co','https://replied-hb.example','replied-hb.example','KE','food','A37','replied')`);
+    await db.query(`INSERT INTO outreach_suppressions (email, reason) VALUES ('stop@optout-hb.example','opt_out')`);
+    const r = (await request(http).post('/admin/procurement/buyers/import').set(auth).send({ rows: [
+      { country: 'ae', name: 'Gulf Rice Trading', website: 'https://www.gulfrice-hb.example/about', email: 'Purchase@GulfRice-hb.example', emailedOn: '2026-12-23',
+        need: '1121 sella rice', level: 'asked', quantity: '25 MT', sourceUrl: 'https://tradeboard.example/req/1', seenOn: '2026-12-17', sheet: 'DD11', segment: 'Food importers' },
+      { country: 'MP', name: 'Solar Works', website: 'https://solar-hb.example', email: 'info@solar-hb.example', emailedOn: '2026-12-24', need: 'solar glass', sheet: 'DD12' },
+      { country: 'AE', name: 'Known Co', website: 'https://known-hb.example', email: 'info@known-hb.example', emailedOn: '2026-12-24', need: 'sona masoori rice', level: 'asked', sourceUrl: 'https://known-hb.example/rfq', seenOn: '2026-12-22' },
+      { country: 'KE', name: 'Replied Co', website: 'https://replied-hb.example', emailedOn: '2026-12-24', email: 'a@replied-hb.example' },
+      { country: 'GB', name: 'Opted Out Ltd', website: 'https://optout-hb.example', email: 'stop@optout-hb.example', emailedOn: '2026-12-24' },
+      { country: 'AE', name: 'Gulf Rice again', website: 'https://gulfrice-hb.example' },
+      { country: 'AE', name: 'No proof', website: 'https://noproof-hb.example', need: 'rice', level: 'asked' },
+      { country: 'AE', name: 'Linky', website: 'https://linky-hb.example', need: 'see https://x.example' },
+      { country: 'PK', name: 'Karachi Co', website: 'https://k-hb.example' },
+      { country: 'AE', name: 'Later', website: 'https://later-hb.example', email: 'a@later-hb.example', emailedOn: '2999-01-01' },
+      { country: 'AE', name: 'No address', website: 'https://noaddr-hb.example', emailedOn: '2026-12-24' },
+    ] }).expect(200)).body;
+    expect(r).toMatchObject({ added: 3, updated: 2, asked: 2 });
+    expect(r.skipped).toEqual([
+      { row: 6, reason: 'same company twice in this paste' }, { row: 7, reason: 'a stated need needs the item, the page it was posted on and the date seen' },
+      { row: 8, reason: 'links, addresses or markup in the need, quantity or trade' }, { row: 9, reason: 'PK: not a country we work with' },
+      { row: 10, reason: 'date in the future' }, { row: 11, reason: 'emailed on a date but no address given' }]);
+    const got = async (host: string) => (await db.query(`SELECT discovered_by, status, contact_email, contact_source, segment, needs, need_level, need_product, need_quantity, need_source_url,
+        to_char(need_seen_on, 'YYYY-MM-DD') seen, to_char(last_contacted_at, 'YYYY-MM-DD') contacted FROM buyer_prospects WHERE host=$1`, [host])).rows[0];
+    expect(await got('gulfrice-hb.example')).toEqual({ discovered_by: 'hand-found', status: 'contacted', contact_email: 'purchase@gulfrice-hb.example', contact_source: 'deal desk DD11',
+      segment: 'food importers', needs: ['1121 sella rice'], need_level: 'asked', need_product: '1121 sella rice', need_quantity: '25 MT', need_source_url: 'https://tradeboard.example/req/1', seen: '2026-12-17', contacted: '2026-12-23' });
+    // Our own reading ("likely") never becomes a stated request.
+    expect(await got('solar-hb.example')).toMatchObject({ discovered_by: 'hand-found', status: 'contacted', needs: ['solar glass'], need_level: 'general', need_product: null, need_source_url: null });
+    // A company A37 already had: marked contacted so it isn't emailed twice, need added; a reply is never undone.
+    expect(await got('known-hb.example')).toMatchObject({ discovered_by: 'A37', status: 'contacted', need_level: 'asked', need_product: 'sona masoori rice', contacted: '2026-12-24' });
+    expect((await got('replied-hb.example')).status).toBe('replied');
+    expect((await got('optout-hb.example')).status).toBe('not_suitable');
+    expect((await db.query(`SELECT data FROM audit_logs WHERE action='hand_found_buyers_import'`)).rows[0].data).toEqual({ added: 3, updated: 2, asked: 2, skipped: 6 });
+    await request(http).post('/admin/procurement/buyers/import').send({ rows: [{ country: 'AE', name: 'X Co', website: 'https://x-hb.example' }] }).expect(401);
+  });
+});
+
+describe('D22g open buyer requests on /supplier (coordinator 23 Dec)', () => {
+  it('counts RFQs, open tenders and asked leads only; never contracts won, closing tenders or tender duplicates', async () => {
+    const before = (await request(http).get('/supplier/open-requests').expect(200)).body;
+    await db.query(`INSERT INTO open_tenders (source, external_id, country_code, title, closes_at) VALUES
+      ('t','or1','TZ','Cement bags', now() + interval '10 days'), ('t','or2','TZ','Bricks', now() + interval '1 day')`);
+    const tid = (await db.query(`SELECT id FROM open_tenders WHERE external_id='or1'`)).rows[0].id;
+    await db.query(`INSERT INTO buyer_prospects (name, website, host, country_code, segment, discovered_by, need_level, need_product, need_seen_on, tender_id) VALUES
+      ('A','https://or-a.example','or-a.example','MV','hotels','t','asked','resort linen', current_date, NULL),
+      ('B','https://or-b.example','or-b.example','TZ','cement','t','asked','cement bags', current_date, $1),
+      ('C','https://or-c.example','or-c.example','KE','roads','t','awarded','bitumen', current_date, NULL)`, [tid]);
+    const after = (await request(http).get('/supplier/open-requests').expect(200)).body;
+    expect(after.tenders - before.tenders).toBe(1);
+    expect(after.asked - before.asked).toBe(1);
+    expect(after.total).toBe(after.rfqs + after.tenders + after.asked);
+  });
+});
+
+describe('PR C: pause, resume and remove suppliers; delete or archive business requests (owner 24 Dec 2026)', () => {
+  it('resume puts a paused supplier back; remove is final, withdraws open quotes and keeps them on record', async () => {
+    const auth = handAdmin;
+    const su = (await db.query(`INSERT INTO users (email, password_hash, is_admin) VALUES ('prc-supplier@x.test','x',false) RETURNING id`)).rows[0].id;
+    const sid = (await db.query(`INSERT INTO supplier_accounts (user_id, company, country_code, contact_name, kind, status, public_page, rfq_alerts) VALUES ($1,'PRC Maker','IN','Ravi','manufacturer','verified',true,true) RETURNING id`, [su])).rows[0].id;
+    await request(http).post(`/admin/procurement/suppliers/${sid}/resume`).set(auth).send({}).expect(400);
+    await request(http).post(`/admin/procurement/suppliers/${sid}/suspend`).set(auth).send({ note: 'checking' }).expect(200);
+    expect((await request(http).post(`/admin/procurement/suppliers/${sid}/resume`).set(auth).send({}).expect(200)).body.status).toBe('verified');
+    const s1 = (await db.query(`SELECT status, status_note, public_page FROM supplier_accounts WHERE id=$1`, [sid])).rows[0];
+    expect(s1).toMatchObject({ status: 'verified', status_note: 'checking', public_page: true });
+
+    const rid = (await db.query(`INSERT INTO shopping_requests (email, request_text, terms, max_price, currency_code, country_code, confirm_token, stop_token, kind, quantity, company, active, confirmed_at)
+      VALUES ('b-prc@buyer.test','200 steel racks','racks',5000,'USD','AE','cprc','sprc','business',200,'Buyer AE',true,now()) RETURNING id`)).rows[0].id;
+    const qid = (await db.query(`INSERT INTO rfq_quotes (request_id, supplier_id, unit_price, quantity, currency_code, lead_days, valid_until) VALUES ($1,$2,20,200,'USD',10,current_date + 10) RETURNING id`, [rid, sid])).rows[0].id;
+    await request(http).post(`/admin/procurement/suppliers/${sid}/remove`).set(auth).send({ note: 'no' }).expect(400);
+    await request(http).post(`/admin/procurement/suppliers/${sid}/remove`).set(auth).send({ note: 'fake company' }).expect(200);
+    const s2 = (await db.query(`SELECT status, public_page, rfq_alerts, shop_listing FROM supplier_accounts WHERE id=$1`, [sid])).rows[0];
+    expect(s2).toMatchObject({ status: 'removed', public_page: false, rfq_alerts: false, shop_listing: 'off' });
+    expect((await db.query(`SELECT status FROM rfq_quotes WHERE id=$1`, [qid])).rows[0].status).toBe('withdrawn');
+    await request(http).post(`/admin/procurement/suppliers/${sid}/verify`).set(auth).send({ note: 'checked again' }).expect(400);
+    await request(http).post(`/admin/procurement/suppliers/${sid}/resume`).set(auth).send({}).expect(400);
+
+    // RFQs: one with a quote is kept (archive only); one with nothing attached can be deleted, with a typed confirm.
+    const spam = (await db.query(`INSERT INTO shopping_requests (email, request_text, terms, max_price, currency_code, confirm_token, stop_token, kind, quantity, active)
+      VALUES ('spam@x.test','buy cheap followers','spam',1,'USD','cspam','sspam','business',1,true) RETURNING id`)).rows[0].id;
+    const list = (await request(http).get('/admin/procurement/rfqs/manage').set(auth).expect(200)).body;
+    expect(list.find((r: any) => r.id === rid)).toMatchObject({ supplier_quotes: 1, our_quotes: 0, confirmed: true });
+    expect(list.find((r: any) => r.id === spam)).toMatchObject({ supplier_quotes: 0, confirmed: false });
+    await request(http).post(`/admin/procurement/rfqs/${spam}/delete`).set(auth).send({ reason: 'spam' }).expect(400);
+    expect((await request(http).post(`/admin/procurement/rfqs/${rid}/delete`).set(auth).send({ confirm: 'DELETE', reason: 'old' }).expect(400)).body.message).toMatch(/Archive it instead/);
+    await request(http).post(`/admin/procurement/rfqs/${spam}/delete`).set(auth).send({ confirm: 'DELETE', reason: 'spam' }).expect(200);
+    expect((await db.query(`SELECT count(*)::int n FROM shopping_requests WHERE id=$1`, [spam])).rows[0].n).toBe(0);
+    await request(http).post(`/admin/procurement/rfqs/${rid}/archive`).set(auth).send({ reason: 'buyer went quiet' }).expect(200);
+    const a = (await db.query(`SELECT active, archived_at IS NOT NULL archived, archived_note FROM shopping_requests WHERE id=$1`, [rid])).rows[0];
+    expect(a).toMatchObject({ active: false, archived: true, archived_note: 'buyer went quiet' });
+    expect((await db.query(`SELECT count(*)::int n FROM rfq_quotes WHERE id=$1`, [qid])).rows[0].n).toBe(1);
+    expect((await request(http).get('/admin/procurement/rfqs/manage').set(auth).expect(200)).body.find((r: any) => r.id === rid)).toBeUndefined();
+    await request(http).post(`/admin/procurement/rfqs/${rid}/archive`).set(auth).send({ reason: 'again' }).expect(404);
+    const acts = (await db.query(`SELECT action FROM audit_logs WHERE subject_id IN ($1,$2,$3) ORDER BY at`, [sid, rid, spam])).rows.map((r) => r.action);
+    expect(acts).toEqual(expect.arrayContaining(['supplier_suspend', 'supplier_resume', 'supplier_remove', 'rfq_deleted', 'rfq_archived']));
+  });
+});
+
+describe('outreach breakdown by version and by country (25 Dec)', () => {
+  it('counts sent, bounced and replied per version and emails per day and country, admin only', async () => {
+    const auth = campaignsAdmin; // the signed-in admin from the campaigns test (login is rate-limited)
+    await request(http).get('/admin/procurement/outreach/breakdown').expect(401);
+    const b1 = (await db.query(`INSERT INTO buyer_prospects (name, website, host, country_code, segment, contact_email, discovered_by) VALUES ('BD One','https://bd1.example','bd1.example','KE','food','a@bd1.example','A37') RETURNING id`)).rows[0].id;
+    const b2 = (await db.query(`INSERT INTO buyer_prospects (name, website, host, country_code, segment, contact_email, discovered_by) VALUES ('BD Two','https://bd2.example','bd2.example','GH','food','b@bd2.example','A37') RETURNING id`)).rows[0].id;
+    const out = (pid: string, to: string, subject: string, ago: string, campaign: string | null = null) => db.query(
+      `INSERT INTO outreach_log (buyer_prospect_id, direction, status, subject, to_email, step, created_by, sent_at, campaign) VALUES ($1,'out','sent',$2,$3,0,'A37', now() - $4::interval, $5)`, [pid, subject, to, ago, campaign]);
+    await out(b1, 'a@bd1.example', 'Sourcing rice for Kenya this quarter', '3 days');
+    await out(b1, 'a@bd1.example', 'Re: Sourcing rice for Kenya this quarter', '1 day');
+    await out(b2, 'b@bd2.example', 'Anything else', '2 days', 'packaging-january');
+    await db.query(`INSERT INTO outreach_log (buyer_prospect_id, direction, status, subject, created_by, created_at) VALUES ($1,'in','received','Re: hello','A18', now() - interval '12 hours')`, [b1]);
+    await db.query(`INSERT INTO outreach_suppressions (email, reason) VALUES ('b@bd2.example','bounce') ON CONFLICT DO NOTHING`);
+    const r = (await request(http).get('/admin/procurement/outreach/breakdown?days=7').set(auth).expect(200)).body;
+    const v = (name: string) => r.byVersion.find((x: any) => x.audience === 'buyer' && x.version === name);
+    expect(v('Sourcing rice for Kenya')).toMatchObject({ sent: 2, first_emails: 1, bounced: 0, replied: 1 });
+    expect(v('packaging-january')).toMatchObject({ sent: 1, first_emails: 1, bounced: 1, replied: 0 });
+    const ke = r.byCountryDay.filter((x: any) => x.audience === 'buyer' && x.country === 'KE').reduce((a: number, x: any) => a + x.sent, 0);
+    expect(ke).toBe(2);
+    expect(JSON.stringify(r)).not.toContain('@');
   });
 });

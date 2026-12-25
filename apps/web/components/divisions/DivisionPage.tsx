@@ -3,15 +3,16 @@ import { DIVISIONS, divisionByCode, type DivisionCode } from '@gacp/core';
 import { StatusBadge } from './StatusBadge';
 import { EarlyAccessForm } from './EarlyAccessForm';
 import { Icon, type IconName } from '@/components/ui/Icon';
+import { WhatsAppButton } from '@/components/WhatsAppButton';
 
 type Cta = { href: string; label: string; primary?: boolean };
 /** Each division gets its own entry points and a short "how it works" (B2B pages are visibly different from the shop). */
 const HERO: Record<DivisionCode, { icon: IconName; ctas: Cta[]; steps?: [string, string][] }> = {
   shop: { icon: 'bag', ctas: [{ href: '/categories', label: 'Browse categories', primary: true }, { href: '/assistant', label: 'Ask the AI assistant' }] },
-  business: { icon: 'building', ctas: [{ href: '/rfq/new', label: 'Request quotes', primary: true }, { href: '/supplier', label: 'Become a supplier' }, { href: '/ai/budget', label: 'Plan a budget' }],
+  business: { icon: 'building', ctas: [{ href: '/rfq/analyse#check', label: 'Are you overpaying? Check a quote', primary: true }, { href: '/rfq/new', label: 'Request quotes' }, { href: '/supplier', label: 'Become a supplier' }, { href: '/ai/budget', label: 'Plan a budget' }],
     steps: [['Post what you need', 'Product, quantity, deadline and the most you would pay per unit.'], ['We search and invite', 'Agents check approved stores every hour; our team may invite suppliers to quote.'], ['Compare and decide', 'Quotes side by side on total cost, delivery and terms. You place the order.']] },
   ai: { icon: 'sparkle', ctas: [{ href: '/assistant', label: 'Ask the assistant', primary: true }, { href: '/ai/budget', label: 'Plan a budget' }, { href: '/assistant#find-it', label: 'Find it for me' }] },
-  rfq: { icon: 'quote', ctas: [{ href: '/rfq/new', label: 'Post a request', primary: true }, { href: '/rfq/analyse', label: 'Compare quotes you have' }, { href: '/supplier', label: 'Become a supplier' }],
+  rfq: { icon: 'quote', ctas: [{ href: '/rfq/new', label: 'Post a request', primary: true }, { href: '/rfq/analyse#check', label: 'Are you overpaying? Check a quote' }, { href: '/rfq/analyse', label: 'Compare quotes you have' }, { href: '/supplier', label: 'Become a supplier' }],
     steps: [['Post once', 'Free for buyers. Confirm by email and the request goes live for 30 days.'], ['Receive quotations', 'Matching catalogue offers are emailed as they appear; approved suppliers can quote.'], ['Compare on total cost', 'Unit price, shipping, tax, delivery and warranty in one table, arithmetic shown.']] },
   api: { icon: 'code', ctas: [{ href: '#early-access', label: 'Join the waitlist', primary: true }] },
 };
@@ -35,6 +36,7 @@ export function DivisionPage({ code, children }: { code: DivisionCode; children?
             {h.ctas.map((c) => c.primary
               ? <Link key={c.href} href={c.href} className="btn-primary btn-lg bg-teal-500 text-ink-950 hover:bg-teal-400">{c.label}<Icon name="arrow" size={18} /></Link>
               : <Link key={c.href} href={c.href} className="btn-on-dark btn-lg">{c.label}</Link>)}
+            {(code === 'business' || code === 'rfq') && <WhatsAppButton kind="buy" className="btn-lg" />}
           </div>
         </div>
       </section>

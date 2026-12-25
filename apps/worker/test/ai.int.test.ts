@@ -5,7 +5,7 @@ import { migrate, seed, setLlmClientForTests, llmComplete, LlmBudgetError, parse
 import { processJob } from '../src/orchestrator.js';
 
 const DB = process.env.TEST_DATABASE_URL!;
-const env = { DATABASE_URL: DB, LLM_API_KEY: 'sk-test', LLM_PROVIDER: 'anthropic', DEFAULT_MARKET: 'US' };
+const env = { DATABASE_URL: DB, LLM_API_KEY: 'sk-test', LLM_PROVIDER: 'anthropic', DEFAULT_MARKET: 'US', PAID_AI_SEARCH: 'on' };
 let db: pg.Pool; const requests: any[] = []; let reply: any;
 const run = (code: string) => processJob(db, env, { id: `ai-${Math.random()}`, data: { agentCode: code, trigger: 'manual' }, attemptsMade: 0, opts: { attempts: 1 } } as never) as Promise<any>;
 const words = (n: number) => Array.from({ length: n }, (_, i) => `word${i % 50}`).join(' ');
@@ -46,6 +46,36 @@ describe('AI agents', () => {
     expect((await db.query(`SELECT status FROM articles`)).rows[0].status).toBe('published');
   });
 
+  it('A25 does not write about a covered category again, even when the guide lost its categoryId (S16.7, 25 Dec)', async () => {
+    await db.query(`UPDATE articles SET verification='{}'::jsonb`);
+    const n = requests.length;
+    expect((await run('A25')).written).toBe(0);
+    expect(requests.length).toBe(n);
+    // 31 days after publishing the category is open again, although A26's weekly recheck keeps updated_at fresh.
+    await db.query(`UPDATE articles SET published_at=now() - interval '31 days', updated_at=now()`);
+    reply = msg(`# Choosing a kettle again\n\n${words(420)}`);
+    expect((await run('A25')).written).toBe(1);
+    await db.query(`DELETE FROM articles WHERE title='Choosing a kettle again'`);
+    await db.query(`UPDATE articles SET published_at=now()`);
+  });
+
+  it('A25 answers an open Search Console query first, with products that match it, and marks the query used (24 Dec)', async () => {
+    const cat = (await db.query(`SELECT id FROM categories WHERE id NOT IN (SELECT category_id FROM products WHERE category_id IS NOT NULL) ORDER BY slug LIMIT 1`)).rows[0].id;
+    for (const s of ['steel bottle 1', 'steel bottle 2', 'steel bottle 3', 'plastic cup 1']) {
+      const p = (await db.query(`INSERT INTO products (slug, title, product_type, status, category_id) VALUES ($1,$2,'physical','active',$3) RETURNING id`, [s.replace(/ /g, '-'), s, cat])).rows[0].id;
+      await db.query(`INSERT INTO offers (product_id, model, country_code, currency_code, price, status, source_merchant, source_product_id) VALUES ($1,'affiliate','US','USD',20,'active','Shop',$2)`, [p, s]);
+    }
+    await db.query(`INSERT INTO search_queries (query, clicks, impressions, ctr, position, period_start, period_end, opportunity, opportunity_score)
+      VALUES ('best steel bottle', 0, 90, 0, 12, current_date - 28, current_date - 1, 'page_two', 18), ('unrelated thing', 0, 500, 0, 12, current_date - 28, current_date - 1, 'page_two', 99)`);
+    requests.length = 0;
+    reply = msg(`# Steel bottles\n\n${words(420)}`);
+    const r = await run('A25');
+    expect(r).toMatchObject({ written: 1, topic: 'best steel bottle', topicFrom: 'search_console' });
+    expect(requests[0].messages[0].content).toContain('Readers searched for "best steel bottle"');
+    expect(requests[0].messages[0].content.indexOf('steel bottle')).toBeLessThan(requests[0].messages[0].content.indexOf('plastic cup'));
+    expect((await db.query(`SELECT persistent_state->'usedQueries' u FROM agent_definitions WHERE code='A25'`)).rows[0].u).toHaveProperty('best steel bottle');
+  });
+
   it('A20 keeps only suppliers whose site appeared in the search results, saves them as prospects with evidence and tells the owner', async () => {
     reply = msg('```json\n{"items":[{"name":"RealSupplier","url":"https://www.realsupplier.com/api","kind":"wholesaler","country":"us","api":"https://realsupplier.com/docs","commission":"n/a","what":"Wholesale with API","howToJoin":"Sign up form"},{"name":"Made Up","url":"https://invented.example","what":"x","howToJoin":"z"}]}\n```',
       { searches: 3, content: [{ type: 'web_search_tool_result', content: [{ type: 'web_search_result', url: 'https://realsupplier.com/', title: 'RealSupplier' }] }] });
@@ -84,5 +114,22 @@ describe('AI agents', () => {
   it('parses JSON wrapped in text', () => {
     expect(parseJsonFromText<{ a: number }>('Here:\n```json\n{"a":1}\n```')).toEqual({ a: 1 });
     expect(parseJsonFromText('no json')).toBeNull();
+  });
+
+  it("A20 in 'fallback' (default, owner 22 Dec: free first, USD 2 a day in all) pays only for countries with no free company source; 'off' never pays", async () => {
+    const runWith = (e: Record<string, string>) => processJob(db, { ...env, ...e }, { id: `ai-${Math.random()}`, data: { agentCode: 'A20', trigger: 'manual' }, attemptsMade: 0, opts: { attempts: 1 } } as never) as Promise<any>;
+    const before = requests.length;
+    await db.query(`DELETE FROM system_settings WHERE key='demand_focus'`); // the country fallback, not the demand-topic day
+    await db.query(`UPDATE country_agents SET free_source = 'wikidata'`);
+    expect(await runWith({ PAID_AI_SEARCH: '' })).toMatchObject({ paidSearch: 'fallback', free: { countries: expect.any(Number) } });
+    expect(requests.length).toBe(before);
+    await db.query(`UPDATE country_agents SET free_source = 'none' WHERE country_code IN ('TV','NR')`);
+    expect(await runWith({ PAID_AI_SEARCH: 'off' })).toMatchObject({ paidSearch: 'off' });
+    expect(requests.length).toBe(before);
+    reply = msg('{"items":[]}', { searches: 1 });
+    await runWith({ PAID_AI_SEARCH: '' });
+    expect(requests.length).toBe(before + 1);
+    expect(requests.at(-1).messages[0].content).toMatch(/Tuvalu/);
+    expect(requests.at(-1).messages[0].content).toMatch(/Nauru/);
   });
 });

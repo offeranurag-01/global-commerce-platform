@@ -135,7 +135,7 @@ Update the mark **only** when the evidence column can point at a test or file.
 | ID | Requirement | Status |
 |---|---|---|
 | S7.1 | Research 21 supplier candidates (CJdropshipping … direct brands) | ☐ seeded as candidates |
-| S7.2 | Verify each supplier before activation | ◐ CJdropshipping, Printful, Printify: API self-test live-verified 14 Dec (sign-in + read; 0 products yet); ordering_verified stays false |
+| S7.2 | Verify each supplier before activation | ◐ CJdropshipping, Printful, Printify: API self-test live-verified 14 Dec (sign-in + read; 0 products yet); ordering_verified stays false; 24 Dec: an empty CJ list never marks offers stale (suppliers.int.test.ts) |
 | S7.3 | Supplier score from 15 factors (cost, delivery cost, reliability, quality, reviews, replacement, refund, API, inventory accuracy, packaging, coverage, tracking, eligibility, compliance, profit) — configurable weights | ☐ |
 | S7.4 | Prefer local fulfilment in customer's country | ☐ |
 | S7.5 | Auto-identify backup suppliers | ☐ |
@@ -162,7 +162,7 @@ Update the mark **only** when the evidence column can point at a test or file.
 | S9.2 | Weights configurable | ☑ weights passed per call; profile table |
 | S9.3 | Separate profiles: affiliate, software, digital, physical | ☑ 4 profiles each sum to 100 (test) |
 | S9.4 | Publish threshold 70 (configurable); below stays in research | ☑ business_targets.publish_threshold |
-| S9.5 | Legal/licence/safety checks override scores | ☑ compliance override test |
+| S9.5 | Legal/licence/safety checks override scores | ☑ compliance override test; 25 Dec: live titles re-screened when the keyword list changes (`growth-marketing.int.test.ts`) |
 | S9.6 | Commission is not primary criterion for customer rankings; rankings = relevance, quality, value, availability, preference | ☑ customerRank has no commission input (test) |
 
 ## S10 — Pricing and margin management
@@ -283,7 +283,7 @@ Each tool must be functional, create genuine value, and recommend real catalogue
 | S16.2 | Unique URLs, canonicals, Product + Offer structured data, breadcrumbs, Organisation, Article, accurate availability | ◐ canonicals on all public pages; Product+Offer, BreadcrumbList, Organization, WebSite, Article+FAQPage (guides), WebApplication (tools); test `apps/web/test/seo.test.ts` (14 Dec) |
 | S16.3 | Automated sitemaps + sitemap index, robots.txt, pagination, controlled filter indexing | ☐ |
 | S16.4 | Regional SEO, localisation, dynamic metadata, optimised images, SSR | ☐ |
-| S16.5 | Do not index thin/duplicate/unavailable/low-value pages (`indexable` computed flag) | ☐ |
+| S16.5 | Do not index thin/duplicate/unavailable/low-value pages (`indexable` computed flag) | ◐ 25 Dec: duplicate guides archived and redirected (0109), one title per own-product page; `content.int.test.ts`, `directory.int.test.ts` |
 | S16.6 | Original content types: comparisons, alternatives, cost calcs, buying guides, compatibility, analyses, data insights, FAQs, differences | ◐ 6 evidence-based buying guides at /guides with FAQs, linked to the live calculators (14 Dec) |
 | S16.7 | Never claim hands-on testing; no spam, doorways, fake reviews, artificial backlinks, copied descriptions | ☐ content verification agent 26 |
 | S16.8 | Monthly objectives: 30 comparisons, 20 guides, 20 alternatives, 10 analyses, 10 educational, 3+ tools; adjust by quality | ☐ configurable |
@@ -296,7 +296,7 @@ Each tool must be functional, create genuine value, and recommend real catalogue
 | S17.1 | Agents for Facebook, Instagram, YouTube, Pinterest, LinkedIn, X, short-video, email, web push, community, creators, referrals, content, search | ◐ A30 drafts, A33 FB/IG, A34 Pinterest, A36 email, A39 Meta ads built and tested with stand-ins (0.7.0); live needs owner tokens (OWNER_ACTIONS 6a). YouTube, LinkedIn, X, video not yet |
 | S17.2 | Authorised business accounts + official APIs only | ⏳ per-platform accounts |
 | S17.3 | 13 content types (demos, comparisons, educational videos, tips, alternatives, AI comparisons, digital demos, daily deals, weekly recs, benefit stories, infographics, guides) | ☐ |
-| S17.4 | Daily caps: Shorts 2, Reels 2, FB 2, Pins 5, LinkedIn 1, X 2 (max, adjustable) | ◐ one cap per platform, SOCIAL_DAILY_POST_CAP (default 3) |
+| S17.4 | Daily caps: Shorts 2, Reels 2, FB 2, Pins 5, LinkedIn 1, X 2 (max, adjustable) | ◐ one cap per platform, SOCIAL_DAILY_POST_CAP (default 6 on Facebook and Instagram since the owner's 24 Dec request for two reels a day, 10 on Pinterest) |
 | S17.5 | Original content, authorised assets, clear affiliate disclosure | ✓ posts built from catalogue data; affiliate posts carry the disclosure (tested) |
 | S17.6 | No fake accounts, bought followers, artificial engagement, mass messaging, prohibited automation | ✓ official APIs only, owner approval per post |
 | S17.7 | Consent where required; auto-honour unsubscribes | ✓ double opt-in newsletter, one-click unsubscribe, List-Unsubscribe header (tested) |
@@ -307,6 +307,7 @@ Each tool must be functional, create genuine value, and recommend real catalogue
 | ID | Requirement | Status |
 |---|---|---|
 | S18.1 | Accounts, guest browsing, wishlists, saved comparisons, price alerts, back-in-stock, new product alerts, personalised recs, weekly summaries, renewal reminders, favourite brands/categories, deal notifications, referrals, premium features, history, preference management | ◐ guest browsing, price-drop and back-in-stock alerts (double opt-in email, one-click stop; SMTP + SPF/DKIM/DMARC verified live 13 Dec), renewal reminders (.ics); **buyer accounts (17 Dec): sign-up with profile, password + email-code login, forgot password, dashboard with orders, addresses, alerts, vouchers, account deletion (apps/api/test/account.int.test.ts, 19 tests)**; wishlists, weekly summaries pending |
+| S18.1a | Own affiliate programme (owner 24 Dec 2026): links to items we sell; rates shown only to people who joined (owner, same day), never on public pages; owner-approved payouts | ◐ built and tested (24 Dec: also sign-up/sign-in as affiliate, own panel, Admin payments list; affiliate.int.test.ts 15/15, account tests 20/20) (affiliate.int.test.ts); panel and Admin track first link, post, real visitor and sale separately, affiliate.int.test.ts 16/16 and a local browser run; no real sale yet |
 | S18.2 | Free membership programme; earn features via genuine referrals | ☐ |
 | S18.3 | No incentivising affiliate clicks/purchases against merchant rules | ☐ |
 | S18.4 | Browser extension architecture: user-initiated compare, alternatives, alerts, history, eligible coupons, wishlist sync | ☐ |
@@ -636,6 +637,7 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 - [x] D19d GMV in daily report (paid shop + paid RFQ orders net of refunds, never revenue) + high-ticket B2B buyer targeting — 0.9.13, apps/worker/test/procurement.int.test.ts
 - [x] D19e GMV strategy: buyer/partner targeting, pilot email, category supplier discovery, GMV evidence (PO/invoice/supplier confirmation) — 0.9.14, apps/worker/test/buyer-outreach.int.test.ts, apps/api/test/supplier.int.test.ts
 - [x] D19f RFQ first answer within 20 min (indicative, labelled unverified) + buyer email ramp 75 +5/day to 400 with deliverability hold — 0.9.15, apps/worker/test/rfq-first-answer.int.test.ts, apps/worker/test/buyer-outreach.int.test.ts
+- [x] D19f2 Request units, first answer needs most product words to fit, business confirmation text — 25 Dec, apps/api/test/divisions.int.test.ts, apps/worker/test/rfq-first-answer.int.test.ts, packages/core/test/request-units.test.ts
 - [x] D19g Free company finder (Wikidata + own-site crawler, robots.txt, role emails, MX, no-harvest notices, no EU), 250/250/250 mailbox split, supplier input sourcing — 0.9.16, apps/worker/test/company-crawler.int.test.ts, apps/worker/test/outreach.int.test.ts
 - [x] D19h Supplier terms version 2027-01-01 (RFQ 1.5%, Business 2%, India desk 3%, savings 15%, floor 1.5%; suppliers keep their accepted version) — 0.9.17, packages/core/test/supplier-terms.test.ts, apps/api/test/supplier.int.test.ts
 - [x] D19i Buyer email campaigns for daily tactics (tagged sends, per-campaign replies/opt-outs/RFQs, admin setter) — 0.9.18, apps/worker/test/buyer-outreach.int.test.ts, apps/api/test/supplier.int.test.ts
@@ -654,6 +656,40 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 - [x] D21c Supplier terms 2026-12-21: no % in contract, fees agreed per project/deal; verify without fee; limits 0.5-10% — 0.12.15, migration 0065, packages/core/test/supplier-terms.test.ts, apps/api/test/supplier.int.test.ts
 - [x] D21d Crawler companies → emails: A37 never budget-paused (AI share per call), crawl every run in parallel, SAM buyers (role=buyer), Wikidata timeout — 0.12.16, apps/worker/test/buyer-outreach.int.test.ts, apps/worker/test/company-crawler.int.test.ts
 - [x] D21e No fixed products/services: demand topics drive A37 buyer search + A20 supplier search; any-industry crawler sources — 0.12.17, apps/worker/test/buyer-outreach.int.test.ts, apps/worker/test/company-crawler.int.test.ts
+- [x] D21f Contact discovery: crawler follows own-site contact/procurement links; daily contact-pipeline numbers with STARVED flag — 0.12.18, apps/worker/test/company-crawler.int.test.ts, apps/worker/test/procurement.int.test.ts
+- [x] D21g Sales and import consultant programme: sign-up + code, RFQ ref linking, plain requirement without RFQ, share agreed per deal (no %), admin verify, partner outreach invite; payouts manual (founder) — 0.12.19, migration 0066, apps/api/test/consultant.int.test.ts, packages/core/test/consultants.test.ts, apps/worker/test/buyer-outreach.int.test.ts
+- [x] D21h Sign-up "registering as" dropdown (customer/business/supplier/consultant) with next step per kind — 0.12.20, migration 0067, apps/api/test/account.int.test.ts
+- [x] D21i Every trade and item: A37/A20 rotate over all trade sectors (TRADE_SECTORS), generic emails, report search breadth — 0.12.21, apps/worker/test/buyer-outreach.int.test.ts
+- [x] D21m-b A18 reads delivery-failure reports and suppresses bounced outreach addresses — 0.12.26, apps/worker/test/idle.int.test.ts
+- [x] D21q Testing stream for Matestlab, 100/day inside the buyer cap, by industry, campaign 'testing' — 0.12.29, apps/worker/test/testing-stream.int.test.ts
+- [x] D21r Every traded product: 70 sectors vs HS 1-97 + services, sector rotation fixes (buyer + A20 India) — 0.12.30, packages/core/test/trade-sectors.test.ts
+- [x] D21s Supplier search on genuine buyer replies (max 10/day, AI reserve inside cap), A20 sweeps responding sectors first — 0.12.31, apps/worker/test/reply-supplier-search.int.test.ts
+- [x] D21t Outreach volume: mail limit 1,000, no lost prospects on limit, send first every 15 min, MX check, award AI reserve — 0.12.32, apps/worker/test/outreach-volume.int.test.ts
+- [x] D21u Worldwide company search: Wikidata skips US, page per country, back-off; safe URI decode — 0.12.33, apps/worker/test/wikidata-worldwide.int.test.ts
+- [x] D21v MATEST test groups on partner page and testing emails; any manufacturer — 0.12.34, apps/worker/test/testing-stream.int.test.ts
+- [x] D21w One search scope (all emailable countries, all trades except excluded) + report item 13 spread warning — 0.12.35, apps/worker/test/search-scope.int.test.ts
+- [x] D21z Free business pages (/companies, consent, verified only, no private contact data) and a first buyer-match email to every new supplier; owner verify alert — 0.12.38, migration 0082, apps/api/test/business-pages.int.test.ts, apps/worker/test/supplier-welcome.int.test.ts
+- [x] D22a Buyer leads by proof of need (asked now / won a contract / general; product, quantity, source link, date), first emails split 50/50 proven vs general with shortfall to general, Admin + report item 14 (owner 23 Dec 04:44-04:45 UTC). Evidence: worker test buyer-need-split. 'Asked' feed: next PR.
+- [x] D22b No quote-by-time promise in outreach: 24-48 hours first results, quotes as suppliers reply (coordinator 23 Dec 05:05 UTC). Evidence: worker buyer-outreach/contract-awards, api consultant tests.
+- [x] D22c Contract winners found free via own-site check (name + award postcode); no country over 25% of a day's first buyer emails (live check 23 Dec: 0/247 winners, 85% US). Evidence: worker award-sites-country-spread.
+- [x] D22f Sales agents per country: Admin import of hand-found agents (own-site email, country rules, duplicate/opt-out skip), stop-reply suppression, country-specific partner email (needs or open tenders, no names, no %), free finder files forwarders/agents/trading houses as partners — evidence: apps/api/test/supplier.int.test.ts 'sales agents per country', apps/worker/test/buyer-outreach.int.test.ts (partner country email, partnerCountryNeeds), company-crawler.int.test.ts (partner role). Live: not yet deployed.
+- [x] D22g Supplier emails lead with real buyer demand in their trade (requests vs buying signs worded differently, no buyer names, tender notice linked); matched suppliers first; /supplier open-request count (requests only). Evidence: TEST_RESULTS 23 Dec D22g.
+- [x] D22h New-supplier welcome email: "buyer requests" only when real; public-source companies labelled as such; whole-word matching without broad words. Evidence: TEST_RESULTS 23 Dec D22h.
+- [x] D22i Buyer email audit fixes before follow-ups (testing to makers only, arms names, local-service tenders, follow-up hold). Evidence: TEST_RESULTS.md 23 Dec D22i.
+- [x] D22j Holiday sending calendar (US from 2 Jan with slow restart; others skip public holidays only). Evidence: TEST_RESULTS.md 23 Dec D22j.
+- [x] D22k Proven leads first, general bounce guard (3% halve / 5% pause), quick opt-outs apart, held countries crawled last. Evidence: TEST_RESULTS.md 24 Dec D22k (tests; live not yet verified).
+- [x] D22l Stricter free address checks, "not monitored" auto-reply, food/own-trade general pitch, provable sender facts, demand_focus weighting GCC/KE/BD/IN. Evidence: TEST_RESULTS.md 24 Dec D22l (tests; live not yet verified). Named human sender: D22m.
+- [x] D22m Named sender (Anurag Srivastava, public phone) in automatic buyer and supplier email signatures; no job title. Evidence: TEST_RESULTS.md 24 Dec D22m (tests; live not yet verified).
+- [x] D22d Posted buyer requirements: open tenders (UK Contracts Finder + 26 open-licence OCP registry publications) become "asked now" leads with an honest tender email. Evidence: worker open-tenders (4 tests); registry live counts pending deploy.
+- [x] D21y Free sources first: PAID_AI_SEARCH fallback/off/on, routine paid search off, free contact and winner lookups, buyer replies matched to collected companies, paid only as fallback — 0.12.37, apps/worker/test/reply-supplier-search.int.test.ts, contract-awards.int.test.ts, ai.int.test.ts
+- [x] D21x Country agents: free Wikidata search of every country daily, A20 5 countries per search, Admin by country — 0.12.36, migration 0081, apps/worker/test/wikidata-worldwide.int.test.ts
+- [x] D21p Contract-award winners (UK CF, World Bank, AusTender) as buyers, emailed first about their contract, campaign 'award' — 0.12.28, apps/worker/test/contract-awards.int.test.ts
+- [x] D21o Outreach worldwide except Pakistan, sanctioned, EU/EEA+CH (lawyer) and opt-in-law markets; countries take turns — 0.12.27, packages/core/test/outreach-countries.test.ts, apps/worker/test/outreach.int.test.ts
+- [x] D21n "Are you overpaying?" one-quote check with real-offer savings only and one-click RFQ — 0.12.25, apps/api/test/divisions.int.test.ts
+- [x] D21m A37 crawl-only runs at :05/:35/:50 (migration 0072), NAICS industry words in emails/report, bounce reports suppress addresses — 0.12.25, test/naics.test.ts, outreach.int.test.ts
+- [x] D21l Personalised outreach: buyer emails name what the company buys or does; supplier subjects name their products; A/B invoice offer with per-variant results; demand-first email to RFQ-matched sellers — 0.12.24, buyer-outreach.int.test.ts, outreach.int.test.ts
+- [x] D21k Consultants/partners contacted daily: partner search every 4th hour, up to 150 partner first emails/day ahead of buyers — 0.12.23, apps/worker/test/buyer-outreach.int.test.ts
+- [x] D21j Max outreach: 600/day buyers, 200/day suppliers every day, reserve 200, holds kept; discovery uncapped with 1,000/day floor in report; buyers-as-sellers matched only on a confirmed RFQ — 0.12.22, migration 0068, apps/worker/test/outreach.int.test.ts, buyer-outreach.int.test.ts, procurement.int.test.ts
 - [x] D20 Admin → Directory: per-division counts, lists of suppliers/customers/businesses/leads with search, filters, details, audited CSV export — 0.12.5, apps/api/test/directory.int.test.ts
 - [ ] D19b Paid plans via PayPal subscriptions (awaiting founder OK per plan)
 - [x] D16d RFQ alerts to verified suppliers (daily digest, opt-out) — 0.9.10, apps/worker/test/rfq-alerts.int.test.ts
@@ -684,6 +720,13 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 - [x] R8 Two-column checkout with persistent summary — audit checkout journey (PayPal test double)
 - [x] R9 Founder approval of the merge after before/after review (PR 20 merged 17 Dec)
 - [x] R10 Categorisation rules v2 + one-off re-check of existing products — packages/core/test/category-rules.test.ts, apps/worker/test/categorisation.int.test.ts
+
+## 75 permanent campaigns (owner, 24 Dec 2026)
+- [x] C75.1 Exactly 75 permanent records with agent, status, next date and dependency — apps/worker/test/campaigns.int.test.ts
+- [x] C75.2 Results counted from link tags and email logs only — same test
+- [x] C75.3 Daily audit (A01) and GLOBAL CAMPAIGN PERFORMANCE in the A60 email — same test
+- [ ] C75.4 Checked on the live site after deploy
+- [ ] C75.5 File and photo upload on the quote form (campaigns 19, 49, 50)
 
 ## Spec observations (found while reading)
 

@@ -2,6 +2,7 @@ import nodemailer from 'nodemailer';
 import { promises as dns } from 'node:dns';
 import type pg from 'pg';
 import { emailHtml, emailPlainText } from './email-html.js';
+import { coldEmailBlockedByDomain } from '@gacp/core';
 
 /**
  * Outgoing email through the owner's SMTP mailbox (Hostinger by default).
@@ -14,13 +15,13 @@ export function smtpConfig(env: Record<string, string | undefined>): SmtpConfig 
   const port = Number(env.SMTP_PORT ?? 465);
   return {
     host: env.SMTP_HOST ?? 'smtp.hostinger.com', port, secure: port === 465, user: env.SMTP_USER, pass: env.SMTP_PASSWORD,
-    from: env.MAIL_FROM ?? `${env.BRAND_NAME ?? 'BuySense'} <${env.SMTP_USER}>`, dailyLimit: Number(env.MAIL_DAILY_LIMIT ?? 300),
+    from: env.MAIL_FROM ?? `${env.BRAND_NAME ?? 'BuySense'} <${env.SMTP_USER}>`, dailyLimit: Number(env.MAIL_DAILY_LIMIT ?? 1000), // Hostinger Business Starter: 1,000 a day per mailbox, rolling 24 h (22 Dec: 300 throttled outreach)
   };
 }
 
-export type MailKind = 'selftest' | 'alert_confirm' | 'price_alert' | 'support_reply' | 'owner_report' | 'order_confirmation' | 'order_shipped' | 'order_update' | 'newsletter_confirm' | 'marketing' | 'referral' | 'account_code' | 'account_notice' | 'request_confirm' | 'request_match' | 'business_quote' | 'supplier_outreach' | 'supplier_notice' | 'rfq_quote' | 'buyer_outreach' | 'rfq_first_answer' | 'owner_message';
+export type MailKind = 'selftest' | 'alert_confirm' | 'price_alert' | 'support_reply' | 'owner_report' | 'order_confirmation' | 'order_shipped' | 'order_update' | 'newsletter_confirm' | 'marketing' | 'referral' | 'account_code' | 'account_notice' | 'request_confirm' | 'request_match' | 'business_quote' | 'supplier_outreach' | 'supplier_notice' | 'rfq_quote' | 'buyer_outreach' | 'rfq_first_answer' | 'owner_message' | 'consultant_notice' | 'owner_alert' | 'affiliate_notice';
 export interface MailInput { kind: MailKind; to: string; subject: string; text: string; replyTo?: string; relatedId?: string; listUnsubscribe?: string; cc?: string[]; plainOnly?: boolean }
-export type MailResult = { status: 'sent'; messageId: string } | { status: 'failed' | 'skipped'; error: string };
+export type MailResult = { status: 'sent'; messageId: string } | { status: 'failed' | 'skipped' | 'blocked'; error: string };
 
 type Transport = { sendMail(m: Record<string, unknown>): Promise<{ messageId: string }>; verify(): Promise<unknown> };
 let transportFactory: (c: SmtpConfig) => Transport = (c) =>
@@ -36,11 +37,19 @@ export function mailBodies(m: Pick<MailInput, 'text' | 'subject' | 'plainOnly'>)
 
 const oneLine = (s: string) => s.replace(/[\r\n]+/g, ' ').slice(0, 200);
 
+const COLD_KINDS = new Set(['buyer_outreach', 'supplier_outreach']);
+
 export async function sendMail(db: pg.Pool, env: Record<string, string | undefined>, m: MailInput): Promise<MailResult> {
   const c = smtpConfig(env);
   const log = async (status: string, id: string | null, error: string | null) =>
     db.query(`INSERT INTO email_log (kind, to_email, subject, status, provider_message_id, error, related_id) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
       [m.kind, m.to, oneLine(m.subject), status, id, error, m.relatedId ?? null]);
+  // 23 Dec: cold outreach never goes to a country-code domain we may not email (.de, .fr, .eu, .ch, .pk…), whatever
+  // country the prospect was saved with. One check here covers every agent that sends cold email.
+  if (COLD_KINDS.has(m.kind)) {
+    const blocked = coldEmailBlockedByDomain(m.to);
+    if (blocked) { await log('skipped', null, blocked); return { status: 'blocked', error: blocked }; }
+  }
   if (!c) { await log('skipped', null, 'SMTP not configured'); return { status: 'skipped', error: 'SMTP not configured' }; }
   const today = Number((await db.query(`SELECT count(*) n FROM email_log WHERE status='sent' AND sent_at > now() - interval '24 hours'`)).rows[0].n);
   if (today >= c.dailyLimit) { await log('skipped', null, 'daily send limit reached'); return { status: 'skipped', error: 'daily send limit reached' }; }
@@ -48,7 +57,9 @@ export async function sendMail(db: pg.Pool, env: Record<string, string | undefin
     const headers: Record<string, string> = {};
     if (m.listUnsubscribe) { headers['List-Unsubscribe'] = `<${m.listUnsubscribe}>`; headers['List-Unsubscribe-Post'] = 'List-Unsubscribe=One-Click'; }
     const r = await transportFactory(c).sendMail({ from: c.from, to: m.to, ...(m.cc?.length ? { cc: m.cc } : {}), replyTo: m.replyTo, subject: oneLine(m.subject), ...mailBodies(m), headers });
-    await log('sent', r.messageId ?? null, null);
+    // 25 Dec: the email has gone. A failure to record it (e.g. a database timeout) must never be reported as a failed send,
+    // or the caller would try again and send it twice. One more try, then the caller's own record is all there is.
+    await log('sent', r.messageId ?? null, null).catch(() => log('sent', r.messageId ?? null, null)).catch((e) => console.error('[mail] sent but not recorded in email_log', m.kind, String((e as Error)?.message ?? e).slice(0, 200)));
     return { status: 'sent', messageId: r.messageId };
   } catch (e) {
     const msg = String((e as Error).message ?? e).replace(c.pass, '***').slice(0, 300);

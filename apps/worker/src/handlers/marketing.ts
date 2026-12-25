@@ -13,9 +13,22 @@ import {
 } from '@gacp/db';
 import { allowedAdSpend, screenProduct, selectPaymentProvider } from '@gacp/core';
 import type { AgentContext, AgentHandler } from '../context.js';
-import { readSignals } from './signals.js';
+import { readSignals, marketOfTheDay } from './signals.js';
+import { demandTopics } from './demand-topics.js';
+export { marketOfTheDay } from './signals.js';
 
 const site = (ctx: AgentContext) => (ctx.env.SITE_URL ?? 'https://buysense.online').replace(/\/$/, '');
+/**
+ * Instagram captions can't hold clickable links, so the post's link is shown as text. 24 Dec 2026 (traffic thread): it used to
+ * show only the home page, which dropped the campaign tag (utm_campaign), so campaign visits could not be counted. Now the
+ * caption shows the post's own page and tags, without "https://", and falls back to the home page for links elsewhere.
+ */
+export function instagramLinkText(link: string | undefined, home: string): string {
+  if (!link) return home.replace(/^https?:\/\//, '');
+  try { const u = new URL(link); const h = new URL(home);
+    if (u.hostname !== h.hostname) return home.replace(/^https?:\/\//, '');
+    return `${u.hostname}${u.pathname === '/' ? '' : u.pathname}${u.search}`; } catch { return home.replace(/^https?:\/\//, ''); }
+}
 const day = (d: Date) => d.toISOString().slice(0, 10);
 /**
  * Meta blocks API access when Facebook puts the developer account through a checkpoint ("Account confirmation needed",
@@ -31,14 +44,21 @@ async function metaBlocked(ctx: AgentContext, msg: string) {
     recommendedResponse: 'On your laptop open developers.facebook.com (and facebook.com) with the account that owns the BuySense apps and complete "Account confirmation needed". The agents retry every hour and resume by themselves; running ads keep their own daily budget meanwhile.',
     dedupeKey: `meta-blocked:${day(ctx.now)}` });
 }
-async function metaOk(ctx: AgentContext) { await ctx.db.query(`DELETE FROM system_settings WHERE key='meta_blocked'`); }
+async function metaOk(ctx: AgentContext) {
+  await ctx.db.query(`DELETE FROM system_settings WHERE key='meta_blocked'`);
+  // 24 Dec (23 Dec report still showed "Meta API blocked" as urgent after posting worked again): a successful Meta call closes
+  // the open "blocked" owner actions too, not only the setting.
+  await ctx.db.query(`UPDATE owner_actions SET status='done', resolved_at=now() WHERE dedupe_key LIKE 'meta-blocked:%' AND status IN ('open','in_progress')`);
+}
 const utm = (url: string, source: string, medium: string, campaign: string) => `${url}?utm_source=${source}&utm_medium=${medium}&utm_campaign=${campaign}`;
 const money = (n: number, cur: string) => `${cur} ${n.toFixed(2)}`;
 const DISCLOSURE = 'Affiliate link: BuySense may earn a commission at no extra cost to you. #ad';
 
 /** Products worth promoting: featured first (A61), in stock, with an image; nothing promoted in the last 30 days. */
 async function promotable(ctx: AgentContext, limit: number, country?: string) {
-  return (await ctx.db.query(`SELECT p.id, p.slug, p.title, p.deal_pct::float deal,
+  // Owner 21 Dec: promotion covers every trade and category, never the same 2-3 items. Candidates are spread one per
+  // category, categories posted least in the last 7 days first; the usual ranking decides within a category.
+  const rows = (await ctx.db.query(`SELECT p.id, p.slug, p.title, p.deal_pct::float deal, p.category_id,
         (SELECT url FROM product_images i WHERE i.product_id=p.id ORDER BY sort_order LIMIT 1) image,
         o.price::float price, o.currency_code cur, o.model, o.country_code, o.delivery_info, coalesce(m.name, o.source_merchant) merchant,
         (coalesce(p.compliance->>'legal','true') = 'true' AND coalesce(p.compliance->>'safety','true') = 'true') legal_ok
@@ -56,8 +76,24 @@ async function promotable(ctx: AgentContext, limit: number, country?: string) {
         AND NOT EXISTS (SELECT 1 FROM campaigns c WHERE c.payload->>'productId' = p.id::text AND c.created_at > now() - interval '30 days')
       -- Own products (we sell and ship them) first once shoppers can pay for real (traffic thread 16 Dec, $5k push); then hot categories.
       ORDER BY ($4 AND o.model IN ('dropship','print_on_demand')) DESC,
-        ($4 AND o.model IN ('dropship','print_on_demand') AND o.currency_code='USD' AND o.price <= 25) DESC, (p.category_id = ANY($3::uuid[])) DESC, p.featured_rank NULLS LAST, p.deal_pct DESC NULLS LAST, p.published_at DESC NULLS LAST LIMIT $1`, [limit, country ?? null, (await readSignals(ctx.db)).hotCategoryIds,
+        ($4 AND o.model IN ('dropship','print_on_demand') AND o.currency_code='USD' AND o.price <= 25) DESC, (p.category_id = ANY($3::uuid[])) DESC, p.featured_rank NULLS LAST, p.deal_pct DESC NULLS LAST, p.published_at DESC NULLS LAST LIMIT $1`, [Math.max(limit * 10, 40), country ?? null, (await readSignals(ctx.db)).hotCategoryIds,
         selectPaymentProvider((country ?? ctx.env.DEFAULT_MARKET ?? 'US').toUpperCase(), ctx.flags, ctx.env).mode === 'live'])).rows;
+  const recent = new Map<string, number>((await ctx.db.query(`SELECT p.category_id::text c, count(*)::int n FROM social_posts s JOIN products p ON p.id=s.product_id
+      WHERE s.created_at > now() - interval '7 days' AND p.category_id IS NOT NULL GROUP BY 1`)).rows.map((r) => [r.c, r.n]));
+  return spreadByCategory(rows, recent, limit);
+}
+/** One item per category in turn (least-posted categories first), keeping each category's own order. Exported for tests. */
+export function spreadByCategory<T extends { category_id?: string | null }>(rows: T[], recentPosts: Map<string, number>, limit: number): T[] {
+  const groups = new Map<string, T[]>();
+  rows.forEach((r) => { const k = String(r.category_id ?? 'none'); (groups.get(k) ?? groups.set(k, []).get(k)!).push(r); });
+  const order = [...groups.keys()].map((k, i) => ({ k, i, n: recentPosts.get(k) ?? 0 })).sort((a, b) => a.n - b.n || a.i - b.i).map((x) => x.k);
+  const out: T[] = [];
+  for (let round = 0; out.length < limit; round++) {
+    let added = false;
+    for (const k of order) { const r = groups.get(k)![round]; if (r) { out.push(r); added = true; if (out.length >= limit) break; } }
+    if (!added) break;
+  }
+  return out;
 }
 /**
  * Christmas push (15 Dec 2026, goal: first US sale). Until CHRISTMAS_PROMO_UNTIL (default 23 Dec, 'off' disables),
@@ -69,7 +105,19 @@ export const XMAS_COLLECTIONS = [
   { slug: 'gifts-under-50', title: 'Christmas gifts under $50', max: 50 },
   { slug: 'stocking-stuffers-under-25', title: 'Stocking stuffers under $25', max: 25 },
 ];
+/**
+ * Owner 23 Dec 2026 9:53 AM IST ("Let's stop those posts"): no Christmas or New Year posts. Seasonal copy, the Christmas
+ * push, the New Year ad focus and /christmas + /new-year page posts run only when SEASONAL_POSTS=on.
+ */
+export function seasonalPosts(ctx: AgentContext): boolean { return (ctx.env.SEASONAL_POSTS ?? 'off').toLowerCase() === 'on'; }
+/**
+ * Owner 23 Dec 2026 9:53 AM IST: "Instead post about our business tools / And also that we can find buyers or sellers within
+ * 24-48 hours". Automatic product posts (and product buying-guide posts) are paused; A30 posts business pages instead, up to
+ * SOCIAL_DAILY_PRODUCTS a day. SOCIAL_PRODUCT_POSTS=on brings product posts back.
+ */
+export function productPosts(ctx: AgentContext): boolean { return (ctx.env.SOCIAL_PRODUCT_POSTS ?? 'off').toLowerCase() === 'on'; }
 export function christmasPromo(ctx: AgentContext): boolean {
+  if (!seasonalPosts(ctx)) return false;
   const until = ctx.env.CHRISTMAS_PROMO_UNTIL ?? '2026-12-23T00:00:00Z';
   if (until === 'off') return false;
   const d = new Date(until); return !Number.isNaN(d.getTime()) && ctx.now < d;
@@ -100,12 +148,17 @@ async function christmasPicks(ctx: AgentContext, limit: number, maxPrice = 50, s
  */
 /** Business pages A30 rotates through (owner's divisions plan, 17 Dec). Copy states only what the pages offer. */
 const B2B_PAGES = [
+  // Owner 23 Dec: "we can find buyers or sellers within 24-48 hours". Buyers only for now; every request reaches the owner at once via A18.
+  { path: '/rfq/new', everyHours: 46, campaign: 'a30-b2b-find', image: '/ads/buyer-1080.png', title: 'Need a supplier? Results within 24-48 hours',
+    text: 'Looking for a supplier for anything: raw materials, machinery, parts, packaging, consumer goods, software or services?\nPost your requirement free. We start searching suppliers worldwide right away and send you what we have found within 24-48 hours. You decide; no obligation.' },
+  // Sellers get no time promise until the divisions thread's 48-hour seller reply is live (coordinator 23 Dec).
+  { path: '/supplier', everyHours: 46, campaign: 'a30-b2b-supplier', image: '/ads/supplier-1080.png', title: 'Sell to business buyers worldwide',
+    text: 'Manufacturers, exporters, wholesalers and service providers anywhere in the world: register free and tell us what you sell.\nWhen a buyer request matches, we send it to you. No listing fee; any fee is agreed with you in writing before a deal.' },
   { path: '/rfq/analyse', everyHours: 70, campaign: 'a30-rfq', image: '/og-image-1200x630.png', title: 'Compare supplier quotes for free',
     text: 'Buying for your business? Paste 2-5 supplier quotes and see the total-cost maths (unit price, shipping, duties, fees) and the best offer.\nFree, and your quotes are not stored.' },
-  { path: '/supplier', everyHours: 94, campaign: 'a30-b2b-supplier', image: '/ads/supplier-1080.png', title: 'Sell to business buyers worldwide',
-    text: 'Manufacturers, wholesalers and distributors anywhere in the world: register free, get verified, then quote on buyer requests (RFQs).\nNo listing fee. Commission only on orders we arrange, agreed in writing.' },
-  { path: '/business', everyHours: 94, campaign: 'a30-b2b-business', image: '/ads/buyer-1080.png', title: 'Post what you need. Compare quotes.',
-    text: 'Buying for a company? Post the product, quantity, deadline and max price, then compare supplier quotes side by side on total cost, delivery, warranty and payment terms.\nFree to use.' },
+  // Owner 21 Dec: lead with "post any requirement, get quotes" for every trade, so this page comes round every 2 days.
+  { path: '/business', everyHours: 46, campaign: 'a30-b2b-business', image: '/ads/buyer-1080.png', title: 'Post what you need. Compare quotes.',
+    text: 'Need anything for your business? Machinery, raw materials, industrial parts, software, AI tools, services or consumer goods: post the requirement, quantity, deadline and max price, then compare supplier quotes side by side on total cost, delivery, warranty and payment terms.\nFree to use.' },
   { path: '/developers', everyHours: 94, campaign: 'a30-b2b-developers', image: '/og-image-1200x630.png', title: 'Product and quote data for apps and AI agents',
     text: 'Building an app or AI agent that shops or buys? BuySense is building purchasing infrastructure for it: product search, price comparison and quotation analysis by API and MCP.\nIn development; join the waitlist.' },
   { path: '/ai', everyHours: 94, campaign: 'a30-b2b-ai', image: '/og-image-1200x630.png', title: 'Your personal purchasing assistant',
@@ -116,9 +169,10 @@ const B2B_PAGES = [
   { path: '/widgets', everyHours: 94, campaign: 'a30-widgets', image: '/og-image-1200x630.png', title: 'Free shopping widgets for your website',
     text: 'Run a blog or website? Add free BuySense widgets: price comparison, product picks, a budget calculator, a supplier quote calculator and Price Watch sign-up.\nCopy, paste, done.' },
 ];
-async function pagePost(ctx: AgentContext, auto: boolean): Promise<number> {
-  const done = Number((await ctx.db.query(`SELECT count(*) n FROM social_posts WHERE created_by='A30' AND content ? 'page' AND created_at > now() - interval '20 hours'`)).rows[0].n);
-  if (done) return 0;
+async function pagePost(ctx: AgentContext, auto: boolean, maxPerDay = 1): Promise<number> {
+  const done = Number((await ctx.db.query(`SELECT count(DISTINCT content->>'page') n FROM social_posts WHERE created_by='A30' AND content ? 'page' AND created_at > now() - interval '20 hours'`)).rows[0].n);
+  if (done >= maxPerDay) return 0;
+  const productsOn = productPosts(ctx);
   const base = site(ctx);
   const paths: string[] = (await ctx.db.query(`SELECT '/articles/' || slug p FROM articles WHERE status='published' AND published_at > now() - interval '30 days' ORDER BY published_at DESC LIMIT 10`)).rows.map((r) => r.p);
   try {
@@ -129,7 +183,7 @@ async function pagePost(ctx: AgentContext, auto: boolean): Promise<number> {
       const loc = m[1]!.match(/<loc>([^<]+)<\/loc>/)?.[1]; if (!loc) continue;
       const u = loc.replace(base, '');
       const t = Date.parse(m[1]!.match(/<lastmod>([^<]+)<\/lastmod>/)?.[1] ?? '') || 0;
-      if (/^\/(guides|christmas|new-year)\/[a-z0-9-]+$/.test(u) && !paths.includes(u)) found.push({ u, t });
+      if ((seasonalPosts(ctx) ? /^\/(guides|christmas|new-year)\/[a-z0-9-]+$/ : /^\/guides\/[a-z0-9-]+$/).test(u) && !paths.includes(u)) found.push({ u, t });
     }
     paths.push(...found.sort((a, b) => b.t - a.t).map((f) => f.u));
   } catch { /* the sitemap is best-effort; articles still work */ }
@@ -137,19 +191,24 @@ async function pagePost(ctx: AgentContext, auto: boolean): Promise<number> {
   // through the business pages before guides; the quote tool (item 7) every 3 days, the others every 4. Worldwide copy, no numbers.
   const recent = new Map((await ctx.db.query(`SELECT content->>'page' p, max(created_at) t FROM social_posts WHERE created_by='A30' AND content->>'page' = ANY($1) GROUP BY 1`,
     [B2B_PAGES.map((b) => b.path)])).rows.map((r) => [r.p, new Date(r.t).getTime()]));
-  const due = B2B_PAGES.filter((b) => (recent.get(b.path) ?? 0) < ctx.now.getTime() - b.everyHours * 3600_000)
+  const due = B2B_PAGES.filter((b) => (recent.get(b.path) ?? 0) < ctx.now.getTime() - b.everyHours * (productsOn ? 1 : 0.5) * 3600_000)
     .sort((a, b) => (recent.get(a.path) ?? 0) - (recent.get(b.path) ?? 0))[0];
+  // 24 Dec (agents as one team; traffic thread): the buyer posts name what the team is sourcing now, from the shared demand
+  // topics (real asks first, then the Admin market list). Trade words only: no names, prices, delivery promises or guarantees.
+  const examples = due ? (await demandTopics(ctx.db, 12, 'business')).filter((t) => t.length <= 40 && /^[\p{L} &,'-]+$/u.test(t) && !screenProduct(t).flagged)
+    .slice(0, 3).map((t) => t.toLowerCase()).join(', ') : '';
   if (due) {
     let n = 0;
     for (const platform of await draftPlatforms(ctx)) {
       const link = utm(`${base}${due.path}`, platform, 'social', due.campaign);
-      const text = `${due.text}\n${link}\n#b2b #suppliers #wholesale #procurement`;
+      const text = `${due.text}${examples && (due.path === '/rfq/new' || due.path === '/business') ? `\nFor example: ${examples}, or anything else your business buys.` : ''}\n${link}\n#b2b #suppliers #wholesale #procurement`;
       await ctx.db.query(`INSERT INTO social_posts (platform, product_id, content, disclosure_included, created_by, status, approved_at) VALUES ($1,NULL,$2,false,'A30',$3,$4)`,
         [platform, JSON.stringify({ text, link, title: due.title, imageUrl: `${base}${due.image}`, page: due.path }), auto ? 'approved' : 'draft', auto ? ctx.now : null]);
       n++;
     }
     if (n) return n;
   }
+  if (!productsOn) return 0; // business pages only while product posts are paused (guides are product buying guides)
   const posted = new Set((await ctx.db.query(`SELECT content->>'page' p FROM social_posts WHERE content ? 'page' AND created_at > now() - interval '30 days'`)).rows.map((r) => r.p));
   const path = paths.find((x) => !posted.has(x) && !B2B_PAGES.some((b) => b.path === x));
   if (!path) return 0;
@@ -182,7 +241,8 @@ function copy(ctx: AgentContext, p: Record<string, any>, platform: string, focus
   const own = p.model === 'dropship' || p.model === 'print_on_demand';
   // Own (dropship/POD) items: honest timing, never "by Christmas" (supplier delivery is usually 7-15 days). Traffic thread 16 Dec.
   const ship = own ? ` Delivery: ${focus && !p.delivery_info ? focus.delivery.replace(/\.$/, '') : p.delivery_info ? String(p.delivery_info).replace(/\.$/, '').slice(0, 120) : 'estimate shown on the product page before you pay'}.` : '';
-  const angle = focus ? 'A New Year treat' : own ? (Math.floor(ctx.now.getTime() / 86400_000) % 2 ? 'A New Year gift' : 'Treat yourself') : '';
+  const seasonal = seasonalPosts(ctx);
+  const angle = focus && seasonal ? 'A New Year treat' : own ? (seasonal && Math.floor(ctx.now.getTime() / 86400_000) % 2 ? 'A New Year gift' : 'Treat yourself') : '';
   const text = own ? `${angle}: ${p.title}\n${money(p.price, p.cur)}, sold and shipped by BuySense.${ship} Order on BuySense.`
     : `${p.title}\n${money(p.price, p.cur)} at ${p.merchant ?? 'the seller'}.${deal} Compare offers and price history on BuySense.`;
   return { link, text: affiliate(p.model) ? `${text}\n${DISCLOSURE}` : text };
@@ -196,7 +256,8 @@ export const socialManager: AgentHandler = async (ctx) => {
   // Owner decision 14 Dec 2026: auto-publish social posts (setting social_auto_publish, Admin → Marketing). Ads and email still need approval.
   const auto = (await ctx.db.query(`SELECT value FROM system_settings WHERE key='social_auto_publish'`)).rows[0]?.value === true;
   // Safety for automatic posts: only products that passed the keyword screen (or the owner's review), re-screened now, with disclosure.
-  const xmas = christmasPromo(ctx);
+  const productsOn = productPosts(ctx);
+  const xmas = productsOn && christmasPromo(ctx);
   const gifts = already || !xmas ? [] : await christmasPicks(ctx, perDay * 3);
   // Once shoppers can pay for real, one own product under $25 leads each day, also during the Christmas push
   // (Christmas-deadline slots stay with fast-shipping partner items). Traffic thread 16 Dec.
@@ -206,7 +267,7 @@ export const socialManager: AgentHandler = async (ctx) => {
   // Ad support (traffic thread 17 Dec): while system_settings.a30_focus is active, one of the carousel-ad products
   // (rotating daily) leads the own-product slot, even if posted recently, with its own utm_campaign.
   const focusCfg = (await ctx.db.query(`SELECT value FROM system_settings WHERE key='a30_focus'`)).rows[0]?.value as { slugSuffixes?: string[]; campaign?: string; until?: string; delivery?: string } | undefined;
-  const focusOn = !already && !!focusCfg?.slugSuffixes?.length && !!focusCfg.until && ctx.now < new Date(focusCfg.until) && selectPaymentProvider('US', ctx.flags, ctx.env).mode === 'live';
+  const focusOn = productsOn && seasonalPosts(ctx) && !already && !!focusCfg?.slugSuffixes?.length && !!focusCfg.until && ctx.now < new Date(focusCfg.until) && selectPaymentProvider('US', ctx.flags, ctx.env).mode === 'live';
   const focusPick = focusOn ? await (async () => {
     const sfx = focusCfg!.slugSuffixes!;
     const want = sfx[Math.floor(ctx.now.getTime() / 86400_000) % sfx.length]!;
@@ -220,14 +281,18 @@ export const socialManager: AgentHandler = async (ctx) => {
   })() : null;
   const focus = focusPick ? { campaign: focusCfg!.campaign ?? 'a30-newyear', delivery: focusCfg!.delivery ?? 'usually 1-2 weeks' } : undefined;
   const lead = focusPick ? [focusPick] : ownLead;
-  const products = already ? [] : focusPick ? [focusPick, ...(gifts.length ? gifts : ownLead).filter((g) => g.id !== focusPick.id)].slice(0, perDay)
+  const products = already || !productsOn ? [] : focusPick ? [focusPick, ...(gifts.length ? gifts : ownLead).filter((g) => g.id !== focusPick.id)].slice(0, perDay)
     : gifts.length ? [...lead, ...gifts].slice(0, perDay)
     // Market first (owner: first sale in the US): products with an offer in DEFAULT_MARKET; other markets only if none are left.
     : await (async () => {
       const ok = (rows: Awaited<ReturnType<typeof promotable>>) => rows.filter((p) => p.legal_ok && !screenProduct(p.title).flagged);
-      // US channel: US offers only (no EUR prices to a US audience, 16 Dec); products with a photo first so Instagram/Pinterest get them too.
-      const local = ok(await promotable(ctx, perDay * 4, (ctx.env.DEFAULT_MARKET ?? 'US').toUpperCase()));
-      return [...local.filter((p) => p.image), ...local.filter((p) => !p.image)].slice(0, perDay);
+      // Owner 22 Dec 13:46 UTC: no 2-3 country focus. Each day's posts come from one market, rotating through every country
+      // that has purchase-ready offers (never an excluded one), so prices are never mixed; the default market fills any gap.
+      const market = await marketOfTheDay(ctx);
+      const local = ok(await promotable(ctx, perDay * 4, market));
+      const fill = local.length >= perDay ? [] : ok(await promotable(ctx, perDay * 4, (ctx.env.DEFAULT_MARKET ?? 'US').toUpperCase())).filter((p) => !local.some((l) => l.id === p.id));
+      const all = [...local, ...fill];
+      return [...all.filter((p) => p.image), ...all.filter((p) => !p.image)].slice(0, perDay);
     })();
   let drafted = 0, autoApproved = 0, collectionPosts = 0;
   // One collection post a day while the Christmas push runs: links to the /christmas page, image from its top pick.
@@ -252,7 +317,8 @@ export const socialManager: AgentHandler = async (ctx) => {
       drafted++; if (auto) autoApproved++;
     }
   }
-  const pagePosts = already ? 0 : await pagePost(ctx, auto);
+  let pagePosts = 0;
+  if (!already) for (let i = 0; i < (productsOn ? 1 : Math.max(1, perDay)); i++) { const n = await pagePost(ctx, auto, productsOn ? 1 : Math.max(1, perDay)); if (!n) break; pagePosts += n; }
   drafted += pagePosts; if (auto) autoApproved += pagePosts;
   const videos = await ingestVideos(ctx, auto);
   drafted += videos; if (auto) autoApproved += videos;
@@ -262,7 +328,7 @@ export const socialManager: AgentHandler = async (ctx) => {
     reason: `New drafts for ${products.map((p) => p.title).join(', ')}. Nothing is posted until you approve it.`,
     recommendedResponse: 'Admin → Marketing: approve, edit or reject each post. Without platform tokens you can copy the text and post it yourself, then press "I posted it".',
     dedupeKey: `a30-drafts:${day(ctx.now)}` });
-  return { drafted, autoApproved, adFocus: focusPick?.slug ?? null, videoPosts: videos, collectionPosts, pagePosts, christmas: !!gifts.length, autoPublish: auto, products: products.length, waiting, expired: expired.rowCount ?? 0, platformsConnected: socialConfig(ctx.env) };
+  return { drafted, autoApproved, productPosts: productsOn, adFocus: focusPick?.slug ?? null, videoPosts: videos, collectionPosts, pagePosts, christmas: !!gifts.length, autoPublish: auto, products: products.length, waiting, expired: expired.rowCount ?? 0, platformsConnected: socialConfig(ctx.env) };
 };
 
 /**
@@ -301,11 +367,20 @@ async function ingestVideos(ctx: AgentContext, auto: boolean): Promise<number> {
   return made;
 }
 
+/**
+ * Coordinator, 25 Dec 2026: when the daily cap is full, the waiting posts go out in this order, not just oldest first:
+ * the daily service reels, then the creator call (applications close 28 Dec), then the 1 January launch posts, then the rest.
+ * Nothing is skipped or deleted and the cap is unchanged; a post still never goes out before its scheduled time.
+ */
+export const POST_PRIORITY_SQL = `CASE WHEN content->>'campaign' LIKE 'reel-%' THEN 0
+  WHEN content->>'campaign' = 'creators-open-call' THEN 1
+  WHEN content->>'campaign' LIKE 'launch%' OR content->>'link' LIKE '%utm_campaign=launch-%' THEN 2 ELSE 3 END`;
+
 async function publishApproved(ctx: AgentContext, platforms: string[]) {
   const cfg = socialConfig(ctx.env) as Record<string, boolean>;
   // S17.4 daily caps (max): Facebook 2, Instagram 2, Pinterest 5; SOCIAL_DAILY_POST_CAP overrides all.
-  // Within platform norms (traffic thread, 15 Dec): FB 3, IG 3, Pinterest 10 a day.
-  const CAPS: Record<string, number> = { facebook: 3, instagram: 3, pinterest: 10 };
+  // Owner 24 Dec 2026: two reels a day beside the photo posts, so Facebook and Instagram go from 3 to 6 a day. Pinterest 10.
+  const CAPS: Record<string, number> = { facebook: 6, instagram: 6, pinterest: 10 };
   const out: Record<string, number> = { published: 0, failed: 0, skipped: 0 };
   for (const platform of platforms) {
     if (!cfg[platform]) continue;
@@ -318,7 +393,7 @@ async function publishApproved(ctx: AgentContext, platforms: string[]) {
     if (platform === 'facebook') await ctx.db.query(`UPDATE social_posts SET status='approved', error=NULL, content = content || '{"retriedPageToken":true}'::jsonb
         WHERE platform='facebook' AND status='failed' AND created_at > now() - interval '3 days' AND error LIKE 'Meta 403: (#200)%' AND NOT (content ? 'retriedPageToken')`);
     const today = Number((await ctx.db.query(`SELECT count(*) n FROM social_posts WHERE platform=$1 AND status='published' AND published_at > now() - interval '24 hours'`, [platform])).rows[0].n);
-    const rows = (await ctx.db.query(`SELECT id, content FROM social_posts WHERE platform=$1 AND status='approved' AND (scheduled_for IS NULL OR scheduled_for <= now()) ORDER BY approved_at LIMIT $2`, [platform, Math.max(0, Number(ctx.env.SOCIAL_DAILY_POST_CAP ?? CAPS[platform] ?? 2) - today)])).rows;
+    const rows = (await ctx.db.query(`SELECT id, content FROM social_posts WHERE platform=$1 AND status='approved' AND (scheduled_for IS NULL OR scheduled_for <= now()) ORDER BY ${POST_PRIORITY_SQL}, approved_at LIMIT $2`, [platform, Math.max(0, Number(ctx.env.SOCIAL_DAILY_POST_CAP ?? CAPS[platform] ?? 2) - today)])).rows;
     for (const r of rows) {
       const c = r.content as { text: string; link: string; title: string; imageUrl?: string; videoUrl?: string; igContainer?: string };
       try {
@@ -326,12 +401,12 @@ async function publishApproved(ctx: AgentContext, platforms: string[]) {
         if (c.videoUrl && platform === 'facebook') id = await publishFacebookVideo(ctx.env, { description: c.text, videoUrl: c.videoUrl });
         else if (c.videoUrl && platform === 'instagram') {
           // Reels are processed by Meta first: start once, then publish on a later run when ready.
-          const container = c.igContainer ?? await startInstagramReel(ctx.env, { caption: `${c.text.replace(c.link, '')}\nLink: ${site(ctx)}`, videoUrl: c.videoUrl });
+          const container = c.igContainer ?? await startInstagramReel(ctx.env, { caption: `${c.text.replace(c.link, '')}\nLink: ${instagramLinkText(c.link, site(ctx))}`, videoUrl: c.videoUrl });
           if (!c.igContainer) await ctx.db.query(`UPDATE social_posts SET content = content || $2::jsonb WHERE id=$1`, [r.id, JSON.stringify({ igContainer: container })]);
           id = await finishInstagramReel(ctx.env, container);
           if (!id) { out.skipped!++; await ctx.enqueueTask('A33', 'run_now', {}, `a33-reel-${container}-${Math.floor(ctx.now.getTime() / 600_000)}`); continue; }
         } else id = platform === 'facebook' ? await publishFacebook(ctx.env, { message: c.text, link: c.link })
-          : platform === 'instagram' ? await publishInstagram(ctx.env, { caption: `${c.text.replace(c.link, '')}\nLink: ${site(ctx)}`, imageUrl: c.imageUrl! })
+          : platform === 'instagram' ? await publishInstagram(ctx.env, { caption: `${c.text.replace(c.link, '')}\nLink: ${instagramLinkText(c.link, site(ctx))}`, imageUrl: c.imageUrl! })
           : await publishPinterest(ctx.env, { title: c.title, description: c.text, link: c.link, imageUrl: c.imageUrl! });
         await ctx.db.query(`UPDATE social_posts SET status='published', published_at=now(), platform_post_id=$2, error=NULL WHERE id=$1`, [r.id, id]);
         if (platform === 'pinterest') await ctx.db.query(`DELETE FROM system_settings WHERE key='pinterest_blocked'`);

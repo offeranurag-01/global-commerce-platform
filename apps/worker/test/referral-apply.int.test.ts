@@ -5,7 +5,7 @@ import { migrate, seed } from '@gacp/db';
 import { processJob } from '../src/orchestrator.js';
 
 const DB = process.env.TEST_DATABASE_URL!;
-const env: Record<string, string> = { DATABASE_URL: DB, ADMITAD_CLIENT_ID: 'cid', ADMITAD_CLIENT_SECRET: 'sec', ADMITAD_WEBSITE_ID: '3035485', AUTO_APPLY_DAILY_MAX: '2' };
+const env: Record<string, string> = { DATABASE_URL: DB, DISCOVERY_MARKET: 'US', ADMITAD_CLIENT_ID: 'cid', ADMITAD_CLIENT_SECRET: 'sec', ADMITAD_WEBSITE_ID: '3035485', AUTO_APPLY_DAILY_MAX: '2' };
 let db: pg.Pool;
 const run = (code: string, e = env) => processJob(db, e, { id: `t-${Date.now()}-${Math.random()}`, data: { agentCode: code, trigger: 'manual' }, attemptsMade: 0, opts: { attempts: 1 } } as never) as Promise<any>;
 const out = (r: any) => r.result ?? r;
@@ -68,5 +68,15 @@ describe('A38 referral vouchers', () => {
     const v = (await db.query(`SELECT amount::float amount, status, email FROM vouchers ORDER BY amount`)).rows;
     expect(v).toEqual([{ amount: 4, status: 'active', email: 'ref@example.com' }, { amount: 5, status: 'active', email: 'ref@example.com' }]);
     expect(out(await run('A38')).issued).toBe(0); // idempotent
+  });
+});
+
+describe('A38 affiliate commissions (owner 24 Dec 2026)', () => {
+  it('reports commissions that became due, and pays nothing', async () => {
+    const a = (await db.query(`INSERT INTO affiliate_accounts (code, stats_token, name, email, terms_version) VALUES ('AFFTEST2','t','A','a@aff.test','x') RETURNING id`)).rows[0].id;
+    await db.query(`INSERT INTO affiliate_sales (affiliate_id, source, reference, item, sale_amount, commission, currency_code, received_at) VALUES
+      ($1,'whatsapp','r-old','Bonsai',880,44,'INR', now() - interval '31 days'), ($1,'whatsapp','r-new','Bonsai',880,44,'INR', now())`, [a]);
+    expect(out(await run('A38')).affiliateSales).toEqual({ voided: 0, due: 1, dueOpen: 1 });
+    expect((await db.query(`SELECT status FROM affiliate_sales ORDER BY received_at`)).rows.map((r) => r.status)).toEqual(['due', 'waiting']);
   });
 });

@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { DIVISIONS } from '@gacp/core';
 import { Icon, type IconName, CATEGORY_ICON } from '@/components/ui/Icon';
 import { StatusBadge } from '@/components/divisions/StatusBadge';
+import { WhatsAppButton } from '@/components/WhatsAppButton';
 
 export function SectionHead({ eyebrow, title, lead, href, linkText = 'See all' }: { eyebrow?: string; title: string; lead?: React.ReactNode; href?: string; linkText?: string }) {
   return (
@@ -83,12 +84,13 @@ export function BusinessBand() {
     <div className="overflow-hidden rounded-2xl bg-ink-900 text-white">
       <div className="grid items-center gap-8 p-8 md:grid-cols-[1.4fr_1fr] md:p-10">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[.12em] text-teal-400">BuySense Business · Beta</p>
+          <p className="text-xs font-semibold uppercase tracking-[.12em] text-teal-400">BuySense Business</p>
           <h2 className="mt-2 text-2xl text-white md:text-3xl">Buying for your business?</h2>
           <p className="mt-2 max-w-xl text-ink-200">Post what you need once, get supplier quotations and compare them on total cost, delivery and terms. Posting a request is free; you decide every purchase.</p>
           <div className="mt-6 flex flex-wrap gap-3">
             <Link href="/rfq/new" className="btn-primary btn-lg bg-teal-500 text-ink-950 hover:bg-teal-400">Request quotations</Link>
             <Link href="/supplier" className="btn-on-dark btn-lg">Become a supplier</Link>
+            <WhatsAppButton kind="buy" className="btn-lg" />
           </div>
         </div>
         <ul className="grid gap-3 text-sm">

@@ -16,6 +16,14 @@ describe('buying guides (S16 launch SEO)', () => {
       expect(g.faq.length).toBeGreaterThan(0);
     }
   });
+  it('B2B sourcing guides end at the tagged quote request form (owner 25 Dec, SEO)', () => {
+    const b2b = GUIDES.filter((g) => g.cta);
+    expect(b2b.length).toBeGreaterThanOrEqual(5);
+    for (const g of b2b) {
+      expect(g.cta!.href, g.slug).toBe(`/rfq/new?utm_source=guide&utm_medium=organic&utm_campaign=guide-${g.slug}`);
+      expect(g.cta!.text).toContain('can’t promise');
+    }
+  });
   it('quote figures that match our own calculators', () => {
     expect(tvSize(98, 'in').smpte30).toBeCloseTo(60, 0);
     expect(tvSize(98, 'in').thx40).toBeCloseTo(82, 0);

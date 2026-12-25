@@ -1,6 +1,7 @@
 'use client';
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { Procurement } from './Procurement';
+import { Affiliates } from './Affiliates';
 import { Directory } from './Directory';
 
 /* Admin control centre (S21). Every figure is read from the API, which reads the DB.
@@ -52,7 +53,7 @@ function Overview({ d }: { d: Json }) {
   const tiles: [string, string | number][] = [
     ['Unique products', c.unique_products], ['Active offers', c.active_offers], ['New products today', c.new_products_today], ['Pending approvals', d.partners.pendingApprovals],
     ['Registered networks', d.partners.networksRegistered], ['Active merchants', d.partners.activeMerchants], ['Visits today', d.traffic.today.visits ?? 0], ['Visits this month', d.traffic.monthToDate.visits ?? 0], ['Page views this month', d.traffic.monthToDate.pageViews ?? 0], ['Top sources (month)', (d.traffic.monthToDate.visitSources ?? []).map((x: Json) => `${x.source} ${x.visits}`).join(' · ') || '—'],
-    ['Affiliate clicks (month)', d.traffic.monthToDate.affiliateClicks], ['Affiliate conversion', d.traffic.monthToDate.affiliateConversionRate == null ? '—' : `${(d.traffic.monthToDate.affiliateConversionRate * 100).toFixed(1)}%`],
+    ['Our affiliates joined', d.affiliates?.joined ?? 0], ['Affiliates to pay now', fmtMap(d.affiliates?.due)], ['Partner store clicks (month)', d.traffic.monthToDate.affiliateClicks], ['Partner store conversion', d.traffic.monthToDate.affiliateConversionRate == null ? '—' : `${(d.traffic.monthToDate.affiliateConversionRate * 100).toFixed(1)}%`],
     ['Pending commissions (month)', fmtMap(m.commissionsPending)], ['Approved commissions (month)', fmtMap(m.commissionsApproved)], ['Received (verified)', fmtMap(m.verifiedCashReceived)],
     ['Direct sales (month)', fmtMap(m.directRevenue)], ['Digital sales (month)', fmtMap(m.digitalRevenue)], ['Expenses (month)', fmtMap(m.totalExpenses)], ['Refunds (month)', fmtMap(m.refunds)],
     ['Reversals (month)', fmtMap(m.commissionsReversed)], ['Operating profit (month)', fmtMap(m.operatingProfit)], ['AI spend today', `$${t.aiCostUsd.toFixed(2)}`],
@@ -492,7 +493,55 @@ function Growth() {
     <div className="card"><h3 className="text-base">Featured on the homepage ({d.featured.length})</h3>
       <p className="text-xs text-ink-500">Chosen on real price drops, availability, listing quality and shopper interest. Commission is never used.</p>
       <ol className="mt-2 list-decimal pl-5 text-sm">{d.featured.map((f: Json) => <li key={f.slug}><a className="underline" href={`/p/${f.slug}`} target="_blank" rel="noreferrer">{f.title}</a>{f.deal_pct ? ` · ${f.deal_pct}% below 30-day high` : ''}</li>)}</ol></div>
+    <ShopFunnel />
+    <OwnProductPages />
     <ProductReview />
+  </div>);
+}
+
+/** Shop funnel (23 Dec): where shoppers stop between the product page and payment, with countries and searches. */
+function ShopFunnel() {
+  const [d, setD] = useState<Json>(null); const [days, setDays] = useState(30);
+  useEffect(() => { setD(null); void call(`/admin/funnel?days=${days}`).then((r) => r.ok && setD(r.data)); }, [days]);
+  if (!d) return <div className="card"><p className="text-sm text-ink-600">Loading shop funnel…</p></div>;
+  const steps: [string, number][] = [['Product page views', d.productViews], ['Buy now clicks', d.buyNowClicks], ['Checkout opened', d.checkoutOpens],
+    ['Checkout closed for their country', d.checkoutBlocked], ['Chat on WhatsApp clicks (all pages)', d.whatsappClicks ?? 0], ['Orders created (real)', d.orders.created], ['Paid', d.orders.paid]];
+  const list = (rows: Json[], k: string, v: string) => rows.length ? <ol className="mt-1 list-decimal pl-5 text-sm">{rows.map((r: Json, i: number) => <li key={i}>{r[k]} <span className="text-ink-500">({r[v]})</span></li>)}</ol> : <p className="text-sm text-ink-600">None.</p>;
+  return (<div className="card space-y-3">
+    <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-base">Shop funnel, last {d.days} days</h3>
+      <select className="rounded border px-2 py-1 text-sm" value={days} onChange={(e) => setDays(Number(e.target.value))}>{[7, 14, 30, 90].map((n) => <option key={n} value={n}>{n} days</option>)}</select></div>
+    <table className="w-full text-sm"><tbody>{steps.map(([k, v]) => <tr key={k} className="border-t border-ink-100"><td>{k}</td><td className="tabular text-right">{v}</td></tr>)}</tbody></table>
+    <p className="text-xs text-ink-500">{d.note} Our own test orders left out: {d.orders.ourOwnTestsLeftOut}. Unpaid real orders: {d.orders.unpaid}.</p>
+    <div className="grid gap-4 md:grid-cols-2">
+      <div><h4 className="text-sm font-semibold">Checkout closed, by country</h4>{list(d.checkoutBlockedByCountry, 'country_code', 'n')}</div>
+      <div><h4 className="text-sm font-semibold">Visits by country</h4>{list(d.visitsByCountry, 'country', 'visits')}</div>
+      <div><h4 className="text-sm font-semibold">Top searches</h4>{list(d.topSearches, 'query', 'n')}</div>
+      <div><h4 className="text-sm font-semibold">Searches with no results</h4>{list(d.zeroResultSearches, 'query', 'n')}</div>
+    </div>
+    <div><h4 className="text-sm font-semibold">Most viewed product pages</h4>
+      {d.topProducts.length ? <table className="mt-1 w-full text-sm"><thead><tr className="text-left"><th>Product</th><th>Views</th><th>Type</th><th>Price</th><th>Viewers’ countries</th></tr></thead><tbody>
+        {d.topProducts.map((p: Json) => <tr key={p.slug} className="border-t border-ink-100"><td><a className="underline" href={`/p/${p.slug}`} target="_blank" rel="noreferrer">{p.title ?? p.slug}</a></td>
+          <td className="tabular">{p.views}</td><td>{p.model === 'affiliate' ? 'partner' : p.model ?? '-'}</td><td className="tabular">{p.price != null ? `${p.currency} ${Number(p.price).toFixed(2)}` : '-'}</td>
+          <td className="text-xs">{Object.entries(p.countries ?? {}).map(([c, n]) => `${c} ${n}`).join(', ')}</td></tr>)}</tbody></table> : <p className="text-sm text-ink-600">None.</p>}</div>
+  </div>);
+}
+
+/** Our own product pages (24 Dec): visits and requests per /our-products/<slug> page. */
+function OwnProductPages() {
+  const [d, setD] = useState<Json>(null); const [days, setDays] = useState(30);
+  useEffect(() => { setD(null); void call(`/admin/own-product-pages?days=${days}`).then((r) => r.ok && setD(r.data)); }, [days]);
+  if (!d) return <div className="card"><p className="text-sm text-ink-600">Loading our product pages…</p></div>;
+  const req = new Map<string, Json>(d.requests.map((r: Json) => [r.slug ?? '', r]));
+  const slugs = Array.from(new Set<string>([...d.views.map((v: Json) => v.slug), ...d.requests.map((r: Json) => r.slug ?? '')]));
+  return (<div className="card space-y-2">
+    <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-base">Our product pages, last {d.days} days</h3>
+      <select className="rounded border px-2 py-1 text-sm" value={days} onChange={(e) => setDays(Number(e.target.value))}>{[7, 30, 90].map((n) => <option key={n} value={n}>{n} days</option>)}</select></div>
+    {slugs.length ? <table className="w-full text-sm"><thead><tr className="text-left"><th>Page</th><th>Views</th><th>From outside</th><th>Requests</th><th>Confirmed</th></tr></thead><tbody>
+      {slugs.map((s) => { const v = d.views.find((x: Json) => x.slug === s); const r = req.get(s);
+        return <tr key={s || 'none'} className="border-t border-ink-100"><td>{s ? <a className="underline" href={`/our-products/${s}`} target="_blank" rel="noreferrer">{s}</a> : '(page not known)'}</td>
+          <td className="tabular">{v?.views ?? 0}</td><td className="tabular">{v?.from_outside ?? 0}</td><td className="tabular">{r?.requests ?? 0}</td><td className="tabular">{r?.confirmed ?? 0}</td></tr>; })}
+    </tbody></table> : <p className="text-sm text-ink-600">No visits or requests on these pages yet.</p>}
+    <p className="text-xs text-ink-500">{d.note} Each request is also in Directory, Business RFQs (columns utm_source and utm_campaign).</p>
   </div>);
 }
 
@@ -565,7 +614,7 @@ function Marketing() {
   </div>);
 }
 
-const TABS = ['Overview', 'Directory', 'Orders', 'Procurement', 'Growth', 'Marketing', 'Agents', 'Programmes', 'Feeds', 'Support', 'Owner actions', 'Failed tasks', 'Reports', 'Settings'] as const;
+const TABS = ['Overview', 'Directory', 'Orders', 'Procurement', 'Affiliates', 'Growth', 'Marketing', 'Agents', 'Programmes', 'Feeds', 'Support', 'Owner actions', 'Failed tasks', 'Reports', 'Settings'] as const;
 
 export function AdminApp() {
   const [authed, setAuthed] = useState<boolean | null>(null); const [tab, setTab] = useState<(typeof TABS)[number]>('Overview'); const [ov, setOv] = useState<Json>(null);
@@ -584,12 +633,13 @@ export function AdminApp() {
         </button>
       </div>
       {ov?.emergencyPause && <p className="mt-2 rounded bg-amber-100 p-2 text-sm">Emergency pause is ON. Only health monitoring is running.</p>}
-      <nav className="mt-6 flex flex-wrap gap-2" aria-label="Sections">{TABS.map((t) => <button key={t} onClick={() => setTab(t)} className={`rounded-full px-3 py-1 text-sm ${tab === t ? 'bg-ink-900 text-white' : 'bg-ink-50'}`}>{t}{t === 'Owner actions' && ov ? ` (${ov.ownerActions.outstanding})` : ''}</button>)}</nav>
+      <nav className="mt-6 flex flex-wrap gap-2" aria-label="Sections">{TABS.map((t) => <button key={t} onClick={() => setTab(t)} className={`rounded-full px-3 py-1 text-sm ${tab === t ? 'bg-ink-900 text-white' : 'bg-ink-50'}`}>{t}{t === 'Owner actions' && ov ? ` (${ov.ownerActions.outstanding})` : t === 'Affiliates' && ov?.affiliates ? ` (${ov.affiliates.joined})` : ''}</button>)}</nav>
       <div className="mt-6">
         {tab === 'Overview' && ov && <Overview d={ov} />}
         {tab === 'Directory' && <Directory />}
         {tab === 'Orders' && <Orders />}
         {tab === 'Procurement' && <Procurement />}
+        {tab === 'Affiliates' && <Affiliates />}
         {tab === 'Growth' && <Growth />}
         {tab === 'Marketing' && <Marketing />}
         {tab === 'Agents' && <Agents />}

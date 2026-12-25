@@ -21,6 +21,11 @@ const { hashPassword } = await import('../dist/security.js');
 
 let db: pg.Pool; let app: any; let http: any;
 const sent: any[] = [];
+const resetLink = (to: string) => {
+  const m = [...sent].reverse().find((x) => x.to === to && /Reset your/.test(x.subject));
+  const u = (m?.text as string).match(/(https:\/\/\S+\/account\/reset)#c=([0-9a-f-]{36})&k=(\d{6})/);
+  return { url: u?.[1], c: u?.[2] as string, k: u?.[3] as string, html: m?.html as string };
+};
 const lastCode = (to: string) => { const m = [...sent].reverse().find((x) => x.to === to && /is your/.test(x.subject)); return m?.subject.slice(0, 6) as string; };
 const cookieOf = (res: request.Response) => (res.headers['set-cookie'] as unknown as string[] | undefined)?.find((c) => c.startsWith('bsid='))?.split(';')[0] ?? '';
 const BUYER = 'buyer@example.test', PW = 'garden bonsai 42';
@@ -59,7 +64,19 @@ describe('buyer sign-up (email code required)', () => {
     expect(u.email_verified_at).not.toBeNull();
     expect((await db.query(`SELECT status FROM marketing_consent WHERE email=$1`, [BUYER])).rows[0].status).toBe('opted_in');
     const me = await request(http).get('/account/me').set('Cookie', cookie).expect(200);
-    expect(me.body).toMatchObject({ email: BUYER, name: 'Asha Buyer', country: 'IN', marketing: true });
+    expect(me.body).toMatchObject({ email: BUYER, name: 'Asha Buyer', country: 'IN', marketing: true, registeredAs: 'customer' });
+    expect(ok.body.next).toBeNull();
+  });
+
+  it('"registering as" (owner 21 Dec): stored on the account and sends each kind to its next step; unknown kinds refused', async () => {
+    await request(http).post('/account/signup').send({ name: 'Bad Kind', email: 'x@kind.test', password: PW, country: 'US', registeringAs: 'admin' }).expect(400);
+    for (const [kind, next] of [['supplier', '/supplier'], ['consultant', '/partners/consultants'], ['business', '/rfq/new']] as const) {
+      const email = `${kind}@kinds.test`;
+      const r = await request(http).post('/account/signup').send({ name: `A ${kind}`, email, password: PW, country: 'GB', registeringAs: kind }).expect(200);
+      const ok = await request(http).post('/account/signup/verify').send({ challengeId: r.body.challengeId, code: lastCode(email) }).expect(200);
+      expect(ok.body.next).toBe(next);
+      expect((await db.query(`SELECT registered_as FROM users WHERE email=$1`, [email])).rows[0].registered_as).toBe(kind);
+    }
   });
 
   it('a second sign-up with the same email sends a notice, never a working code', async () => {
@@ -146,8 +163,12 @@ describe('forgot password', () => {
     const login = await request(http).post('/account/login').send({ email: BUYER, password: PW }).expect(200);
     const old = cookieOf(await request(http).post('/account/login/verify').send({ challengeId: login.body.challengeId, code: lastCode(BUYER) }));
     const f = await request(http).post('/account/password/forgot').send({ email: BUYER }).expect(200);
-    await request(http).post('/account/password/reset').send({ challengeId: f.body.challengeId, code: lastCode(BUYER), password: 'short' }).expect(400);
-    const ok = await request(http).post('/account/password/reset').send({ challengeId: f.body.challengeId, code: lastCode(BUYER), password: 'brand new password' }).expect(200);
+    // Owner 21 Dec: the email carries a link to our own reset page; challenge and code travel in the fragment.
+    const link = resetLink(BUYER);
+    expect(link.url).toMatch(/^https:\/\/[^/]+\/account\/reset$/); expect(link.c).toBe(f.body.challengeId);
+    expect(link.html).toContain(`/account/reset#c=${link.c}&amp;k=${link.k}`); expect(link.html).toContain('Set a new password');
+    await request(http).post('/account/password/reset').send({ challengeId: link.c, code: link.k, password: 'short' }).expect(400);
+    const ok = await request(http).post('/account/password/reset').send({ challengeId: link.c, code: link.k, password: 'brand new password' }).expect(200);
     expect(cookieOf(ok)).toMatch(/^bsid=/);
     expect(sent.at(-1).subject).toMatch(/password was changed/);
     await request(http).get('/account/me').set('Cookie', old).expect(401);

@@ -18,13 +18,6 @@ jobs:
     timeout-minutes: 10
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
-      IN_NAME: ${{ github.event.inputs.name }}
-      IN_WEBSITE: ${{ github.event.inputs.website }}
-      IN_EMAIL: ${{ github.event.inputs.email }}
-      IN_COUNTRY: ${{ github.event.inputs.country }}
-      IN_KIND: ${{ github.event.inputs.kind }}
-      IN_CATEGORIES: ${{ github.event.inputs.categories }}
-      IN_SOURCE: ${{ github.event.inputs.source_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -32,6 +25,5 @@ jobs:
       - name: Add
         run: |
           mkdir -p /tmp/deps && (cd /tmp/deps && npm init -y >/dev/null && npm install --silent pg@8)
-          set -- --name "$IN_NAME" --website "$IN_WEBSITE" --email "$IN_EMAIL" --country "$IN_COUNTRY" --kind "${IN_KIND:-other}" --categories "$IN_CATEGORIES"
-          if [ -n "$IN_SOURCE" ]; then set -- "$@" --source-url "$IN_SOURCE"; fi
-          DEPS_DIR=/tmp/deps node scripts/add-supplier.mjs "$@"
+          # Inputs are read from the event file inside the script, so the supplier's details are not printed in this public log.
+          DEPS_DIR=/tmp/deps node scripts/add-supplier.mjs --event-file "$GITHUB_EVENT_PATH"

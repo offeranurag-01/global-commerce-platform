@@ -6,11 +6,12 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module.js';
 
 export async function createApp() {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: ['error', 'warn', 'log'] });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: ['error', 'warn', 'log'], rawBody: true });
   app.use(helmet());
   app.use(cookieParser());
   // Quotation PDFs (owner item 12) and supplier catalogue files (PDF / old Excel .xls, 18 Dec): raw bytes, only for these
   // content types, max 5 MB. Everything else keeps the default parsers.
+  // rawBody: true keeps the exact bytes of JSON requests as req.rawBody, for Cashfree's webhook signature (25 Dec).
   app.useBodyParser('raw', { type: ['application/pdf', 'application/vnd.ms-excel'], limit: '5mb' });
   app.getHttpAdapter().getInstance().set('trust proxy', 1);
   app.enableCors({ origin: (process.env.CORS_ORIGINS ?? 'http://localhost:3000').split(','), credentials: true });

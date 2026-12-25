@@ -1,23 +1,28 @@
 # Owner 19 Dec 2026: "All emails should go with info@buysense". Queue ONE email the owner asked for (a named contact, optional cc);
 # the site mailer sends it from info@buysense.online within the hour. Needs repository secret DATABASE_URL.
+# 25 Dec 2026 (Actions minutes): a batch of up to 25 emails can go in ONE run through the `batch` input, a JSON list of
+# {"to","cc","subject","body","priority"}; then leave to/subject/body empty. Every email is checked first, nothing is queued if
+# one is wrong, opted-out addresses are skipped, and the log shows only queue ids and counts. Same limits and priorities.
 name: Send email from info@
 on:
   workflow_dispatch:
     inputs:
-      to: { description: 'To (one address)', required: true }
+      to: { description: 'To (one address; empty when batch is used)', required: false }
       cc: { description: 'Cc, comma separated (optional, up to 5)', required: false }
-      subject: { description: 'Subject', required: true }
-      body: { description: 'Body (plain text; write \n for a new line)', required: true }
+      subject: { description: 'Subject (empty when batch is used)', required: false }
+      body: { description: 'Body (plain text; write \n for a new line; empty when batch is used)', required: false }
+      priority:
+        description: 'reply = answer to someone who wrote to us, deal = live deal, normal, bulk = invitations (sent last)'
+        type: choice
+        options: [normal, reply, deal, bulk]
+        default: normal
+      batch: { description: 'Up to 25 emails as a JSON list of {"to","cc","subject","body","priority"} (instead of to/subject/body)', required: false }
 jobs:
   queue:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
-      IN_TO: ${{ github.event.inputs.to }}
-      IN_CC: ${{ github.event.inputs.cc }}
-      IN_SUBJECT: ${{ github.event.inputs.subject }}
-      IN_BODY: ${{ github.event.inputs.body }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -25,5 +30,5 @@ jobs:
       - name: Queue
         run: |
           mkdir -p /tmp/deps && (cd /tmp/deps && npm init -y >/dev/null && npm install --silent pg@8)
-          node -e 'require("fs").writeFileSync("/tmp/body.txt", process.env.IN_BODY.replace(/\\n/g, "\n"))'
-          DEPS_DIR=/tmp/deps node scripts/send-owner-email.mjs --to "$IN_TO" --cc "$IN_CC" --subject "$IN_SUBJECT" --body-file /tmp/body.txt
+          # Inputs are read from the event file inside the script, so no address, subject or body is printed in this public log.
+          DEPS_DIR=/tmp/deps node scripts/send-owner-email.mjs --event-file "$GITHUB_EVENT_PATH"

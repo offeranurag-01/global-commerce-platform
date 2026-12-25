@@ -40,6 +40,7 @@ export const PARTNERS: Partner[] = [
 export const MATEST_TECHNIQUES: [string, string][] = [
   ['SEM', 'Scanning electron microscopy: surface morphology, microstructure, elemental mapping'],
   ['TEM', 'Transmission electron microscopy: nano-scale internal structure'],
+  ['XRD', 'X-ray diffraction: crystal structure and phase identification'],
   ['DSC', 'Differential scanning calorimetry: Tg, melting, crystallisation'],
   ['TGA', 'Thermogravimetric analysis: thermal stability, decomposition, composition'],
   ['TMA', 'Thermomechanical analysis: dimensional change with temperature'],
@@ -50,6 +51,8 @@ export const MATEST_TECHNIQUES: [string, string][] = [
   ['Optical profilometry', 'Non-contact 3D surface roughness and topography'],
 ];
 
+/** MATEST's main test groups, as MATEST gave them to the owner on 22 Dec 2026; other tests are available on request. */
+export const MATEST_GROUPS = ['Destructive testing', 'Non-destructive testing', 'SEM / TEM / XRD', 'Material characterization', 'Electrical property testing', 'Mechanical property testing'];
 export const MATEST_DT = ['Tensile and compression', 'Charpy / Izod impact', 'Bend and fracture', 'Peel and adhesion', 'Crush and drop weight', 'Hardness by indentation (Brinell, Rockwell, Vickers)'];
 export const MATEST_NDT = ['Rebound hardness', 'Static and dynamic friction', 'Optical profilometry (surface roughness)', 'Ultrasonic testing (ASTM A578)', 'Radiography and visual inspection', 'Electrical / dielectric properties'];
 export const MATEST_INDUSTRIES: [string, string][] = [
@@ -62,3 +65,11 @@ export const MATEST_INDUSTRIES: [string, string][] = [
 export const MATEST_TURNAROUND: [string, string][] = [['5–7 days', 'Routine analyses'], ['10–12 days', 'Research-oriented projects'], ['2–3 weeks', 'Failure analysis']];
 
 export const partnerBySlug = (slug: string) => PARTNERS.find((p) => p.slug === slug);
+
+/** Partners a site search should point to (22 Dec: "matestlab" and "matest" searches found nothing though /partners/matestlab exists). */
+const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, '');
+export function partnersForQuery(q: string): Partner[] {
+  const n = norm(q);
+  if (n.length < 4) return [];
+  return PARTNERS.filter((p) => [p.slug, p.name, p.short, p.website.replace(/^https?:\/\/(www\.)?/, '')].some((x) => { const k = norm(x); return k.includes(n) || n.includes(k.slice(0, 6)); }));
+}

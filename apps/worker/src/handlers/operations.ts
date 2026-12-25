@@ -4,7 +4,7 @@
  * result says so explicitly instead of inventing a value.
  */
 import { SELF_LIMITED_AGENTS } from './ai-share.js';
-import { sendMail, smtpConfig } from '@gacp/db';
+import { sendMail, smtpConfig, syncCountryOffers } from '@gacp/db';
 import { spawn } from 'node:child_process';
 import { mkdir, stat, readdir, unlink } from 'node:fs/promises';
 import path from 'node:path';
@@ -89,6 +89,16 @@ export const costControl: AgentHandler = async (ctx) => {
     : over.filter((c) => !essential.has(c));
   await ctx.db.query(`UPDATE system_settings SET value = $1::jsonb, updated_at=now() WHERE key='budget_paused_agents'`, [JSON.stringify(toPause)]);
   await ctx.db.query(`INSERT INTO system_settings (key, value) VALUES ('budget_paused_agents', $1::jsonb) ON CONFLICT (key) DO NOTHING`, [JSON.stringify(toPause)]);
+  // 22 Dec: keep a 7-day log of which agents the cap stopped and when, so the 08:30 IST report can name yesterday's.
+  if (toPause.length) {
+    const today = ctx.now.toISOString().slice(0, 10);
+    const log = ((await ctx.db.query(`SELECT value FROM system_settings WHERE key='budget_paused_log'`)).rows[0]?.value ?? {}) as Record<string, Record<string, string>>;
+    const day = log[today] ?? {};
+    for (const c of toPause) day[c] ??= ctx.now.toISOString();
+    log[today] = day;
+    for (const d of Object.keys(log)) if (d < new Date(ctx.now.getTime() - 7 * 86400_000).toISOString().slice(0, 10)) delete log[d];
+    await ctx.db.query(`INSERT INTO system_settings (key, value) VALUES ('budget_paused_log', $1::jsonb) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now()`, [JSON.stringify(log)]);
+  }
   if (globalOver)
     await ctx.ownerAction({ kind: 'financial_limit', urgency: 'urgent', title: 'Daily AI budget reached', reason: `AI spend today $${total.toFixed(2)} ≥ budget $${dailyBudget}`, service: 'cost control', recommendedResponse: 'Raise ai_daily_usd in System settings or leave paused until tomorrow', dedupeKey: `ai-budget:${ctx.now.toISOString().slice(0, 10)}` });
   return { aiSpendTodayUsd: total, dailyBudgetUsd: dailyBudget, budgetPaused: toPause };
@@ -202,6 +212,13 @@ async function watchAdProducts(ctx: Parameters<AgentHandler>[0]) {
   const row = (await ctx.db.query(`SELECT value FROM system_settings WHERE key='ads_watch'`)).rows[0]?.value as
     { ad?: string; slugSuffixes?: string[]; baseline?: Record<string, number> } | undefined;
   if (!row?.slugSuffixes?.length) return null;
+  // 24 Dec: all paid ads were stopped on 21 Dec (owner), yet "A product in the running Meta ad changed" stayed urgent. With no
+  // impressions recorded in the last 3 days there is no running ad: close those actions and raise none.
+  const delivering = Number((await ctx.db.query(`SELECT coalesce(sum(impressions),0)::int n FROM ad_spend_daily WHERE day >= $1::date - 3`, [ctx.now.toISOString().slice(0, 10)])).rows[0]?.n ?? 0) > 0;
+  if (!delivering) {
+    const closed = (await ctx.db.query(`UPDATE owner_actions SET status='done', resolved_at=now() WHERE dedupe_key LIKE 'adwatch:%' AND status IN ('open','in_progress')`)).rowCount ?? 0;
+    return { watched: row.slugSuffixes.length, problems: [], skipped: 'no ad delivery in 3 days', closed };
+  }
   const baseline = { ...(row.baseline ?? {}) };
   const problems: string[] = [];
   for (const sfx of row.slugSuffixes) {
@@ -266,6 +283,18 @@ export const productValidation: AgentHandler = async (ctx) => {
       [p.id, JSON.stringify({ legal: !sc.flagged, safety: !sc.flagged, flags: sc.categories, screen: SCREEN_VERSION }), sc.flagged]);
     rescreened++; if (!sc.flagged) cleared++;
   }
+  // Live products are checked once against a newer keyword list too (25 Dec: a microneedle was on the home page because the list
+  // only ran at import). By title only: a word somewhere in a long description must not take a live product down unseen.
+  const liveOld = (await ctx.db.query(`SELECT id, title FROM products WHERE status IN ('active','out_of_stock') AND NOT is_synthetic
+      AND coalesce(compliance->>'titleScreen','') <> $1 AND NOT coalesce(compliance,'{}'::jsonb) ? 'reviewedBy' LIMIT 5000`, [SCREEN_VERSION])).rows;
+  const flaggedLive = liveOld.map((p) => ({ id: p.id as string, sc: screenProduct(p.title) })).filter((x) => x.sc.flagged);
+  for (const { id, sc } of flaggedLive) {
+    await ctx.db.query(`UPDATE products SET status='needs_review', compliance = coalesce(compliance,'{}'::jsonb) || $2::jsonb, updated_at=now() WHERE id=$1`,
+      [id, JSON.stringify({ legal: false, safety: false, flags: sc.categories, screen: SCREEN_VERSION })]);
+    await ctx.log('warn', 'live product sent to review by the keyword list', { productId: id, flags: sc.categories, terms: sc.terms });
+  }
+  if (liveOld.length) await ctx.db.query(`UPDATE products SET compliance = coalesce(compliance,'{}'::jsonb) || jsonb_build_object('titleScreen', $2::text) WHERE id = ANY($1::uuid[])`,
+    [liveOld.map((p) => p.id), SCREEN_VERSION]);
   const { rows } = await ctx.db.query(
     `SELECT p.id, p.product_type, p.description, p.compliance, c.scoring_profile, p.competitive_position,
             (SELECT count(*) FROM product_specs s WHERE s.product_id=p.id) specs,
@@ -407,14 +436,16 @@ export const productCategorisation: AgentHandler = async (ctx) => {
 
 // ─── A11 Duplicate detection ───
 export const duplicateDetection: AgentHandler = async (ctx) => {
+  // 22 Dec: the old self-join of all products timed out once 1,350 products were published in a day. Now each run takes at
+  // most 300 recently changed products and looks each one up through the title trigram index.
   const r = await ctx.db.query(
-    `INSERT INTO duplicate_candidates (product_a, product_b, similarity)
-     SELECT a.id, b.id, similarity(a.title, b.title)
-       FROM products a JOIN products b
-         ON a.id < b.id AND a.brand_id IS NOT DISTINCT FROM b.brand_id AND a.title % b.title
-      WHERE a.merged_into IS NULL AND b.merged_into IS NULL
-        AND (a.updated_at > now() - interval '2 hours' OR b.updated_at > now() - interval '2 hours')
-        AND similarity(a.title, b.title) >= 0.8
+    `WITH recent AS (SELECT id, title, brand_id FROM products WHERE merged_into IS NULL AND updated_at > now() - interval '2 hours' ORDER BY updated_at DESC LIMIT 300)
+     INSERT INTO duplicate_candidates (product_a, product_b, similarity)
+     SELECT least(a.id, b.id), greatest(a.id, b.id), max(similarity(a.title, b.title))
+       FROM recent a JOIN LATERAL (SELECT p.id, p.title FROM products p WHERE p.title % a.title AND p.id <> a.id AND p.merged_into IS NULL
+                                     AND p.brand_id IS NOT DISTINCT FROM a.brand_id ORDER BY similarity(p.title, a.title) DESC LIMIT 5) b ON true
+      WHERE similarity(a.title, b.title) >= 0.8
+      GROUP BY 1, 2
      ON CONFLICT DO NOTHING RETURNING id`,
   );
   const open = Number((await ctx.db.query(`SELECT count(*) n FROM duplicate_candidates WHERE status='open'`)).rows[0].n);
@@ -423,6 +454,11 @@ export const duplicateDetection: AgentHandler = async (ctx) => {
 
 // ─── A15 Dynamic pricing ───
 export const dynamicPricing: AgentHandler = async (ctx) => {
+  // 24 Dec (owner: Singapore and Canada go ahead): own-product offers for every country the owner opened, from real freight quotes.
+  // A failure here never stops the US repricing below.
+  let countryOffers: Awaited<ReturnType<typeof syncCountryOffers>> | { error: string };
+  try { countryOffers = await syncCountryOffers(ctx.db, ctx.env); }
+  catch (e) { countryOffers = { error: (e as Error).message.slice(0, 200) }; await ctx.log('error', 'country offers failed', countryOffers); }
   const { rows } = await ctx.db.query(
     `SELECT o.id, o.product_id, o.model, o.price::float price, o.cost_breakdown, c.margin_key,
             (SELECT min(x.price)::float FROM offers x WHERE x.product_id=o.product_id AND x.id<>o.id AND x.status='active' AND x.country_code=o.country_code) competitor,
@@ -467,8 +503,8 @@ export const dynamicPricing: AgentHandler = async (ctx) => {
       await ctx.log('error', 'pricing failed', { offerId: o.id, error: (e as Error).message });
     }
   }
-  if (results.repriced > 0) await ctx.enqueueTask('A09', 'run_now', {}, `a09-after-a15-${ctx.now.toISOString().slice(0, 16)}`);
-  return results;
+  if (results.repriced > 0 || ('listed' in countryOffers && countryOffers.listed > 0)) await ctx.enqueueTask('A09', 'run_now', {}, `a09-after-a15-${ctx.now.toISOString().slice(0, 16)}`);
+  return { ...results, countryOffers };
 };
 
 // ─── A23 Technical SEO: indexability (S16.5) ───

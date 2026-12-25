@@ -13,7 +13,9 @@ export const RESTRICTED_TERMS: Record<string, string[]> = {
   // v2 (14 Dec 2026): bare 'beer', 'rum' and 'gin' matched mugs, glasses and colours; only the drinks themselves are flagged.
   alcohol: ['whisky', 'whiskey', 'vodka', 'wine bottle', 'craft beer', 'beer pack', 'liquor', 'dark rum', 'white rum', 'rum bottle', 'gin bottle', 'london dry gin'],
   adult: ['adult toy', 'sex toy', 'xxx', 'erotic'],
-  counterfeit: ['replica', 'counterfeit', 'fake designer', 'first copy', 'master copy', 'aaa quality'],
+  // v3 (25 Dec 2026): needling tools are regulated as medical devices in many countries.
+  medical_device: ['microneedle', 'microneedles', 'micro needle', 'microneedling', 'micro needling', 'derma roller', 'dermaroller', 'derma pen'],
+  counterfeit: ['famous brand', 'replica', 'counterfeit', 'fake designer', 'first copy', 'master copy', 'aaa quality'],
   hazardous: ['explosive', 'fireworks', 'firecracker', 'flammable gas', 'lithium battery bulk'],
   // v2: 'ivory' alone is a colour in fashion and home feeds (14 Dec 2026: 100+ false positives); flag real ivory only.
   wildlife: ['elephant ivory', 'real ivory', 'ivory tusk', 'carved ivory', 'rhino horn', 'tiger skin', 'shark fin'],
@@ -21,7 +23,7 @@ export const RESTRICTED_TERMS: Record<string, string[]> = {
   surveillance: ['spy camera hidden', 'gps tracker covert', 'phone tapping'],
 };
 
-export const SCREEN_VERSION = 'keyword screen v2 (not a legal review)';
+export const SCREEN_VERSION = 'keyword screen v3 (not a legal review)';
 
 export interface ScreenResult { flagged: boolean; categories: string[]; terms: string[] }
 

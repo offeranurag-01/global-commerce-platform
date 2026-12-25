@@ -22,6 +22,8 @@ export interface AgentContext {
   env: Record<string, string | undefined>;
   flags: Flags;
   now: Date;
+  /** How this run started (schedule, manual, retry, event), when the orchestrator knows it. */
+  trigger?: string;
   log(level: 'debug' | 'info' | 'warn' | 'error', message: string, data?: unknown): Promise<void>;
   recordCost(provider: string, model: string | null, inputTokens: number, outputTokens: number, costUsd: number): Promise<void>;
   /** Creates an owner action once (deduped). Returns true if newly created. */
@@ -53,6 +55,9 @@ export function makeContext(db: pg.Pool, agent: AgentDefinition, runId: string, 
         [a.kind, a.title, a.reason, a.service, a.officialLink ?? null, a.informationNeeded ?? null, a.commercialConsequence ?? null,
           a.recommendedResponse ?? null, JSON.stringify(a.continuation ?? {}), a.urgency ?? 'normal', agent.code, a.dedupeKey],
       );
+      // 22 Dec: a repeat of the same notice (Meta blocked, AI budget reached ...) replaces the older open one, so the owner sees it once.
+      if ((r.rowCount ?? 0) > 0)
+        await db.query(`UPDATE owner_actions SET status='dismissed', resolved_at=now() WHERE created_by=$1 AND title=$2 AND status='open' AND id <> $3`, [agent.code, a.title, r.rows[0].id]);
       return (r.rowCount ?? 0) > 0;
     },
     async enqueueTask(agentCode, kind, payload, dedupeKey) {

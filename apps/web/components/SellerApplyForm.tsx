@@ -1,5 +1,7 @@
 'use client';
 import { useState } from 'react';
+import { FormDraft } from '@/lib/form-draft';
+import { formFetch } from '@/lib/form-errors';
 
 export function SellerApplyForm() {
   const [state, setState] = useState<'idle' | 'sending' | 'ok' | 'err'>('idle'); const [err, setErr] = useState('');
@@ -7,7 +9,7 @@ export function SellerApplyForm() {
     <form className="card space-y-3" onSubmit={async (e) => {
       e.preventDefault(); setState('sending');
       const f = new FormData(e.currentTarget); const s = (k: string) => String(f.get(k) ?? '').trim() || undefined;
-      const res = await fetch('/api/sellers/apply', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
+      const res = await formFetch('/api/sellers/apply', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
         email: s('email'), business: s('business'), website: s('website'), country: s('country'), products: s('products'), company: s('company') }) });
       if (res.ok) { setState('ok'); (e.target as HTMLFormElement).reset(); } else { setState('err'); setErr((await res.json().catch(() => null))?.message ?? 'Please check the form and try again.'); }
     }}>
@@ -26,6 +28,7 @@ export function SellerApplyForm() {
       <button className="btn-primary" disabled={state === 'sending'}>{state === 'sending' ? 'Sending…' : 'Send application'}</button>
       {state === 'ok' && <p className="text-sm text-success">Thanks. Our team reads every application and replies by email.</p>}
       {state === 'err' && <p className="text-sm text-danger">{err}</p>}
+      <FormDraft id="seller-apply" />
     </form>
   );
 }

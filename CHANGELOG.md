@@ -1,5 +1,421 @@
 # Changelog
 
+## Unreleased — 25 Dec 2026 — Buyers with a posted requirement are not held by the Christmas and New Year closures
+Owner, 25 Dec (permanent): a real buyer gets our first email the same day, or the next day at the latest. On the short closures (UK, Canada, Australia, New Zealand holidays and season weekends; the Christmas-day countries on 24-26 and 31 Dec-2 Jan), first emails to buyers with need_level 'asked' still go. General first emails and all follow-ups wait as before; the US stays held until 2 Jan; caps, per-country limits, bounce, suppression, hold and duplicate rules are unchanged. Limits on the pass: at most 20 such emails a day (spread over the hourly runs), and none while emails to proven leads bounced above 5% in 7 days (20+ sent). A37's buyer result shows askedHolidayPass and askedHolidayGuard. Tests: holiday-calendar.int (+2).
+
+## Unreleased — 25 Dec 2026 — Facebook and Instagram: waiting posts go out by priority
+When the 6-a-day cap is full, A33 now sends the waiting posts in this order: service reels, the creator call, the 1 January launch posts (utm_campaign=launch-100), then the rest, oldest first within each. The cap, the 36-hour expiry and each post's scheduled time are unchanged; no post is deleted. No migration. Test: worker post-priority.int (1).
+
+## Unreleased — 25 Dec 2026 — Outreach holds: companies we write to by hand get no automatic email
+Migration 0114 (outreach_holds). For MATEST (and any thread) writing to companies by hand from info@.
+- A hold is a domain (covers subdomains) or one address (for free-mail senders; a whole free-mail domain is refused). Optional end date.
+- Skipped while held: A37 supplier first emails and follow-ups, buyer first emails and follow-ups (all campaigns), seller matching, supplier welcome lists; award and tender finders don't add a held company as a lead. The owner outbox ("Send email from info@") is NOT blocked.
+- Admin: GET /admin/procurement/outreach/holds (with automatic emails ever sent to each), POST .../holds (1-50 targets, reason, until), POST .../holds/remove. Audited.
+- Tests: core outreach-holds (3), worker outreach-holds.int (3).
+## Unreleased — 25 Dec 2026 — Jars wait for the FSSAI number; order checks in Admin
+- INDIA_SHOP.jarFssai (14 digits, null today). FSSAI's e-commerce rules: a food listing must show the seller's licence number. Until it is set, shoppers can't pay for jars and the India feed leaves them out; the owner's admin test still can. Once set, each jar page shows "FSSAI licence no. ...". Plants are unaffected.
+- GET /admin/india-orders now shows, per order: Cashfree payment id recorded, webhooks received, notified time, and the buyer email and owner alert with the mail server's status (for the owner's first test order).
+- Order emails leave out "includes GST of Rs 0" when no GST applies (plain plants).
+## Unreleased — 25 Dec 2026 — Request form: units, better first answer; browser titles without reseller notes
+No migration.
+- Quote form: a unit beside the quantity (pieces, kg, tonnes, litres, metres and others). It is written into the request text, so emails, supplier alerts, the supplier portal and Admin all show it. Before, 600 kg reached suppliers as "600 units". POST /api/rfq takes an optional `unit`; leaving it out means pieces, as before.
+- First answer (A40): collected suppliers are offered only when more than half of the product words fit their category. Before, one shared word was enough, so "steel water bottles" could bring a water-treatment company. No price x quantity estimate when the buyer asked in kg, metres and so on.
+- Confirmation page: a business buyer reads the 24-48 hour promise the form made, not the shopper text about catalogue matches.
+- Product browser titles and search descriptions drop suppliers' notes to resellers ("Banned From Amazon"), for new and already stored ones.
+
+## Unreleased — 25 Dec 2026 — India checkout: the owner's GST and delivery figures; TEST quote requests stay internal
+- INDIA_SHOP (packages/core own-products-in.ts): GST 5% on powder jars, 0% on plain live plants (owner: "gst - correct"). Terrariums and plants in a decorative pot or with a figurine stay off online payment until the CA gives a rate (gstDecorated null).
+- Delivery (owner: "make 99 per box for single and upto five 299"): Rs 99 for one item, Rs 299 for 2 to 5 items, anywhere in India; above 5 items the checkout refuses and points to WhatsApp. Plants have their own delivery setting (same figures today). Config returns delivery per quantity; quantity choice stops at 5.
+- Pages show the GST-included price and the delivery rule; the Merchant Center India feed lists only items with a GST rate and sends the Rs 99 one-item charge. Shoppers still can't pay until CASHFREE_CHECKOUT=on with production keys.
+- Internal test requests: a business request whose text starts with "TEST -" from an @buysense.online address goes through confirmation and A40's first answer, but supplier alerts, supplier welcome lists, open demand in outreach and seller matching all skip it (core test-requests.ts).
+- Tests: core india-shop (4) and test-requests (2); api india-checkout (now 7 with the over-5 check); web pages and feed updated.
+## Unreleased — 25 Dec 2026 — Admin read: automatic emails by version and by country
+- GET /admin/procurement/outreach/breakdown?days=7 (read only, counts only): sent, bounced and replied per email version (campaign tag, else the first 4 words of the first subject), buyers and suppliers apart; and emails sent per IST day and prospect country. For the Tracker countries check and DIV's 6:45 PM report.
+
+## Unreleased — 25 Dec 2026 — India checkout for our own jars and plants (Cashfree), switched off
+Migration 0113 (india_orders, cashfree_webhook_events). Owner, 25 Dec: "then lets go with cashfree".
+- packages/core own-products-in.ts: the studio plants and powder jars moved here from apps/web, plus INDIA_SHOP (GST rates, whether plant prices include GST, one delivery charge; all null until the owner sets them) and indiaQuote(), so the pages, the Merchant Center India feed and the checkout use one price.
+- API: GET /india-checkout/config, POST /india-checkout/orders (totals from our prices only, Cashfree Create Order with an idempotency key), GET /india-checkout/orders/:ref and POST /india-checkout/webhook (HMAC on the raw body, timestamp within 10 minutes, each event once). An order is paid only after Cashfree's Get Order says PAID for the same amount in INR. Receipt to the buyer, alert with the delivery address to the owner. Admin: GET /admin/india-orders, POST /admin/india-orders/:ref/status (shipped, delivered).
+- /checkout/availability/IN reports Cashfree live only when CASHFREE_CHECKOUT=on with production keys and the figures set (the India feed waits for it). CASHFREE_CHECKOUT=admin lets only the owner (admin with MFA) pay, for the first real test.
+- Web: every jar has its own page with the jar price first (INDIA_FEED.jarPagesLive=true); Buy now with quantity on jar and plant pages when open; /checkout/india and /checkout/india/return. Once figures are set, pages show GST-included prices and the delivery charge instead of "plus GST" and "we confirm the price before you pay". Bulk powders stay on WhatsApp. WhatsApp ordering stays everywhere.
+- Shipping, returns and privacy pages: India sections for own products and Cashfree (need the owner's OK).
+- Tests: api india-checkout.int.test.ts (7), web own-product-pages (jar pages, prices after figures are set).
+
+## Unreleased — 25 Dec 2026 — A37 emails: an interrupted run never sends twice or leaves a send unrecorded (S10.4)
+Migrations 0111 (index on email_log.related_id) and 0112 (full company address in both automatic email streams, as on the site).
+- 24 Dec: 24 of 84 A37 runs failed (17 cut by a restart or the 15-minute limit, 7 by a database connection timeout, the latter retried since PR 161).
+- Each run first settles old 'draft' outreach rows from email_log: sent -> sent (real send time, prospect contacted), failed -> failed, skipped -> removed. A draft with no email_log row stays, and follow-ups treat it as sent at that step, so it is never repeated.
+- One run sends at a time (lease per stream, renewed after every email): a retry started after the 15-minute cut-off no longer sends alongside the old run.
+- sendMail never reports a delivered email as failed when recording it fails (it used to, and the caller could send it again).
+- Run results now include `reconciled` counts.
+## Unreleased — 25 Dec 2026 — India Merchant Center feed, ready but empty (owner: "lets go with cashfree")
+No migration.
+- New `/feeds/google-merchant-in.xml` for our own plants and powder jars in India, separate from the US feed.
+- It lists nothing until all of these hold: India checkout is live (`/checkout/availability/IN`), the owner's GST rates and India delivery charge are set in `lib/india-feed.ts`, and `MERCHANT_IN_FEED_ITEMS` names the items (start with 2-3; `all` later).
+- Prices include GST; every item carries the India delivery charge, its own /our-products page and its real photo; no maker or studio name.
+- Bulk powders are left out (sold from 10 kg). Jars wait for pages of their own that show the jar price first (`jarPagesLive`).
+- Test: `apps/web/test/india-feed.test.ts`.
+
+## Unreleased — 25 Dec 2026 — Sitemap lists only product pages with content of their own (S16.5, AC22)
+No migration.
+- Search Console on 25 Dec: 52 pages indexed and 1,497 "discovered, currently not indexed". A new site gets little crawl, so the sitemap now points Google at its strongest product pages first.
+- `/catalog/sitemap` lists a product only if it is indexable AND has a description of at least 300 characters AND at least 3 specs, richest first, at most 200 (`SITEMAP_MIN_DESCRIPTION`, `SITEMAP_MIN_SPECS`, `SITEMAP_MAX_PRODUCTS`).
+- Thin product pages are not hidden or set to noindex; they stay reachable through links. Static pages, own products, guides, categories, tools and business pages are listed as before.
+- Test: `api.int.test.ts` "sitemap lists only product pages with real content of their own".
+
+## Unreleased — 25 Dec 2026 — More of our own items in Singapore and Canada (owner: "Search more products which can be given to affiliates") (S14.3)
+No migration.
+- `syncCountryOffers()` looked at the 60 most viewed own products per country; now 200 (`COUNTRY_OFFER_PRODUCTS`, at most 300). Up to 60 delivery quotes per pricing run instead of 24 (`COUNTRY_OFFER_QUOTES_PER_RUN`), and the run stops after 200 seconds (`COUNTRY_OFFER_MAX_MS`) so other agents are not held up.
+- Offers on sale whose quote is about to expire are asked first. A product the supplier can't deliver to a country, or not at a sensible price, is asked again after 7 days instead of daily.
+- Unchanged: real supplier delivery costs only, the same margin and price limits, and no US price is touched.
+
+## Unreleased — 25 Dec 2026 — Gap fixes (owner: "Find more gaps in marketing and other areas and fix them") (S9.5, S14, S16.5, S16.7, S27, S28.2)
+Migration 0109 (archives duplicate guides; nothing is deleted).
+- Buying guides: A26 overwrote the category A25 stores, so the "no guide in 30 days" rule never matched and 33 guides covered 4 categories. A26 now adds to it, and a category also counts as covered by the guide's own products. The newest guide per category stays; the others redirect to it.
+- Titles: notes suppliers write to resellers ("Banned From Amazon", "Prohibit Tk Sales") are left out on the site and in the Google feed.
+- Keyword screen v3: needling devices and "famous brand" titles go to review. A09 now also checks the titles of live products once per list version, except those the owner reviewed.
+- Policy pages: "Draft pending legal review" is gone from the information pages and from Shipping and Returns (approved 17 Dec). It stays on terms, privacy, cookies, the two disclosures, digital downloads and intellectual property.
+- Database: one more try when no connection could be made in time (the database was still waking up). A statement that may have reached the database is never repeated.
+- Search tags: canonical addresses on policy, supplier and developer pages, descriptions on policy pages, own titles for plants that share a name, and the brand once on /refer.
+
+## Unreleased — 25 Dec 2026 — Five business sourcing guides (SEO, owner "What about seo??")
+No migration.
+- New /guides pages for business buyers: importing rice from India in bulk, specifying school furniture, buying LED lighting for projects, specifying corrugated boxes and export packaging, and replacing a supplier that let you down. Each ends with a button to /rfq/new tagged utm_source=guide, utm_campaign=guide-<slug>. They describe how to specify and compare, and claim no stock, prices or suppliers. They join the sitemap automatically.
+
+## Unreleased — 24 Dec 2026 — Named sender in automatic emails (D22m)
+No migration.
+- Automatic buyer and supplier emails are now signed "Anurag Srivastava", with the team line from settings and "Phone: +91 91515 54418", both already public on /legal/contact. No job title. Volumes, caps and the bounce brake are unchanged.
+
+## Unreleased — 24 Dec 2026 — Better terms for the first 100 affiliates (owner's choice on a card) (S18.1a)
+No migration.
+- The first 100 to join get better terms for 90 days from the day Admin confirmed their first post. The figures are set in Admin → Affiliates and kept in the database; until then everyone has the normal terms. Affiliates see theirs privately; public pages say only that the terms are better.
+- Plants sent abroad and powders keep the normal rates. Recorded sales never change. Affiliate terms version 2026-12-24e.
+
+## Unreleased — 24 Dec 2026 — First post, first real visitor, first sale for every affiliate (owner: "Track each stage independently") (S18.1a)
+Migration 0107.
+- The affiliate panel shows four first steps (link copied, post published, real visitor, sale) and what comes next. The affiliate pastes the link of their post; it can be changed until Admin has checked it.
+- Posts ready to copy: 2 reels, 4 posters and captions with the affiliate's own link and the disclosure.
+- A real visitor scrolled, tapped, typed or stayed 5 seconds. Known bots, the affiliate's own browser or sign-in, and browsers that opened Admin → Affiliates are left out. Never more than the clicks.
+- Admin → Affiliates counts each stage on its own, shows what each affiliate needs next, and has "I saw this post, it is live" or "clear it".
+
+## Unreleased — 24 Dec 2026 — "Our products" instead of studio names (owner: "insted of company name just write our products", "same for vegetable powder etc") (S18.1a)
+No migration.
+- /our-products, /affiliates, the affiliate panel, the affiliate terms (version 2026-12-24d) and the affiliate email no longer name a studio, maker or supplier. The heading is "Our products", with the kind of product under it. The seller's legal name stays in the Amazon.in note and the footer.
+- Product addresses, prices, photos, order messages and commissions are unchanged. A test fails if a name comes back.
+
+## Unreleased — 24 Dec 2026 — Two reels a day on Facebook and Instagram (owner: "make reels and post twice a day") (S17.4)
+Migration 0105 (the first two reels, 24 Dec at 7 PM and 9 PM IST: creators for 1 January, affiliates). Migration 0106 (14 more, two different services a day, 25 to 31 Dec at 5 PM and 9 PM IST).
+- The videos have a Hinglish voiceover (Kokoro, open source, Apache 2.0), captions, and music made for them. They are served from /reels.
+- A33 posts at most 6 a day on Facebook and Instagram each (was 3), so the reels do not push out the photo posts.
+
+## Unreleased — 24 Dec 2026 — Affiliates sign up and sign in on the account pages, and get their own panel (owner: "at sign up page and login page also") (S18.1a)
+Migration 0103 (accounts may register as an affiliate).
+- Sign-up has an "Affiliate" choice with the affiliate terms; the person joins only after confirming the emailed code. Sign-in has "Customer or business" or "Affiliate" and opens the panel. People who joined with the short form keep their code when they make an account with the same email.
+- /affiliates/me is the affiliate's panel: clicks, sales, commission earned, in the 30-day wait, due and paid, each sale with its status, payment date and reference, and all links. Asking with email and code still works.
+- Admin → Affiliates lists everyone who joined with email, clicks, sales, commission waiting, due and paid; "To pay now" with one payment per affiliate and currency; and "Payments you made" with date, amount and reference. The amount must equal what is due, and each payment is audited. The tab shows the number joined, and Overview has two affiliate tiles.
+- No rates on any public page.
+
+## Unreleased — 24 Dec 2026 — Powders to order on WhatsApp, for affiliates too (owner: "make it available for affilates too") (S18.1a)
+No migration.
+- /our-products lists 25 bulk powders for India at the owner's prices per kg (smallest order 10 kg in total; delivery and GST extra), and 10 jars with the owner's price each (delivery and GST extra). The jar pictures come from the owner's photo with the brand covered.
+- No health claim, stock or label detail is stated.
+- Affiliates get a link for each powder. Public terms version 2026-12-24c names powders and forbids health claims; no rates are shown. Admin → Affiliates has the owner's powder commission (jars, bulk), kept in the database and not in this public code; until it is set, a powder commission stays empty.
+
+## Unreleased — 24 Dec 2026 — An empty supplier answer no longer hides our products (S7.2)
+No migration.
+- 24 Dec, 12:00 PM IST: CJdropshipping answered one product-list request with an empty list. A06 took it as a complete pass and marked every CJ offer stale, so the US shop fell to 1 item we sell ourselves, although the account holds 261.
+- An empty list from a supplier whose products we already have is now a failed read: offers stay as they were, the owner sees one action, and the list is read again after 30 minutes instead of 6 hours. Offers nobody has confirmed for days still go off sale (A14).
+
+## Unreleased — 24 Dec 2026 — Commission details are private (owner: "dont disclose this to site") (S18.1a)
+No migration.
+- /affiliates, its title and description, the public terms (version 2026-12-24b), the affiliate disclosure, the public products API and the script files no longer say how the commission is worked out or what an item earns.
+- People who joined see their rates and each item's estimate right after joining, on /affiliates/me and in the welcome email. The terms say so, and that they may leave if the rates do not suit them. Amounts and payouts are unchanged.
+
+## Unreleased — 24 Dec 2026 — 75 permanent marketing campaigns (owner's mandate)
+Migration 0099 (marketing_campaigns, marketing_campaign_runs; utm tags on supplier_accounts and consultant_accounts). 0098 is the Facebook/Instagram campaign posts.
+- Exactly 75 campaigns with agent, status, next date, dependency and gap. A row can be paused, never deleted.
+- Results (emails, posts, replies, confirmed enquiries, quotes, orders, GMV, fees received, sign-ups) are counted from the site's own tables by link tag or email campaign; none can be typed in. Unconfirmed, own-address and synthetic records are left out.
+- A01 checks daily: 75 present, each agent running, each ACTIVE campaign has work in the last 14 days, no date passed unnoticed. Recorded work turns READY into ACTIVE and sets the next date.
+- A60 morning email: GLOBAL CAMPAIGN PERFORMANCE section. Best and weakest are named only when there is something to rank.
+- Supplier and consultant sign-ups keep the link's campaign tag (read from the address, no cookie), also through sign-in.
+- Admin API: GET and PATCH /api/admin/marketing/campaigns. "Campaign run" workflow records work done outside the site; public links only, because the logs are public.
+
+## Unreleased — 24 Dec 2026 — Real views of the quote and supplier pages
+- Facebook and Instagram get the campaign register's first 8 business posts, one a day 24-31 Dec (migration 0098), each with its own utm_campaign.
+Migration 0097 (funnel steps). /rfq/new and /supplier count a view only when a person scrolls, taps, types or keeps the page open and visible for 5 s (EngagedView; known bots and headless browsers are skipped). Admin evidence shows `realViews` (raw beside engaged). The affiliate page uses step affiliate_page_engaged.
+## Unreleased — 24 Dec 2026 — Database idle gaps (Neon free plan)
+No migration. Nothing runs less often and no agent is paused.
+- The self-tick starts on the clock grid (20 s after each 5-minute mark), so the quarter-hour agents start together, not up to 5 minutes late and spread out.
+- Page-view counts are written 30 s after each quarter hour instead of every minute (PAGEVIEW_FLUSH_MINUTES, default 15), and at shutdown.
+## Unreleased — 24 Dec 2026 — D22l: cleaner addresses, food pitch, focus countries
+No migration.
+- Crawled addresses: free checks drop placeholders (example@, yourname@, test@), image and file names (logo@2x.png), hashes and long number ids, webmaster/postmaster/hostmaster boxes, site-builder and disposable-mail domains. No paid verification.
+- "This email address is not monitored" counts as an automatic reply (Eastland Group NZ, 24 Dec), never a supplier or buyer response.
+- General buyer emails: food, grocery, hotel and FMCG buyers with no known need hear about the food lines we source (rice, spices, fresh vegetables, packaged food, FMCG); other companies hear about their own trade, not "anything your business buys". A stated need still leads.
+- Every buyer email states only provable facts about us: Shashwatek Innovations Pvt Ltd, its CIN, DPIIT recognition, Lucknow. No invented person; a named sender waits for a real name from the owner.
+- A37 buyer search: in AE, SA, QA, OM, KW, BH, KE, BD and IN, half the searches use the owner's market list (Admin demand_focus); the other half (floor) keeps every trade sector and open exploration. Country rotation, caps and other countries unchanged.
+
+## Unreleased — 24 Dec 2026 — Creator applications listed, never counted as replies
+No migration.
+- A18: an email whose subject is "1 January Reel" (the owner's creator open call, until 28 Dec 6 PM IST) is listed in system_settings.creator_applications (sender, subject, date; never the text, each sender once) and is never logged as a buyer or supplier reply.
+- A60 morning email: CREATOR APPLICATIONS line with the total and the last 24 hours by sender.
+
+## Unreleased — 24 Dec 2026 — Affiliate dashboard (owner: "add in dashboard also for affiliate marketers details and clicks generated and payout")
+No migration.
+- Admin has its own Affiliates tab (moved out of Procurement): totals, clicks today, commission waiting / due / paid per currency, and every affiliate with clicks, last 7 days, last click, sales and payouts. Search, pages of 50, and a Details view (contact, channel, terms, clicks per day, each sale and payout reference).
+- /affiliates/me shows clicks per day for 30 days and the date each commission was paid.
+- Clicks leave out known bots and requests without a browser name, and are counted by IST day.
+
+## Unreleased — 24 Dec 2026 — BuySense affiliate programme (owner: "add affiliate marketing at our website")
+Migration 0095: `affiliate_accounts`, `affiliate_visits_daily`, `affiliate_sales`, `orders.affiliate_code`.
+- /affiliates: free sign-up, code and product links at once (`?aff=CODE`, remembered 30 days, latest link wins). /affiliates/me: private results page.
+- Commission: on items we sell ourselves and on Petite Forest Studio items; the rates are private. Partner-store items are excluded (Amazon forbids rewarding others for its links; the other networks' sub-network rules are not cleared).
+- Order on WhatsApp buttons carry the affiliate's code; the owner records the paid sale in Admin → Affiliates.
+- A38 moves commissions to "due" 30 days after payment and voids refunded ones. Nothing is paid by code: the owner pays and marks it paid.
+- Referral, consultant and creator terms are unchanged. A refer-a-friend order earns the referral reward, not a commission.
+
+## Unreleased — 24 Dec 2026 — 1 January launch: top bar and launch post (owner approved "100 requirements")
+Migration 0094: the launch post for the Facebook Page and Instagram, approved and scheduled for 1 Jan 2027 05:00 UTC (10:30 AM IST); A33 publishes it at its next hourly run (about 11:00 AM IST). Cancel in Admin → Marketing if plans change.
+- After Christmas ends (26 Dec 08:00 UTC) the top bar says "Tell us one thing your business needs to buy. We search free →" and links to /rfq/new (utm_campaign=launch-100), instead of "New Year 2027 picks".
+- Launch picture served at /launch/launch-1080x1350.png (for LinkedIn) and /launch/launch-100-1080x1350.jpg (JPEG for Instagram).
+## Unreleased — 24 Dec 2026 — Owner's Petite Forest Studio products on /our-products
+No migration.
+- /our-products adds "Handmade at Petite Forest Studio, Lucknow": the 19 distinct items of the owner's catalogue (one duplicate left out), each with the studio's own photo, our price (the studio's price on 24 Dec 2026 plus 10%, rounded up to the next ₹10; owner: "add 10% our margin") and an "Order on WhatsApp" button that starts a chat with the item and price filled in. No link to the studio shop (owner: "Don't show the link").
+- Shipping: anywhere in India and abroad (e.g. Nepal); delivery abroad depends on the destination's live-plant import rules, and cost and timing are confirmed on WhatsApp before payment. Prices exclude delivery. No stock or delivery dates are stated. Amazon.in listings unchanged (India only); the footer note applies to them only.
+
+## Unreleased — 24 Dec 2026 — D22k buyer emails follow the evidence (coordinator on the 23 Dec report)
+No migration.
+- "Asked now" and "won a contract" leads now come FIRST for automatic first emails and may take every slot; general companies get what is left. This replaces the 23 Dec 50/50 split (owner's card needed). In one country these leads may take up to half the day's cap (general stays at a quarter): 50 of 328 waiting asked-now leads were sent on 23 Dec, almost exactly the 51 per-country limit.
+- Bounce guard, re-checked on every run over the last 7 days: general first emails are halved above 3% bounces and paused above 5%, and back to full below 3%. Proven leads, follow-ups and replies are not cut. A37's result shows `generalBounceGuard`.
+- The daily report's campaign line separates link opt-outs that came within 2 minutes of our email (likely company link scanners) from the rest. They stay suppressed either way.
+- Crawler: countries on a holiday hold (US until 2 Jan) are crawled after the working countries, and each Wikidata refill reads twice the pages while a hold is on (23 Dec: 82% of the search was US).
+## Unreleased — 24 Dec 2026 — Daily report fixes (owner: "Check" on the 23 Dec report)
+Migration 0093: seeds the Admin market list `demand_focus` with the owner's 23 Dec list (rice, spices, fresh vegetables and fruit, FMCG packaged food, halal buffalo meat, hair care, beauty, ayurvedic wellness, machinery, steel, cotton/textiles, pharma, plastics/packaging, paper, moringa/vegetable powders) only if none is set; `business_targets.monthly_revenue_usd` = 0 (December $5,000 target closed); new `gmv_target_2027_01` = 300,000.
+- `demandTopics(db, limit, scope)`: scope 'business' (A20, A37, A05, A30, the TEAM CHAIN report line) takes only business RFQs, products named in buyers' replies and the market list. Shop searches, find-it requests, CJ gaps and A63 trend keywords stay in scope 'all' (A25 guides, A20 shop turn). In both, our own side (BuySense, our suppliers and registered supplier companies, Matest Labs) is never a demand topic.
+- A60 email: TARGET line (USD 300,000 order value in January 2027, January GMV so far), subject shows GMV against it, REVENUE line no longer shows the closed $5,000. Team signals carry `gmvTarget`; the revenue target only while it is above 0. GMV checkpoint for 2027-01 is USD 300,000 (was 10,000).
+- A60 AGENTS block names every agent with a failure in 24 h: failures of runs, whether the latest run still fails, last error.
+- A successful Meta call closes open "Meta API blocked" owner actions. A14 raises "A product in the running Meta ad changed" only when ads delivered impressions in the last 3 days, and closes old ones otherwise.
+- A18: an auto reply with an ordinary subject is caught by its headers (Auto-Submitted, X-Autoreply, Precedence) or the start of its text, and taken out of the reply counts; replies logged in the last 30 days are re-checked each run and the prospect goes back to "contacted".
+
+## Unreleased — 24 Dec 2026 — Shop checkout opens in Singapore and Canada (owner: "Singapore canada .. go ahead")
+Migration 0092: `countries.direct_sales_enabled` on for SG and CA, with an audit row each.
+- New `syncCountryOffers()` (packages/db/src/country-offers.ts), run at the start of every A15 run: for each opened country (never US or India), one USD offer per top own product (60 by views), from the supplier's real freight quote to that country and the same margin rule as the US offer. Delivery estimate and ships-from on each offer. No offer when the supplier has no rate, the margin fails, or the price would be above 1.5x the US price (`COUNTRY_OFFER_MAX_PRICE_RATIO`). At most 24 quotes a run; re-quoted after 20 h; 48 h freshness. Supplier cost and stock follow the US offer every run; the country offer closes when the US one does, or when the owner switches the country off. US offers and prices unchanged.
+- Shipping policy: "Where we ship", "Delivery cost" and "Duties and taxes" now cover Singapore (S$400 parcels normally free of GST/duty) and Canada (GST/HST, duty and courier fee may be charged on delivery).
+- Canadian product pages and checkout show the import-taxes notice before payment (`apps/web/lib/import-notice.ts`).
+
+## Unreleased — 24 Dec 2026 — Guides and business posts follow the team's demand (traffic thread, H6)
+No migration.
+- A25 picks its guide topic from A24's open Search Console queries first (most impressions), then the shared demand topics, then the hottest category. A guide is still written only from catalogue products; matching products come first, the prompt names the search, and each query used is remembered for 30 days.
+- A30's /rfq/new and /business posts add "For example: <up to 3 demand topics>, or anything else your business buys." Trade words only (screened), no names, prices or promises; unchanged when there are no topics.
+
+## Unreleased — 24 Dec 2026 — Agents work as one chain (owner 23 Dec: "all agents work as a team")
+No migration.
+- Buyer reply → buyer need: when the AI read of a buyer's reply names a product, the buyer's need is saved (need_level 'asked'), so supplier emails, seller matching and the demand topics use it. A reply product also counts in `demandTopics()` like a request.
+- Market list → agents: new Admin setting `demand_focus` (GET/PATCH /admin/settings/demand_focus, up to 15 topics). `demandTopics()` lists it after real asks and before A63 keywords. It steers searches only; supplier emails still cite only real requests.
+- A20 under PAID_AI_SEARCH=fallback: on odd days its one paid search goes to a demand topic, on even days to countries without a free source. Same cost.
+- A01 now checks every link of the chain (`chain.ts`): replies waiting over 24 h, requests without a first answer or a quote, quotes waiting for the owner, reply products without a supplier, unforwarded paid orders. A60's daily email carries the "TEAM CHAIN" lines and the demand topics.
+- A05 puts business demand and the quote form first; A51 reports the /rfq/new form (views, starts, posts, errors) over 28 days.
+
+## Unreleased — 23 Dec 2026 — Christmas and New Year sending calendar
+No migration.
+- D22j Owner 23 Dec ("Start sending us emails from 2nd Jan", "Untill then try other all countries"): automatic buyer and supplier first emails and follow-ups to the US wait until 2 Jan. From 2 Jan, US buyer emails restart slowly, at 20 a day on the weekend, then 60, 100 and 140 a day, then normal, so held follow-ups spread over several days.
+- UK, Ireland, Canada, Australia and New Zealand skip only their public holidays and the season's weekends. Countries where Christmas and New Year are public holidays skip those days. Every other allowed country carries on. Discovery searches the working countries first. Caps, exclusions and EU/opt-in holds are unchanged. The A37 result shows `holidayHeld`.
+
+## Unreleased — 23 Dec 2026 — Buyer email audit fixes before follow-ups
+No migration.
+- D22i 23 Dec audit (467 first emails, 0 replies): the testing offer now goes only to companies that make things; a retailer, wholesaler or distributor is skipped unless it also says it manufactures.
+- A company named "... Arms LLC/Inc/Co" (or a gunsmith or armoury) counts as the arms trade, so it is never emailed.
+- Public tenders for local services and works (bin emptying, taxis, rewiring, recycling collection, studies, site investigations) are skipped at promotion; goods and equipment tenders stay.
+- Before any follow-up, a lead whose first email went to an excluded trade, a testing offer to a non-maker, or a local-service tender is marked not suitable and gets no follow-up (`heldFollowUps` in the A37 result).
+
+## Unreleased — 23 Dec 2026 — Honest welcome email for new suppliers
+No migration.
+- D22h The owner's own companies got "first buyer matches" emails on registering, but there were 0 buyer requests; the list was only public-source companies, some matched by broad word prefixes ("app" → apparel, "system" → IT hardware, "design" → web design agencies).
+- Subject says "open buyer requests" only when a real request matches; otherwise "companies that may need what X sells". The email states "There are no open buyer requests for what you sell right now" when that is true, and says the listed companies have not asked for it.
+- Matching uses whole words from categories and catalogue only (not the free-text description) and skips broad words.
+
+## Unreleased — 23 Dec 2026 — Supplier emails lead with real buyer demand
+No migration.
+- D22g Coordinator 23 Dec (0 supplier sign-ups from ~198 generic "we'd like to sell your products" emails in 7 days): before a supplier's email, A37 looks for open demand that shares a product word with the supplier's categories (broad words like "supply" or "equipment" don't count).
+- Requests (a confirmed business RFQ, a public tender still open 3+ days, an "asked now" buyer lead) are worded "A buyer in <country> is asking for <item> now: can you quote?"; a tender says it is a public tender and links the published notice. A contract a buyer just won is a buying sign only: "We're sourcing <item> for <country>: can you quote?" and "No buyer has asked us for a quote yet". Never a buyer's name; "this email is not an order".
+- Suppliers with a match go first in the daily queue, inside the same cap and holds; everyone else gets the current email. Run result shows ledWithDemand and openDemand.
+- /supplier shows "Open buyer requests right now: N" (requests only, buying signs never counted, tender leads not double-counted); hidden when N is 0. New public GET /supplier/open-requests.
+
+## Unreleased — 23 Dec 2026 — Sales agents in every country (consultant programme)
+Migration 0087_partner_agents.
+- D22f Owner 23 Dec 09:02 UTC: "are you working on adding sales coordinators / agents in different different countries?" Live check before this change: 0 partner leads and 0 consultant sign-ups since 21 Dec (partner leads only ever came from the paid AI search, off since 22 Dec).
+- Admin → Procurement → "Add sales agents": paste agents found by hand (country | company | website | email | page on their own site | up to 3 needs). Each becomes a channel-partner lead for A37, inside the caps and country rules. Rejected: countries we don't email, an email page that isn't on the agent's own site, excluded trades. Skipped: opted-out addresses, anyone already emailed from info@ (owner outbox or outreach log), companies already listed. Audited.
+- Admin → Procurement → "Never email again": suppresses an address that replied "stop" to a hand-sent email (those replies aren't matched automatically).
+- Partner email names the country and what we're sourcing there right now (the agent's own needs line, else up to 3 open tenders in that country; never a buyer's name). Share of our fee agreed in writing with the founder per deal; no %, targets, exclusivity or employment.
+- Free finder: Wikidata companies whose industry is freight forwarding, customs brokerage, logistics, trading, import/export or sales agency are filed as partners (channel_partner), not buyers.
+
+## Unreleased — 23 Dec 2026 — WhatsApp invitation in outreach emails
+No migration.
+- D22e Owner 23 Dec 07:45 UTC approved a "Chat on WhatsApp" button (+91 9151554418). Buyer, partner/consultant, award, tender and testing emails (buyer footer) and supplier emails (supplier footer) add one line "Prefer WhatsApp? Message us: wa.me link" with the shared prefills (I want to buy / I want to supply), from core `whatsappLink` (WHATSAPP_NUMBER, build thread PR 108). It only invites people to message us; we never send WhatsApp to anyone who hasn't agreed.
+
+## 0.12.42 — 23 Dec 2026 — Posted buyer requirements (open tenders) become "asked now" leads
+Migration 0085_open_tenders.
+- D22d Owner 23 Dec 07:19 UTC: "focus on getting sales from any products any country". Open tenders that buyers published themselves are collected free from open-licence sources: UK Contracts Finder (OGL v3, daily, last 7 days) and 26 Open Contracting registry publications whose publisher licence allows reuse (CC BY, CC0, PDDL, ODC-By, ODbL, OGL, national open licences) in 17 countries we email (GB, ZM, DO, MD, UY, PY, NG, PE, CA, EC, HN, UG, AR, GT, CL, US, BR, TH, MX), 3 a run, each weekly, read as a capped gzip stream. Not used: UNGM (terms), GeM/CPPP (captcha), undeclared or non-commercial licences, countries we don't email.
+- Only tenders still open (closing 3+ days ahead) with the buyer's own procurement email from the notice; portals and free mail skipped; excluded trades skipped. One lead per buyer organisation (need_level 'asked', product = tender title, source link, date). Its email offers to find suppliers and point them to the tender, free; we don't bid and we promise no timing.
+- Admin → Procurement shows tenders by source and country; daily report item 14 adds tenders found, countries, trades and leads.
+- Live check 23 Dec (sandbox): Contracts Finder tender stage returned 45 notices for the last week, 37 still open 3+ days, 30 with a buyer email. Registry downloads can't be fetched from the test sandbox (host blocked); production fetches them.
+
+## 0.12.41 — 23 Dec 2026 — Contract winners become leads; no country over a quarter of buyer emails
+Migration 0084_award_winner_sites.
+- D22c Live Admin 23 Dec ~06:00 UTC: 247 contract awards collected (AusTender 217, Contracts Finder 30) but 0 winners became buyer leads, so the 50/50 split had no proven half. Cause: with paid search off, the winner's website came only from Wikidata, which lists large companies, not the small winners. Now, free: if Wikidata has nothing, A37 tries the domains the winner's name suggests (country endings) and accepts one only when the home page names the company and shows the postcode from the award notice (or, with no postcode, has the full name in its title). The email still has to be published on that site. The award's published address is stored (winner_address); winners marked 'no_website' by the Wikidata-only lookup are looked up again.
+- Live: 3,740 of 4,385 buyer leads are US (SAM.gov) and 85% of 22 Dec's buyer emails went to the US; partner and testing turns ran ahead of country turns. Now no country gets more than a quarter of the day's first buyer emails (at least 5); the rest go to other countries in turn. Follow-ups are unchanged.
+
+## 0.12.40 — 23 Dec 2026 — No "quotes within 72 hours" promise in outreach
+No migration.
+- D22b Coordinator 23 Dec 05:05 UTC: no supplier quote has come back on this week's requests, so cold emails can't promise quotes in 72 hours. Every buyer, channel-partner, contract-winner and consultant email and the consultant page and form now use the owner's line: we start searching right away and send what we've found within 24-48 hours; quotes follow as suppliers reply. Supplier quote-request emails no longer mention a 72-hour window.
+- Saved buyer campaign texts (set through the owner's workflow) are softened at send time (`honestTiming`), so an old "quotes in 72 hours" subject or lead never goes out.
+
+## 0.12.39 — 23 Dec 2026 — Buyer leads by proof of need; first emails split 50/50
+Migration 0083_buyer_need_evidence.
+- D22a Owner 23 Dec 04:44 UTC asked whether agents find companies buying now or only general contacts; 04:45 UTC: "Split 50 - 50 / May be some general information get us some deal in sometime". Every buyer lead now carries need_level: 'asked' (the buyer posted a requirement), 'awarded' (it just won a contract and must supply it) or 'general' (a company from open registers), plus need_product, need_quantity, need_source_url and need_seen_on. Contract winners are filled in (also backfilled from contract_awards).
+- A37 splits each day's first buyer emails 50/50: proven (asked or awarded) and general, alternating in each run; proven slots nobody can fill go to general, so no sending is lost. Countries keep taking turns in each half; caps, bounce hold and follow-ups unchanged.
+- 'Asked now' leads get an email naming the product, quantity, where we saw the requirement and when (campaign 'asked'); contract winners keep the award email.
+- Admin → Procurement shows leads, waiting, emailed today and replies by level; the daily report adds item 14 (found, first emails, replies per level, all-time reply rate).
+- No source fills 'asked' yet: free open-procurement requirement sources are the next step. Today's proven half is contract winners only.
+
+## 0.12.38 — 23 Dec 2026 — Free business pages; new suppliers hear about buyers within 48 hours
+Migration 0082_business_pages.
+- D21z Owner 23 Dec 4:24 UTC: "Invite business to get registered with us and having a page for their business". Every verified business that ticks the box gets a free public page at /companies/<slug> (name, type, country, own website, what it sells and buys, where it ships, description, catalogue item names; never the contact name, email or phone). Directory at /companies with search by product and country; pages in the sitemap with Organization JSON-LD; "Request a quote" opens /rfq/new with the product filled in. Registration (/supplier) asks for consent (on by default, switch off any time in the portal) and "what your business buys"; copy says registration and the page are free.
+- Owner 23 Dec: "we can find buyers or sellers within 24-48 hours". A40 (hourly) emails each new supplier once: open confirmed RFQs that match what it sells (product, quantity, delivery country only) and likely buyers among the companies we collected (name, country, public website; never the email we found), or "Nothing matching yet. We keep looking". No AI. The owner is emailed at once when a business registers and waits for Verify.
+- One line in the existing buyer and supplier outreach emails: registering is free and includes your own business page (no new email stream).
+- Tests: api business-pages (consent, verified only, no private fields, withdraw), worker supplier-welcome (matches, no buyer details, nothing-yet, once).
+
+## 0.12.37 — 22 Dec 2026 — Free sources first; paid search only as a fallback
+No migration.
+- D21y Owner 22 Dec 16:18 UTC: "No paid searched / I need details and agents to work without using credit"; 16:26 UTC: all spending, searches included, at most USD 2 a day until the first order. One switch, env PAID_AI_SEARCH (llm.ts `paidSearchMode`):
+  - `fallback` (default): free sources do the work; a paid web search runs only where they found nothing (a buyer reply or RFQ that no collected company fits; A20 only for countries whose free company source is empty). Everything stays inside the daily AI cap.
+  - `off`: llmComplete refuses every web search (PaidSearchOffError) except A63 Growth Research (owner's USD 7 a month).
+  - `on`: the old routine paid searches (only with the owner's written OK).
+- Off unless `on`: A37 buyer, partner and consultant AI discovery; A37 daily growth ideas and weekly creator research; the AI contact lookup and the AI award-winner lookup.
+- Free replacements: supplier contact lookup reads the company's own site with the crawler; contract winners get their website from Wikidata (exact name, one official website, no guessing), then the crawler for the email.
+- Buyer replies (A18): product words taken by rules; matched against supplier prospects and the open-data companies (Wikidata/SAM/crawler); the owner is emailed the matches or "Nothing we have collected fits". In fallback mode a paid search runs only for a reply nothing fits (max 10 a day). The buyer-search reserve inside the cap applies only while paid search is possible.
+- A40 RFQ first answer: verified catalogues and collected suppliers first; a paid web search only when they have nothing (fallback) or first (on).
+- A20: reports the free country agents' last 24 hours (countries run, companies found) instead of a daily paid search; in fallback, one paid search a day for countries with no free source.
+- Not changed: A25 writing, A63, and the customer-triggered A40 site features (quote analysis, price check, shopping assistant, seller listing writer; owner decides).
+- Tests: reply-supplier-search (free match, fallback, off/A63 guard), contract-awards (Wikidata winner site), ai (A20 fallback/off).
+
+## 0.12.36 — 22 Dec 2026 — Country agents
+Migration 0081_country_agents.
+- D21x Owner 22 Dec 16:09-16:10 UTC: "all countries search all products, not one country per day"; "make each agent for each country, then you don't have to spend so much". One country agent per emailable country (195; table country_agents), sharing A37/A20's code and scheduler:
+  - Free first: the Wikidata refill now runs in every 15-minute A37 run (2 pages at :05/:35/:50, 3 at :20; ~216 country turns a day for 194 Wikidata countries; the US uses SAM.gov). Each run takes the countries whose turn is oldest; a country whose first page is empty is marked "none" (no free source). Queue limit 1,500 → 6,000.
+  - Paid (inside the existing AI cap): one A20 search now covers 5 countries (same cost), countries without a free source first, each with its own trade-sector turn; a full round of every country is 39 searches instead of 195.
+  - Admin → Procurement → Country agents: per country the free source, last run, companies added, sectors covered, companies with email, paid searches and last paid sector.
+- Tests: wikidata-worldwide (country agents, 24-hour coverage), outreach (A20 groups).
+
+## 0.12.35 — 22 Dec 2026 — One search scope for every agent search
+- D21w Owner 22 Dec 13:46 UTC (repeated): never a 2-3 country search; all products and trades except hazardous ones. Audit of the buyer, supplier and consultant searches:
+  - Buyer outreach and A37's buyer/partner/consultant search used a country list stored in settings (a copy made by migration 0073). It now always uses the shared rule OUTREACH_EMAIL_COUNTRIES from @gacp/core; a stored list is ignored.
+  - A20 supplier search went round 12 fixed regions (EU and China among them, which we can't email). It now goes round every emailable country, one a day. Kept on purpose: the US dropshipping turn (US shop delivery) and the India exporters turn (India sourcing desk, GMV strategy).
+  - The excluded trades (PR 86) were not enforced anywhere. New excludedTrade() in @gacp/core (words and NAICS codes): such companies never become prospects (crawler, Wikidata refill, SAM import) and are never emailed (buyer and supplier streams). Banks stay possible buyers: financial products are excluded as something we source.
+- Daily report item 13: countries and trades searched and emailed yesterday, the top country's share, and a WARNING when one country is over half.
+- Tests: apps/worker/test/search-scope.int.test.ts.
+## 0.12.34 — 22 Dec 2026 — MATEST test groups
+- D21v MATEST's main test groups (MATEST via the owner, 22 Dec): destructive, non-destructive, SEM/TEM/XRD, material characterization, electrical and mechanical property testing; other tests on request. /partners/matestlab shows the groups and XRD. Testing emails name the groups that suit each industry, add "Other tests are available on request", and no longer name standards (ASTM/ISO/...). Two new families: ceramics/glass/composites and any manufacturer (general groups). 100 a day, no price or turnaround, unchanged.
+
+## 0.12.33 — 22 Dec 2026 — Worldwide company search
+- D21u Every crawled prospect was in the US (live 22 Dec: 2,063 buyers, 1 country). Wikidata, the only free non-US source, added 97 companies ever, all US: its rotation started with the US and drained one country before the next, and the heavy US query timed out (21 of 27 refills in 3 days) or got 403 (5). Now Wikidata skips the US (SAM.gov covers it), takes one 50-row page per country and moves on (3 countries a run), and backs off when the query service asks (429/503 Retry-After, at least 10 min; 403 an hour; timeout 15 min). Collect-only countries (EU, opt-in markets) wait for the lawyer.
+- A bad %-escape on a company page ("URI malformed") no longer stops a crawl run.
+- The send queue already takes countries in turn; a test now proves a new non-US prospect goes out ahead of the older US queue.
+- Tests: apps/worker/test/wikidata-worldwide.int.test.ts.
+
+## 0.12.32 — 22 Dec 2026 — Outreach volume fixes
+Migration 0077_mail_limit_requeue.
+- D21t Owner target 600 buyer / 200 supplier emails a day; 22 Dec only 18 + 23 went out (live admin, 13:17 UTC: 1,830 buyer and 2,083 supplier prospects waiting with addresses). Root cause: the mail layer stopped all mail at 300 in 24 hours (MAIL_DAILY_LIMIT default) while the Hostinger Business Starter mailbox allows 1,000 (rolling 24 h; new domains refill at about 1,000 a day). Every outreach run hit it after 0-1 emails, marked one prospect "failed" for good and stopped. Default now 1,000; the ramp still keeps 200 of it for replies and site mail.
+- A send skipped by that limit now keeps the prospect's turn and stops the run cleanly; migration 0077 gives back the turn of prospects lost that way.
+- Emails go out first in each run, from prospects already found; contract awards, Wikidata, the crawler and AI search run after (three runs were cut by restarts today before any email). The :05, :35 and :50 runs now send too (no AI), paced over every 15-minute run 06:00-22:59 UTC. A supplier-stream error no longer stops the buyer stream.
+- Bounces (buyer ramp held at 201 by a 4.2% bounce rate): a first email goes only to a domain with a mail server (MX, or A as fallback); dead domains are set aside as not suitable.
+- Contract winners: 0 were looked up because A37's daily AI share (USD 0.50) was used by discovery and ideas first. While winners wait, those routine calls leave USD 0.25 of the share for the winner lookup. The total AI cap is unchanged.
+- Tests: apps/worker/test/outreach-volume.int.test.ts; worker test setup stubs DNS.
+
+## 0.12.31 — 22 Dec 2026 — Supplier search when a buyer replies
+Migration 0076_reply_supplier_search.
+- D21s Demand first (owner: every product traded worldwide; a 70-sector daily sweep takes 70 days). When a genuine buyer reply to our outreach names a product, A18 runs one supplier web search for it within minutes (at most 10 a day, up to 3 per 10-minute run), saves the suppliers it saw on their own sites as prospects (discovered_by A18-reply; nothing sent to them or to the buyer) and emails the owner the list. Auto-replies, bounces, opt-outs, suppressed addresses and empty replies never start a search (deterministic, no AI). A reply that names no product costs one short AI call and no search.
+- Budget: the AI cap (ai_daily_usd) is not raised and no agent is paused. Each waiting buyer search reserves USD 0.25 inside the cap; routine AI calls stop before the reserve, buyer searches may use it.
+- A20's daily sweep takes the sectors where buyers genuinely reply first (each at most once a week), then the normal rotation.
+- Test: apps/worker/test/reply-supplier-search.int.test.ts.
+
+## 0.12.30 — 22 Dec 2026 — Every traded product in the search rotation
+- D21r Owner 22 Dec ("many companies supply fresh vegetables from India… search all products traded all over the world"). Checked the 56 trade sectors against HS chapters 1 to 97: no sector for live animals (01), plants and flowers (06), coffee/tea/spices on their own (09), cereals and milling (10-11), oilseeds, gums and plant extracts (12-14), animal feed (23), paints and dyes (32), photographic goods (37), printing and books (49), umbrellas, wigs and small accessories (65-67, 96), non-ferrous metals (74-81), watches and musical instruments (91-92), fertilisers and crop protection, frozen/dried/canned produce. 14 sectors added (70 now); "fresh fruit and vegetables" has its own sector. Left out on purpose: arms (93), explosives and fireworks (36), CITES wildlife, furskins (43), tobacco (24), narcotics, radioactive material, financial products (TRADE_SECTORS_EXCLUDED).
+- Fix: the buyer search picked the sector by clock hour, but only hours 0, 6 and 9 of each 12 search a sector, so every sector with index 3 mod 4 (14 of 56: chemicals, logistics, plastics, paper, packaging, furniture, tools, beauty, staffing, edible oils, jewellery, herbal, robotics, art) was never searched. It now counts sector turns.
+- Fix: A20 supplier discovery, on demand-topic days, only ever ran dropship, manufacturer, wholesaler and print-on-demand; distributors, Indian exporters, software and digital never ran. Each focus now walks every sector on its own counter, so Indian exporters reach fresh fruit and vegetables and every other sector.
+- Food sectors search importers, wholesalers, fresh-produce distributors, supermarket chains, food processors and food-service/hotel/restaurant groups.
+- Tests: packages/core/test/trade-sectors.test.ts (HS coverage), buyer-outreach and outreach int tests (every sector reached).
+
+## 0.12.29 — 22 Dec 2026 — Testing stream for Matestlab
+- D21q Owner 22 Dec ("till now we didn't get any enquiries for matest"). The 19 Dec "product-testing-quotes" campaign never appears in report item 10, which lists only campaigns that sent: it only attached to prospects whose segment or needs shared a word with its segments, and since 21 Dec campaigns have no search turns of their own. Now: up to 100 first emails a day (inside the 600 buyer cap) go to manufacturers whose industry needs testing (metals, plastics/rubber, coatings, electrical/electronic, medical devices, chemicals), naming the tests that fit that industry and asking for the part or material and the standard. Campaign "testing" keeps sends, replies and RFQs separate (item 10); follow-ups stay on testing. Only facts on our own Matestlab page are used.
+- Companies already written to by hand from info@ (owner outbox) are excluded from buyer and supplier first emails.
+- Test: apps/worker/test/testing-stream.int.test.ts.
+
+## 0.12.28 — 22 Dec 2026 — Companies that win public contracts become buyers
+Migration 0075_contract_award_winners.
+- D21p Owner 22 Dec ("whoever bids for a tender has to buy from somewhere"; every country except Pakistan). A37 collects recent goods and works awards once a day from UK Contracts Finder (OGL v3), World Bank contract awards in all borrower countries (CC BY 4.0) and AusTender contract notices (CC BY 3.0 AU); services, consultancies, big IT resellers, brands that make the goods themselves and countries we may not email are skipped. A small AI web lookup per run (inside A37's AI share) finds each winner's own site and the email published there (then the free crawler). Winners are emailed first in the buyer stream, once, about their specific contract, with the data source named (licence attribution); campaign "award" keeps their replies separate (report item 10), report item 11 shows the pipeline. Companies already written to by hand from info@ (owner outbox) or by any outreach are never emailed again. The Open Contracting registry (per-publisher terms) is not used yet. Test: apps/worker/test/contract-awards.int.test.ts.
+
+## 0.12.27 — 22 Dec 2026 — Outreach to the whole world except Pakistan
+Migration 0073_outreach_worldwide.
+- D21o Owner 22 Dec 06:16 UTC ("don't depend on 2-3 countries; explore all over the world except Pakistan"). One policy in @gacp/core `outreach-countries.ts` for buyer outreach, supplier outreach and the crawler:
+  - Emailed: 195 countries (was 8 for buyers).
+  - Never collected or emailed: Pakistan (owner), and countries under broad trade sanctions (CU, IR, KP, SY, RU, BY, VE, MM, AF).
+  - Collected but never emailed: EU/EEA and Switzerland (lawyer first), and markets whose law needs consent even for business email: South Korea, China, Vietnam, South Africa, Israel.
+  - Supplier outreach had no country check at all: it now uses the same list; a prospect with no country is emailed only when its site's ending isn't a blocked country's (.de, .pk ...).
+  - Spread: A37's search turns go round 51 large markets three hours in four and the rest of the world the fourth (US was every other hour); the send queue no longer puts the US first; the crawler gives every country a turn (the 25,000 SAM.gov US companies filled every run); Wikidata refill keeps 1,500 queued, up to 3 country pages a run.
+  - Singapore: subjects of unsolicited commercial email start with "<ADV> " (Spam Control Act).
+  - Tests: packages/core/test/outreach-countries.test.ts, worker buyer-outreach, outreach, company-crawler.
+
+## 0.12.26 — 22 Dec 2026 — A18 suppresses bounced outreach addresses
+- D21m A18 now hands mailer-daemon/postmaster messages to `recordBounceReport` (up to 100 a run): a permanent failure for one of our outreach recipients adds the address to outreach_suppressions (reason 'bounce'), so it is never emailed again. Returns `bounces` in the run result. Test: apps/worker/test/idle.int.test.ts.
+
+## 0.12.25 — 22 Dec 2026 — More addresses a day, real industry names, bounce handling
+Migration 0072_a37_crawl_quarter_hour.
+- D21m Owner 22 Dec (21 Dec report: 737 fresh addresses, below the 1,000/day floor; the hourly A37 run crawled only ~90 sites an hour): A37 also runs at :05, :35 and :50 for the free company crawler only (no AI, no emails); the :20 run is unchanged. On our own server (the in-process self-tick), not GitHub Actions: GitHub's terms allow hosted runners only for building, testing and deploying the software. Rows are claimed via checked_at so overlapping runs never crawl the same site.
+- D21m Emails and the report name real industries: SAM's "NAICS 332710, CA" becomes "fabricated metal products" (NAICS 2022 subsector words); "general manufacturing" dropped when something specific exists. Report item 12 counts buyer industries from what they do, and no longer counts NAICS codes as supplier items (the 367 was inflated).
+- D21m `recordBounceReport(db, source)`: a mailer-daemon delivery report with a permanent failure suppresses that outreach address (temporary 4.x.x delays ignored). A18 calls it once the build thread's imapflow loader fix is in (A18 is also what reads outreach replies, so "0 responses" in the 21 Dec report is not reliable until then). The unsubscribe link in every email works without A18.
+- D21n Owner 22 Dec ("apply 1 and 2 first"): "Are you overpaying?" on /rfq/analyse (main button on /business and /rfq/new). One quote or invoice, pasted or PDF; AI only reads the lines; a saving is shown only where a real active catalogue offer in the same currency is cheaper; every line has one click to /rfq/new pre-filled with product, quantity and the price to beat.
+
+## 0.12.24 — 21 Dec 2026 — Personalised outreach emails
+No migration.
+- D21l Owner 21 Dec 16:28 UTC (no results yet; generic copy kills replies): buyer first emails and follow-ups name what that company buys, found on its own site (subject "Supplier quotes for <item> within 72 hours", opener "We understand <company> buys <items>"). Companies found by the crawler, where we only know what they do, get "Cutting purchasing costs for <their industry> companies". Supplier emails name their own products in the subject ("Wholesale enquiry: your <products>"). Generic wording only when nothing is known.
+- D21l Owner 21 Dec 16:36 UTC ("think creatively, deliver sales"): A/B test on buyer emails. Half the companies (fixed per company, kept on the follow-up) get "Send us one invoice: within 72 hours we find it cheaper or confirm you pay a fair price, free"; the other half get the named-items pilot. Variant stored in outreach_log.campaign (ab-items / ab-invoice), so replies, opt-outs and RFQs per variant show in report item 10 and Admin campaign stats.
+- D21l Demand first: sellers matched to a real confirmed RFQ get "Buyer enquiry: quote needed for <item>" asking for price, MOQ and delivery, instead of the generic supplier invite.
+
+## 0.12.23 — 21 Dec 2026 — Consultants and partners contacted every day
+No migration.
+- D21k Owner 21 Dec 13:27 UTC ("who is contacting them to send us requirements"): A37 searches channel partners (import and sales consultants, customs brokers, freight forwarders, sales agents, sourcing agents, trading houses, procurement consultancies, export-import advisers) every 4th hour, every day (03/07/11/15/19/23 UTC; was every 4th day). Up to 150 first emails a day to partners go ahead of buyers inside the 600/day buyer stream, each with the consultant-programme invite (send us your clients' requirements, /partners/consultants). Run result shows partnerFirstEmails24h.
+
+## 0.12.22 — 21 Dec 2026 — Maximum outreach every day
+Migration 0068_max_outreach.
+- D21j Owner 21 Dec 12:52-12:59 UTC: "daily max emails should go now", "buyers 600 now and suppliers 200". Buyer stream (incl. partners and consultants) sends up to 600 a day and the supplier stream up to 200 a day from today (was 75 +5/day ramp, ceiling 250); any ramp hold cleared; hard ceiling 600. Emails go every day 06-22 UTC (weekends included). Mailbox reserve for replies and site emails 200 of Hostinger's 1,000/24h; mailboxRoom still stops outreach before the limit. Auto-holds on bounces >3%, complaints >0.1% and throttling unchanged.
+- D21j Owner: "at least 1000 fresh emails a day ... don't stop collecting". A37 buyer discovery now runs every hour whatever the send queue (only sending is capped); crawler checks up to 300 company sites an hour, 16 at a time (was 120/8). Daily report item 12 shows fresh published addresses found yesterday against the 1,000/day floor and flags BELOW FLOOR.
+- D21j Owner: "buyers can be our sellers ... when we get any their product enquiry we will contact them". Buyer prospects record what they make or sell (`buyer_prospects.sells`). New A37 step `matchSellersToRfqs`: each confirmed business RFQ (last 30 days, once) finds up to 5 buyers whose `sells` match it and adds them as supplier prospects (`discovered_by = 'A37-rfq-match'`), sent first in the supplier stream. Buyers are never pitched as sellers without a matching enquiry; suppressed and not-suitable addresses are skipped.
+
+## 0.12.21 — 21 Dec 2026 — Every trade and item (owner standing rule)
+No migration.
+- D21i OWNER STANDING RULE 21 Dec 12:42 UTC: agents search buyers and suppliers of every trade and item bought and sold anywhere (machinery, raw materials, goods, software, AI agents, services); no fixed product list. New `TRADE_SECTORS` in @gacp/core: 56 sectors covering every HS goods section plus software, AI, IT and service trades.
+- D21i A37 buyer search: every hour a different trade sector (replaces the seven fixed categories), alternating with real demand topics and open exploration; campaigns no longer get their own search turn. Default buyer email offers sourcing for "anything your business buys" (goods, machinery, raw materials, software, AI tools or services). Size filter USD 50M-2B dropped (larger buyers first).
+- D21i A20 supplier search: one trade sector a day (pairing rotates with the supplier kind); supplier emails invite them to list anything they sell.
+- D21i Daily report PROCUREMENT item 12 "Search breadth (all trades)": industries and distinct items among new buyers, distinct items among new suppliers.
+
+## 0.12.20 — 21 Dec 2026 — "Registering as" at sign-up
+Migration 0067_account_registering_as.
+- D21h Owner 21 Dec 12:09 UTC: /account/signup asks "I'm registering as": customer, business buyer, supplier or service provider, or sales/import consultant (?as= preselects). Stored in users.registered_as and shown in /account/me. After the email code, business buyers go to /rfq/new, suppliers to /supplier, consultants to /partners/consultants, customers where they were going (an explicit ?next= still wins).
+
+## 0.12.19 — 21 Dec 2026 — Sales and import consultant programme
+Migration 0066_consultants.
+- D21g Owner 21 Dec 11:33 UTC: consultants worldwide send their clients' RFQs and import needs. Free sign-up at /partners/consultants (terms version 2026-12-21, owner card "Agreed per deal, no %": no fixed percentage; each share agreed in writing per deal out of BuySense's fee, client never pays more, no targets or exclusivity, payouts approved by the founder). Sign-up gives a code and a link /rfq/new?ref=CODE; RFQs with the code are linked (shopping_requests.consultant_id; rejected/suspended codes ignored).
+- D21g Owner 21 Dec 11:44 UTC: consultants without a formal RFQ send the requirement as plain text (POST /consultants/requirement, form on the same page): goes to the support inbox for A41, linked to the consultant (customer_enquiries.consultant_id), acknowledgement only to the consultant's registered email, 20 a day.
+- D21g Admin → Procurement → Consultants: list with linked RFQs and requirements, Verify (note required) / Reject; owner action per new consultant; welcome and verified emails (kind consultant_notice, 72-hour wording).
+- D21g A37 partner outreach now targets import consultants, customs brokers, freight forwarders, independent sales agents and export-import advisers too, and invites them to the programme instead of asking for a call.
+- RFQ confirmation email no longer promises "about 20 minutes"; 72 hours is the only time promise.
+
+## 0.12.18 — 21 Dec 2026 — Contact discovery first
+No migration.
+- D21f GMV strategy thread 21 Dec: outreach is starved of addresses (49 published emails from 55,293 companies, 26 buyers contacted). The crawler now follows the company's own contact, about, procurement, supplier/vendor and "work with us" links from its home page (e.g. /pages/contact-us), then the usual paths; up to 6 pages per site, same rules (own site, robots.txt, no-harvest notices, role addresses with mail servers).
+- D21f Daily report item 11 "Contact pipeline": companies crawled yesterday, share with a published email (yesterday and all time), queue left, buyers contacted yesterday and addresses waiting, with STARVED when fewer than one day of the ramp is waiting.
+
 ## 0.12.17 — 21 Dec 2026 — No fixed products or services (owner: "for going to 1 billion we cant stop on some products only")
 No migration.
 - D21e Owner 21 Dec 09:36 UTC: agents explore any product or service and find buyers and suppliers for it. Demand topics (apps/worker/src/handlers/demand-topics.ts) come from real asks: site searches with 0-2 results, RFQs and "find it for me" requests (30 days), and product gaps A62 could not find at CJ (services and B2B items).

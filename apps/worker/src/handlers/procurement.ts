@@ -68,7 +68,7 @@ export async function draftBusinessQuotes(ctx: AgentContext): Promise<{ drafted:
              o.cost_breakdown IS NOT NULL has_cost, o.min_price::float min_price
         FROM offers o JOIN products p ON p.id=o.product_id
        WHERE o.status='active' AND o.availability='in_stock' AND o.model IN ('dropship','print_on_demand') AND NOT o.is_synthetic AND NOT p.is_synthetic
-         AND p.status='active' AND o.currency_code=$2 AND ($3::char(2) IS NULL OR o.country_code=$3) AND o.price <= $4
+         AND p.status='active' AND o.currency_code=$2 AND ($3::char(2) IS NULL OR o.country_code=$3) AND ($4::numeric IS NULL OR o.price <= $4)
          AND (p.search_tsv @@ plainto_tsquery('simple', $1) OR p.title ILIKE '%' || $1 || '%')
        ORDER BY o.price LIMIT 3`, [r.terms, r.currency_code, r.country_code, r.max_price])).rows;
     for (const o of offers) {
@@ -83,7 +83,7 @@ export async function draftBusinessQuotes(ctx: AgentContext): Promise<{ drafted:
       drafted++;
       await ctx.ownerAction({ kind: 'authorisation', service: 'business_quotes', urgency: 'normal',
         title: `Approve BuySense quote: ${qty} × ${String(o.title).slice(0, 60)} for ${r.company || r.email}`,
-        reason: `RFQ "${String(r.request_text).slice(0, 120)}" (max ${r.max_price} ${r.currency_code} per unit). Our quote: ${o.price.toFixed(2)} ${r.currency_code} per unit, total ${(o.price * qty).toFixed(2)}; supplier cost + delivery ${o.unit_cost.toFixed(2)} per unit; margin ${(marginUnit * qty).toFixed(2)} ${r.currency_code}. Check the supplier has ${qty} in stock before approving.`,
+        reason: `RFQ "${String(r.request_text).slice(0, 120)}" (${r.max_price ? `max ${r.max_price} ${r.currency_code} per unit` : "no price ceiling given"}). Our quote: ${o.price.toFixed(2)} ${r.currency_code} per unit, total ${(o.price * qty).toFixed(2)}; supplier cost + delivery ${o.unit_cost.toFixed(2)} per unit; margin ${(marginUnit * qty).toFixed(2)} ${r.currency_code}. Check the supplier has ${qty} in stock before approving.`,
         recommendedResponse: 'Admin → Procurement → Quotes: Approve sends this quote to the buyer by email (they reply to accept; you then send a PayPal payment request). Decline keeps it unsent.',
         dedupeKey: `bq-${ins.rows[0].id}` });
     }
@@ -147,9 +147,9 @@ export async function gmvTotals(db: pg.Pool, from: Date, to: Date): Promise<{ cu
     ) g GROUP BY currency_code ORDER BY currency_code`, [from, to])).rows;
   return rows.map((r) => ({ currency: r.currency_code, shop: r.shop, rfq: r.rfq, total: r.shop + r.rfq }));
 }
-/** Owner-approved $1B GMV plan (17 Dec 2026): monthly GMV checkpoints in USD; June is a range. */
+/** Owner-approved $1B GMV plan (17 Dec 2026): monthly GMV checkpoints in USD; June is a range. January: owner 23 Dec, USD 300,000. */
 export const GMV_CHECKPOINTS: Record<string, { low: number; high: number }> = {
-  '2027-01': { low: 10_000, high: 10_000 }, '2027-02': { low: 40_000, high: 40_000 }, '2027-03': { low: 100_000, high: 100_000 },
+  '2027-01': { low: 300_000, high: 300_000 }, '2027-02': { low: 40_000, high: 40_000 }, '2027-03': { low: 100_000, high: 100_000 },
   '2027-04': { low: 500_000, high: 500_000 }, '2027-05': { low: 2_000_000, high: 2_000_000 }, '2027-06': { low: 5_000_000, high: 10_000_000 },
 };
 export function gmvCheckpointLine(month: string, mtd: Awaited<ReturnType<typeof gmvTotals>>): string {
@@ -205,7 +205,25 @@ export async function procurementReport(db: pg.Pool, p: { from: Date; to: Date }
   const gmvMonth = await gmvTotals(db, monthStart, p.to);
   // Buyer-email campaigns (daily tactics): shown with the experiments so they are judged the same way.
   const campaigns = await buyerCampaignStats(db).catch(() => []);
-  const campaignText = campaigns.length ? ` Email campaigns: ${campaigns.map((c) => `${c.campaign} (${c.sent} sent to ${c.prospects} companies, ${c.replies} replies, ${c.stops} opt-outs, ${c.rfqs} RFQs)`).join('; ')}.` : '';
+  const campaignText = campaigns.length ? ` Email campaigns: ${campaigns.map((c) => `${c.campaign} (${c.sent} sent to ${c.prospects} companies, ${c.replies} replies, ${c.stops} opt-outs${c.quickStops ? `, ${c.quickStops} of them within 2 minutes of our email, likely link scanners` : ''}, ${c.rfqs} RFQs)`).join('; ')}.` : '';
+  // 21 Dec (GMV thread): contact discovery is the bottleneck, so the two pipeline numbers are reported every day.
+  const crawl = (await db.query(`SELECT count(*) FILTER (WHERE checked_at >= $1 AND checked_at < $2)::int crawled, count(*) FILTER (WHERE checked_at >= $1 AND checked_at < $2 AND status='found')::int found,
+      count(*) FILTER (WHERE checked_at IS NOT NULL)::int crawled_all, count(*) FILTER (WHERE status='found')::int found_all, count(*) FILTER (WHERE status='queued')::int queued FROM company_candidates`, [p.from, p.to])).rows[0];
+  const buyerSent = Number((await db.query(`SELECT count(*) n FROM outreach_log WHERE direction='out' AND status='sent' AND buyer_prospect_id IS NOT NULL AND sent_at >= $1 AND sent_at < $2`, [p.from, p.to])).rows[0].n);
+  const buyerWaiting = Number((await db.query(`SELECT count(*) n FROM buyer_prospects WHERE status='prospect' AND contact_email IS NOT NULL`)).rows[0].n);
+  const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 1000) / 10}%` : 'n/a');
+  // Owner 22 Dec: companies that just won public contracts (their replies show under campaign "award" in item 10).
+  const aw = (await db.query(`SELECT count(*) FILTER (WHERE created_at >= $1 AND created_at < $2)::int collected, count(*) FILTER (WHERE checked_at >= $1 AND checked_at < $2)::int looked,
+      count(*) FILTER (WHERE checked_at >= $1 AND checked_at < $2 AND status='prospect')::int emails, count(*) FILTER (WHERE status='new')::int waiting FROM contract_awards`, [p.from, p.to])).rows[0];
+  // Owner 21 Dec 12:42 UTC: every trade and item. Show how wide the agents searched yesterday (industries and items).
+  const breadth = (await db.query(`SELECT
+      (SELECT count(DISTINCT lower(coalesce(sells[1], segment)))::int FROM buyer_prospects WHERE created_at >= $1 AND created_at < $2) buyer_industries,
+      (SELECT count(DISTINCT lower(n))::int FROM buyer_prospects b, unnest(coalesce(b.needs, '{}')) n WHERE b.created_at >= $1 AND b.created_at < $2) buyer_items,
+      (SELECT count(DISTINCT lower(c))::int FROM partner_prospects q, unnest(coalesce(q.categories, '{}')) c WHERE q.created_at >= $1 AND q.created_at < $2 AND c !~* '^NAICS') supplier_items, -- 22 Dec: registry codes are not items
+      ((SELECT count(*) FROM buyer_prospects WHERE contact_email IS NOT NULL AND created_at >= $1 AND created_at < $2)
+        + (SELECT count(*) FROM partner_prospects WHERE contact_email IS NOT NULL AND created_at >= $1 AND created_at < $2))::int fresh_addresses`, [p.from, p.to])).rows[0];
+  const spread = await searchSpread(db, p.from, p.to);
+  const need = await needLevelStats(db, p.from, p.to);
   const lines = [
     'PROCUREMENT (your 17 Dec mandate). Real rows only; 0 means none recorded.',
     `  1. New qualified prospects: ${data.suppliersDiscovered} suppliers, ${data.programmesDiscovered} affiliate programmes (prospects, not partners); supplier registrations ${data.supplierRegistrations}, verified by you ${data.suppliersVerified}.`,
@@ -220,8 +238,12 @@ export async function procurementReport(db: pg.Pool, p: { from: Date; to: Date }
     `  10. Experiments: ${experiments.length ? experiments.map((e) => `${e.name} (${e.metric.replace(/_/g, ' ')} ${e.result ?? 0}${e.target != null ? `/${e.target}` : ''}, ${e.decision})`).join('; ') : 'none running'}.${campaignText}`,
     gmvLine(gmvDay, gmvYear),
     gmvCheckpointLine(monthStart.toISOString().slice(0, 7), gmvMonth),
+    `  11. Contact pipeline: crawled ${crawl.crawled} companies yesterday, published email found for ${crawl.found} (${pct(crawl.found, crawl.crawled)}); all time ${crawl.found_all} of ${crawl.crawled_all} (${pct(crawl.found_all, crawl.crawled_all)}), ${crawl.queued} still queued. Buyers contacted yesterday ${buyerSent}; ${buyerWaiting} buyer addresses waiting${buyerWaiting < 75 ? ' (STARVED: fewer addresses than one day of the ramp)' : ''}. Contract winners: ${aw.collected} new goods/works awards collected, ${aw.looked} winners looked up, ${aw.emails} published emails found, ${aw.waiting} awards waiting.`,
+    `  12. Search breadth (all trades): new buyers yesterday came from ${breadth.buyer_industries} industries and named ${breadth.buyer_items} different items; new suppliers named ${breadth.supplier_items} different items. Fresh published addresses found: ${breadth.fresh_addresses} (owner floor: at least 1,000 a day${breadth.fresh_addresses < 1000 ? ', BELOW FLOOR' : ''}).`,
+    spread.line,
+    need.line,
   ];
-  return { lines, data: { ...data, orders, aiUsd, experiments, blockers, gmvDay, gmvYear } };
+  return { lines, data: { ...data, orders, aiUsd, experiments, blockers, gmvDay, gmvYear, contactPipeline: { ...crawl, buyerSent, buyerWaiting }, searchBreadth: breadth, searchSpread: spread.data, needLevels: need.data } };
 }
 
 /**
@@ -248,4 +270,57 @@ export async function pricingReview(ctx: AgentContext): Promise<{ due: boolean }
   await ctx.db.query(`INSERT INTO system_settings (key, value) VALUES ('pricing_review', $1) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now()`,
     [JSON.stringify({ lastAt: ctx.now.toISOString() })]);
   return { due: true };
+}
+
+/**
+ * Owner 22 Dec 13:46 UTC (repeated): never a 2-3 country search, every trade. How many countries and trades were searched and
+ * emailed yesterday, with a warning when one country has more than half, so a narrow search is noticed before the owner does.
+ * Searched = companies the crawler checked plus new prospects; emailed = first and follow-up emails to buyers and suppliers.
+ */
+export async function searchSpread(db: AgentContext['db'], from: Date, to: Date) {
+  const top = async (sql: string) => (await db.query(sql, [from, to])).rows as { k: string | null; n: number }[];
+  const searched = await top(`SELECT k, sum(n)::int n FROM (
+      SELECT coalesce(country_code, '--') k, count(*) n FROM company_candidates WHERE checked_at >= $1 AND checked_at < $2 GROUP BY 1
+      UNION ALL SELECT coalesce(country_code, '--'), count(*) FROM buyer_prospects WHERE created_at >= $1 AND created_at < $2 GROUP BY 1
+      UNION ALL SELECT coalesce(country_code, '--'), count(*) FROM partner_prospects WHERE created_at >= $1 AND created_at < $2 GROUP BY 1) x GROUP BY k ORDER BY n DESC`);
+  const emailed = await top(`SELECT coalesce(b.country_code, p.country_code, '--') k, count(*)::int n FROM outreach_log l
+      LEFT JOIN buyer_prospects b ON b.id=l.buyer_prospect_id LEFT JOIN partner_prospects p ON p.id=l.prospect_id
+     WHERE l.direction='out' AND l.status='sent' AND l.sent_at >= $1 AND l.sent_at < $2 GROUP BY 1 ORDER BY 2 DESC`);
+  const trades = (await db.query(`SELECT
+      (SELECT count(DISTINCT lower(t))::int FROM (SELECT coalesce(industry, segment) t FROM company_candidates WHERE checked_at >= $1 AND checked_at < $2
+         UNION ALL SELECT coalesce(sells[1], segment) FROM buyer_prospects WHERE created_at >= $1 AND created_at < $2
+         UNION ALL SELECT categories[1] FROM partner_prospects WHERE created_at >= $1 AND created_at < $2) s WHERE t IS NOT NULL) searched,
+      (SELECT count(DISTINCT lower(coalesce(b.sells[1], b.segment, p.categories[1])))::int FROM outreach_log l
+         LEFT JOIN buyer_prospects b ON b.id=l.buyer_prospect_id LEFT JOIN partner_prospects p ON p.id=l.prospect_id
+        WHERE l.direction='out' AND l.status='sent' AND l.sent_at >= $1 AND l.sent_at < $2) emailed`, [from, to])).rows[0] as { searched: number; emailed: number };
+  const share = (rows: { k: string | null; n: number }[]) => { const total = rows.reduce((a, r) => a + Number(r.n), 0); const t = rows[0];
+    return { countries: rows.filter((r) => r.k !== '--').length, total, top: t?.k ?? null, topShare: total && t ? Math.round((Number(t.n) / total) * 100) : 0 }; };
+  const s = share(searched), e = share(emailed);
+  const warn = [s, e].some((x) => x.total >= 20 && x.topShare > 50);
+  const part = (label: string, x: ReturnType<typeof share>, nTrades: number) => `${label} ${x.countries} countries and ${nTrades} trades${x.top ? ` (top ${x.top} ${x.topShare}%)` : ''}`;
+  const line = `  13. Countries and trades (owner: the whole world, every trade except hazardous ones): ${part('searched', s, trades.searched)}; ${part('emailed', e, trades.emailed)}.`
+    + (warn ? ` WARNING: one country is over half of yesterday's ${s.total >= 20 && s.topShare > 50 ? 'search' : 'emails'}; the search is too narrow.` : '');
+  return { line, data: { searched: s, emailed: e, trades, warning: warn } };
+}
+
+/** Owner 23 Dec 04:44-04:45 UTC: buyer leads by what proves their need (asked now, won a contract, general company), and how
+ *  each half of the 50/50 split did: leads found, first emails, replies (replies counted on prospects first emailed in the window
+ *  or before, any time in the window). */
+export async function needLevelStats(db: AgentContext['db'], from: Date, to: Date) {
+  const rows = (await db.query(`SELECT l.level,
+      (SELECT count(*)::int FROM buyer_prospects b WHERE b.need_level=l.level AND b.audience='buyer' AND b.created_at >= $1 AND b.created_at < $2) found,
+      (SELECT count(*)::int FROM buyer_prospects b WHERE b.need_level=l.level AND b.status='prospect' AND b.contact_email IS NOT NULL) waiting,
+      (SELECT count(*)::int FROM outreach_log o JOIN buyer_prospects b ON b.id=o.buyer_prospect_id WHERE b.need_level=l.level AND o.direction='out' AND o.status='sent' AND o.step=0 AND o.sent_at >= $1 AND o.sent_at < $2) emailed,
+      (SELECT count(*)::int FROM outreach_log o JOIN buyer_prospects b ON b.id=o.buyer_prospect_id WHERE b.need_level=l.level AND o.direction='in' AND o.created_at >= $1 AND o.created_at < $2) replies,
+      (SELECT count(*)::int FROM outreach_log o JOIN buyer_prospects b ON b.id=o.buyer_prospect_id WHERE b.need_level=l.level AND o.direction='out' AND o.status='sent' AND o.step=0) emailed_all,
+      (SELECT count(DISTINCT b.id)::int FROM outreach_log o JOIN buyer_prospects b ON b.id=o.buyer_prospect_id WHERE b.need_level=l.level AND o.direction='in') replied_all
+    FROM (VALUES ('asked'), ('awarded'), ('general')) l(level)`, [from, to])).rows as { level: string; found: number; waiting: number; emailed: number; replies: number; emailed_all: number; replied_all: number }[];
+  const label: Record<string, string> = { asked: 'asked now', awarded: 'won a contract', general: 'general companies' };
+  const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 1000) / 10}%` : 'n/a');
+  const line = `  14. Buyer leads by proof of need (owner: 50/50 split of first emails, proven vs general): ${rows.map((r) =>
+    `${label[r.level]}: ${r.found} found, ${r.emailed} first emails, ${r.replies} replies yesterday (all time ${r.replied_all} of ${r.emailed_all} replied, ${pct(r.replied_all, r.emailed_all)}; ${r.waiting} waiting)`).join('; ')}.`;
+  const t = (await db.query(`SELECT count(*)::int found, count(DISTINCT country_code)::int countries, count(DISTINCT lower(coalesce(trade, category)))::int trades,
+      count(*) FILTER (WHERE status='prospect')::int leads, count(DISTINCT source)::int sources FROM open_tenders WHERE created_at >= $1 AND created_at < $2`, [from, to])).rows[0] ?? {};
+  const tline = ` Posted requirements (open tenders, open-licence sources) yesterday: ${t.found ?? 0} found in ${t.countries ?? 0} countries and ${t.trades ?? 0} trades from ${t.sources ?? 0} sources; ${t.leads ?? 0} became "asked now" leads.`;
+  return { line: line + tline, data: rows, openTenders: t };
 }

@@ -2,13 +2,15 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import pg from 'pg';
 import { migrate, seed, setMailTransportForTests, outreachStopToken } from '@gacp/db';
-import { buyerOutreach, recordBuyerReply, composeBuyerOutreach, buyerFocus, buyerDailyCap, rampHealthProblem, liveCampaigns, campaignFor, campaignFocus, topicWords, campaignShortOfProspects } from '../src/handlers/buyer-outreach.js';
+import { TRADE_SECTORS } from '@gacp/core';
+import { OUTREACH_EMAIL_COUNTRIES } from '@gacp/core';
+import { buyerOutreach, recordBuyerReply, composeBuyerOutreach, abVariant, buyerFocus, buyerDailyCap, rampHealthProblem, liveCampaigns, campaignFor, campaignFocus, topicWords, campaignShortOfProspects, BUYER_SEGMENTS, partnerCountryNeeds } from '../src/handlers/buyer-outreach.js';
 import { buyerCampaignStats, emailPlainText } from '@gacp/db';
 import { supplierOutreach } from '../src/handlers/outreach.js';
 import { setCrawlerFetchForTests, pageShowsEmail } from '../src/handlers/company-crawler.js';
 
 const DB = process.env.TEST_DATABASE_URL!;
-const env = { DATABASE_URL: DB, SMTP_HOST: 'smtp.example.test', SMTP_USER: 'info@buysense.test', SMTP_PASSWORD: 'x', APP_ENCRYPTION_KEY: 'k', SITE_URL: 'https://buysense.online' };
+const env = { DATABASE_URL: DB, SMTP_HOST: 'smtp.example.test', SMTP_USER: 'info@buysense.test', SMTP_PASSWORD: 'x', APP_ENCRYPTION_KEY: 'k', SITE_URL: 'https://buysense.online', PAID_AI_SEARCH: 'on' };
 let db: pg.Pool;
 const sent: any[] = [];
 const ctx = (now: Date) => {
@@ -32,19 +34,24 @@ afterAll(async () => { await db?.end(); });
 describe('buyer outreach (T-item6)', () => {
   const s = { enabled: true, startDate: '2026-12-17', ramp: [25], rampStepDays: 14, followUpDays: [7], countries: ['US', 'GB'], postalAddress: 'Shashwatek Innovations Pvt Ltd, Lucknow', signature: 'BuySense team' };
 
-  it('settings from the migration: 25 a day, one follow-up, 8 countries, no EU', async () => {
+  it('settings from the migrations: one follow-up; 22 Dec the whole world except Pakistan, sanctioned, EU/EEA and opt-in-law countries', async () => {
     const v = (await db.query(`SELECT value FROM system_settings WHERE key='buyer_outreach'`)).rows[0].value;
     expect(v.ramp).toEqual([25]); expect(v.followUpDays).toEqual([7]);
-    expect(v.linear).toEqual({ startDate: '2026-12-18', start: 75, perDay: 5, max: 250 }); // owner 17 Dec 17:39 + 17:54 UTC
-    expect(v.countries).toEqual(['US', 'CA', 'GB', 'AU', 'NZ', 'IN', 'AE', 'SG']);
-    expect(v.countries.some((c: string) => ['DE', 'FR', 'IT', 'ES', 'NL', 'IE'].includes(c))).toBe(false);
+    expect(v.linear).toEqual({ startDate: '2026-12-21', start: 600, perDay: 0, max: 600 }); // owner 21 Dec 12:58 UTC: buyers 600
+    expect(v.health.mailboxReserve).toBe(200);
+    expect(v.countries).toEqual(OUTREACH_EMAIL_COUNTRIES);
+    expect(v.countries.length).toBeGreaterThan(150);
+    for (const c of ['US', 'CA', 'GB', 'AU', 'NZ', 'IN', 'AE', 'SG', 'JP', 'BR', 'NG', 'MX']) expect(v.countries).toContain(c);
+    for (const c of ['PK', 'RU', 'IR', 'KP', 'CU', 'SY', 'DE', 'FR', 'IT', 'ES', 'NL', 'IE', 'NO', 'CH', 'KR', 'CN', 'VN', 'ZA', 'IL']) expect(v.countries).not.toContain(c);
   });
 
   it('email is honest, free for buyers, with opt-out and postal address, and no partner claims', () => {
     const m = composeBuyerOutreach({ name: 'Acme Dental' }, 0, s, env, 'office@acmedental.com');
+    expect(m.text).toContain('Prefer WhatsApp? Message us: https://wa.me/919151554418?text=Hi%20BuySense');
     expect(m.text).toContain('It costs you nothing');
     expect(emailPlainText(m.text)).toContain('What we do for you');
-    expect(emailPlainText(m.text)).toContain('Supplier quotes within 72 hours');
+    expect(emailPlainText(m.text)).toContain("send you what we've found within 24-48 hours"); // coordinator 23 Dec: no quote-by-time promise
+    expect(m.text).not.toMatch(/72 hours/);
     expect(emailPlainText(m.text)).toContain('What we need from you');
     expect(m.text).not.toMatch(/verif|20 minutes/i); // owner 19 Dec: no verification clause, 72 hours max
     expect(m.text).toContain('India sourcing desk');
@@ -55,22 +62,88 @@ describe('buyer outreach (T-item6)', () => {
     expect(composeBuyerOutreach({ name: 'Acme' }, 1, s, env, 'a@acme.com').text).toMatch(/last follow-up/);
   });
 
-  it('channel partners get a partnership note, not the pilot offer (GMV strategy)', () => {
-    const m = composeBuyerOutreach({ name: 'Delta Sourcing', audience: 'channel_partner' }, 0, s, env, 'info@delta.com');
-    expect(m.subject).toMatch(/^Partnership/);
-    expect(m.text).toContain('20-minute call');
-    expect(m.text).not.toContain('pilot');
-    expect(composeBuyerOutreach({ name: 'Delta', audience: 'channel_partner' }, 1, s, env, 'a@delta.com').subject).toMatch(/^Re: Partnership/);
+  it('first email names what the company buys, or what it does (coordinator 21 Dec 16:28 UTC: no generic copy)', () => {
+    const a = composeBuyerOutreach({ name: 'Acme Foods', needs: ['stainless steel tanks', 'labels', 'pallets'] }, 0, s, env, 'info@acme.com');
+    expect(a.subject).toBe('Finding suppliers for stainless steel tanks, free');
+    expect(a.text).toContain('Acme Foods buys **stainless steel tanks, labels and pallets**');
+    expect(composeBuyerOutreach({ name: 'Acme Foods', needs: ['labels'] }, 1, s, env, 'info@acme.com').subject).toBe('Re: Finding suppliers for labels, free');
+    const b = composeBuyerOutreach({ name: 'Bright Dental', needs: [], sells: ['dental laboratories'] }, 0, s, env, 'info@bright.com');
+    expect(b.subject).toBe('Cutting purchasing costs for dental laboratories companies');
+    expect(b.text).toContain('**dental laboratories** companies like Bright Dental');
+    expect(composeBuyerOutreach({ name: 'X' }, 0, s, env, 'a@x.com').subject).toMatch(/Free sourcing pilot/);
   });
 
-  it('focus: US every other hour, then GB/CA/AU/AE/SG only, never EU; 7 categories plus channel partners every 4th day', () => {
-    const all = ['US', 'CA', 'GB', 'AU', 'NZ', 'IN', 'AE', 'SG', 'DE'];
-    const cs = Array.from({ length: 48 }, (_, h) => buyerFocus(new Date(Date.UTC(2026, 11, 17, h)), all).country);
-    expect(cs.filter((c) => c === 'US')).toHaveLength(24);
-    expect(new Set(cs)).toEqual(new Set(['US', 'GB', 'CA', 'AU', 'AE', 'SG']));
-    const days = Array.from({ length: 28 }, (_, d) => buyerFocus(new Date(Date.UTC(2026, 11, d + 1, 10)), all));
-    expect(days.filter((f) => f.audience === 'channel_partner')).toHaveLength(7);
-    expect(new Set(days.filter((f) => f.audience === 'buyer').map((f) => f.segment)).size).toBe(7);
+  it('A/B: half the companies get the "send one invoice" offer, the same variant on the follow-up (owner 21 Dec 16:36 UTC)', () => {
+    const ids = Array.from({ length: 200 }, (_, i) => `id-${i}`).map(abVariant);
+    expect(ids.filter((v) => v === 'ab-invoice').length).toBeGreaterThan(60);
+    expect(ids.filter((v) => v === 'ab-items').length).toBeGreaterThan(60);
+    expect(abVariant('x-1')).toBe(abVariant('x-1'));
+    const b = composeBuyerOutreach({ name: 'Acme Foods', needs: ['labels'] }, 0, s, env, 'info@acme.com', null, 'ab-invoice');
+    expect(b.subject).toBe('Paying too much for labels? Send us one invoice');
+    expect(b.text).toMatch(/Send us one recent invoice or quote\*\* for labels/);
+    expect(b.text).toContain('within 24-48 hours');
+    expect(b.text).not.toMatch(/20 minutes|72 hours|verif/i);
+    expect(composeBuyerOutreach({ name: 'Acme Foods', needs: ['labels'] }, 1, s, env, 'info@acme.com', null, 'ab-invoice').subject).toBe('Re: Paying too much for labels? Send us one invoice');
+  });
+
+  it('channel partners get the consultant programme invite, not the pilot offer (GMV strategy, D21g)', () => {
+    const m = composeBuyerOutreach({ name: 'Delta Sourcing', audience: 'channel_partner' }, 0, s, env, 'info@delta.com');
+    expect(m.subject).toMatch(/^Earn on your clients' sourcing/);
+    expect(m.text).not.toMatch(/\d+\s*%/);
+    expect(m.text).toContain('agreed in writing with our founder for that deal');
+    expect(m.text).toContain('[[Join free as a partner|https://buysense.online/partners/consultants]]');
+    expect(m.text).toContain('not employment'); expect(m.text).not.toContain('sourcing for');
+    expect(m.text).toContain('within 24-48 hours'); expect(m.text).not.toMatch(/72 hours/);
+    expect(m.text).not.toContain('pilot');
+    expect(m.text).not.toContain('20 minute');
+    expect(composeBuyerOutreach({ name: 'Delta', audience: 'channel_partner' }, 1, s, env, 'a@delta.com').subject).toMatch(/^Re: Earn on your clients/);
+  });
+
+  it('a partner with no needs of its own hears what open tenders in its country are buying (never the buyer)', async () => {
+    await db.query(`INSERT INTO open_tenders (source, external_id, country_code, buyer_name, title, category, closes_at, published_on) VALUES
+      ('t','pcn1','TZ','Ministry X','Supply of PP woven cement bags', NULL, now() + interval '10 days', '2026-12-20'),
+      ('t','pcn2','TZ','Agency Y','Long tender title', 'Refractory bricks', now() + interval '10 days', '2026-12-19'),
+      ('t','pcn3','TZ','Agency Z','Closed one', 'Office chairs', now() - interval '1 day', '2026-12-21'),
+      ('t','pcn4','TZ','Agency W','Rifles and ammunition', NULL, now() + interval '10 days', '2026-12-18')`);
+    expect(await partnerCountryNeeds(db as never, 'TZ')).toEqual(['supply of pp woven cement bags', 'refractory bricks']);
+    expect(await partnerCountryNeeds(db as never, 'MV')).toEqual([]);
+    expect(await partnerCountryNeeds(db as never, null)).toEqual([]);
+  });
+
+  it('a local agent hears what we are sourcing in its country, with no %, job or buyer name (owner 23 Dec, sales agents per country)', () => {
+    const m = composeBuyerOutreach({ name: 'Lagos Trade Co', audience: 'channel_partner', country_code: 'NG', needs: ['solar mini-grid components', 'school solar systems', 'desktop computers'] }, 0, s, env, 'sales@lagostrade.ng');
+    expect(m.subject).toBe("Partner with us in Nigeria: we're sourcing solar mini-grid components and more");
+    expect(m.text).toContain("**What we're sourcing in Nigeria right now:** solar mini-grid components, school solar systems and desktop computers.");
+    expect(m.text).toContain('established local firms that already serve importers and buyers in Nigeria');
+    expect(m.text).not.toMatch(/\d+\s*%|salary|exclusive /i);
+    const f = composeBuyerOutreach({ name: 'Lagos Trade Co', audience: 'channel_partner', country_code: 'NG', needs: ['solar mini-grid components'] }, 1, s, env, 'sales@lagostrade.ng');
+    expect(f.subject).toBe("Re: Partner with us in Nigeria: we're sourcing solar mini-grid components and more");
+    expect(f.text).toContain("**We're sourcing in Nigeria:** solar mini-grid components.");
+  });
+
+  it('focus: the whole world in turn (22 Dec), never Pakistan or EU; every trade sector in turn (owner: all trades and items) plus channel partners every 4th hour, every day (owner 21 Dec 13:27 UTC)', () => {
+    const all = [...OUTREACH_EMAIL_COUNTRIES, 'DE', 'PK'];
+    const cs = Array.from({ length: 24 * 14 }, (_, h) => buyerFocus(new Date(Date.UTC(2026, 11, 17, h)), all).country);
+    expect(cs.filter((c) => c === 'US').length).toBeLessThan(15); // no longer every other hour
+    expect(new Set(cs).size).toBeGreaterThan(60);
+    for (const c of ['DE', 'PK']) expect(cs).not.toContain(c);
+    for (const c of ['IN', 'JP', 'BR', 'NG', 'MX', 'AE']) expect(cs).toContain(c);
+    for (let d = 1; d <= 7; d++) {
+      const day = Array.from({ length: 24 }, (_, h) => buyerFocus(new Date(Date.UTC(2026, 11, d, h)), all));
+      expect(day.filter((f) => f.audience === 'channel_partner')).toHaveLength(6);
+    }
+    const kinds = new Set(Array.from({ length: 48 }, (_, k) => buyerFocus(new Date(Date.UTC(2026, 11, 22 + Math.floor(k / 6), (k % 6) * 4 + 3)), all).segment));
+    for (const sg of ['import consultants', 'customs brokers', 'freight forwarders', 'independent sales agents']) expect(kinds).toContain(sg);
+    expect(BUYER_SEGMENTS.length).toBe(TRADE_SECTORS.length);
+    for (const w of ['machinery', 'software', 'AI agents', 'services', 'raw|minerals', 'food']) expect(BUYER_SEGMENTS.some((x) => new RegExp(w, 'i').test(x))).toBe(true);
+    const buyerHours = Array.from({ length: 24 }, (_, h) => buyerFocus(new Date(Date.UTC(2027, 0, 2, h)), all)).filter((f) => f.audience === 'buyer').map((f) => f.segment);
+    expect(buyerHours).toHaveLength(18);
+    expect(new Set([0, 6, 9, 12, 18, 21].map((h) => buyerFocus(new Date(Date.UTC(2027, 0, 2, h)), all).segment)).size).toBe(6); // a different sector every sector turn
+    // 22 Dec: every sector is reached on the sector hours (hour % 3 = 0, not a partner hour); 14 of 56 used to be skipped.
+    const sectorHours = Array.from({ length: 24 * 40 }, (_, h) => new Date(Date.UTC(2027, 0, 1, h))).filter((d) => d.getUTCHours() % 3 === 0 && d.getUTCHours() % 4 !== 3);
+    const reached = new Set(sectorHours.map((d) => buyerFocus(d, all).segment));
+    for (const sg of BUYER_SEGMENTS) expect(reached).toContain(sg);
+    expect(BUYER_SEGMENTS).toContain('fresh fruit and vegetables buyers');
     for (let h = 0; h < 24; h++) expect(['US', 'GB']).toContain(buyerFocus(new Date(Date.UTC(2026, 11, 17, h)), ['US', 'GB']).country);
   });
 
@@ -81,7 +154,7 @@ describe('buyer outreach (T-item6)', () => {
     expect(buyerDailyCap(r, new Date('2026-12-19T06:00:00Z'))).toBe(80);
     expect(buyerDailyCap(r, new Date('2027-01-17T06:00:00Z'))).toBe(225);
     expect(buyerDailyCap(r, new Date('2027-06-01T06:00:00Z'))).toBe(250);
-    expect(buyerDailyCap({ ...r, linear: { ...r.linear, max: 5000 } }, new Date('2028-06-01T06:00:00Z'))).toBe(250); // hard ceiling (owner split)
+    expect(buyerDailyCap({ ...r, linear: { ...r.linear, max: 5000 } }, new Date('2028-06-01T06:00:00Z'))).toBe(600); // hard ceiling (owner 21 Dec: buyers 600)
     expect(buyerDailyCap({ ...r, rampHeld: { at: 'x', cap: 90, reason: 'r' } }, new Date('2027-01-17T06:00:00Z'))).toBe(90);
     const cfg = { maxBounceRate: 0.03, maxComplaintRate: 0.001, minSample: 50, mailboxDailyLimit: 1000, mailboxReserve: 100 };
     expect(rampHealthProblem({ sent: 40, bounces: 10, complaints: 0 }, cfg)).toBeNull(); // too few to judge
@@ -95,11 +168,11 @@ describe('buyer outreach (T-item6)', () => {
     for (let i = 0; i < 4; i++) await add(`office${i}.com`, 'US', `info@office${i}.com`);
     await add('kanzlei.de', 'DE', 'info@kanzlei.de');
     await add('noemail.co.uk', 'GB', null);
-    const r = await buyerOutreach(ctx(new Date('2026-12-18T22:30:00Z'))) as any; // last run of the day: whole remaining cap
+    const r = await buyerOutreach(ctx(new Date('2026-12-18T22:50:00Z'))) as any; // last run of the day (22:50): whole remaining cap
     expect(r.sent).toBe(3);
     expect(sent.every((m) => m.to !== 'info@kanzlei.de')).toBe(true);
     expect(sent[0].headers?.['List-Unsubscribe'] ?? sent[0].list?.unsubscribe ?? 'x').toBeTruthy();
-    const again = await buyerOutreach(ctx(new Date('2026-12-18T22:40:00Z'))) as any;
+    const again = await buyerOutreach(ctx(new Date('2026-12-18T22:55:00Z'))) as any;
     expect(again.sent).toBe(0);
     // Supplier cap is not used up by buyer emails.
     const sup = Number((await db.query(`SELECT count(*) n FROM outreach_log WHERE direction='out' AND status='sent' AND buyer_prospect_id IS NULL`)).rows[0].n);
@@ -115,14 +188,14 @@ describe('buyer outreach (T-item6)', () => {
     expect(contacted.length).toBe(3);
     expect(await recordBuyerReply(db, contacted[0].contact_email, 'Re: tool - please stop')).toBe(true);
     sent.length = 0;
-    const r = await buyerOutreach(ctx(new Date('2026-12-26T22:30:00Z'))) as any;
+    const r = await buyerOutreach(ctx(new Date('2026-12-26T22:50:00Z'))) as any;
     expect(r.followUps).toBe(2);
     expect(sent.some((m) => m.to === contacted[0].contact_email)).toBe(false);
     expect((await db.query(`SELECT 1 FROM outreach_suppressions WHERE email=$1`, [contacted[0].contact_email])).rowCount).toBe(1);
     // No second follow-up, ever.
     await db.query(`UPDATE outreach_log SET sent_at = sent_at - interval '30 days' WHERE buyer_prospect_id IS NOT NULL`);
     sent.length = 0;
-    const r2 = await buyerOutreach(ctx(new Date('2027-01-30T22:30:00Z'))) as any;
+    const r2 = await buyerOutreach(ctx(new Date('2027-01-30T22:50:00Z'))) as any;
     // Only office3 (first emailed in the previous run) is due its single follow-up; the others already had theirs.
     expect(sent.filter((m) => /^Re:/.test(m.subject)).map((m) => m.to)).toEqual(['info@office3.com']);
     const steps = (await db.query(`SELECT buyer_prospect_id, max(step) s FROM outreach_log WHERE direction='out' AND buyer_prospect_id IS NOT NULL GROUP BY 1`)).rows;
@@ -132,8 +205,8 @@ describe('buyer outreach (T-item6)', () => {
 
   it('paused means nothing is sent; supplier outreach is unaffected by buyer settings', async () => {
     await db.query(`UPDATE system_settings SET value = value || '{"enabled":false}'::jsonb WHERE key='buyer_outreach'`);
-    expect(await buyerOutreach(ctx(new Date('2027-02-01T22:30:00Z')))).toMatchObject({ skipped: expect.stringContaining('disabled') });
-    const r = await supplierOutreach(ctx(new Date('2027-02-01T22:30:00Z'))) as any;
+    expect(await buyerOutreach(ctx(new Date('2027-02-01T22:50:00Z')))).toMatchObject({ skipped: expect.stringContaining('disabled') });
+    const r = await supplierOutreach(ctx(new Date('2027-02-01T22:50:00Z'))) as any;
     expect(r.skipped).toBeUndefined();
   });
 });
@@ -174,10 +247,13 @@ describe('buyer email campaigns (daily tactic 18 Dec: India 2027 sourcing, Janua
     expect(campaignFor(live, { segment: 'packaging buyers', country_code: 'AU' })!.id).toBe('packaging-january');
     expect(campaignFor(live, { segment: 'packaging buyers', country_code: 'US', audience: 'channel_partner' })).toBeNull();
     // Discovery: every other hour on buyer days searches a campaign segment in an allowed country.
-    const f = buyerFocus(new Date('2026-12-20T09:00:00Z'), ['US', 'GB', 'CA']);
-    const cf = campaignFocus(f, live, ['US', 'GB', 'CA'], new Date('2026-12-20T09:00:00Z'));
+    const f = buyerFocus(new Date('2026-12-20T10:00:00Z'), ['US', 'GB', 'CA']);
+    const cf = campaignFocus(f, live, ['US', 'GB', 'CA'], new Date('2026-12-20T10:00:00Z'));
     if (f.audience === 'buyer') expect(live.some((c) => c.segments.includes(cf.segment) && c.countries.includes(cf.country))).toBe(true);
-    expect(campaignFocus(f, live, ['US'], new Date('2026-12-20T10:00:00Z'))).toEqual(f);
+    expect(campaignFocus(f, live, ['US'], new Date('2026-12-20T08:00:00Z'))).toEqual(f);
+    // Audit 22 Dec: the rest-of-world hour (09:00, hour % 4 = 1) is never taken by a campaign.
+    const rest = buyerFocus(new Date('2026-12-20T09:00:00Z'), ['US', 'GB', 'CA', 'KE', 'PE']);
+    expect(campaignFocus(rest, live, ['US', 'GB', 'CA', 'KE', 'PE'], new Date('2026-12-20T09:00:00Z'))).toEqual(rest);
   });
 
   it('first emails to matching prospects use the campaign subject and opening, go first, are tagged, and results are counted', async () => {
@@ -192,19 +268,22 @@ describe('buyer email campaigns (daily tactic 18 Dec: India 2027 sourcing, Janua
     // Earlier tests sent today (the daily count uses the database clock): move those out of today.
     await db.query(`UPDATE outreach_log SET sent_at = sent_at - interval '2 days' WHERE sent_at >= date_trunc('day', now())`);
     sent.length = 0;
-    const r = await buyerOutreach(ctx(new Date('2026-12-19T22:30:00Z'))) as any;
+    const r = await buyerOutreach(ctx(new Date('2026-12-19T22:50:00Z'))) as any;
     expect(r.followUps).toBe(0);
     expect(r.sent).toBe(3);
     const by = Object.fromEntries(sent.map((m) => [m.to, m]));
     expect(by['info@boxco.com'].subject).toBe('Renewing packaging in January? Compare 3 quotes first');
-    expect(by['info@threads.co.uk'].subject).toBe('Planning 2027 sourcing? India quotes in 72 hours');
+    expect(by['info@threads.co.uk'].subject).toBe('Planning 2027 sourcing? India quotes: first results in 24-48 hours'); // saved text softened at send (23 Dec)
     expect(by['info@threads.co.uk'].text).toContain('India sourcing desk');
     expect(by['info@threads.co.uk'].text).toContain('costs you nothing');
     expect(by['info@threads.co.uk'].text).toMatch(/reply "stop"/);
-    expect(Object.keys(by)).not.toContain('info@aussietex.com.au'); // not a campaign match, so after the campaign prospects
+    // 22 Dec check: every country's first prospect goes before a second one from a campaign country, so AU is not starved;
+    // within a country, the campaign match goes first (boxco before plainco).
+    expect(Object.keys(by)).toContain('info@aussietex.com.au');
+    expect(Object.keys(by)).not.toContain('info@plainco.com');
     const tags = (await db.query(`SELECT to_email, campaign FROM outreach_log WHERE direction='out' AND sent_at > now() - interval '1 minute' ORDER BY to_email`)).rows;
     expect(tags).toEqual(expect.arrayContaining([{ to_email: 'info@boxco.com', campaign: 'packaging-january' }, { to_email: 'info@threads.co.uk', campaign: 'india-2027-sourcing' }]));
-    expect(tags.filter((t) => t.campaign === null).length).toBe(1);
+    expect(tags.filter((t) => t.campaign === null || String(t.campaign).startsWith('ab-')).length).toBe(1); // non-campaign mail carries its A/B variant (21 Dec 16:36 UTC)
 
     // A reply, an opt-out and a confirmed RFQ from the campaign company's domain are counted per campaign.
     expect(await recordBuyerReply(db, 'info@threads.co.uk', 'Re: Planning 2027 sourcing? sounds good')).toBe(true);
@@ -221,9 +300,9 @@ describe('buyer email campaigns (daily tactic 18 Dec: India 2027 sourcing, Janua
     await db.query(`UPDATE buyer_prospects SET status='contacted' WHERE host='threads.co.uk'`);
     await db.query(`UPDATE outreach_log SET sent_at = sent_at - interval '2 days' WHERE sent_at >= date_trunc('day', now())`);
     sent.length = 0;
-    await buyerOutreach(ctx(new Date('2026-12-28T22:30:00Z')));
+    await buyerOutreach(ctx(new Date('2026-12-28T22:50:00Z')));
     const fu = sent.find((m) => m.to === 'info@threads.co.uk');
-    expect(fu.subject).toBe('Re: Planning 2027 sourcing? India quotes in 72 hours');
+    expect(fu.subject).toBe('Re: Planning 2027 sourcing? India quotes: first results in 24-48 hours');
     expect(sent.some((m) => m.to === 'info@boxco.com')).toBe(false); // replied stop
     expect((await buyerCampaignStats(db)).find((x) => x.campaign === 'india-2027-sourcing')!.sent).toBe(2);
   });
@@ -292,7 +371,7 @@ describe('A37 around the clock (owner 16 Dec: all agents 24/7)', () => {
     const { sendWindow } = await import('../src/handlers/ai.js');
     expect(sendWindow(new Date('2026-12-21T06:20:00Z'))).toBe(true); // Monday
     expect(sendWindow(new Date('2026-12-21T23:20:00Z'))).toBe(false);
-    expect(sendWindow(new Date('2026-12-26T12:20:00Z'))).toBe(false); // Saturday
+    expect(sendWindow(new Date('2026-12-26T12:20:00Z'))).toBe(true); // Saturday: every day now (owner 21 Dec 12:52 UTC)
     await db.query(`INSERT INTO buyer_prospects (name, website, host, country_code, segment, contact_email, contact_source, discovered_by)
       VALUES ('night.com','https://night.com','night.com','US','packaging buyers','info@night.com','https://night.com','test')`);
     sent.length = 0;
@@ -300,8 +379,17 @@ describe('A37 around the clock (owner 16 Dec: all agents 24/7)', () => {
     expect(r.sent).toBe(0);
     expect(sent.length).toBe(0);
   });
-  it('the migration runs A37 every hour', async () => {
-    expect((await db.query(`SELECT schedule FROM agent_definitions WHERE code='A37'`)).rows[0].schedule).toBe('20 * * * *');
+  it('the migrations run A37 every hour at :15, plus crawl-only runs at :00, :30 and :45 (23 Dec quarter-hour grid)', async () => {
+    expect((await db.query(`SELECT schedule FROM agent_definitions WHERE code='A37'`)).rows[0].schedule).toBe('0,15,30,45 * * * *');
+    const { partnershipMarketing } = await import('../src/handlers/ai.js');
+    const c = { ...(ctx(new Date('2026-12-22T10:35:00Z')) as object), trigger: 'schedule' } as never;
+    const r = await partnershipMarketing(c) as any;
+    expect(r.crawlOnly).toBe(true);
+    // 22 Dec: these runs send too (restart-proof), but never search with AI or look up awards.
+    expect(r.buyers?.discovered).toBeUndefined();
+    expect(r.buyers?.awards).toBeUndefined();
+    const night = await partnershipMarketing({ ...(ctx(new Date('2026-12-22T02:35:00Z')) as object), trigger: 'schedule' } as never) as any;
+    expect(night.buyers).toBeNull(); // nothing is sent outside 06-22 UTC
   });
 });
 
@@ -328,6 +416,23 @@ describe('A37 keeps doing its free work when its AI share is used (21 Dec 2026: 
   });
 });
 
+describe('buyers as sellers (owner 21 Dec 12:58 UTC: contact them only when an enquiry names their product)', () => {
+  it('a confirmed RFQ turns up to 5 buyers that sell it into supplier prospects; others are never pitched; each RFQ matched once', async () => {
+    const { matchSellersToRfqs } = await import('../src/handlers/seller-match.js');
+    await db.query(`INSERT INTO buyer_prospects (name, website, host, country_code, segment, contact_email, discovered_by, sells) VALUES
+      ('Kraft Mills','https://kraftmills.example','kraftmills.example','US','paper buyers','info@kraftmills.example','A37','{"kraft paper","corrugated boxes"}'),
+      ('Cafe Co','https://cafeco.example','cafeco.example','US','food buyers','info@cafeco.example','A37','{"coffee"}')`);
+    await db.query(`INSERT INTO shopping_requests (email, request_text, terms, max_price, currency_code, confirm_token, stop_token, kind, confirmed_at) VALUES
+      ('b@x.example','Kraft paper rolls 80gsm','kraft paper',2,'USD','ct-seller','st-seller','business', now())`);
+    const r = await matchSellersToRfqs({ db, log: async () => {} } as never);
+    expect(r.added).toBe(1);
+    const p = (await db.query(`SELECT discovered_by, categories, contact_email FROM partner_prospects WHERE host='kraftmills.example'`)).rows[0];
+    expect(p).toMatchObject({ discovered_by: 'A37-rfq-match', contact_email: 'info@kraftmills.example' });
+    expect((await db.query(`SELECT 1 FROM partner_prospects WHERE host='cafeco.example'`)).rowCount).toBe(0);
+    expect((await matchSellersToRfqs({ db, log: async () => {} } as never)).rfqs).toBe(0);
+  });
+});
+
 describe('no fixed products or services (owner 21 Dec 2026: "for going to 1 billion we cant stop on some products only")', () => {
   it('demand topics come from failed searches, requests and gaps CJ could not fill; the AI search rotates campaign / demand / explore', async () => {
     const { demandTopics, EXPLORE } = await import('../src/handlers/demand-topics.js');
@@ -339,8 +444,16 @@ describe('no fixed products or services (owner 21 Dec 2026: "for going to 1 bill
     expect(t).toContain('moringa powder bulk');
     expect(t).not.toContain('laptop'); expect(t).not.toContain('desk lamp');
     const at = (h: number) => ({ db, now: new Date(Date.UTC(2026, 11, 22, h)) });
-    expect((await openFocus(at(1), { countries: ['US'] }, []))?.segment).toMatch(/moringa|iso 9001/);
+    // 24 Dec: A37's demand turn takes business demand only (RFQs, buyer replies, the market list); shop searches stay out.
+    const biz = await demandTopics(db, 12, 'business');
+    expect(biz).not.toContain('moringa powder bulk');
+    expect(biz).toContain((await openFocus(at(1), { countries: ['US'] }, []))?.segment);
     expect((await openFocus(at(2), { countries: ['US'] }, []))?.segment).toBe(EXPLORE);
+    // owner 12:42 UTC: the third turn is the next trade sector of the whole economy, not a campaign's product
+    expect((await openFocus(at(6), { countries: ['US'] }, []))?.segment).toBe(buyerFocus(at(6).now, ['US']).segment);
+    expect(BUYER_SEGMENTS).toContain((await openFocus(at(6), { countries: ['US'] }, []))?.segment);
+    // owner 13:27 UTC: every 4th hour searches consultants and partners, every day
+    expect((await openFocus(at(7), { countries: ['US'] }, []))?.audience).toBe('channel_partner');
   });
 
   it('Wikidata companies in any industry become buyers under their own industry; SAM takes any private sector', async () => {

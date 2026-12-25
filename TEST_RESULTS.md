@@ -1,5 +1,115 @@
 # Test results
 
+## 25 Dec 2026 — request form units, first answer, browser titles
+- core 141/141, web 59/59, worker 343/343, api 156/156. Build clean.
+- Local browser check at 375 and 1200 px: the unit is sent with the request, comes back with the saved draft, and the page does not scroll sideways.
+- Not yet verified live. Before, read live on 25 Dec: one product page had the browser title "2 Wall-mounted Bathroom Shelves, Banned From Amazon". The first answer has never run for a real buyer (0 confirmed requests known).
+
+## 25 Dec 2026 — gap fixes (migration 0109)
+- core 133/133, web 52/52, worker 336/336, api 146/146, server 12/12; one api test for archived guides added afterwards, its file 10/10. Build clean.
+- Before the fix, read from the live site on 25 Dec: 33 published guides, their products in 4 categories (Jewellery, Women's clothing, Fashion accessories, Cookware).
+- Local copy of the built site: an archived guide answers 308 to the kept one, an unknown one 404; titles, canonicals, descriptions and the draft line checked on 7 pages.
+- Not yet verified live. The slow wake-up (500 after 15.6 s, then 200) was seen once from outside; the cause is inferred from the 15 s connection limit, not read from the server log.
+
+## 24 Dec 2026 — D22m named sender
+- apps/worker/test/d22m-named-sender.int.test.ts: 3/3 pass. With packages/core and packages/db freshly built, outreach, buyer-outreach, referral-apply and d22m together: 53/53 pass (an earlier referral-apply failure came from a stale local core build, not this change). Worker tsc clean. Live: not yet verified.
+
+## 24 Dec 2026 — D22l address checks, food pitch, focus countries
+- apps/worker/test/d22l-address-pitch-focus.int.test.ts: 7/7 (placeholder, image, hash, role and disposable addresses rejected, real boxes kept; "not monitored" = auto-reply; food importer gets the food pitch with CIN and DPIIT; non-food company gets its own trade; stated need still leads; focus list used in at most half of the 18 daily buyer search hours in IN (floor: the rest keeps sectors and exploration), not in NG or with an empty list).
+- Worker suite: 309/309 passed (53 files). Live not yet verified.
+
+## 24 Dec 2026 — Buyer emails follow the evidence (D22k)
+- apps/worker/test/d22k-proven-first.int.test.ts 5/5: guard halves general first emails at 4% bounces and pauses them at 6% (proven leads still go); asked-now leads take 12 of 24 slots in one country, general goes to another country; opt-outs within 2 minutes counted apart; while the US is held a working country is crawled before US companies and refills read 6 pages instead of 3.
+- apps/worker/test/buyer-need-split.int.test.ts updated: proven first (4 of 6), general the rest.
+- Worker 298/298, core 125/125. Live effect not yet verified: check A37's provenFirst, generalFirst and generalBounceGuard after deploy.
+
+## 23 Dec 2026 — Holiday sending calendar (D22j)
+- packages/core/test/business-holidays.test.ts 4/4 and apps/worker/test/holiday-calendar.int.test.ts 1/1: US held 22 Dec-1 Jan, 20 US on 2 Jan; GB only public holidays (Boxing Day substitute 28 Dec) and season weekends; IN/Gulf/SE Asia unaffected.
+- Worker 282/282, core 122/122.
+
+## 23 Dec 2026 — Buyer email audit fixes (D22i)
+- apps/worker/test/audit-fixes.int.test.ts 4/4: testing only for makers, "OPTIMUS ARMS LLC" excluded (robotic arms and pub names not), 6 audit local-service tenders skipped and 5 goods tenders kept, follow-ups held for 3 wrong leads while 2 right ones go.
+- Worker 281/281, core 118/118.
+
+## 23 Dec 2026 — Honest supplier welcome email (D22h)
+- apps/worker/test/supplier-welcome.int.test.ts (2): requests vs public-source companies worded differently; "app"/"system"/"design" no longer match apparel, IT hardware or agencies; whole-word matching keeps real fits (AI teacher training → school).
+
+## 23 Dec 2026 — Supplier emails lead with real demand (D22g)
+- apps/worker/test/supplier-demand.int.test.ts (6): wording per demand kind (request, tender with notice link, buying sign never worded as a request, no-demand fallback), openDemand reads RFQs/tenders/asked/awarded and skips unconfirmed, closing, old and excluded-trade items; broad-word matches rejected; A37 sends the demand-led email first.
+- apps/api/test/supplier.int.test.ts: /supplier/open-requests counts requests only (no contracts won, no closing tenders, no tender duplicates).
+- Worker 276/276, API 120/120, tsc clean (core, db, worker, api, web).
+
+## 23 Dec 2026 — Sales agents per country (D22f)
+- Worker 267/267 and API 119/119 pass locally (Postgres 16). New: admin agent import (own-site email, country rules, owner-outbox/outreach-log/opt-out duplicates skipped), stop suppression, partner email with country needs, partnerCountryNeeds from open tenders, Wikidata forwarders/agents filed as partners.
+- Live: not deployed yet.
+
+## 23 Dec 2026 — 0.12.42 Open tenders
+- Local (Postgres 16): worker 263/263 (new open-tenders: open/closed/portal/free-mail filter; real Contracts Finder tender page fixture saved 23 Dec gives 37 open, 30 with buyer email; registry gzip JSON-lines stream; one lead per buyer org, tender email wording), api 116/116, web tsc clean.
+- Live (sandbox) 23 Dec ~08:30 UTC: Contracts Finder stages=tender, last 7 days = 45 notices (22 services, 11 goods, 4 works open 3+ days). data.open-contracting.org downloads redirect to a host the sandbox blocks: not tested live.
+
+## 23 Dec 2026 — 0.12.41 Winners and country spread
+- Local (Postgres 16): worker 259/259 (new award-sites-country-spread: postcode/candidates, site accepted only with name + postcode, wrong postcode rejected, US capped at 25% with others filled), api 116/116, web tsc clean. Live effect not yet measured.
+
+## 23 Dec 2026 — 0.12.40 Honest timing
+- Local (Postgres 16): worker 256/256, api 116/116, web tsc clean. Tests now require "24-48 hours" and forbid "72 hours" in buyer, partner, award and consultant emails, and check a saved campaign subject is softened.
+
+## 23 Dec 2026 — 0.12.39 Proof of need, 50/50 split
+- Local (Postgres 16): worker 255/255 (new buyer-need-split: share maths, asked email, alternating half/half with countries in turn, shortfall to general, item 14, migration columns), api 116/116, web tsc clean. Live split not yet measured.
+
+## 23 Dec 2026 — 0.12.38 Business pages
+- Local (Postgres 16): new api business-pages (2) and worker supplier-welcome (1) pass; full suites below in the PR. Live pages not yet checked.
+
+## 22 Dec 2026 — 0.12.37 Free sources first
+- Local (Postgres 16): worker 251/251, api 114/114. New: buyer replies matched to collected companies with no AI call; fallback pays only for a reply nothing fits; 'off' refuses web search for A37 and allows A63; contract winner site from Wikidata then email from the crawler, no AI; A20 fallback pays only for countries without a free source. Live behaviour not yet checked (owner's Chrome offline).
+
+## 22 Dec 2026 — 0.12.25 Crawling, NAICS words, bounces, overpaying check
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/worker` | **199 / 199 pass**; root build pass | NAICS code to words, catch-alls dropped; supplier and buyer emails show "fabricated metal products"/"restaurants and food service", never NAICS; bounce report 5.x.x for our recipient suppressed, 4.x.x and strangers ignored |
+| `apps/api` divisions | **10 / 10 pass** | overpaying check: saving only from a cheaper real offer in the same currency, none invented, RFQ link carries product/qty/price to beat |
+
+## 21 Dec 2026 — 0.12.24 Personalised emails
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/worker` | **190 / 190 pass**; root build pass | A/B split ~50/50 and stable per company, invoice offer wording (72 h, no verification clause), follow-up keeps variant, non-campaign sends tagged; RFQ-matched seller gets the buyer-enquiry email; subject and opener name the buyer's items; follow-up keeps the item; industry wording when only the industry is known; generic only with nothing known; supplier subject names their products |
+
+## 21 Dec 2026 — 0.12.23 Consultants daily
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/worker` | **187 / 187 pass**; root build pass | 6 partner search hours every day; consultants, customs brokers, forwarders and sales agents all in rotation; buyer hours still a different trade sector each; openFocus returns the partner focus at 07 UTC |
+
+## 21 Dec 2026 — 0.12.22 Maximum outreach
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/worker` | **187 / 187 pass** | migration sets 600/day buyers, 200/day suppliers, reserve 200; hard ceiling 600; holds still cap; sending window includes Saturday; RFQ "kraft paper" adds only the buyer that sells it as supplier prospect (A37-rfq-match), once per RFQ; report line shows fresh addresses vs 1,000 floor |
+| `@gacp/api` 113, `@gacp/core` 109 | pass | clean build |
+
+## 21 Dec 2026 — 0.12.21 Every trade and item
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/worker` | **186 / 186 pass** | buyer segment = one of 56 trade sectors (machinery, software, AI agents, services, raw materials, food), different every hour; third AI turn = trade sector not campaign; report item 12 search breadth |
+| `@gacp/core` 109, `@gacp/api` 113, `@gacp/web` 33, `@gacp/server` 9 | pass | clean build |
+
+## 21 Dec 2026 — 0.12.20 Registering as
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/api` | **113 / 113 pass** | registering-as stored; next step per kind (supplier → /supplier, consultant → /partners/consultants, business → /rfq/new, customer → none); unknown kind refused |
+| `@gacp/core` 109, `@gacp/worker` 186, `@gacp/web` 33, `@gacp/server` 9 | pass | clean build |
+
+## 21 Dec 2026 — 0.12.19 Consultant programme
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/api` | **112 / 112 pass** | plain requirement without RFQ linked to consultant, A41 task, ack only to consultant; consultant sign-up needs current terms, honeypot; code + owner action + welcome email (72 h, no "20 minutes"); repeat email never reveals the code; RFQ with ?ref links consultant, unknown/rejected codes ignored; admin verify needs a note, closes owner action, emails |
+| `@gacp/core` | **109 / 109 pass** | consultant terms have no fixed % (share agreed in writing per deal) |
+| `@gacp/worker` | **186 / 186 pass** | channel-partner email invites to /partners/consultants, no %, 72 hours |
+| `@gacp/web` 33, `@gacp/server` 9 | pass | clean build |
+
+## 21 Dec 2026 — 0.12.18 Contact discovery first
+| Suite | Result | Covers |
+|---|---|---|
+| `@gacp/worker` | **186 / 186 pass** | contact links found on the home page (same site only, no files); email found on a linked "get in touch" page; report item 11 with STARVED flag |
+| `@gacp/core` 107, `@gacp/api` 108, `@gacp/web` 33, `@gacp/server` 9 | pass | clean build |
+
 ## 21 Dec 2026 — 0.12.17 No fixed products or services
 | Suite | Result | Covers |
 |---|---|---|
@@ -339,3 +449,22 @@ _Run: 13 Dec 2026, build session 1, Node 22, PostgreSQL 16 + pgvector, Redis 7. 
 ## 17 Dec 2026 — 0.10.1 categorisation
 - packages/core 70 passed (new category-rules.test.ts: the 4 live misplacements fixed, correct ones kept, whole-word only, nothing guessed).
 - apps/worker new categorisation.int.test.ts 1/1 (4 moved, sensible and unmatched ones kept, new import placed, re-check runs once per version). Full worker suite: 133 passed; 3 failures (suppliers CJ delivery estimate, outreach x2) fail identically on main without this change.
+
+## 24 Dec 2026 — 75 marketing campaigns (migration 0099)
+- apps/worker: campaigns.int.test.ts 5/5 (exactly 75 rows, handlers exist, delete refused; tags and aliases; unconfirmed, own-address and synthetic records not counted; READY to ACTIVE only on recorded work; overdue and paused agents reported). Whole suite: 303 passed; orchestrator.int.test.ts first failed because no Redis was running locally, then passed with Redis.
+- apps/api: 123 passed (register is staff only, results can't be typed in, at most 8 promoted, sign-up tags stored, unsafe tags dropped). apps/web: 42 passed.
+- Not verified live: needs the merge and a deploy.
+
+## 24 Dec 2026 — affiliate programme
+- packages/core 129, apps/web 41, apps/worker 301, apps/api 132, apps/server 9: all passed. New: affiliate-programme.test.ts (4), affiliate.int.test.ts (10, PayPal stand-in), A38 commission case (1).
+- Affiliate dashboard: affiliate.int.test.ts 10/10 (bot clicks left out, search, details, payout totals), apps/web 41. Browser run on a local copy with test data: Admin → Affiliates and /affiliates/me show the right figures, no sideways scroll at 390 px.
+- Real browser against the built site with a local database: sign-up gave a code and links, the WhatsApp order text carried the code, one visit counted, results page opened, no page errors, no sideways scroll at 390 px. A real sale has not been made.
+
+## 24 Dec 2026 — affiliate accounts, panel and Admin payments
+- apps/api: affiliate.int.test.ts 15/15, account tests 20/20. apps/web: 44/44. Typecheck clean, next build succeeded.
+- Local run with synthetic rows: sign-up, sign-in, panel, Admin list and payments opened at 1280 px and 390 px without page errors or sideways scroll of the page.
+- Not tested on the live site yet.
+
+## 24 Dec 2026 — affiliate first steps (S18.1a)
+- apps/api: affiliate.int.test.ts 16/16. apps/web: 46/46, typecheck clean, next build succeeded.
+- Local browser run with test data: join, copy a caption, refused and accepted post link, own click not counted as a real visitor, another browser counted once, Admin check of the post; no page errors, no sideways scroll at 390 px.

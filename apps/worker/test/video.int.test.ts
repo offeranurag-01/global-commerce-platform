@@ -7,13 +7,14 @@ import { processJob } from '../src/orchestrator.js';
 const DB = process.env.TEST_DATABASE_URL!;
 let db: pg.Pool; let feed: unknown = []; let reelStatus = 'IN_PROGRESS';
 const calls: { url: string; body: string }[] = [];
-const env = { DATABASE_URL: DB, SITE_URL: 'https://buysense.test', VIDEO_FEED_URL: 'https://feed.test/videos.json', META_PAGE_ID: 'pg1', META_PAGE_ACCESS_TOKEN: 'tok-long-secret', META_IG_USER_ID: 'ig1', SOCIAL_PUBLISHING_ENABLED: 'true' };
+const env = { DATABASE_URL: DB, SITE_URL: 'https://buysense.test', SOCIAL_PRODUCT_POSTS: 'on', VIDEO_FEED_URL: 'https://feed.test/videos.json', META_PAGE_ID: 'pg1', META_PAGE_ACCESS_TOKEN: 'tok-long-secret', META_IG_USER_ID: 'ig1', SOCIAL_PUBLISHING_ENABLED: 'true' };
 const run = (code: string) => processJob(db, env, { id: `v-${Math.random()}`, data: { agentCode: code, trigger: 'manual' }, attemptsMade: 0, opts: { attempts: 1 } } as never) as Promise<any>;
 
 beforeAll(async () => {
   db = new pg.Pool({ connectionString: DB });
   await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await migrate(db); await seed(db);
+  await db.query('DELETE FROM social_posts'); // migrations queue the owner's real posts for fixed dates; once due, they would be published here too
   vi.stubGlobal('fetch', async (u: string) => String(u) === env.VIDEO_FEED_URL ? new Response(JSON.stringify(feed)) : new Response('', { status: 404 }));
   setMarketingFetchForTests((async (url: string, init?: RequestInit) => {
     calls.push({ url: String(url), body: init?.body ? String(init.body) : '' });
@@ -25,7 +26,7 @@ beforeAll(async () => {
   }) as typeof fetch);
   await db.query(`UPDATE system_settings SET value='true'::jsonb WHERE key='social_auto_publish'`);
   // The every-3-days quote-tool page post is covered in growth-marketing tests; mark it recently shared so it stays out of this one.
-  await db.query(`INSERT INTO social_posts (platform, content, disclosure_included, created_by, status, created_at) VALUES ${['/rfq/analyse','/supplier','/business','/developers','/ai','/watch','/widgets'].map((p) => `('facebook', '{"page":"${p}","text":"x"}', false, 'A30', 'published', now() - interval '21 hours')`).join(',')}`);
+  await db.query(`INSERT INTO social_posts (platform, content, disclosure_included, created_by, status, created_at) VALUES ${['/rfq/new','/rfq/analyse','/supplier','/business','/developers','/ai','/watch','/widgets'].map((p) => `('facebook', '{"page":"${p}","text":"x"}', false, 'A30', 'published', now() - interval '21 hours')`).join(',')}`);
   const p = (await db.query(`INSERT INTO products (slug, title, product_type, status, compliance) VALUES ('logo-mug','BuySense Logo Mug','physical','active','{}') RETURNING id`)).rows[0].id;
   await db.query(`INSERT INTO offers (product_id, model, country_code, currency_code, price, status, availability, source_merchant, source_product_id) VALUES ($1,'print_on_demand','US','USD',14.99,'active','in_stock','Printify','m1')`, [p]);
 });

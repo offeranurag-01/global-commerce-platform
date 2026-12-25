@@ -7,7 +7,7 @@ import { financeSummary, catalogueCounts, trafficSummary, agentSummary, ownerAct
   cuelinksConfig, cuelinksPing, cuelinksCampaigns, cuelinksConvert, cuelinksTransactionsSince, markCuelinksIntegrated, CUELINKS_LINK_HOSTS,
   awinConfig, awinJoinedProgrammes, syncAwinProgrammes, awinFeedList, syncAwinFeeds, awinRecentTransactions,
   admitadConfig, admitadToken, admitadWebsite, admitadGrantedScopes, admitadConnectedProgrammes, syncAdmitadProgrammes, admitadActions,
-  SUPPLIERS, supplierItems, ensureSupplierFeed, type SupplierCode } from '@gacp/db';
+  SUPPLIERS, supplierItems, ensureSupplierFeed, type SupplierCode, shippingDryRun, withdrawWhatsappConsent, ownerOutboxStatus, ownerOutboxRows, auditEvidence, agentEveningReport, campaignVisits } from '@gacp/db';
 import { parseCommissionReport, flagsFromEnv, MODULE_FLAGS } from '@gacp/core';
 import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
@@ -65,7 +65,9 @@ export class AdminController {
         (SELECT count(*) FROM affiliate_programmes WHERE status IN ('approved','integrated')) networks_registered,
         (SELECT count(*) FROM programme_applications WHERE status IN ('submitted','pending','awaiting_owner')) pending_approvals,
         (SELECT count(DISTINCT merchant_id) FROM offers WHERE status='active' AND NOT is_synthetic) active_merchants,
-        (SELECT value FROM system_settings WHERE key='emergency_pause') emergency_pause`)).rows[0];
+        (SELECT value FROM system_settings WHERE key='emergency_pause') emergency_pause,
+        (SELECT count(*) FROM affiliate_accounts) our_affiliates,
+        (SELECT coalesce(json_object_agg(c, n), '{}') FROM (SELECT trim(currency_code) c, sum(commission)::float n FROM affiliate_sales WHERE status='due' AND commission > 0 GROUP BY 1) t) affiliates_due`)).rows[0];
     const topCountries = (await this.db.query(`SELECT o.country_code, count(*) clicks FROM affiliate_clicks k JOIN offers o ON o.id=k.offer_id WHERE k.clicked_at >= $1 GROUP BY 1 ORDER BY 2 DESC LIMIT 5`, [monthStart])).rows;
     const topProducts = (await this.db.query(`SELECT p.title, count(*) clicks FROM affiliate_clicks k JOIN offers o ON o.id=k.offer_id JOIN products p ON p.id=o.product_id WHERE k.clicked_at >= $1 GROUP BY 1 ORDER BY 2 DESC LIMIT 5`, [monthStart])).rows;
     return {
@@ -73,6 +75,7 @@ export class AdminController {
       catalogue, finance: { today, monthToDate: month },
       traffic: { today: trafficToday, monthToDate: trafficMonth },
       partners: { networksRegistered: Number(x.networks_registered), pendingApprovals: Number(x.pending_approvals), activeMerchants: Number(x.active_merchants) },
+      affiliates: { joined: Number(x.our_affiliates), due: x.affiliates_due }, // people who joined our own programme
       agents, ownerActions: { outstanding: ownerActions.outstanding },
       topCountries, topProducts,
     };
@@ -102,6 +105,7 @@ export class AdminController {
   async runNow(@Param('code') code: string, @Req() req: AReq) {
     await this.agentOr404(code);
     await this.db.query(`INSERT INTO agent_tasks (agent_code, created_by, kind) VALUES ($1,$2,'run_now')`, [code, req.user.id]);
+    (globalThis as { __gacpTickRequested?: boolean }).__gacpTickRequested = true; // start within one self-tick (23 Dec)
     await audit(this.db, req.user.id, 'agent_run_now', 'agent', code, undefined, req.ip);
     return { queued: true, note: 'The worker picks this up within its control interval (default 30 s).' };
   }
@@ -384,6 +388,154 @@ export class AdminController {
     return { byReason: by, byHour, referrers, userAgents: ua };
   }
 
+  /**
+   * Shop funnel (23 Dec): product views -> Buy now clicks -> checkout opens (and blocked by country) -> orders -> paid,
+   * plus top product pages, visitors by country and searches with and without results. All cookie-free counts or
+   * order rows; our own test orders (synthetic, or placed from a buysense.online address) are left out.
+   */
+  @Get('funnel')
+  async funnel(@Query('days') daysQ?: string) {
+    const days = Math.min(90, Math.max(1, Number.parseInt(daysQ ?? '30', 10) || 30));
+    const q = async (sql: string) => (await this.db.query(sql, [days])).rows;
+    const since = `current_date - ($1::int - 1)`;
+    const [views] = await q(`SELECT coalesce(sum(views),0)::int product_views, coalesce(sum(views) FILTER (WHERE source <> 'internal'),0)::int product_views_external
+      FROM page_views_daily WHERE path LIKE '/p/%' AND day >= ${since}`);
+    const steps = await q(`SELECT step, coalesce(sum(n),0)::int n FROM funnel_daily WHERE day >= ${since} GROUP BY 1`);
+    const blocked = await q(`SELECT country_code, sum(n)::int n FROM funnel_daily WHERE step='checkout_blocked' AND day >= ${since} GROUP BY 1 ORDER BY 2 DESC LIMIT 20`);
+    const [checkoutPage] = await q(`SELECT coalesce(sum(views),0)::int n FROM page_views_daily WHERE path = '/checkout' AND day >= ${since}`);
+    const real = `NOT o.is_synthetic AND coalesce(o.email,'') NOT ILIKE '%@buysense.online' AND o.created_at >= ${since}`;
+    const [orders] = await q(`SELECT count(*)::int created, count(*) FILTER (WHERE o.paid_at IS NOT NULL)::int paid,
+        count(*) FILTER (WHERE o.paid_at IS NULL AND o.status IN ('created','payment_pending'))::int unpaid FROM orders o WHERE ${real}`);
+    const [testOrders] = await q(`SELECT count(*)::int n FROM orders o WHERE (o.is_synthetic OR coalesce(o.email,'') ILIKE '%@buysense.online') AND o.created_at >= ${since}`);
+    const topProducts = await q(`SELECT substr(v.path, 4) slug, sum(v.views)::int views, p.title,
+        best.model, best.price, best.currency_code currency, best.country_code offer_country,
+        (SELECT json_object_agg(c, n) FROM (SELECT coalesce(nullif(x.country_code,''),'?') c, sum(x.views)::int n FROM page_views_daily x WHERE x.path = v.path AND x.day >= ${since} GROUP BY 1) t) countries
+      FROM page_views_daily v LEFT JOIN products p ON p.slug = substr(v.path, 4)
+      LEFT JOIN LATERAL (SELECT o.model, o.price::float price, o.currency_code, o.country_code FROM offers o WHERE o.product_id = p.id AND o.status = 'active' ORDER BY o.price LIMIT 1) best ON true
+      WHERE v.path LIKE '/p/%' AND v.day >= ${since} GROUP BY v.path, p.id, p.title, best.model, best.price, best.currency_code, best.country_code ORDER BY 2 DESC LIMIT 15`);
+    const countries = await q(`SELECT coalesce(nullif(country_code,''),'unknown') country, sum(views)::int visits FROM page_views_daily
+      WHERE source <> 'internal' AND day >= ${since} GROUP BY 1 ORDER BY 2 DESC LIMIT 25`);
+    const searches = await q(`SELECT lower(query) query, count(*)::int n, max(results)::int results FROM search_history WHERE searched_at >= ${since} GROUP BY 1 ORDER BY 2 DESC LIMIT 20`);
+    const noResults = await q(`SELECT lower(query) query, count(*)::int n FROM search_history WHERE searched_at >= ${since} AND coalesce(results,0) = 0 GROUP BY 1 ORDER BY 2 DESC LIMIT 20`);
+    const step = (k: string) => steps.find((x) => x.step === k)?.n ?? 0;
+    return { days, productViews: views.product_views, productViewsFromOutside: views.product_views_external,
+      buyNowClicks: step('buy_now_click'), checkoutOpens: step('checkout_open'), checkoutBlocked: step('checkout_blocked'), whatsappClicks: step('whatsapp_click'), checkoutBlockedByCountry: blocked,
+      checkoutPageViews: checkoutPage.n, orders: { ...orders, ourOwnTestsLeftOut: testOrders.n }, topProducts, visitsByCountry: countries,
+      topSearches: searches, zeroResultSearches: noResults,
+      note: 'Buy now, checkout open and blocked counts start on 23 Dec 2026. Page views are cookie-free server counts with known bots removed.' };
+  }
+
+  /**
+   * Shipping dry run (23 Dec): asks the suppliers' free shipping APIs what our top direct-sale products would cost to deliver
+   * to countries where checkout is still closed, and works out price and margin with the same pricing rule as A15.
+   * Creates, changes and publishes no offer; the only thing stored is this report (system_settings 'shipping_dry_run').
+   */
+  @Post('shipping-dry-run') @HttpCode(202)
+  async startShippingDryRun(@Body() body: unknown, @Req() req: AReq) {
+    const p = z.object({ countries: z.array(z.enum(['SG', 'AU', 'CA', 'GB', 'AE', 'NZ', 'IN'])).min(1).max(5), limit: z.number().int().min(1).max(30).default(20) }).safeParse(body ?? {});
+    if (!p.success) throw new BadRequestException();
+    const cur = (await this.db.query(`SELECT value FROM system_settings WHERE key='shipping_dry_run'`)).rows[0]?.value;
+    if (cur?.status === 'running' && Date.now() - Date.parse(cur.startedAt) < 30 * 60_000) return { started: false, note: 'a dry run is already running' };
+    const save = (v: unknown) => this.db.query(`INSERT INTO system_settings (key, value, updated_at) VALUES ('shipping_dry_run', $1, now()) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now()`, [JSON.stringify(v)]);
+    const startedAt = new Date().toISOString();
+    await save({ status: 'running', startedAt, countries: p.data.countries, limit: p.data.limit });
+    await audit(this.db, req.user.id, 'shipping_dry_run', 'system_settings', 'shipping_dry_run', p.data, req.ip);
+    void shippingDryRun(this.db, process.env, p.data.countries, p.data.limit)
+      .then((rows) => save({ status: 'done', startedAt, finishedAt: new Date().toISOString(), countries: p.data.countries, rows }))
+      .catch((e) => save({ status: 'failed', startedAt, error: String((e as Error).message).slice(0, 300) }));
+    return { started: true, note: 'Takes about 2 seconds per product and country (CJ allows 1 request a second). Read GET /admin/shipping-dry-run.' };
+  }
+
+  @Get('shipping-dry-run')
+  async shippingDryRunResult() {
+    return (await this.db.query(`SELECT value, updated_at FROM system_settings WHERE key='shipping_dry_run'`)).rows[0] ?? { value: null };
+  }
+
+  /** WhatsApp opt-ins (owner 23 Dec): counts only; message a number first only while its consent is live. */
+  /** 23 Dec: owner outbox queue (sent from info@ by A36, 20 a run, replies and deals first). */
+  @Get('owner-outbox')
+  async ownerOutbox() { return ownerOutboxStatus(this.db); }
+
+  /** 23 Dec (owner's email audit): the outbox emails themselves, last `hours` (default 48), with bounce / opt-out flags. Read only. */
+  @Get('owner-outbox/rows')
+  async ownerOutboxList(@Query('hours') hours?: string) { return { rows: await ownerOutboxRows(this.db, Number(hours ?? 48)) }; }
+
+  /** Evening agent report (owner 24 Dec 2026): what each site agent did in the last 24 hours and its result, no-result agents first. Numbers only. */
+  @Get('agents/evening-report')
+  async agentsEveningReport() { return agentEveningReport(this.db); }
+
+  /** Visits from tagged links by utm_campaign and source, last `days` (default 7). */
+  @Get('campaign-visits')
+  async campaignVisitCounts(@Query('days') days?: string) { return campaignVisits(this.db, Number(days)); }
+
+  /**
+   * Own product pages (24 Dec 2026): visits per /our-products/<slug> page (cookie-free daily counts) and the business requests
+   * sent from each page's form. A request is credited to a page by its link tag (utm_source 'our-products') or, when the visitor
+   * came from a tagged post, by the page line the form writes into the request details. Our own test requests are left out.
+   */
+  @Get('own-product-pages')
+  async ownProductPages(@Query('days') days?: string) {
+    const d = Math.min(Math.max(Number(days) || 30, 1), 90);
+    const views = (await this.db.query(`SELECT substring(path from '^/our-products/([a-z0-9-]+)$') slug, sum(views)::int views,
+        sum(views) FILTER (WHERE source NOT IN ('direct','internal',''))::int from_outside
+      FROM page_views_daily WHERE day > current_date - $1::int AND path ~ '^/our-products/[a-z0-9-]+$' GROUP BY 1 ORDER BY 2 DESC`, [d])).rows;
+    const requests = (await this.db.query(`SELECT COALESCE(CASE WHEN utm_source='our-products' THEN utm_campaign END,
+          substring(details from 'Product page: /our-products/([a-z0-9-]+)')) slug,
+        count(*)::int requests, count(*) FILTER (WHERE confirmed_at IS NOT NULL)::int confirmed, max(created_at) last_at
+      FROM shopping_requests WHERE created_at > now() - make_interval(days => $1::int) AND kind='business'
+        AND (utm_source='our-products' OR details LIKE '%Product page: /our-products/%') AND request_text NOT ILIKE 'TEST%'
+      GROUP BY 1 ORDER BY 2 DESC`, [d])).rows;
+    return { days: d, views, requests, note: 'Views are cookie-free server counts with known bots removed. Requests are counted before and after the buyer confirms by email.' };
+  }
+
+  /**
+   * 24 Dec (a TEST quote request's confirmation never showed in info@): the confirmation emails the site created for
+   * quote and find-it requests, last `days` (default 7): sent / failed / skipped with the mail server's error, and
+   * whether the person then confirmed. "sent" means the mail server accepted it, not that it reached the inbox. Read only.
+   */
+  @Get('emails/confirmations')
+  async confirmationEmails(@Query('days') days?: string) {
+    const d = Math.min(Math.max(Number(days) || 7, 1), 60);
+    const byStatus = (await this.db.query(`SELECT kind, status, count(*)::int n FROM email_log
+        WHERE kind IN ('request_confirm','alert_confirm','newsletter_confirm') AND sent_at > now() - make_interval(days => $1) GROUP BY 1, 2 ORDER BY 1, 2`, [d])).rows;
+    const recent = (await this.db.query(`SELECT l.kind, l.to_email, l.status, l.error, l.provider_message_id, l.sent_at, r.kind request_kind, r.source,
+          r.created_at request_at, r.confirmed_at, (r.id IS NULL) request_missing
+        FROM email_log l LEFT JOIN shopping_requests r ON r.id::text = l.related_id
+        WHERE l.kind='request_confirm' AND l.sent_at > now() - make_interval(days => $1) ORDER BY l.sent_at DESC LIMIT 30`, [d])).rows;
+    // A request with no confirmation email logged at all (the mail step never ran).
+    const noEmail = (await this.db.query(`SELECT r.id, r.kind, r.source, r.created_at FROM shopping_requests r
+        WHERE r.created_at > now() - make_interval(days => $1) AND NOT EXISTS (SELECT 1 FROM email_log l WHERE l.related_id = r.id::text AND l.kind='request_confirm')
+        ORDER BY r.created_at DESC LIMIT 30`, [d])).rows;
+    return { days: d, byStatus, recent, noEmail };
+  }
+
+  /**
+   * 23 Dec (owner's section 2 and 11 evidence): figures Admin had no read for. Read only, nothing changes.
+   * - pages: cookie-free page views (known bots removed; our own visits are NOT removed) by path, last `days`.
+   * - requests: find-it (personal) and business RFQ requests by source, confirmed or not.
+   * - optOuts: how soon after our last email each opt-out came. Within 2 minutes is very likely a company's link
+   *   scanner opening the unsubscribe link, not a person (the link removed an address on a plain GET until 23 Dec).
+   */
+  @Get('evidence')
+  async evidence(@Query('days') days?: string, @Query('path') path?: string) { return auditEvidence(this.db, Number(days ?? 7), path ?? '/rfq/new'); }
+
+  @Get('whatsapp')
+  async whatsappConsents() {
+    const r = (await this.db.query(`SELECT source, count(*) FILTER (WHERE withdrawn_at IS NULL)::int live, count(*) FILTER (WHERE withdrawn_at IS NOT NULL)::int withdrawn
+      FROM whatsapp_consents GROUP BY source ORDER BY source`)).rows;
+    return { bySource: r, number: process.env.WHATSAPP_NUMBER ? 'set in WHATSAPP_NUMBER' : 'default (owner number from 23 Dec)' };
+  }
+
+  /** Records an opt-out (the person replied STOP or asked by email). */
+  @Post('whatsapp/opt-out') @HttpCode(200)
+  async whatsappOptOut(@Body() body: unknown, @Req() req: AReq) {
+    const p = z.object({ phone: z.string().trim().min(6).max(24) }).safeParse(body);
+    if (!p.success) throw new BadRequestException();
+    const n = await withdrawWhatsappConsent(this.db, p.data.phone);
+    await audit(this.db, req.user.id, 'whatsapp_opt_out', 'whatsapp_consents', undefined, { withdrawn: n }, req.ip);
+    return { withdrawn: n };
+  }
+
   /** A61 Growth: this week's targets (from real data) and the agent's latest picks and suggestions. */
   @Get('growth')
   async growth() {
@@ -462,6 +614,90 @@ export class AdminController {
     await this.db.query(`INSERT INTO system_settings (key, value, updated_at, updated_by) VALUES ('social_auto_publish',$1,now(),$2)
       ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now(), updated_by=$2`, [JSON.stringify(p.data.enabled), req.user.id]);
     await audit(this.db, req.user.id, 'social_auto_publish', 'setting', 'social_auto_publish', p.data, req.ip);
+    return { ok: true };
+  }
+
+  /** 23 Dec: pause only A37's crawling/downloads (they run inside the website process); its emails keep going. */
+  /**
+   * 23 Dec: Merchant Center feed fixes per item: { "<productId>": { "image": "<url of one of that product's own photos>" } }
+   * or { "<productId>": { "exclude": true } }; null removes the item's override. Merged into what is stored. Audited.
+   */
+  @Patch('settings/merchant_feed_overrides')
+  async merchantFeedOverrides(@Body() body: unknown, @Req() req: AReq) {
+    const p = z.record(Uuid, z.union([z.object({ image: z.string().url().max(1000).optional(), exclude: z.boolean().optional() }).strict(), z.null()]))
+      .refine((v) => Object.keys(v).length > 0 && Object.keys(v).length <= 100).safeParse(body);
+    if (!p.success) throw new BadRequestException('Send { "<productId>": { "image": "<url>" } | { "exclude": true } | null }, 1-100 items.');
+    for (const [id, v] of Object.entries(p.data)) {
+      if (!v?.image) continue;
+      const own = (await this.db.query(`SELECT 1 FROM product_images WHERE product_id=$1 AND url=$2`, [id, v.image])).rowCount;
+      if (!own) throw new BadRequestException(`${id}: that image is not one of this product's stored photos.`);
+    }
+    const cur = ((await this.db.query(`SELECT value FROM system_settings WHERE key='merchant_feed_overrides'`)).rows[0]?.value ?? {}) as Record<string, unknown>;
+    for (const [id, v] of Object.entries(p.data)) { if (v === null) delete cur[id]; else cur[id] = v; }
+    await this.db.query(`INSERT INTO system_settings (key, value, updated_at, updated_by) VALUES ('merchant_feed_overrides',$1,now(),$2)
+      ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now(), updated_by=$2`, [JSON.stringify(cur), req.user.id]);
+    await audit(this.db, req.user.id, 'merchant_feed_overrides', 'setting', 'merchant_feed_overrides', p.data, req.ip);
+    return { ok: true, overrides: cur };
+  }
+
+  /** 23 Dec: a product's stored photos, to pick a clean one for the Merchant Center feed. Read only. */
+  @Get('products/:id/images')
+  async productImages(@Param('id') id: string) {
+    if (!Uuid.safeParse(id).success) throw new BadRequestException();
+    return { images: (await this.db.query(`SELECT url, sort_order FROM product_images WHERE product_id=$1 ORDER BY sort_order`, [id])).rows };
+  }
+
+  @Patch('settings/a37_crawl_paused')
+  async a37CrawlPause(@Body() body: unknown, @Req() req: AReq) {
+    const p = z.object({ paused: z.boolean() }).safeParse(body);
+    if (!p.success) throw new BadRequestException();
+    await this.db.query(`INSERT INTO system_settings (key, value, updated_at, updated_by) VALUES ('a37_crawl_paused',$1,now(),$2)
+      ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now(), updated_by=$2`, [JSON.stringify(p.data.paused), req.user.id]);
+    await audit(this.db, req.user.id, 'a37_crawl_paused', 'setting', 'a37_crawl_paused', p.data, req.ip);
+    return { ok: true, paused: p.data.paused };
+  }
+
+  /** 24 Dec (owner: agents work as one team): the market list the agents search after real asks (demand topics for A20 and A37).
+   * It steers searches only; supplier emails still cite only real requests. An empty list clears it. */
+  @Get('settings/demand_focus')
+  async demandFocusGet() {
+    return { topics: ((await this.db.query(`SELECT value FROM system_settings WHERE key='demand_focus'`)).rows[0]?.value?.topics ?? []) as string[] };
+  }
+
+  @Patch('settings/demand_focus')
+  async demandFocusSet(@Body() body: unknown, @Req() req: AReq) {
+    const p = z.object({ topics: z.array(z.string().trim().min(3).max(80).regex(/^[\p{L}\p{N} &,./+()'-]+$/u)).max(15) }).safeParse(body);
+    if (!p.success) throw new BadRequestException('Give topics: up to 15 short product or service names (3-80 characters, letters, numbers and simple punctuation).');
+    const topics = [...new Map(p.data.topics.map((t) => [t.toLowerCase(), t])).values()];
+    await this.db.query(`INSERT INTO system_settings (key, value, updated_at, updated_by) VALUES ('demand_focus',$1,now(),$2)
+      ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now(), updated_by=$2`, [JSON.stringify({ topics }), req.user.id]);
+    await audit(this.db, req.user.id, 'demand_focus', 'setting', 'demand_focus', { topics }, req.ip);
+    return { ok: true, topics };
+  }
+
+  /** 24 Dec (owner's 75 permanent campaigns): the register with its hand-recorded runs. Results are counted by the worker (campaigns.ts). */
+  @Get('marketing/campaigns')
+  async marketingCampaigns() {
+    return { campaigns: (await this.db.query(`SELECT c.*, (SELECT coalesce(jsonb_agg(jsonb_build_object('at', r.ran_at, 'channel', r.channel, 'evidence', r.evidence) ORDER BY r.ran_at DESC), '[]')
+        FROM marketing_campaign_runs r WHERE r.campaign_id=c.id AND NOT r.is_synthetic) runs FROM marketing_campaigns c ORDER BY c.id`)).rows };
+  }
+
+  /** Status, next date, lesson or review of one campaign. The daily check flags ACTIVE without recorded work; nothing can be deleted. */
+  @Patch('marketing/campaigns/:id')
+  async marketingCampaignSet(@Param('id') id: string, @Body() body: unknown, @Req() req: AReq) {
+    const p = z.object({ status: z.enum(['REGISTERED', 'RESEARCHING', 'READY', 'ACTIVE', 'AWAITING_DEPENDENCY', 'PAUSED', 'UNDER_REVIEW', 'VERIFIED_COMPLETE']).optional(),
+      promoted: z.boolean().optional(), dependency: z.string().trim().min(3).max(500).nullable().optional(), nextAction: z.string().trim().min(3).max(500).optional(), nextRunAt: z.iso.datetime({ offset: true }).optional(),
+      lessons: z.string().trim().max(1000).optional(), reviewed: z.literal(true).optional() }).strict().safeParse(body);
+    if (!/^([1-9]|[1-6][0-9]|7[0-5])$/.test(id) || !p.success || !Object.keys(p.data).length) throw new BadRequestException('Give a campaign from 1 to 75 and at least one valid change.');
+    const d = p.data;
+    const cur = (await this.db.query(`SELECT dependency FROM marketing_campaigns WHERE id=$1`, [id])).rows[0];
+    if (!cur) throw new BadRequestException('Campaign not found.');
+    if (d.status === 'AWAITING_DEPENDENCY' && !(d.dependency ?? cur.dependency)) throw new BadRequestException('Say what the campaign is waiting for.');
+    if (d.promoted && Number((await this.db.query(`SELECT count(*) n FROM marketing_campaigns WHERE promoted AND id<>$1`, [id])).rows[0].n) >= 8) throw new BadRequestException('8 campaigns are already promoted: stop one first.');
+    await this.db.query(`UPDATE marketing_campaigns SET status=coalesce($2,status), promoted=coalesce($3,promoted), dependency=CASE WHEN $4 THEN $5 ELSE dependency END, next_action=coalesce($6,next_action),
+      next_run_at=coalesce($7,next_run_at), lessons=coalesce($8,lessons), last_reviewed_at=CASE WHEN $9 THEN now() ELSE last_reviewed_at END, updated_at=now() WHERE id=$1`,
+      [id, d.status ?? null, d.promoted ?? null, d.dependency !== undefined, d.dependency ?? null, d.nextAction ?? null, d.nextRunAt ?? null, d.lessons ?? null, d.reviewed === true]);
+    await audit(this.db, req.user.id, 'marketing_campaign', 'marketing_campaign', id, d, req.ip);
     return { ok: true };
   }
 

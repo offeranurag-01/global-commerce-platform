@@ -10,7 +10,7 @@ process.env.APP_ENCRYPTION_KEY = randomBytes(32).toString('base64');
 process.env.RATE_LIMIT_PER_MINUTE = '10000';
 process.env.FORM_RATE_LIMIT_PER_MINUTE = '1000';
 
-const { migrate, seed, setMailTransportForTests } = await import('@gacp/db');
+const { migrate, seed, setMailTransportForTests, setLlmClientForTests } = await import('@gacp/db');
 const { createApp } = await import('../dist/main.js');
 const { totp, hashPassword } = await import('../dist/security.js');
 let db: pg.Pool; let app: any; let http: any;
@@ -110,6 +110,23 @@ describe('divisions Phase 1', () => {
     await db.query(`DELETE FROM system_settings WHERE key='pricing_live'`);
   });
 
+  it('"Are you overpaying?": savings only from a real cheaper catalogue offer; every line links to an RFQ with the price to beat (owner 22 Dec)', async () => {
+    await request(http).post('/rfq/overpaying').send({ text: 'x' }).expect(400);
+    const saved = process.env.LLM_API_KEY; process.env.LLM_API_KEY = 'sk-test';
+    const text = JSON.stringify([{ item: 'Laptop 15 inch', quantity: 10, unitPrice: 600, currency: 'USD' }, { item: 'Kraft paper rolls', quantity: 50, unitPrice: 20, currency: 'USD' }, { item: 'Euro Laptop', quantity: 2, unitPrice: 200, currency: 'EUR' }]);
+    setLlmClientForTests(() => ({ beta: { messages: { create: async () => ({ model: 'claude-opus-5-5', stop_reason: 'end_turn', content: [{ type: 'text', text }], usage: { input_tokens: 500, output_tokens: 200, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, server_tool_use: null } }) } } }) as never);
+    try {
+      const r = (await request(http).post('/rfq/overpaying').send({ text: '10 x Laptop 15 inch @ USD 600; 50 kraft paper rolls @ 20; 2 x Euro laptop EUR 200' }).expect(200)).body;
+      const [lap, kraft, eur] = r.lines;
+      expect(lap.cheaper.map((o: any) => o.title)).toContain('Budget Laptop 15 inch'); // 450 < 600, same currency
+      expect(lap.cheaper.map((o: any) => o.title)).not.toContain('Pro Laptop 15 inch'); // dearer, never shown
+      expect(lap.possibleSaving).toBe(1500);
+      expect(lap.rfqUrl).toBe('/rfq/new?product=Laptop+15+inch&qty=10&max=600&cur=USD&from=overpaying');
+      expect(kraft.cheaper).toEqual([]); expect(kraft.possibleSaving).toBeNull(); // no catalogue match: no invented saving
+      expect(eur.cheaper).toEqual([]); // the 300 EUR laptop is dearer than 200
+    } finally { setLlmClientForTests(null); if (saved) process.env.LLM_API_KEY = saved; else delete process.env.LLM_API_KEY; }
+  });
+
   it('quote analysis refuses honestly without AI set up', async () => {
     const saved = process.env.LLM_API_KEY; delete process.env.LLM_API_KEY;
     try {
@@ -128,12 +145,54 @@ describe('divisions Phase 1', () => {
     try {
       const r = await request(http).post('/rfq').send(body).expect(201);
       const q = (await db.query(`SELECT kind, quantity, company, active, confirm_token FROM shopping_requests WHERE id=$1`, [r.body.id])).rows[0];
+      // Source tags: plain utm tags are kept, anything else is dropped without rejecting the request.
+      const u = await request(http).post('/rfq').send({ ...body, email: 'ad@biz.test', utmSource: 'LinkedIn', utmCampaign: 'jan-food-gulf' }).expect(201);
+      expect((await db.query(`SELECT utm_source, utm_campaign FROM shopping_requests WHERE id=$1`, [u.body.id])).rows[0]).toEqual({ utm_source: 'linkedin', utm_campaign: 'jan-food-gulf' });
+      const bad = await request(http).post('/rfq').send({ ...body, email: 'odd@biz.test', utmCampaign: '<script>' }).expect(201);
+      expect((await db.query(`SELECT utm_campaign FROM shopping_requests WHERE id=$1`, [bad.body.id])).rows[0].utm_campaign).toBeNull();
       expect(q).toMatchObject({ kind: 'business', quantity: 25, company: 'Acme Ltd', active: false });
       expect(sent[0].text).toContain(`/api/requests/confirm?token=${q.confirm_token}`);
       expect(sent[0].text).toMatch(/never buy or accept a quote/);
+      // 25 Dec: the unit a trade buyer picks reaches the request, the email and the team's copy; an unknown unit is refused.
+      const kg = await request(http).post('/rfq').send({ ...body, email: 'kg@biz.test', product: 'neem leaf powder', quantity: 600, unit: 'kg' }).expect(201);
+      const kq = (await db.query(`SELECT request_text, terms, confirm_token FROM shopping_requests WHERE id=$1`, [kg.body.id])).rows[0];
+      expect(kq).toMatchObject({ request_text: 'neem leaf powder (quantity in kg)', terms: 'neem leaf powder' });
+      expect(sent.at(-1).text).toContain('600 × "neem leaf powder (quantity in kg)"');
+      expect((await db.query(`SELECT body FROM customer_enquiries WHERE email='kg@biz.test'`)).rows[0].body).toContain('Quantity: 600 kg');
+      await request(http).post('/rfq').send({ ...body, email: 'kg2@biz.test', unit: 'bags of' }).expect(400);
+      // The confirmation page tells a business buyer what the form promised.
+      const page = await request(http).get('/requests/confirm').query({ token: kq.confirm_token }).expect(200);
+      expect(page.text).toContain('within 24-48 hours'); expect(page.text).not.toContain('products in our catalogue');
+      // WhatsApp (owner 23 Dec): kept only with the tick, with the wording; a bad number is refused before anything is stored.
+      expect((await db.query(`SELECT count(*)::int n FROM whatsapp_consents`)).rows[0].n).toBe(0);
+      const before = (await db.query(`SELECT count(*)::int n FROM shopping_requests`)).rows[0].n;
+      await request(http).post('/rfq').send({ ...body, whatsapp: '12', whatsappConsent: true }).expect(400);
+      expect((await db.query(`SELECT count(*)::int n FROM shopping_requests`)).rows[0].n).toBe(before);
+      await request(http).post('/rfq').send({ ...body, email: 'wa1@biz.test', whatsapp: '+91 98765 43210' }).expect(201); // no tick: number not kept
+      const w = await request(http).post('/rfq').send({ ...body, email: 'wa2@biz.test', whatsapp: '+91 98765 43210', whatsappConsent: true }).expect(201);
+      const c = (await db.query(`SELECT phone, email, source, source_id, wording, withdrawn_at FROM whatsapp_consents`)).rows;
+      expect(c).toEqual([{ phone: '919876543210', email: 'wa2@biz.test', source: 'rfq', source_id: String(w.body.id), wording: expect.stringMatching(/replying STOP/), withdrawn_at: null }]);
+      const { withdrawWhatsappConsent } = await import('@gacp/db');
+      expect(await withdrawWhatsappConsent(db, '+919876543210')).toBe(1);
       const e = (await db.query(`SELECT subject FROM customer_enquiries WHERE email='buyer@biz.test'`)).rows[0];
       expect(e.subject).toBe('RFQ: 25 × ergonomic office chair');
       expect((await db.query(`SELECT 1 FROM agent_tasks WHERE agent_code='A41' AND created_by='api'`)).rowCount).toBeGreaterThan(0);
+      // 23 Dec: no price ceiling needed: what, how much and an email are enough
+      sent.length = 0;
+      const { maxUnitPrice: _m, currency: _c, ...noBudget } = body;
+      const nb = await request(http).post('/rfq').send({ ...noBudget, email: 'nobudget@biz.test' }).expect(201);
+      const nr = (await db.query(`SELECT max_price, currency_code FROM shopping_requests WHERE id=$1`, [nb.body.id])).rows[0];
+      expect(nr).toEqual({ max_price: null, currency_code: 'USD' });
+      expect(sent[0].text).toContain('25 × "ergonomic office chair".');
+      expect(sent[0].text).not.toMatch(/up to|null|undefined/);
+      await request(http).post('/rfq').send({ ...noBudget, email: 'nb2@biz.test', maxUnitPrice: null }).expect(201);
+      await request(http).post('/rfq').send({ ...noBudget, email: 'nb3@biz.test', maxUnitPrice: -1 }).expect(400);
+      // owner's rule: Pakistan and sanctioned countries are refused, whatever the caller (form, API or MCP)
+      for (const c of ['PK', 'IR', 'KP', 'RU']) {
+        const r = await request(http).post('/rfq').send({ ...noBudget, email: `x${c}@biz.test`, country: c }).expect(400);
+        expect(r.body.message).toMatch(/can't take requests for delivery/);
+      }
+      await request(http).post('/rfq').send({ ...noBudget, email: 'ke@biz.test', country: 'KE' }).expect(201);
     } finally { delete process.env.SMTP_USER; delete process.env.SMTP_PASSWORD; }
     await request(http).get('/admin/divisions/summary').expect(401);
   });

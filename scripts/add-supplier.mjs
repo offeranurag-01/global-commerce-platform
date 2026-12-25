@@ -7,6 +7,7 @@
  * Usage: node scripts/add-supplier.mjs --name "..." --website https://... --email x@domain --country US --kind other
  *        --categories "product testing and certification services" [--source-url https://...] [--dry-run]
  */
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 export const EU = new Set(['AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'HU', 'IE', 'IT', 'LV', 'LT', 'LU', 'MT', 'NL', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE', 'IS', 'LI', 'NO']);
@@ -49,8 +50,17 @@ function args(argv) {
   return o;
 }
 
+/** In GitHub Actions, inputs come from the event file, never from env or the command line, so they never appear in the public run log. */
+function fromEvent(a) {
+  if (!a['event-file']) return a;
+  const inputs = JSON.parse(readFileSync(String(a['event-file']), 'utf8')).inputs ?? {};
+  return { ...a, ...Object.fromEntries(Object.entries(inputs).filter(([, v]) => v !== '' && v != null)) };
+}
+
 async function main() {
-  const a = args(process.argv.slice(2));
+  const a = fromEvent(args(process.argv.slice(2)));
+  if (a.source_url && !a['source-url']) a['source-url'] = a.source_url;
+  if (!a.kind) a.kind = 'other';
   const { error, row } = supplierRow(a);
   if (error) throw new Error(error);
   if (row.pageCheck) {
@@ -58,9 +68,9 @@ async function main() {
     const res = await fetch(row.sourceUrl, { redirect: 'follow', signal: AbortSignal.timeout(20_000), headers: { 'user-agent': 'BuySense supplier check' } });
     const finalHost = new URL(res.url).hostname.replace(/^www\./, '').toLowerCase();
     const html = res.ok ? (await res.text()).toLowerCase().replace(/&#64;|&#x40;/g, '@') : '';
-    if (!(finalHost === row.host || finalHost.endsWith(`.${row.host}`)) || !html.includes(row.email)) throw new Error(`${row.email} is not shown on ${row.sourceUrl}; not adding it`);
+    if (!(finalHost === row.host || finalHost.endsWith(`.${row.host}`)) || !html.includes(row.email)) throw new Error('the email address is not shown on the source page; not adding it');
   }
-  if (a['dry-run'] || !process.env.DATABASE_URL) { console.log(JSON.stringify({ dryRun: true, row })); return; }
+  if (a['dry-run'] || !process.env.DATABASE_URL) { console.log(JSON.stringify({ dryRun: true, ok: true })); return; }
   const pg = createRequire(process.env.DEPS_DIR ? `${process.env.DEPS_DIR.replace(/\/$/, '')}/` : import.meta.url)('pg');
   const db = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 1 });
   try {
@@ -76,7 +86,7 @@ async function main() {
     const p = r.rows[0];
     await db.query(`INSERT INTO audit_logs (actor, action, subject_type, subject_id, data) VALUES ('owner','supplier_prospect_added_by_owner','partner_prospect',$1,$2)`,
       [p.id, JSON.stringify({ name: row.name, host: row.host, email: row.email, via: 'github workflow' })]);
-    console.log(JSON.stringify({ id: p.id, created: p.created, status: p.status, email: p.contact_email, invite: p.status === 'prospect' ? 'queued for the next A37 run' : `not re-sent (status ${p.status})` }));
+    console.log(JSON.stringify({ id: p.id, created: p.created, status: p.status, invite: p.status === 'prospect' ? 'queued for the next A37 run' : `not re-sent (status ${p.status})` }));
   } finally { await db.end(); }
 }
 if (import.meta.url === `file://${process.argv[1]}`) main().catch((e) => { console.error(e.message); process.exit(1); });

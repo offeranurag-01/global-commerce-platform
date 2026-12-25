@@ -8,6 +8,10 @@ process.env.NODE_ENV = 'test';
 process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
 process.env.APP_ENCRYPTION_KEY = randomBytes(32).toString('base64');
 process.env.RATE_LIMIT_PER_MINUTE = '10000';
+// The tick runs A30, which reads the live site's sitemap (up to 10 s a call) and the video feed (up to 15 s), against this test's
+// 5 s. A closed local address and no feed keep the test off the internet and off the live site.
+process.env.SITE_URL = 'http://127.0.0.1:9';
+process.env.VIDEO_FEED_URL = 'off';
 const SECRET = randomBytes(24).toString('hex');
 const env = { ...process.env, CRON_SECRET: SECRET, BACKUP_MODE: 'external' };
 
@@ -53,6 +57,21 @@ describe('single-process server', () => {
     await pv.flush(); pv.stop();
     const rows = (await db.query(`SELECT path, source, views FROM page_views_daily ORDER BY source`)).rows;
     expect(rows).toEqual([{ path: '/p/kettle', source: 'google', views: 1 }, { path: '/p/kettle', source: 'pinterest', views: 1 }]);
+  });
+  it('counts tagged visits by campaign and source (24 Dec 2026)', async () => {
+    const { pageViewCounter, campaignOf } = await import('../pageviews.mjs');
+    expect(campaignOf(new URL('https://x/?utm_campaign=C01-Beat<my>quotation'))).toBe('c01-beatmyquotation');
+    expect(campaignOf(new URL('https://x/'))).toBeNull();
+    const express = (await import('express')).default;
+    const pv = pageViewCounter(db, { flushMs: 3_600_000 }); const a = express(); a.use(pv.middleware); a.use((req, res) => res.send('ok'));
+    const html = { accept: 'text/html', 'user-agent': 'Mozilla/5.0 Chrome/131' };
+    await request(a).get('/rfq/new?utm_source=instagram&utm_campaign=c01-beat-my-quotation').set(html);
+    await request(a).get('/rfq/new?utm_source=instagram&utm_campaign=c01-beat-my-quotation').set(html);
+    await request(a).get('/rfq/new?utm_source=facebook&utm_campaign=c01-beat-my-quotation').set(html);
+    await request(a).get('/rfq/new?utm_campaign=c48-emergency-supplier').set({ accept: 'text/html', 'user-agent': 'Googlebot/2.1' });
+    await pv.flush(); pv.stop();
+    const rows = (await db.query(`SELECT campaign, source, path, views FROM page_views_campaign_daily ORDER BY source`)).rows;
+    expect(rows).toEqual([{ campaign: 'c01-beat-my-quotation', source: 'facebook', path: '/rfq/new', views: 1 }, { campaign: 'c01-beat-my-quotation', source: 'instagram', path: '/rfq/new', views: 2 }]);
   });
   it('shield: security headers on pages, scanner probes 404 and block the source, others unaffected (S27)', async () => {
     const page = await request(app).get('/categories').set('X-Forwarded-For', '198.51.100.7').expect(200);

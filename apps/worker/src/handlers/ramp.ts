@@ -9,8 +9,8 @@ import type { AgentContext } from '../context.js';
 export interface LinearRamp { startDate: string; start: number; perDay: number; max: number }
 export interface RampHealth { maxBounceRate: number; maxComplaintRate: number; minSample: number; mailboxDailyLimit: number; mailboxReserve: number }
 export interface RampHold { at: string; cap: number; reason: string }
-/** Owner split 17 Dec 17:54 UTC: no stream above 250 a day. */
-export const STREAM_HARD_CEILING = 250;
+/** Owner 21 Dec 12:58 UTC: buyers 600 a day, suppliers 200 (settings); no stream above 600. The shared 1,000/24h mailbox keeps 200 for replies and site emails. */
+export const STREAM_HARD_CEILING = 600;
 export const THROTTLE = /\b(421|450|451|452|454)\b|rate limit|too many|throttl|quota|sending limit|try again later/i;
 
 export function linearCap(l: LinearRamp | undefined, held: RampHold | null | undefined, now: Date, fallback: number): number {
@@ -61,4 +61,30 @@ export async function holdRamp(ctx: AgentContext, stream: Stream, s: { rampHeld?
     reason: `To protect info@buysense.online from being marked as spam, ${stream} emails stay at ${cap} a day instead of rising by 5 a day. Cause: ${reason}.`,
     recommendedResponse: 'Admin → Procurement shows the numbers. Once the cause is fixed, "Resume ramp" there lets it rise again. A second sending domain or inbox costs money: ask for the exact price before buying.',
     dedupeKey: `${stream}-ramp-held-${held.at.slice(0, 10)}` });
+}
+
+/** Send runs left today: A37 sends at every run (every 15 minutes) from 06:00 to 22:59 UTC, so the day's room is spread evenly. */
+export function sendRunsLeft(now: Date): number {
+  const h = now.getUTCHours(); const m = now.getUTCMinutes();
+  if (h < 6) return 17 * 4;
+  return Math.max(1, Math.ceil(((22 - h) * 60 + (60 - m)) / 15));
+}
+
+const mxCache = new Map<string, boolean>();
+let mxLookup: (domain: string) => Promise<boolean> = async (domain) => {
+  const dns = await import('node:dns');
+  const withTimeout = <T>(p: Promise<T>) => Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error('timeout')), 5000))]);
+  try { const mx = await withTimeout(dns.promises.resolveMx(domain)); if (mx.some((r) => r.exchange && r.exchange !== '.')) return true; } catch (e) { if (/timeout|ESERVFAIL|ETIMEOUT|ECONNREFUSED/i.test(String((e as Error).message))) return true; }
+  try { await withTimeout(dns.promises.resolve4(domain)); return true; } catch (e) { return /timeout|ESERVFAIL|ETIMEOUT|ECONNREFUSED/i.test(String((e as Error).message)); }
+};
+export function setMxLookupForTests(f: ((domain: string) => Promise<boolean>) | null) { mxCache.clear(); if (f) mxLookup = f; }
+/**
+ * 22 Dec (bounce rate 4.2%, ramp held): the address's domain must accept mail (an MX record, or an A record as the fallback mail
+ * host) before a first email. Dead or parked domains bounce. A DNS error that is not a clear "no such domain" lets the email go.
+ */
+export async function domainAcceptsMail(email: string): Promise<boolean> {
+  const domain = email.split('@')[1]?.toLowerCase() ?? '';
+  if (!domain) return false;
+  if (!mxCache.has(domain)) mxCache.set(domain, await mxLookup(domain));
+  return mxCache.get(domain)!;
 }

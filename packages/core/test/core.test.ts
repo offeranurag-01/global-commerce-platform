@@ -106,10 +106,10 @@ describe('flags & gates (S29, S7.6, S17)', () => {
 });
 
 describe('agents (S19)', () => {
-  it('has exactly 62 unique agents A01..A62 (A61 Growth 14 Dec, A62 Product Finder 17 Dec 2026, both owner requests) with full definitions', () => {
-    expect(AGENTS).toHaveLength(62);
-    expect(new Set(AGENTS.map((a) => a.code)).size).toBe(62);
-    expect(new Set(AGENTS.map((a) => a.slug)).size).toBe(62);
+  it('has exactly 63 unique agents A01..A63 (A61 Growth 14 Dec, A62 Product Finder 17 Dec, A63 Growth Research 21 Dec 2026, all owner requests) with full definitions', () => {
+    expect(AGENTS).toHaveLength(63);
+    expect(new Set(AGENTS.map((a) => a.code)).size).toBe(63);
+    expect(new Set(AGENTS.map((a) => a.slug)).size).toBe(63);
     AGENTS.forEach((a, i) => {
       expect(a.code).toBe(`A${String(i + 1).padStart(2, '0')}`);
       expect(a.purpose.length).toBeGreaterThan(10);
@@ -245,6 +245,16 @@ describe('keyword screen v2', () => {
     expect(screenProduct('Beer mug 500 ml', 'Great for rum punch or gin and tonic').flagged).toBe(false);
     expect(screenProduct('Carved ivory figurine').categories).toEqual(['wildlife']);
     expect(screenProduct('Pepper spray keychain').categories).toEqual(['weapons']);
+  });
+});
+
+describe('keyword screen v3 (S9.5, 25 Dec 2026)', () => {
+  it('flags needling devices and "famous brand" titles, not ordinary needles or brands', async () => {
+    const { screenProduct } = await import('../src/compliance.js');
+    expect(screenProduct('Manual Microneedle, Banned Platform Amazon').categories).toEqual(['medical_device']);
+    expect(screenProduct('Derma Roller 0.5 mm').categories).toEqual(['medical_device']);
+    expect(screenProduct('Shoulder Bag Famous Brand High Quality Bags').categories).toEqual(['counterfeit']);
+    expect(screenProduct('Knitting needle set, brand new').flagged).toBe(false);
   });
 });
 

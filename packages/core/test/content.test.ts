@@ -14,6 +14,14 @@ describe('product listing meta (A12)', () => {
   });
 });
 
+describe('product listing meta: notes to resellers', () => {
+  it('never reach the search title or description', () => {
+    const m = listingMeta({ title: '2 Wall-mounted Bathroom Shelves, Banned From Amazon', brand: null, category: null, description: null, specs: [] });
+    expect(m.title).toBe('2 Wall-mounted Bathroom Shelves | BuySense');
+    expect(m.description).not.toMatch(/banned|amazon/i);
+  });
+});
+
 describe('content verification (A26)', () => {
   const body = (extra: string) => `${'word '.repeat(320)} ${extra}`;
   it('passes honest, disclosed content and rejects bad claims, prices, missing disclosure and dead products', () => {

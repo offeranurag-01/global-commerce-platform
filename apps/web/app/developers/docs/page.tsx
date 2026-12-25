@@ -3,7 +3,8 @@ import Link from 'next/link';
 
 export const metadata: Metadata = {
   title: 'BuySense API and MCP server docs',
-  description: 'Product search, offers, quote comparison and RFQs for apps and AI agents. REST API and MCP server, free beta.',
+  description: 'Product search, offers, quote comparison and RFQs for apps and AI agents. REST API and MCP server, free to use.',
+  alternates: { canonical: '/developers/docs' },
 };
 
 const BASE = 'https://buysense.online/api';
@@ -13,9 +14,9 @@ export default function Docs() {
   return (
     <article className="mx-auto max-w-4xl space-y-6 px-4 py-8 text-sm leading-relaxed">
       <header>
-        <h1 className="text-2xl">BuySense API and MCP server <span className="ml-2 rounded-full bg-teal-50 px-2 py-0.5 align-middle text-xs font-semibold text-teal-800">Beta</span></h1>
+        <h1 className="text-2xl">BuySense API and MCP server</h1>
         <p className="mt-2 text-ink-600">Purchasing infrastructure for apps and AI agents: search real products and offers, compare supplier quotes by total cost, and post requests for quotation.
-          The beta is free: 1,000 calls a day and 60 a minute per key. Results are ranked by relevance and price, never by commission. No endpoint buys, pays or refunds anything.</p>
+          It's free: 1,000 calls a day and 60 a minute per key. Results are ranked by relevance and price, never by commission. No endpoint buys, pays or refunds anything.</p>
         <p className="mt-2"><Link href="/developers/keys" className="btn-primary">Get an API key</Link></p>
       </header>
 
@@ -58,11 +59,11 @@ export default function Docs() {
   "params": { "name": "search_products", "arguments": { "query": "standing desk", "country": "US", "max_price": 400 } } }`}</Code>
       </section>
 
-      <section className="space-y-2"><h2 className="text-lg">Terms of the beta</h2>
+      <section className="space-y-2"><h2 className="text-lg">Terms of use</h2>
         <ul className="list-disc pl-5">
           <li>Show prices with the time they were checked and link to the BuySense product page; prices and stock change.</li>
           <li>Don't resell raw data in bulk or use the API to send unsolicited messages. Post RFQs only for users who asked you to.</li>
-          <li>Usage-based pricing will be announced before any charge; the beta limits may change.</li>
+          <li>Usage-based pricing will be announced before any charge; the free limits may change.</li>
         </ul>
       </section>
     </article>

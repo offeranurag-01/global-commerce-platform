@@ -24,6 +24,8 @@ Legend: 🔴 blocks revenue · 🟠 blocks a module · 🟢 improves operations
 | 2.1 ✅ | Legal business details: **done 13 Dec** (Shashwatek Innovations Private Limited, Lucknow; info@buysense.online; +91-9151554418; grievance officer Anurag Srivastava), shown on Contact, About, Seller information, policies, footer and structured data | Done | — |
 | 2.2 ✅ | GST: registered, GSTIN 09ABQCS6175A1Z0 (Uttar Pradesh), shown on Seller information | Done 13 Dec | — |
 | 2.3 🟠 | Legal review of the 14 policy drafts at `/legal` | They are drafts, not legal advice | A lawyer's review |
+| 2.5 🟠 | Lawyer check before emailing the EU/EEA, Switzerland, South Korea, China, Vietnam, South Africa or Israel (collected, never emailed; list in packages/core/src/outreach-countries.ts) | Their laws need consent even for business email, or the owner asked for a lawyer first (EU) | A lawyer's written OK per market |
+| 2.6 🟠 | Sanctions screening of the named buyer and supplier (e.g. OFAC/UN/EU lists) before any deal | Country-level sanctions are blocked in code; named-party screening is not built | Who screens, and with which tool |
 | 2.4 🟢 | Business email on the domain (e.g. `hello@buysense.online`) | Affiliate programmes reject free-mail applicants more often | Mail provider |
 
 ## 3. Affiliate programmes (critical path to first revenue)
@@ -55,6 +57,9 @@ Most programmes require a live site with real content, a human applicant, identi
 | 4.3 🟠 | Decide refund/return terms and funding limits for supplier orders | Required before `DROPSHIPPING_ENABLED` (S7 activation gate) |
 | 4.5 🟠 | **BillDesk** merchant application (for buyers in India), when you are ready | Needs company/GST/bank KYC with BillDesk. After approval send me the UAT (test) credentials and the API documentation BillDesk provides; I build and test against UAT, then you turn on `BILLDESK_ENABLED` | `BILLDESK_MERCHANT_ID`, `BILLDESK_CLIENT_ID`, `BILLDESK_SECRET` |
 | 4.4 🟠 | Live switch: only after sandbox tests pass, set `PAYPAL_ENV=live` **and** `PAYPAL_LIVE_ENABLED=true` | Two separate switches by design |
+| 4.6 🟠 | **Cashfree** (India, our own jars and plants; owner chose it 25 Dec 2026). Sign up at cashfree.com as Shashwatek Innovations Pvt Ltd: company PAN, CIN, certified MOA and AOA, board resolution naming the signatory, signatory's PAN or Aadhaar, KYC of owners above 10%, registered office address, current account and IFSC (typed by you into Cashfree only). Risk: Cashfree's rules exclude dropshipping, so apply for our own products | Code is ready and off (PR "India checkout"). |
+| 4.7 ✅ | Figures in `packages/core/src/own-products-in.ts` INDIA_SHOP: **set 25 Dec**: GST 5% jars, 0% plain live plants; delivery Rs 99 for one item, Rs 299 for 2-5 items, WhatsApp above 5. Still open: GST for terrariums and plants in decorative pots (CA) | Those items stay on WhatsApp until a rate is set |
+| 4.8 🟠 | In Hostinger: `CASHFREE_APP_ID`, `CASHFREE_SECRET_KEY`, `CASHFREE_ENV` (sandbox first), then `CASHFREE_CHECKOUT=admin`; in Cashfree add the webhook `https://buysense.online/api/india-checkout/webhook` and whitelist buysense.online. Make one real payment signed in as Admin, then production keys + `CASHFREE_ENV=production` + `CASHFREE_CHECKOUT=on` | Paid India orders: Admin API `/api/admin/india-orders` and an email to you |
 
 ## 4b. Email (Hostinger mailbox info@buysense.online) — decided 13 Dec
 | # | Action | Notes |
@@ -68,7 +73,7 @@ Most programmes require a live site with real content, a human applicant, identi
 |---|---|---|
 | 5.1 🟠 | AI provider API key with a monthly spend cap set at the provider | `LLM_API_KEY`. Daily cap in the dashboard defaults to USD 1.50 |
 | 5.1b 🟢 | Review summariser (T12): needs a review source we are licensed to summarise (e.g. a network's review feed, or reviews collected on BuySense after purchase). Scraping retailer reviews is not allowed | Tool shows "awaiting a licensed review source" until then |
-| 5.2 🟠 | Domain verified (offer.anurag@gmail.com). Create a Google Cloud service account (enable Search Console API, JSON key), add its email as a **Full** user on the property | `GOOGLE_SEARCH_CONSOLE_CREDENTIALS` (whole JSON), `GSC_SITE_URL=sc-domain:buysense.online`. Used by A24, A28 |
+| 5.2 🟠 | Domain verified (on the owner's Google account). Create a Google Cloud service account (enable Search Console API, JSON key), add its email as a **Full** user on the property | `GOOGLE_SEARCH_CONSOLE_CREDENTIALS` (whole JSON), `GSC_SITE_URL=sc-domain:buysense.online`. Used by A24, A28 |
 
 ## 6. Marketing accounts (all optional, all off by default)
 Business accounts and approved API apps for YouTube, Instagram/Facebook (Meta), Pinterest, LinkedIn, X; an email provider (SMTP). Each social agent stays "waiting for dependency" until its token is set **and** `SOCIAL_PUBLISHING_ENABLED=true`. Paid advertising stays at **zero** until you set a budget.
@@ -97,6 +102,11 @@ Accounts exist (14 Dec) for CJdropshipping, Printful and Printify under info@buy
 | 7.4 🟠 | After each key: redeploy, then Admin → Settings → **Test CJdropshipping / Printful / Printify**; send me the result lines | Admin | — |
 | 7.5 🟠 | Products import only after `DROPSHIPPING_ENABLED=true` (needs 4.3 and 4.3a first). Selling prices are set by the pricing agent from cost + delivery; products with unknown delivery cost stay unpriced | Hostinger env | `DROPSHIPPING_ENABLED`, optional `SUPPLIER_SHIP_TO` (default US) |
 
+### 7a. Powder jars (24 Dec 2026): needed before the first jar is sold
+- [ ] What a filled jar costs us (jar, label, packing), to check the jar prices.
+- [ ] Jars in stock, and who packs and ships them.
+- [ ] MRP, batch number, packing date and expiry date filled in on every label.
+
 ## 8. Distribution: extension, AI platforms (owner 18 Dec 2026)
 | # | Action | Why | Where | Cost |
 |---|---|---|---|---|
@@ -110,3 +120,9 @@ Accounts exist (14 Dec) for CJdropshipping, Printful and Printify under info@buy
 | # | Action | Why | Where | Info needed |
 |---|---|---|---|---|
 | 9.1 🟢 | Create a free SAM.gov individual account (sign in with Login.gov), open Account Details and copy the **Public API Key**. Add it as GitHub secret `SAM_API_KEY`, then run Actions → "SAM supplier import" once | Adds up to 30,000 US manufacturers and wholesalers a month (name, own website, NAICS) to the free company finder; the crawler then reads contacts from their own sites | sam.gov → Sign in; github.com repo → Settings → Secrets → Actions | Key only (never paste it in chat). If SAM.gov later expires or rotates the key, update the secret |
+
+## 10. Consultant programme (owner 21 Dec 2026)
+| # | Action | Why | Where | Info needed |
+|---|---|---|---|---|
+| 10.1 | Verify each new consultant after checking their website or LinkedIn (an owner action appears per sign-up). | Only real consultants keep a working code. | Admin → Procurement → Consultants | A short note of what you checked |
+| 10.2 | Agree each consultant's share in writing per deal before it closes (no fixed %), and pay it by hand once our fee is received. No payout is automated. | Owner card 21 Dec: agreed per deal. | Email / Bank / PayPal | Agreed share, consultant's payment and tax details |

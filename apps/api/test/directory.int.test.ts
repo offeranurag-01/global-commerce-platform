@@ -49,6 +49,16 @@ beforeAll(async () => {
 afterAll(async () => { await app?.close(); await db?.end(); });
 
 describe('admin directory (owner 18 Dec 2026)', () => {
+  it('an archived duplicate guide answers with the guide that replaced it; other unpublished ones stay hidden (S16.5)', async () => {
+    await db.query(`INSERT INTO articles (slug, kind, title, body_md, status, published_at, verification) VALUES ('guide-new','buying_guide','New','x','published',now(),'{}'),
+      ('guide-old','buying_guide','Old','x','archived',now(),'{"replacedBy":"guide-new"}'), ('guide-gone','buying_guide','Gone','x','archived',now(),'{}'), ('guide-draft','buying_guide','Draft','x','rejected',NULL,'{"replacedBy":"guide-new"}')`);
+    expect((await request(http).get('/catalog/articles/guide-new').expect(200)).body.slug).toBe('guide-new');
+    expect((await request(http).get('/catalog/articles/guide-old').expect(200)).body.slug).toBe('guide-new');
+    await request(http).get('/catalog/articles/guide-gone').expect(404);
+    await request(http).get('/catalog/articles/guide-draft').expect(404);
+    expect((await request(http).get('/catalog/articles').expect(200)).body.articles.map((a: any) => a.slug)).toEqual(['guide-new']);
+  });
+
   it('needs an admin session', async () => {
     await request(http).get('/admin/directory/summary').expect(401);
     await request(http).get('/admin/directory/suppliers').expect(401);
@@ -95,9 +105,18 @@ describe('admin directory (owner 18 Dec 2026)', () => {
     expect(ld.related.outreach[0]).toMatchObject({ subject: 'Hello', to_email: 'sales@maker.test', status: 'sent' });
     const rfq = (await request(http).get('/admin/directory/rfqs').set(auth)).body.rows[0];
     expect((await request(http).get(`/admin/directory/rfqs/${rfq.id}`).set(auth).expect(200)).body.record.company).toBe('Big Retail');
+    // 24 Dec: the request's confirmation email, as the mail log has it (sent, failed or skipped, with the error)
+    await db.query(`INSERT INTO email_log (kind, to_email, subject, status, error, related_id) VALUES ('request_confirm', 'buy@bigretail.test', 'Confirm your RFQ', 'failed', '550 mailbox unavailable', $1)`, [rfq.id]);
+    const det = (await request(http).get(`/admin/directory/rfqs/${rfq.id}`).set(auth).expect(200)).body;
+    expect(det.related.emails).toEqual([expect.objectContaining({ kind: 'request_confirm', status: 'failed', error: '550 mailbox unavailable' })]);
+    const conf = (await request(http).get('/admin/emails/confirmations?days=7').set(auth).expect(200)).body;
+    expect(conf.byStatus).toContainEqual({ kind: 'request_confirm', status: 'failed', n: 1 });
+    expect(conf.recent[0]).toMatchObject({ status: 'failed', request_kind: 'business', request_missing: false });
+    expect(conf.noEmail.map((r: { id: string }) => r.id)).not.toContain(rfq.id);
+    await request(http).get('/admin/emails/confirmations').expect(401);
     await request(http).get('/admin/directory/suppliers/not-a-uuid').set(auth).expect(400);
     await request(http).get('/admin/directory/suppliers/00000000-0000-0000-0000-000000000000').set(auth).expect(404);
-    expect((await db.query(`SELECT count(*)::int n FROM audit_logs WHERE action='directory_view'`)).rows[0].n).toBe(3);
+    expect((await db.query(`SELECT count(*)::int n FROM audit_logs WHERE action='directory_view'`)).rows[0].n).toBe(4);
   });
 
   it('CSV export escapes formulas and is audited', async () => {
@@ -106,5 +125,80 @@ describe('admin directory (owner 18 Dec 2026)', () => {
     expect(r.text.split('\r\n')[0]).toMatch(/^id,name,website/);
     expect(r.text).toContain("'=Evil Corp");
     expect((await db.query(`SELECT data FROM audit_logs WHERE action='directory_export'`)).rows[0].data.rows).toBe(2);
+  });
+
+  it('stops, closes or deletes records where the owner may (owner 24 Dec 2026), and keeps the rest', async () => {
+    const lead = (await db.query(`SELECT id FROM buyer_prospects WHERE host='big.test'`)).rows[0].id;
+    await request(http).post(`/admin/directory/buyer_leads/${lead}/action`).send({ action: 'stop', reason: 'x' }).expect(401);
+    await request(http).post(`/admin/directory/buyer_leads/${lead}/action`).set(auth).send({ action: 'stop', reason: 'x' }).expect(400);
+    await request(http).post(`/admin/directory/buyer_leads/${lead}/action`).set(auth).send({ action: 'delete', reason: 'not a fit' }).expect(400);
+    const d = (await request(http).get(`/admin/directory/buyer_leads/${lead}`).set(auth).expect(200)).body;
+    expect(d.action).toMatchObject({ action: 'stop' });
+    await request(http).post(`/admin/directory/buyer_leads/${lead}/action`).set(auth).send({ action: 'stop', reason: 'not a fit' }).expect(200);
+    expect((await db.query(`SELECT status FROM buyer_prospects WHERE id=$1`, [lead])).rows[0].status).toBe('not_suitable');
+    expect((await db.query(`SELECT reason FROM outreach_suppressions WHERE email='buy@big.test'`)).rows[0].reason).toBe('owner');
+    const key = (await db.query(`SELECT id FROM api_keys WHERE prefix='bs_abc'`)).rows[0].id;
+    await request(http).post(`/admin/directory/developers/${key}/action`).set(auth).send({ action: 'revoke', reason: 'abuse' }).expect(200);
+    expect((await db.query(`SELECT status FROM api_keys WHERE id=$1`, [key])).rows[0].status).toBe('revoked');
+    const w = (await db.query(`SELECT id FROM division_waitlist WHERE division='ai'`)).rows[0].id;
+    await request(http).post(`/admin/directory/waitlist/${w}/action`).set(auth).send({ action: 'delete', reason: 'test entry' }).expect(200);
+    expect((await db.query(`SELECT count(*)::int n FROM division_waitlist WHERE id=$1`, [w])).rows[0].n).toBe(0);
+    await request(http).post(`/admin/directory/waitlist/${w}/action`).set(auth).send({ action: 'delete', reason: 'test entry' }).expect(404);
+    const ai = (await db.query(`SELECT id FROM shopping_requests WHERE confirm_token='c2'`)).rows[0].id;
+    await request(http).post(`/admin/directory/ai_requests/${ai}/action`).set(auth).send({ action: 'close', reason: 'buyer asked' }).expect(200);
+    expect((await db.query(`SELECT active FROM shopping_requests WHERE id=$1`, [ai])).rows[0].active).toBe(false);
+    // customers (orders) and business requests have no action here
+    await request(http).post(`/admin/directory/customers/${encodeURIComponent('ann@buyer.test')}/action`).set(auth).send({ action: 'delete', reason: 'test' }).expect(400);
+    expect((await request(http).get(`/admin/directory/customers/${encodeURIComponent('ann@buyer.test')}`).set(auth).expect(200)).body.action).toBeNull();
+    expect((await db.query(`SELECT count(*)::int n FROM audit_logs WHERE action LIKE 'directory_%' AND action <> 'directory_export'`)).rows[0].n).toBeGreaterThanOrEqual(4);
+  });
+
+  it('counts visits and requests per own product page (24 Dec 2026)', async () => {
+    await db.query(`INSERT INTO page_views_daily (day, path, source, country_code, views) VALUES (current_date, '/our-products/moringa-powder', 'direct', 'IN', 3),
+      (current_date, '/our-products/moringa-powder', 'google', 'IN', 2), (current_date, '/our-products', 'direct', 'IN', 9)`);
+    const ins = (email: string, text: string, details: string, src: string | null, camp: string | null, confirmed: boolean) => db.query(`INSERT INTO shopping_requests
+      (email, request_text, terms, currency_code, kind, quantity, details, utm_source, utm_campaign, confirm_token, stop_token, confirmed_at)
+      VALUES ($1,$2,$2,'INR','business',10,$3,$4,$5,md5(random()::text),md5(random()::text),$6)`, [email, text, details, src, camp, confirmed ? new Date() : null]);
+    await ins('a@shop.test', 'Moringa Powder', 'Quantity: 20 kg\nCity: Pune\nProduct page: /our-products/moringa-powder', 'our-products', 'moringa-powder', true);
+    await ins('b@shop.test', 'Moringa Powder', 'Quantity: 10 kg\nCity: Delhi\nProduct page: /our-products/moringa-powder', 'facebook', 'c04-post', false);
+    await ins('c@shop.test', 'TEST moringa', 'Product page: /our-products/moringa-powder', 'our-products', 'moringa-powder', false);
+    const r = (await request(http).get('/admin/own-product-pages?days=7').set(auth).expect(200)).body;
+    expect(r.views).toEqual([{ slug: 'moringa-powder', views: 5, from_outside: 2 }]);
+    expect(r.requests).toEqual([expect.objectContaining({ slug: 'moringa-powder', requests: 2, confirmed: 1 })]);
+    await request(http).get('/admin/own-product-pages').expect(401);
+    const list = (await request(http).get('/admin/directory/rfqs?q=Moringa').set(auth).expect(200)).body;
+    expect(list.rows.map((x: { utm_campaign: string }) => x.utm_campaign)).toContain('moringa-powder');
+  });
+
+  it('evening agent report: one line per agent, numbers only, no-result agents first (owner 24 Dec 2026)', async () => {
+    const codes = (await db.query(`SELECT code FROM agent_definitions WHERE enabled AND NOT paused AND state NOT IN ('disabled','waiting_dependency') ORDER BY code LIMIT 3`)).rows.map((r: { code: string }) => r.code);
+    expect(codes.length).toBe(3);
+    const [good, empty, broken] = codes;
+    await db.query(`INSERT INTO agent_runs (agent_code, trigger, status, finished_at, summary) VALUES
+      ($1,'schedule','succeeded',now(),'{"emailsSent":4,"durationMs":900,"remaining":12,"to":"x@y.test"}'),
+      ($1,'schedule','succeeded',now(),'{"emailsSent":3}'),
+      ($2,'schedule','succeeded',now(),'{"emailsSent":0}'),
+      ($3,'schedule','failed',now(),'{}')`, [good, empty, broken]);
+    await db.query(`UPDATE agent_runs SET error='SMTP 550 for buyer@shop.test at https://x.test/a?token=abc' WHERE agent_code=$1 AND status='failed'`, [broken]);
+    const r = (await request(http).get('/admin/agents/evening-report').set(auth).expect(200)).body;
+    const by = Object.fromEntries(r.agents.map((a: { code: string }) => [a.code, a]));
+    expect(by[good]).toMatchObject({ status: 'result', runs24: 2, results: { emailsSent: 7 }, backlog: { remaining: 12 } });
+    expect(by[good].results.durationMs).toBeUndefined();
+    expect(by[empty].status).toBe('no_result');
+    expect(by[broken]).toMatchObject({ status: 'failing', fails24: 1 });
+    expect(by[broken].lastError).not.toContain('buyer@shop.test'); expect(by[broken].lastError).not.toContain('abc');
+    expect(JSON.stringify(r)).not.toContain('x@y.test');
+    const order = r.agents.map((a: { status: string }) => a.status);
+    expect(order.indexOf('failing')).toBeLessThan(order.indexOf('result'));
+    expect(r.agents.length).toBe(Number((await db.query(`SELECT count(*)::int n FROM agent_definitions`)).rows[0].n));
+    await request(http).get('/admin/agents/evening-report').expect(401);
+  });
+
+  it('campaign visits by tag and source (24 Dec 2026)', async () => {
+    await db.query(`INSERT INTO page_views_campaign_daily (day, campaign, source, path, views) VALUES (current_date,'c01-beat-my-quotation','instagram','/rfq/new',2),
+      (current_date,'c01-beat-my-quotation','facebook','/rfq/new',1), (current_date - 30,'c48-emergency-supplier','facebook','/rfq/new',5)`);
+    const r = (await request(http).get('/admin/campaign-visits?days=7').set(auth).expect(200)).body;
+    expect(r.rows.map((x: { campaign: string; source: string; views: number }) => [x.campaign, x.source, x.views])).toEqual([['c01-beat-my-quotation', 'instagram', 2], ['c01-beat-my-quotation', 'facebook', 1]]);
+    await request(http).get('/admin/campaign-visits').expect(401);
   });
 });

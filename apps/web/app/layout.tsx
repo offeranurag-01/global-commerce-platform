@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { BUSINESS, BUSINESS_ADDRESS } from '@/lib/business';
-import { Manrope, Inter } from 'next/font/google';
+import localFont from 'next/font/local';
 import { NewsletterForm } from '@/components/NewsletterForm';
 import Link from 'next/link';
 import { Suspense } from 'react';
@@ -16,11 +16,13 @@ import { ChromeSwitch } from '@/components/layout/ChromeSwitch';
 import { MainNav, MobileMenu } from '@/components/layout/MainNav';
 import { Icon } from '@/components/ui/Icon';
 import { DIVISIONS } from '@gacp/core';
-import { christmasActive, CHRISTMAS_YEAR, newYearActive, NEW_YEAR } from '@/lib/christmas';
+import { christmasActive, CHRISTMAS_YEAR } from '@/lib/christmas';
 
 // Redesign 17 Dec 2026: Manrope headings, Inter text (owner brief). The logo wordmark is an outlined SVG, so it is unchanged.
-const manrope = Manrope({ subsets: ['latin'], weight: ['600', '700', '800'], variable: '--font-manrope', display: 'swap' });
-const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' });
+// Fonts ship with the repo (latin variable woff2 from Fontsource, SIL OFL; licences in ./fonts). Builds used to fetch them from
+// Google Fonts, and a failed fetch broke 4 of 10 Hostinger deploys on 21 Dec 2026.
+const manrope = localFont({ src: './fonts/manrope-latin-wght-normal.woff2', weight: '200 800', variable: '--font-manrope', display: 'swap' });
+const inter = localFont({ src: './fonts/inter-latin-wght-normal.woff2', weight: '100 900', variable: '--font-inter', display: 'swap' });
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -87,7 +89,8 @@ function UtilityBar() {
         <p><span className="sm:hidden">We may earn a commission; it never changes rankings. </span><span className="hidden sm:inline">We may earn a commission when you buy through links on {BRAND}. It never changes our rankings. </span><Link href="/legal/affiliate-disclosure" className="text-ink-100 underline underline-offset-2">How we make money</Link></p>
         {christmasActive()
           ? <Link href="/christmas" className="hidden font-medium text-teal-400 sm:inline hover:text-teal-300">Christmas gift guide {CHRISTMAS_YEAR} →</Link>
-          : newYearActive() ? <Link href="/new-year" className="hidden font-medium text-teal-400 sm:inline hover:text-teal-300">New Year {NEW_YEAR} picks →</Link> : null}
+          // 24 Dec (owner's 1 Jan launch, "100 requirements"): after Christmas the top bar points businesses to the quote form.
+          : <Link href="/rfq/new?utm_source=site&utm_medium=topbar&utm_campaign=launch-100" className="hidden font-medium text-teal-400 sm:inline hover:text-teal-300">Tell us one thing your business needs to buy. We search free →</Link>}
       </div>
     </div>
   );
@@ -118,7 +121,7 @@ function Footer() {
           <p className="mt-3 max-w-xs text-ink-400">AI-powered shopping, price comparison and business purchasing. You always decide and pay.</p>
           <NewsletterForm />
         </div>
-        <div><h2 className={col}>Shop</h2><ul className="space-y-2"><li><Link href="/categories" className="hover:text-white">Categories</Link></li><li><Link href="/assistant" className="hover:text-white">AI shopping assistant</Link></li><li><Link href="/tools" className="hover:text-white">Free tools</Link></li><li><Link href="/guides" className="hover:text-white">Buying guides</Link></li><li><Link href="/our-products" className="hover:text-white">Our bonsai &amp; terrariums (India)</Link></li><li><Link href="/refer" className="hover:text-white">Refer a friend</Link></li><li><Link href="/account" className="hover:text-white">My account</Link></li></ul></div>
+        <div><h2 className={col}>Shop</h2><ul className="space-y-2"><li><Link href="/categories" className="hover:text-white">Categories</Link></li><li><Link href="/assistant" className="hover:text-white">AI shopping assistant</Link></li><li><Link href="/tools" className="hover:text-white">Free tools</Link></li><li><Link href="/guides" className="hover:text-white">Buying guides</Link></li><li><Link href="/our-products" className="hover:text-white">Our bonsai &amp; terrariums (India)</Link></li><li><Link href="/refer" className="hover:text-white">Refer a friend</Link></li><li><Link href="/affiliates" className="hover:text-white">Earn as an affiliate</Link></li><li><Link href="/account" className="hover:text-white">My account</Link></li></ul></div>
         <div><h2 className={col}>{BRAND} divisions</h2><ul className="space-y-2">{DIVISIONS.map((d) => <li key={d.code}><Link href={d.code === 'shop' ? '/categories' : d.href} className="hover:text-white">{d.name}</Link></li>)}<li><Link href="/supplier" className="hover:text-white">Become a supplier</Link></li><li><Link href="/pricing" className="hover:text-white">Pricing</Link></li><li><Link href="/partners/matestlab" className="hover:text-white">Testing services (Matestlab)</Link></li></ul></div>
         <div><h2 className={col}>Company</h2><ul className="space-y-2"><li><Link href="/legal/about" className="hover:text-white">About us</Link></li><li><Link href="/partners" className="hover:text-white">Partners</Link></li><li><Link href="/legal/contact" className="hover:text-white">Contact</Link></li><li><Link href="/legal/editorial-methodology" className="hover:text-white">How we rank</Link></li><li><Link href="/legal/responsible-ai" className="hover:text-white">Responsible AI</Link></li></ul></div>
         <div><h2 className={col}>Policies</h2><ul className="space-y-2"><li><Link href="/legal/privacy" className="hover:text-white">Privacy</Link></li><li><Link href="/legal/terms" className="hover:text-white">Terms</Link></li><li><Link href="/legal/shipping" className="hover:text-white">Shipping</Link></li><li><Link href="/legal/returns" className="hover:text-white">Returns and refunds</Link></li><li><Link href="/legal/affiliate-disclosure" className="hover:text-white">Affiliate disclosure</Link></li><li><Link href="/legal" className="hover:text-white">All policies</Link></li></ul></div>

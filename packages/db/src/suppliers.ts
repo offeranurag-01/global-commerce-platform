@@ -230,3 +230,56 @@ export async function ensureSupplierFeed(db: pg.Pool, code: SupplierCode, countr
      code === 'cj' ? 'Supplier product images supplied for resellers by CJdropshipping' : `Mockups of our own ${s.name} products`, `api:${code}`, code === 'cj' ? 25 : 25]);
   return { supplierId: sup, feedId: f.rows[0].id, created: true };
 }
+
+// ─── Read-only shipping quote for one product to one country (23 Dec dry run for SG/AU/CA) ───
+export interface ShippingQuote { shipping: number; currency: 'USD'; days: string | null; method: string | null; shipsFrom: string }
+/**
+ * What the supplier charges to deliver one unit of an imported product to `country`. Read-only: it asks the supplier's
+ * shipping/freight API and changes nothing on our side or theirs. Returns null when the supplier has no rate for that country.
+ */
+export async function shippingQuote(env: Record<string, string | undefined>, sourceProductId: string, country: string): Promise<ShippingQuote | null> {
+  const [code, id] = sourceProductId.split(':');
+  if (!id || !/^[A-Z]{2}$/.test(country)) return null;
+  if (code === 'cj') {
+    const key = env[SUPPLIERS.cj.env]; if (!key) throw new Error('CJ_API_KEY not set');
+    const d = await cjGet<{ variants?: { vid: string; variantSellPrice: number | string; inventories?: { countryCode: string; totalInventory: number }[] }[] }>(key, '/product/query', { pid: id });
+    const vs = (d.variants ?? []).map((v) => ({ ...v, cost: Number(v.variantSellPrice) })).filter((v) => Number.isFinite(v.cost)).sort((a, b) => a.cost - b.cost);
+    const localStock = (x: (typeof vs)[number]) => (x.inventories ?? []).filter((i) => i.countryCode === country).reduce((n, i) => n + (Number(i.totalInventory) || 0), 0);
+    const local = vs.find((x) => localStock(x) > 0);
+    const v = local ?? vs[0]; if (!v) return null;
+    await sleep(Number(process.env.CJ_QPS_DELAY_MS ?? 1100));
+    const token = await cjAccess(key);
+    const from = local ? country : 'CN';
+    const f = await call<{ data?: { logisticPrice: number | string; logisticName: string; logisticAging?: string }[] }>(`${BASE.cj}/logistic/freightCalculate`,
+      { method: 'POST', headers: { 'Content-Type': 'application/json', 'CJ-Access-Token': token }, body: JSON.stringify({ startCountryCode: from, endCountryCode: country, products: [{ quantity: 1, vid: v.vid }] }) }, [key, token]);
+    const opts = (f.data ?? []).map((x) => ({ price: Number(x.logisticPrice), name: x.logisticName, aging: String(x.logisticAging ?? '').trim() })).filter((x) => Number.isFinite(x.price)).sort((a, b) => a.price - b.price);
+    if (!opts.length) return null;
+    return { shipping: opts[0]!.price, currency: 'USD', days: opts[0]!.aging || null, method: opts[0]!.name ?? null, shipsFrom: from };
+  }
+  if (code === 'printful') {
+    const token = env[SUPPLIERS.printful.env]; if (!token) throw new Error('PRINTFUL_API_TOKEN not set');
+    const h = { Authorization: `Bearer ${token}` };
+    const d = await call<{ result: { sync_variants: { variant_id: number; availability_status?: string }[] } }>(`${BASE.printful}/store/products/${id}`, { headers: h }, [token]);
+    const v = d.result.sync_variants.find((x) => !x.availability_status || x.availability_status === 'active') ?? d.result.sync_variants[0]; if (!v) return null;
+    const s = await call<{ result: { rate: string; currency: string; name?: string; minDeliveryDays?: number; maxDeliveryDays?: number }[] }>(`${BASE.printful}/shipping/rates`,
+      { method: 'POST', headers: { ...h, 'Content-Type': 'application/json' }, body: JSON.stringify({ recipient: { country_code: country }, items: [{ variant_id: v.variant_id, quantity: 1 }], currency: 'USD' }) }, [token]);
+    const r = s.result.map((x) => ({ ...x, n: Number(x.rate) })).filter((x) => Number.isFinite(x.n)).sort((a, b) => a.n - b.n)[0];
+    if (!r) return null;
+    return { shipping: r.n, currency: 'USD', days: r.minDeliveryDays != null && r.maxDeliveryDays != null ? `${r.minDeliveryDays}-${r.maxDeliveryDays}` : null, method: r.name ?? null, shipsFrom: 'Printful' };
+  }
+  if (code === 'printify') {
+    const token = env[SUPPLIERS.printify.env]; if (!token) throw new Error('PRINTIFY_API_TOKEN not set');
+    const h = { Authorization: `Bearer ${token}` };
+    const shop = await printifyShopId(token, env.PRINTIFY_SHOP_ID);
+    const p = await call<PrintifyProduct>(`${BASE.printify}/shops/${shop}/products/${id}.json`, { headers: h }, [token]);
+    const vs = p.variants.filter((v) => v.is_enabled).sort((a, b) => a.cost - b.cost);
+    const v = vs.find((x) => x.is_available) ?? vs[0]; if (!v) return null;
+    const s = await call<{ profiles: { variant_ids: number[]; first_item: { cost: number; currency: string }; countries: string[] }[] }>(
+      `${BASE.printify}/catalog/blueprints/${p.blueprint_id}/print_providers/${p.print_provider_id}/shipping.json`, { headers: h }, [token]);
+    const profs = s.profiles.filter((x) => x.variant_ids.includes(v.id));
+    const prof = profs.find((x) => x.countries.includes(country)) ?? profs.find((x) => x.countries.includes('REST_OF_THE_WORLD'));
+    if (!prof || prof.first_item.currency !== 'USD') return null;
+    return { shipping: prof.first_item.cost / 100, currency: 'USD', days: null, method: prof.countries.includes(country) ? 'standard' : 'rest of the world', shipsFrom: `Printify provider ${p.print_provider_id}` };
+  }
+  return null;
+}

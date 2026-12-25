@@ -17,11 +17,13 @@ import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import type pg from 'pg';
 import { z } from 'zod';
-import { sendMail, smtpConfig, outreachStopValid, syncSupplierShop, buyerCampaignStats, parseCatalog, saveCatalog, syncCatalogFeed, checkFeedUrl } from '@gacp/db';
-import { compareQuotes, type ParsedQuote, FEE_SCHEDULES, SUPPLIER_TERMS_VERSIONS, currentSupplierTermsVersion, upcomingSupplierTermsVersion, supplierStandardRates, termsAccepted, supplierFeeAgreement, transactionFee, rfqFeePerRequest, RFQ_FEE_LIMITS, isCountryCode } from '@gacp/core';
+import { sendMail, smtpConfig, outreachStopValid, syncSupplierShop, buyerCampaignStats, parseCatalog, saveCatalog, syncCatalogFeed, checkFeedUrl, recordWhatsappConsent } from '@gacp/db';
+import { compareQuotes, type ParsedQuote, FEE_SCHEDULES, SUPPLIER_TERMS_VERSIONS, currentSupplierTermsVersion, upcomingSupplierTermsVersion, supplierStandardRates, termsAccepted, supplierFeeAgreement, transactionFee, rfqFeePerRequest, RFQ_FEE_LIMITS, isCountryCode, parseHold } from '@gacp/core';
 import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
+import { utmTag } from './utm.js';
 import { loadBuyer, type BuyerUser } from './account.controller.js';
+import { whatsappDigits, canEmailCountry, excludedTrade } from '@gacp/core';
 
 const FORM_LIMIT = { default: { limit: 10, ttl: 60_000 } };
 const KINDS = ['manufacturer', 'distributor', 'wholesaler', 'dropship', 'print_on_demand', 'digital', 'software', 'other'] as const;
@@ -39,8 +41,17 @@ const Register = z.object({
   categories: z.array(z.string().trim().min(1).max(60)).max(20).default([]),
   shipsTo: z.array(Country).max(250).default([]),
   description: z.string().trim().max(2000).optional(),
+  /** Owner 23 Dec: what the business buys (any company can be a buyer too) and consent to a free public page. */
+  buys: z.array(z.string().trim().min(1).max(60)).max(20).default([]),
+  publicPage: z.boolean().default(false),
+  whatsappConsent: z.boolean().default(false),
   acceptTerms: z.literal(true, 'Please confirm the supplier terms.'),
+  utmSource: z.string().max(200).optional(), utmCampaign: z.string().max(200).optional(), // where the business came from (link tags only)
 });
+
+/** The public page address: company name in words plus 6 characters of the account id (stable, unique). */
+export const pageSlug = (company: string, id: string) =>
+  `${company.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'company'}-${id.replace(/-/g, '').slice(0, 6)}`;
 
 const Quote = z.object({
   unitPrice: z.number().positive().max(10_000_000), quantity: z.number().int().positive().max(10_000_000),
@@ -87,7 +98,7 @@ export class SupplierController {
   async me(@Req() req: Request) {
     const u = await this.user(req);
     const s = (await this.db.query(`SELECT id, company, website, country_code, contact_name, phone, kind, categories, ships_to, description, status, status_note, shop_listing, shop_synced_at, shop_sync_result, rfq_alerts, created_at,
-      catalog_feed_url, catalog_feed_synced_at, catalog_feed_result,
+      catalog_feed_url, catalog_feed_synced_at, catalog_feed_result, public_page, page_slug, buys,
       terms_version, terms_accepted_at, rfq_rate::float, business_rate::float
       FROM supplier_accounts WHERE user_id=$1`, [u.id])).rows[0] ?? null;
     const counts = s ? (await this.db.query(`SELECT (SELECT count(*)::int FROM supplier_catalog_items WHERE supplier_id=$1) items,
@@ -111,7 +122,7 @@ export class SupplierController {
     if (!p.success) throw new BadRequestException('Tick the box to accept the supplier terms.');
     const version = currentSupplierTermsVersion(termsToday()).version;
     if (p.data.version !== version) throw new BadRequestException('The terms have changed. Please reload the page and read the current version.');
-    if (s.status === 'rejected' || s.status === 'suspended') throw new ForbiddenException('This supplier account cannot accept terms.');
+    if (['rejected', 'suspended', 'removed'].includes(s.status)) throw new ForbiddenException('This supplier account cannot accept terms.');
     await this.db.query(`UPDATE supplier_accounts SET terms_version=$2, terms_accepted_at=now(), terms_accepted_by=$3, updated_at=now() WHERE id=$1`, [s.id, version, u.id]);
     await audit(this.db, u.id, 'supplier_terms_accepted', 'supplier_account', s.id, { version }, req.ip);
     return { ok: true, version };
@@ -123,22 +134,31 @@ export class SupplierController {
     const p = Register.safeParse(body);
     if (!p.success) throw new BadRequestException(p.error.issues[0]?.message ?? 'Please check the form.');
     const d = p.data;
+    const wa = d.whatsappConsent ? whatsappDigits(d.phone) : null;
+    if (d.whatsappConsent && !wa) throw new BadRequestException('To be contacted on WhatsApp, enter your number with the country code, for example +91 98765 43210.');
     const host = d.website ? new URL(d.website).hostname.replace(/^www\./, '').toLowerCase() : null;
     const prospect = host ? (await this.db.query(`SELECT id FROM partner_prospects WHERE host=$1`, [host])).rows[0]?.id ?? null : null;
-    const r = await this.db.query(`INSERT INTO supplier_accounts (user_id, company, website, country_code, contact_name, phone, kind, categories, ships_to, description, prospect_id)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+    const r = await this.db.query(`INSERT INTO supplier_accounts (user_id, company, website, country_code, contact_name, phone, kind, categories, ships_to, description, prospect_id, buys, public_page, utm_source, utm_campaign)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
       ON CONFLICT (user_id) DO UPDATE SET company=EXCLUDED.company, website=EXCLUDED.website, country_code=EXCLUDED.country_code, contact_name=EXCLUDED.contact_name,
         phone=EXCLUDED.phone, kind=EXCLUDED.kind, categories=EXCLUDED.categories, ships_to=EXCLUDED.ships_to, description=EXCLUDED.description,
-        prospect_id=coalesce(supplier_accounts.prospect_id, EXCLUDED.prospect_id), updated_at=now()
+        prospect_id=coalesce(supplier_accounts.prospect_id, EXCLUDED.prospect_id), buys=EXCLUDED.buys, public_page=EXCLUDED.public_page, updated_at=now()
       RETURNING id, status, (xmax = 0) created`,
-      [u.id, d.company, d.website || null, d.country, d.contactName, d.phone || null, d.kind, d.categories, d.shipsTo, d.description || null, prospect]);
+      [u.id, d.company, d.website || null, d.country, d.contactName, d.phone || null, d.kind, d.categories, d.shipsTo, d.description || null, prospect, d.buys, d.publicPage, utmTag(d.utmSource), utmTag(d.utmCampaign)]);
     const row = r.rows[0];
+    if (wa) await recordWhatsappConsent(this.db, { phone: wa, email: u.email, source: 'supplier', sourceId: String(row.id) });
+    await this.db.query(`UPDATE supplier_accounts SET page_slug=$2 WHERE id=$1 AND page_slug IS NULL`, [row.id, pageSlug(d.company, row.id)]);
     if (row.created) {
       if (prospect) await this.db.query(`UPDATE partner_prospects SET status='applied', updated_at=now() WHERE id=$1 AND status IN ('prospect','contacted','replied')`, [prospect]);
       await ownerAction(this.db, { kind: 'authorisation', service: 'suppliers', dedupeKey: `supplier-verify-${row.id}`,
         title: `Verify new supplier: ${d.company} (${d.country})`,
         reason: `${d.company} registered as a ${d.kind.replace(/_/g, ' ')} supplier (${d.website || 'no website'}; ${u.email}). Unverified suppliers cannot see RFQs or quote.`,
         recommended: 'Check the website, business address and contact, then press Verify (with a note of what you checked) or Reject in Admin → Procurement → Suppliers.' });
+      // Owner 23 Dec (coordinator): tell the owner at once that a business waits for Verify (the page and quoting start after it).
+      const owner = (process.env.OWNER_REPORT_EMAIL ?? process.env.ADMIN_BOOTSTRAP_EMAIL ?? '').trim();
+      if (owner && smtpConfig(process.env)) await sendMail(this.db, process.env, { kind: 'owner_alert', to: owner, relatedId: `supplier-verify:${row.id}`,
+        subject: `New business to verify: ${d.company} (${d.country})`.slice(0, 150),
+        text: `**${d.company}** (${d.country}) registered as a ${d.kind.replace(/_/g, ' ')}.\n\nWebsite: ${d.website || 'none given'}\nSells: ${d.categories.join(', ') || 'not stated'}\nBuys: ${d.buys.join(', ') || 'not stated'}\nPublic page: ${d.publicPage ? 'yes, after you verify' : 'not wanted'}\n\nCheck the website and business details, then press Verify or Reject in Admin → Procurement → Suppliers. Until then it cannot quote and its page stays hidden. It gets its first buyer matches by email within the hour either way.` });
       // Owner 19 Dec 2026: confirm the registration by email (from the site's own address, info@).
       if (smtpConfig(process.env)) await sendMail(this.db, process.env, { kind: 'supplier_notice', to: u.email, relatedId: row.id,
         subject: `${brand()}: thank you for registering ${d.company}`,
@@ -150,7 +170,7 @@ export class SupplierController {
   @Put('supplier/catalog') @HttpCode(200) @Throttle(FORM_LIMIT)
   async uploadCatalog(@Body() body: unknown, @Req() req: Request) {
     const { s } = await this.supplier(req);
-    if (s.status === 'rejected' || s.status === 'suspended') throw new ForbiddenException('This supplier account cannot upload.');
+    if (['rejected', 'suspended', 'removed'].includes(s.status)) throw new ForbiddenException('This supplier account cannot upload.');
     const p = z.object({ csv: z.string().min(1).max(95_000) }).safeParse(body);
     if (!p.success) throw new BadRequestException('Paste or choose a CSV file (up to about 90 KB; split bigger files).');
     const { rows, errors } = parseCatalog(p.data.csv);
@@ -169,7 +189,7 @@ export class SupplierController {
   @Put('supplier/catalog/file') @HttpCode(201) @Throttle(FORM_LIMIT)
   async uploadCatalogFile(@Query('name') name: string | undefined, @Req() req: Request) {
     const { s } = await this.supplier(req);
-    if (s.status === 'rejected' || s.status === 'suspended') throw new ForbiddenException('This supplier account cannot upload.');
+    if (['rejected', 'suspended', 'removed'].includes(s.status)) throw new ForbiddenException('This supplier account cannot upload.');
     const f = checkCatalogFile(req.body, String(req.headers['content-type'] ?? ''), name);
     const waiting = (await this.db.query(`SELECT count(*)::int n FROM supplier_catalog_files WHERE supplier_id=$1 AND status='received'`, [s.id])).rows[0].n;
     if (waiting >= 10) throw new BadRequestException('We already have 10 of your files waiting to be added. Please wait until we have added them.');
@@ -196,7 +216,7 @@ export class SupplierController {
   @Put('supplier/catalog/link') @HttpCode(200) @Throttle(FORM_LIMIT)
   async setCatalogLink(@Body() body: unknown, @Req() req: Request) {
     const { u, s } = await this.supplier(req);
-    if (s.status === 'rejected' || s.status === 'suspended') throw new ForbiddenException('This supplier account cannot add a catalogue link.');
+    if (['rejected', 'suspended', 'removed'].includes(s.status)) throw new ForbiddenException('This supplier account cannot add a catalogue link.');
     const p = z.object({ url: z.string().trim().max(500).nullable() }).safeParse(body);
     if (!p.success) throw new BadRequestException('Enter the https link to your CSV price list.');
     const url = p.data.url || null;
@@ -219,6 +239,59 @@ export class SupplierController {
     if (!p.success) throw new BadRequestException();
     await this.db.query(`UPDATE supplier_accounts SET rfq_alerts=$2, updated_at=now() WHERE id=$1`, [s.id, p.data.on]);
     return { ok: true, rfqAlerts: p.data.on };
+  }
+
+  /**
+   * Public business pages (owner 23 Dec): verified businesses that switched their page on. Only public facts: name, type,
+   * country, own website, what it sells and buys, where it ships, its description and catalogue item titles. Never the
+   * contact name, email or phone.
+   */
+  @Get('companies')
+  async companies(@Query('q') q?: string, @Query('country') country?: string) {
+    const words = String(q ?? '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3).slice(0, 6);
+    const cc = /^[A-Za-z]{2}$/.test(String(country ?? '')) ? String(country).toUpperCase() : null;
+    const rows = (await this.db.query(`SELECT page_slug slug, company, kind, country_code, categories, buys FROM supplier_accounts
+        WHERE status='verified' AND public_page AND page_slug IS NOT NULL AND ($1::char(2) IS NULL OR country_code=$1)
+          AND ($2 = '' OR to_tsvector('simple', company || ' ' || array_to_string(categories,' ') || ' ' || array_to_string(buys,' ') || ' ' || coalesce(description,'')) @@ to_tsquery('simple', $2))
+        ORDER BY decided_at DESC NULLS LAST, company LIMIT 500`, [cc, words.map((w) => `${w}:*`).join(' & ')])).rows;
+    return { companies: rows };
+  }
+
+  /**
+   * D22g: honest count for /supplier. Requests only (confirmed business RFQs, public tenders open 3+ more days, "asked now"
+   * buyer leads not already counted as a tender), last 30 days, same rules as the worker's openDemand. Buying signs (contracts won) are never counted.
+   */
+  @Get('supplier/open-requests')
+  async openRequests() {
+    const r = (await this.db.query(`SELECT
+        (SELECT count(*) FROM shopping_requests WHERE kind='business' AND archived_at IS NULL AND confirmed_at IS NOT NULL AND expires_at > now() AND created_at > now() - interval '30 days') rfqs,
+        (SELECT count(*) FROM open_tenders WHERE status <> 'skipped' AND closes_at > now() + interval '3 days' AND created_at > now() - interval '30 days') tenders,
+        (SELECT count(*) FROM buyer_prospects WHERE need_level='asked' AND need_product IS NOT NULL AND status <> 'not_suitable' AND tender_id IS NULL
+          AND coalesce(need_seen_on, created_at::date) > now() - interval '30 days') asked`)).rows[0];
+    const rfqs = Number(r.rfqs), tenders = Number(r.tenders), asked = Number(r.asked);
+    return { rfqs, tenders, asked, total: rfqs + tenders + asked };
+  }
+
+  @Get('companies/:slug')
+  async company(@Param('slug') slug: string) {
+    if (!/^[a-z0-9-]{3,80}$/.test(slug)) throw new NotFoundException();
+    const c = (await this.db.query(`SELECT id, page_slug slug, company, kind, country_code, website, categories, buys, ships_to, description, decided_at verified_at, updated_at
+        FROM supplier_accounts WHERE page_slug=$1 AND status='verified' AND public_page`, [slug])).rows[0];
+    if (!c) throw new NotFoundException();
+    const items = (await this.db.query(`SELECT title FROM supplier_catalog_items WHERE supplier_id=$1 ORDER BY updated_at DESC LIMIT 30`, [c.id])).rows.map((r) => r.title as string);
+    const { id: _id, ...pub } = c;
+    return { ...pub, items };
+  }
+
+  /** The business's free public page: on/off (its consent) and what it buys. Shown only once the company is verified. */
+  @Put('supplier/page') @HttpCode(200) @Throttle(FORM_LIMIT)
+  async setPage(@Body() body: unknown, @Req() req: Request) {
+    const { s } = await this.supplier(req);
+    const p = z.object({ on: z.boolean(), buys: z.array(z.string().trim().min(1).max(60)).max(20).optional() }).safeParse(body);
+    if (!p.success) throw new BadRequestException();
+    const r = (await this.db.query(`UPDATE supplier_accounts SET public_page=$2, buys=coalesce($3, buys), page_slug=coalesce(page_slug, $4), updated_at=now() WHERE id=$1 RETURNING page_slug, public_page, buys`,
+      [s.id, p.data.on, p.data.buys ?? null, pageSlug(s.company, s.id)])).rows[0];
+    return { ok: true, publicPage: r.public_page, slug: r.page_slug, buys: r.buys };
   }
 
   @Get('supplier/catalog')
@@ -431,6 +504,47 @@ export class SupplierAdminController {
     return { ok: true };
   }
 
+  /**
+   * Owner 24 Dec 2026 ("business rfq which is of no use we can delete them"): every business RFQ of the last 90 days, confirmed
+   * or not, with what is attached. Spam, tests and dead requests with nothing attached can be deleted for good; one with a
+   * supplier quote, our own quote or an order is archived instead (closed and kept), because those are business records.
+   */
+  @Get('procurement/rfqs/manage')
+  async manageRfqs() {
+    return (await this.db.query(`SELECT r.id, r.request_text, r.quantity, r.company, r.country_code, r.created_at, r.confirmed_at IS NOT NULL confirmed, r.active, r.expires_at,
+        (SELECT count(*)::int FROM rfq_quotes q WHERE q.request_id=r.id) supplier_quotes,
+        (SELECT count(*)::int FROM rfq_quotes q WHERE q.request_id=r.id AND q.status='accepted') orders,
+        (SELECT count(*)::int FROM business_quotes q WHERE q.request_id=r.id) our_quotes
+      FROM shopping_requests r WHERE r.kind='business' AND r.archived_at IS NULL AND r.created_at > now() - interval '90 days'
+      ORDER BY r.created_at DESC LIMIT 200`)).rows;
+  }
+
+  @Post('procurement/rfqs/:id/delete') @HttpCode(200)
+  async deleteRfq(@Param('id') id: string, @Body() body: unknown, @Req() req: { user: SessionUser; ip?: string }) {
+    if (!Uuid.safeParse(id).success) throw new BadRequestException();
+    const p = z.object({ confirm: z.literal('DELETE'), reason: z.string().trim().min(3).max(300) }).safeParse(body ?? {});
+    if (!p.success) throw new BadRequestException('Confirm with "DELETE" and give a short reason (e.g. spam, test).');
+    const r = (await this.db.query(`SELECT r.id, (SELECT count(*)::int FROM rfq_quotes q WHERE q.request_id=r.id) + (SELECT count(*)::int FROM business_quotes q WHERE q.request_id=r.id) attached
+      FROM shopping_requests r WHERE r.id=$1 AND r.kind='business'`, [id])).rows[0];
+    if (!r) throw new NotFoundException();
+    if (r.attached > 0) throw new BadRequestException('This request has quotes or an order, so it is kept as a record. Archive it instead.');
+    await this.db.query(`DELETE FROM shopping_requests WHERE id=$1 AND kind='business'`, [id]);
+    await audit(this.db, req.user.id, 'rfq_deleted', 'shopping_request', id, { reason: p.data.reason }, req.ip);
+    return { ok: true, deleted: true };
+  }
+
+  @Post('procurement/rfqs/:id/archive') @HttpCode(200)
+  async archiveRfq(@Param('id') id: string, @Body() body: unknown, @Req() req: { user: SessionUser; ip?: string }) {
+    if (!Uuid.safeParse(id).success) throw new BadRequestException();
+    const p = z.object({ reason: z.string().trim().min(3).max(300) }).safeParse(body ?? {});
+    if (!p.success) throw new BadRequestException('Give a short reason for archiving.');
+    const r = await this.db.query(`UPDATE shopping_requests SET active=false, archived_at=now(), archived_note=$2 WHERE id=$1 AND kind='business' AND archived_at IS NULL RETURNING id`, [id, p.data.reason]);
+    if (!r.rowCount) throw new NotFoundException();
+    await this.db.query(`UPDATE rfq_quotes SET status='expired' WHERE request_id=$1 AND status='submitted'`, [id]);
+    await audit(this.db, req.user.id, 'rfq_archived', 'shopping_request', id, { reason: p.data.reason }, req.ip);
+    return { ok: true, archived: true };
+  }
+
   @Get('procurement/rfq-orders')
   async rfqOrders() {
     return (await this.db.query(`SELECT q.id, q.quantity, q.unit_price::float unit_price, q.currency_code, q.commission_kind, q.commission_rate::float commission_rate,
@@ -480,11 +594,78 @@ export class SupplierAdminController {
   }
 
   /** Supplier outreach (A37): today's numbers and the on/off switch for the owner. */
+  /** Country agents (owner 22 Dec 16:10 UTC: one agent per country): last run, sectors covered, companies found, free source. */
+  @Get('procurement/country-agents')
+  async countryAgents() {
+    return (await this.db.query(`SELECT a.country_code, a.free_source, a.last_run_at, a.last_added, a.companies_added, a.last_error, a.wd_done_at,
+        a.last_paid_at, a.last_paid_sector, a.paid_searches, a.paid_added,
+        coalesce(c.sectors, 0)::int sectors_covered, coalesce(c.found, 0)::int companies_found, coalesce(c.queued, 0)::int queued,
+        coalesce(c.found_today, 0)::int found_today
+      FROM country_agents a LEFT JOIN (SELECT country_code, count(DISTINCT lower(coalesce(segment, industry))) sectors,
+          count(*) FILTER (WHERE status='found') found, count(*) FILTER (WHERE status='queued') queued,
+          count(*) FILTER (WHERE status='found' AND checked_at >= date_trunc('day', now())) found_today
+        FROM company_candidates GROUP BY country_code) c ON c.country_code = a.country_code
+      ORDER BY coalesce(c.found, 0) DESC, a.country_code`)).rows;
+  }
+
+  /**
+   * 25 Dec (Tracker and DIV, for the 6:45 PM reports): automatic emails split two ways, read only.
+   * - byVersion: per audience and email version over `days` (default 7): sent, bounced, replied. Version = the campaign tag when
+   *   the email has one, else the first words of the first email's subject ("Re: " removed), which tell the templates apart.
+   *   Follow-ups count under the version of that prospect's first email. Bounced = the address was suppressed for a bounce after
+   *   our email; replied = an inbound message logged for that prospect after our email.
+   * - byCountryDay: emails sent per day (IST) and prospect country, buyers and suppliers apart.
+   * Counts only, no addresses or names.
+   */
+  @Get('procurement/outreach/breakdown')
+  async outreachBreakdown(@Query('days') daysQ?: string) {
+    const days = Math.min(Math.max(Number(daysQ) || 7, 1), 30);
+    const byVersion = (await this.db.query(`
+      WITH sent AS (
+        SELECT l.id, l.to_email, coalesce(l.sent_at, l.created_at) at, l.buyer_prospect_id, l.prospect_id,
+               CASE WHEN l.buyer_prospect_id IS NOT NULL THEN 'buyer' ELSE 'supplier' END audience,
+               coalesce(l.buyer_prospect_id, l.prospect_id) pid
+          FROM outreach_log l WHERE l.direction='out' AND l.status='sent' AND l.sent_at > now() - make_interval(days => $1)),
+      first AS (
+        SELECT DISTINCT ON (coalesce(l.buyer_prospect_id, l.prospect_id)) coalesce(l.buyer_prospect_id, l.prospect_id) pid,
+               coalesce(nullif(l.campaign, ''), array_to_string((regexp_split_to_array(regexp_replace(coalesce(l.subject, '?'), '^(Re|RE|Fwd):\\s*', ''), '\\s+'))[1:4], ' ')) version
+          FROM outreach_log l WHERE l.direction='out' AND l.status='sent' AND coalesce(l.buyer_prospect_id, l.prospect_id) IN (SELECT pid FROM sent)
+         ORDER BY coalesce(l.buyer_prospect_id, l.prospect_id), l.sent_at)
+      SELECT s.audience, f.version, count(*)::int sent,
+             count(DISTINCT s.pid) FILTER (WHERE s.step_first)::int first_emails,
+             count(DISTINCT s.pid) FILTER (WHERE EXISTS (SELECT 1 FROM outreach_suppressions x WHERE x.email = s.to_email AND x.reason='bounce' AND x.created_at >= s.at))::int bounced,
+             count(DISTINCT s.pid) FILTER (WHERE EXISTS (SELECT 1 FROM outreach_log i WHERE i.direction='in' AND coalesce(i.buyer_prospect_id, i.prospect_id) = s.pid AND i.created_at >= s.at))::int replied
+        FROM (SELECT sent.*, NOT EXISTS (SELECT 1 FROM outreach_log e WHERE e.direction='out' AND e.status='sent' AND coalesce(e.buyer_prospect_id, e.prospect_id)=sent.pid AND e.sent_at < sent.at) step_first FROM sent) s
+        JOIN first f ON f.pid = s.pid
+       GROUP BY 1, 2 ORDER BY 1, 3 DESC`, [days])).rows;
+    const byCountryDay = (await this.db.query(`
+      SELECT to_char((l.sent_at AT TIME ZONE 'Asia/Kolkata')::date, 'YYYY-MM-DD') day_ist,
+             CASE WHEN l.buyer_prospect_id IS NOT NULL THEN 'buyer' ELSE 'supplier' END audience,
+             coalesce(b.country_code, p.country_code, '--') country, count(*)::int sent
+        FROM outreach_log l LEFT JOIN buyer_prospects b ON b.id=l.buyer_prospect_id LEFT JOIN partner_prospects p ON p.id=l.prospect_id
+       WHERE l.direction='out' AND l.status='sent' AND l.sent_at > now() - make_interval(days => $1)
+       GROUP BY 1, 2, 3 ORDER BY 1 DESC, 2, 4 DESC`, [days])).rows;
+    return { days, byVersion, byCountryDay, note: 'Read only. Bounced and replied count prospects, not emails. Version = campaign tag, else the first 4 words of the first email subject.' };
+  }
+
   @Get('procurement/outreach')
   async outreach() {
     const settings = (await this.db.query(`SELECT value FROM system_settings WHERE key='supplier_outreach'`)).rows[0]?.value ?? null;
     const n = async (sql: string) => Number((await this.db.query(sql)).rows[0].n);
-    return { settings,
+    // 23 Dec: the ramp-hold owner action says "Admin → Procurement shows the numbers"; it didn't. Same 7-day sums as the worker's
+    // streamHealth (ramp.ts): bounces and complaints among addresses of that stream, over first and follow-up emails sent.
+    const health = async (table: string, col: string) => {
+      const h = (await this.db.query(`SELECT
+          (SELECT count(*) FROM outreach_log WHERE direction='out' AND status='sent' AND ${col} IS NOT NULL AND sent_at > now() - interval '7 days')::int sent,
+          (SELECT count(*) FROM outreach_suppressions x WHERE x.reason='bounce' AND x.created_at > now() - interval '7 days' AND EXISTS (SELECT 1 FROM ${table} b WHERE b.contact_email=x.email))::int bounces,
+          (SELECT count(*) FROM outreach_suppressions x WHERE x.reason='complaint' AND x.created_at > now() - interval '7 days' AND EXISTS (SELECT 1 FROM ${table} b WHERE b.contact_email=x.email))::int complaints`)).rows[0];
+      const byDomain = (await this.db.query(`SELECT split_part(x.email::text, '@', 2) domain, count(*)::int n FROM outreach_suppressions x
+          WHERE x.reason='bounce' AND x.created_at > now() - interval '7 days' AND EXISTS (SELECT 1 FROM ${table} b WHERE b.contact_email=x.email) GROUP BY 1 ORDER BY 2 DESC LIMIT 10`)).rows;
+      const bySource = (await this.db.query(`SELECT coalesce(b.discovered_by, '?') source, count(*)::int n FROM outreach_suppressions x JOIN ${table} b ON b.contact_email=x.email
+          WHERE x.reason='bounce' AND x.created_at > now() - interval '7 days' GROUP BY 1 ORDER BY 2 DESC LIMIT 10`)).rows;
+      return { ...h, bounceRate: h.sent ? Math.round((h.bounces / h.sent) * 1000) / 10 : 0, byDomain, bySource };
+    };
+    return { settings, health: { buyers: await health('buyer_prospects', 'buyer_prospect_id'), suppliers: await health('partner_prospects', 'prospect_id') },
       sentToday: await n(`SELECT count(*) n FROM outreach_log WHERE direction='out' AND status='sent' AND buyer_prospect_id IS NULL AND sent_at >= date_trunc('day', now())`),
       sent7d: await n(`SELECT count(*) n FROM outreach_log WHERE direction='out' AND status='sent' AND buyer_prospect_id IS NULL AND sent_at > now() - interval '7 days'`),
       replies7d: await n(`SELECT count(*) n FROM outreach_log WHERE direction='in' AND buyer_prospect_id IS NULL AND created_at > now() - interval '7 days'`),
@@ -500,6 +681,17 @@ export class SupplierAdminController {
         replies7d: await n(`SELECT count(*) n FROM outreach_log WHERE direction='in' AND buyer_prospect_id IS NOT NULL AND created_at > now() - interval '7 days'`),
         waiting: await n(`SELECT count(*) n FROM buyer_prospects WHERE status='prospect' AND contact_email IS NOT NULL`),
         byCountry: (await this.db.query(`SELECT country_code, count(*)::int prospects, count(*) FILTER (WHERE status<>'prospect')::int contacted FROM buyer_prospects GROUP BY 1 ORDER BY 2 DESC`)).rows,
+        // 23 Dec: posted buyer requirements (open tenders) by source and country, and what became of them.
+        openTenders: (await this.db.query(`SELECT source, country_code, count(*)::int tenders, count(*) FILTER (WHERE status='prospect')::int leads,
+            count(*) FILTER (WHERE status='new')::int waiting, count(*) FILTER (WHERE closes_at > now())::int open FROM open_tenders GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 100`)).rows,
+        // Owner 23 Dec: leads by what proves their need, and how each half of the 50/50 first-email split is doing.
+        byNeedLevel: (await this.db.query(`SELECT b.need_level level, count(*)::int leads,
+            count(*) FILTER (WHERE b.status='prospect' AND b.contact_email IS NOT NULL)::int waiting,
+            count(*) FILTER (WHERE b.created_at >= date_trunc('day', now()))::int found_today,
+            count(*) FILTER (WHERE EXISTS (SELECT 1 FROM outreach_log o WHERE o.buyer_prospect_id=b.id AND o.direction='out' AND o.status='sent' AND o.step=0 AND o.sent_at >= date_trunc('day', now())))::int emailed_today,
+            count(*) FILTER (WHERE EXISTS (SELECT 1 FROM outreach_log o WHERE o.buyer_prospect_id=b.id AND o.direction='out' AND o.status='sent' AND o.step=0))::int emailed,
+            count(*) FILTER (WHERE EXISTS (SELECT 1 FROM outreach_log o WHERE o.buyer_prospect_id=b.id AND o.direction='in'))::int replied
+          FROM buyer_prospects b GROUP BY 1 ORDER BY 1`)).rows,
         // Daily-tactic campaigns and their results (sends, replies, opt-outs, RFQs from the same company domain).
         campaigns: (await this.db.query(`SELECT value FROM system_settings WHERE key='buyer_campaigns'`)).rows[0]?.value ?? [],
         campaignStats: await buyerCampaignStats(this.db),
@@ -537,6 +729,141 @@ export class SupplierAdminController {
       ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now(), updated_by=EXCLUDED.updated_by`, [JSON.stringify(p.data), req.user.id]);
     await audit(this.db, req.user.id, 'buyer_campaigns_set', 'system_settings', 'buyer_campaigns', { ids: p.data.map((c) => c.id) }, req.ip);
     return { ok: true, campaigns: p.data };
+  }
+
+  /**
+   * Owner 23 Dec 09:02 UTC ("sales coordinators / agents in different countries"): add local sales agents, import consultants,
+   * forwarders and trade representatives found by hand, each with the email published on its own website. They become partner
+   * leads that A37 invites to the consultant programme inside the usual caps, country rules and opt-out. Never a list bought or
+   * scraped from a directory: the page the email was read on must be on the agent's own site. Duplicates are skipped, including
+   * anyone already emailed from info@ (owner outbox or outreach log) or who opted out.
+   */
+  @Post('procurement/partners/import') @HttpCode(200)
+  async importPartners(@Body() body: unknown, @Req() req: { user: SessionUser; ip?: string }) {
+    const p = z.object({ rows: z.array(z.unknown()).min(1).max(200) }).safeParse(body);
+    if (!p.success) throw new BadRequestException('Send rows: 1-200 agents.');
+    const out = { added: 0, skipped: [] as { row: number; reason: string }[] };
+    for (const [i, raw] of p.data.rows.entries()) {
+      const r = partnerRow(raw);
+      if ('error' in r) { out.skipped.push({ row: i + 1, reason: r.error }); continue; }
+      const dup = (await this.db.query(`SELECT
+          EXISTS (SELECT 1 FROM outreach_suppressions WHERE email=$1) opted_out,
+          EXISTS (SELECT 1 FROM owner_outbox WHERE lower(to_email)=$1) OR EXISTS (SELECT 1 FROM outreach_log WHERE lower(to_email)=$1) emailed,
+          EXISTS (SELECT 1 FROM buyer_prospects WHERE host=$2 OR lower(contact_email::text)=$1) OR EXISTS (SELECT 1 FROM partner_prospects WHERE host=$2) known`,
+        [r.email, r.host])).rows[0];
+      if (dup.opted_out) { out.skipped.push({ row: i + 1, reason: 'opted out earlier' }); continue; }
+      if (dup.emailed) { out.skipped.push({ row: i + 1, reason: 'already emailed from info@' }); continue; }
+      if (dup.known) { out.skipped.push({ row: i + 1, reason: 'company already in our lists' }); continue; }
+      const ins = await this.db.query(`INSERT INTO buyer_prospects (name, website, host, country_code, segment, needs, contact_email, contact_source, discovered_by, audience, sells)
+        VALUES ($1,$2,$3,$4,'sales agents and trade partners',$5,$6,$7,'admin-agent','channel_partner',$8) ON CONFLICT (host) DO NOTHING RETURNING id`,
+        [r.name, r.website, r.host, r.country, r.needs, r.email, r.sourceUrl, r.does ? [r.does] : []]);
+      if (ins.rowCount) out.added++; else out.skipped.push({ row: i + 1, reason: 'company already in our lists' });
+    }
+    await audit(this.db, req.user.id, 'partner_agents_import', 'buyer_prospects', undefined, { added: out.added, skipped: out.skipped.length }, req.ip);
+    return out;
+  }
+
+  /**
+   * Chain handover H4 ("PR B", 24 Dec): buyers the deal desk finds and emails BY HAND enter the system, so their needs count in
+   * A60's report, in the demand topics and in supplier emails ("buyers are asking for X" only for a need the buyer stated, with
+   * the page it was stated on), and a reply from them is matched by A18 like any other. They are NEVER emailed automatically:
+   * discovered_by 'hand-found' is excluded from A37's first emails and follow-ups, their names are never shown to suppliers, and
+   * they are not turned into supplier leads. A company we already had is marked as contacted (if the desk emailed it) instead of
+   * being added twice. Imported text is untrusted: plain fields, length-capped, no links or markup in the need.
+   */
+  @Post('procurement/buyers/import') @HttpCode(200)
+  async importHandFoundBuyers(@Body() body: unknown, @Req() req: { user: SessionUser; ip?: string }) {
+    const p = z.object({ rows: z.array(z.unknown()).min(1).max(200) }).safeParse(body);
+    if (!p.success) throw new BadRequestException('Send rows: 1-200 buyers.');
+    const out = { added: 0, updated: 0, asked: 0, skipped: [] as { row: number; reason: string }[] };
+    const seen = new Set<string>();
+    for (const [i, raw] of p.data.rows.entries()) {
+      const r = handFoundBuyerRow(raw);
+      if ('error' in r) { out.skipped.push({ row: i + 1, reason: r.error }); continue; }
+      if (seen.has(r.host)) { out.skipped.push({ row: i + 1, reason: 'same company twice in this paste' }); continue; }
+      seen.add(r.host);
+      const optedOut = r.email ? Boolean((await this.db.query(`SELECT 1 FROM outreach_suppressions WHERE email=$1`, [r.email])).rowCount) : false;
+      const status = optedOut ? 'not_suitable' : r.emailedOn ? 'contacted' : 'prospect';
+      const existing = (await this.db.query(`SELECT id, status FROM buyer_prospects WHERE host=$1`, [r.host])).rows[0];
+      if (existing) {
+        // Never undo a reply, sign-up or opt-out; a plain prospect becomes contacted so A37 doesn't send it a first email too.
+        await this.db.query(`UPDATE buyer_prospects SET
+            status = CASE WHEN status='prospect' THEN $2 ELSE status END,
+            last_contacted_at = CASE WHEN $3::date IS NOT NULL THEN greatest(coalesce(last_contacted_at, $3::date), $3::date) ELSE last_contacted_at END,
+            need_level = CASE WHEN $4='asked' THEN 'asked' ELSE need_level END,
+            need_product = CASE WHEN $4='asked' THEN $5 ELSE need_product END,
+            need_quantity = coalesce(CASE WHEN $4='asked' THEN $6 END, need_quantity),
+            need_source_url = coalesce(CASE WHEN $4='asked' THEN $7 END, need_source_url),
+            need_seen_on = coalesce(CASE WHEN $4='asked' THEN $8::date END, need_seen_on),
+            needs = CASE WHEN $5::text IS NULL OR $5 = ANY(needs) THEN needs ELSE array_append(needs, $5) END,
+            updated_at = now()
+          WHERE id=$1`, [existing.id, status, r.emailedOn, r.level, r.need, r.quantity, r.sourceUrl, r.seenOn]);
+        out.updated++;
+      } else {
+        await this.db.query(`INSERT INTO buyer_prospects (name, website, host, country_code, segment, needs, contact_email, contact_source, discovered_by, audience,
+            status, last_contacted_at, need_level, need_product, need_quantity, need_source_url, need_seen_on)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'hand-found','buyer',$9,$10::date,$11,$12,$13,$14,$15::date)`,
+          [r.name, r.website, r.host, r.country, r.segment, r.need ? [r.need] : [], r.email, r.sheet, status, r.emailedOn,
+            r.level === 'asked' ? 'asked' : 'general', r.level === 'asked' ? r.need : null, r.level === 'asked' ? r.quantity : null, r.level === 'asked' ? r.sourceUrl : null, r.level === 'asked' ? r.seenOn : null]);
+        out.added++;
+      }
+      if (r.level === 'asked') out.asked++;
+    }
+    await audit(this.db, req.user.id, 'hand_found_buyers_import', 'buyer_prospects', undefined,
+      { added: out.added, updated: out.updated, asked: out.asked, skipped: out.skipped.length }, req.ip);
+    return out;
+  }
+
+  /**
+   * 25 Dec: outreach holds. A domain or one address that a thread writes to by hand: every automatic stream skips it, the owner
+   * outbox does not (see packages/core outreach-holds.ts). GET lists them with whether any automatic email ever went there.
+   */
+  @Get('procurement/outreach/holds')
+  async holds() {
+    const rows = (await this.db.query(`SELECT h.target, h.reason, h.held_until, h.created_at,
+        (SELECT count(*)::int FROM outreach_log l WHERE l.direction='out' AND l.status='sent'
+          AND (lower(l.to_email::text) = h.target OR lower(split_part(l.to_email::text, '@', 2)) = h.target OR lower(split_part(l.to_email::text, '@', 2)) LIKE '%.' || h.target)) auto_sent,
+        (SELECT max(l.sent_at) FROM outreach_log l WHERE l.direction='out' AND l.status='sent'
+          AND (lower(l.to_email::text) = h.target OR lower(split_part(l.to_email::text, '@', 2)) = h.target OR lower(split_part(l.to_email::text, '@', 2)) LIKE '%.' || h.target)) last_auto_sent
+      FROM outreach_holds h ORDER BY h.created_at DESC`)).rows;
+    return { holds: rows };
+  }
+
+  @Post('procurement/outreach/holds') @HttpCode(200)
+  async addHolds(@Body() body: unknown, @Req() req: { user: SessionUser; ip?: string }) {
+    const p = z.object({ targets: z.array(z.string().max(254)).min(1).max(50), reason: z.string().trim().min(3).max(300),
+      until: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }).safeParse(body);
+    if (!p.success) throw new BadRequestException('Send targets (1-50 domains or addresses), a reason and optionally until (YYYY-MM-DD).');
+    const added: string[] = []; const skipped: { target: string; reason: string }[] = [];
+    for (const raw of p.data.targets) {
+      const h = parseHold(raw);
+      if ('error' in h) { skipped.push({ target: String(raw).slice(0, 80), reason: h.error }); continue; }
+      await this.db.query(`INSERT INTO outreach_holds (target, reason, held_until, created_by) VALUES ($1,$2,$3,$4)
+        ON CONFLICT (target) DO UPDATE SET reason=EXCLUDED.reason, held_until=EXCLUDED.held_until`, [h.target, p.data.reason, p.data.until ?? null, req.user.id]);
+      added.push(h.target);
+    }
+    await audit(this.db, req.user.id, 'outreach_hold', 'outreach_holds', undefined, { added: added.length, skipped: skipped.length }, req.ip);
+    return { added, skipped };
+  }
+
+  @Post('procurement/outreach/holds/remove') @HttpCode(200)
+  async removeHold(@Body() body: unknown, @Req() req: { user: SessionUser; ip?: string }) {
+    const p = z.object({ target: z.string().trim().toLowerCase().min(3).max(254) }).safeParse(body);
+    if (!p.success) throw new BadRequestException('One target.');
+    const n = (await this.db.query(`DELETE FROM outreach_holds WHERE target=$1`, [p.data.target])).rowCount ?? 0;
+    await audit(this.db, req.user.id, 'outreach_hold_remove', 'outreach_holds', p.data.target, undefined, req.ip);
+    return { removed: n };
+  }
+
+  /** 23 Dec: a "stop" reply to a hand-sent email from info@ (owner outbox) isn't matched automatically; suppress it here the same day. */
+  @Post('procurement/suppress') @HttpCode(200)
+  async suppress(@Body() body: unknown, @Req() req: { user: SessionUser; ip?: string }) {
+    const p = z.object({ email: z.string().trim().toLowerCase().email().max(200) }).safeParse(body);
+    if (!p.success) throw new BadRequestException('One email address.');
+    await this.db.query(`INSERT INTO outreach_suppressions (email, reason) VALUES ($1,'replied_stop') ON CONFLICT DO NOTHING`, [p.data.email]);
+    await this.db.query(`UPDATE buyer_prospects SET status='not_suitable' WHERE lower(contact_email::text)=$1 AND status='prospect'`, [p.data.email]);
+    await audit(this.db, req.user.id, 'outreach_suppress', 'outreach_suppressions', p.data.email, undefined, req.ip);
+    return { ok: true };
   }
 
   @Post('procurement/outreach/:state') @HttpCode(200)
@@ -619,18 +946,27 @@ export class SupplierAdminController {
 
   @Post('procurement/suppliers/:id/:decision') @HttpCode(200)
   async decide(@Param('id') id: string, @Param('decision') decision: string, @Body() body: unknown, @Req() req: { user: SessionUser; ip?: string }) {
-    const status = ({ verify: 'verified', reject: 'rejected', suspend: 'suspended' } as Record<string, string>)[decision];
+    // Owner 24 Dec 2026: pause (suspend) and resume, or remove for good. Removing never deletes: quotes and orders stay on record.
+    const status = ({ verify: 'verified', reject: 'rejected', suspend: 'suspended', resume: 'verified', remove: 'removed' } as Record<string, string>)[decision];
     if (!Uuid.safeParse(id).success || !status) throw new BadRequestException();
     const note = z.object({ note: z.string().trim().max(1000).optional() }).parse(body ?? {}).note ?? '';
-    if (status === 'verified' && note.length < 5) throw new BadRequestException('Write what you checked (e.g. website, address, phone call) before verifying.');
-    const s = (await this.db.query(`UPDATE supplier_accounts SET status=$2, status_note=$3, decided_by=$4, decided_at=now(), updated_at=now() WHERE id=$1
-      RETURNING id, company, user_id, prospect_id`, [id, status, note || null, req.user.id])).rows[0];
+    if (decision === 'verify' && note.length < 5) throw new BadRequestException('Write what you checked (e.g. website, address, phone call) before verifying.');
+    if (decision === 'remove' && note.length < 5) throw new BadRequestException('Write why this supplier is removed (at least 5 characters).');
+    const cur = (await this.db.query(`SELECT status FROM supplier_accounts WHERE id=$1`, [id])).rows[0];
+    if (!cur) throw new NotFoundException();
+    if (cur.status === 'removed') throw new BadRequestException('This supplier was removed. Removing is final; they would need to register again.');
+    if (decision === 'resume' && cur.status !== 'suspended') throw new BadRequestException('Only a paused (suspended) supplier can be resumed.');
+    const s = (await this.db.query(`UPDATE supplier_accounts SET status=$2, status_note=coalesce($3, CASE WHEN $5 THEN status_note END), decided_by=$4, decided_at=now(), updated_at=now(),
+        public_page = CASE WHEN $2='removed' THEN false ELSE public_page END, rfq_alerts = CASE WHEN $2='removed' THEN false ELSE rfq_alerts END,
+        shop_listing = CASE WHEN $2='removed' THEN 'off' ELSE shop_listing END
+      WHERE id=$1 RETURNING id, company, user_id, prospect_id`, [id, status, note || null, req.user.id, decision === 'resume'])).rows[0];
     if (!s) throw new NotFoundException();
+    if (decision === 'remove') await this.db.query(`UPDATE rfq_quotes SET status='withdrawn' WHERE supplier_id=$1 AND status='submitted'`, [id]);
     await this.db.query(`UPDATE owner_actions SET status='done', resolved_at=now() WHERE dedupe_key=$1 AND status IN ('open','in_progress')`, [`supplier-verify-${id}`]);
     await audit(this.db, req.user.id, `supplier_${decision}`, 'supplier_account', id, { note }, req.ip);
     if (status !== 'verified') await syncSupplierShop(this.db, id); // a rejected or suspended supplier's items leave the shop
     const email = (await this.db.query(`SELECT email FROM users WHERE id=$1`, [s.user_id])).rows[0]?.email;
-    if (email && smtpConfig(process.env) && status !== 'suspended') {
+    if (email && smtpConfig(process.env) && (decision === 'verify' || decision === 'reject')) {
       await sendMail(this.db, process.env, { kind: 'supplier_notice', to: email, relatedId: id,
         subject: status === 'verified' ? `${brand()}: your supplier account is verified` : `${brand()}: about your supplier application`,
         text: status === 'verified'
@@ -653,18 +989,37 @@ export class OutreachController {
       WHERE contact_email=$1 AND status IN ('prospect','contacted')`, [email]);
     return true;
   }
+  /**
+   * 23 Dec: opening the link no longer unsubscribes by itself. Company email scanners (Defender, Mimecast and others) open
+   * every link in a message, which removed real prospects without anyone asking. The page now asks the person to press a
+   * button (a POST). Mail apps' one-click unsubscribe (List-Unsubscribe-Post, RFC 8058) is a POST too, so it still works at once.
+   */
   @Get('stop')
   async stopGet(@Query('e') e: string, @Query('t') t: string, @Res() res: Response) {
-    const ok = await this.stop(e, t);
-    res.status(ok ? 200 : 400).type('html').send(`<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><title>BuySense</title><body style="font-family:sans-serif;max-width:560px;margin:60px auto;padding:0 16px">
-      <h1>${ok ? 'You are unsubscribed' : 'This link is not valid'}</h1><p>${ok ? 'BuySense will not email this address about supplier partnerships again.' : 'Please reply "stop" to our email instead and we will remove you.'}</p></body>`);
+    const email = String(e ?? '').trim().toLowerCase();
+    const valid = email.includes('@') && email.length <= 254 && outreachStopValid(process.env, email, String(t ?? ''));
+    const action = `/api/outreach/stop?e=${encodeURIComponent(email)}&t=${encodeURIComponent(String(t ?? ''))}`;
+    res.status(valid ? 200 : 400).type('html').send(stopPage(valid
+      ? `<h1>Stop BuySense emails?</h1><p>Press the button to stop all BuySense business emails to ${escapeHtml(email)}.</p>
+        <form method="post" action="${escapeHtml(action)}"><button type="submit" style="font-size:16px;padding:10px 18px">Unsubscribe</button></form>`
+      : `<h1>This link is not valid</h1><p>Please reply "stop" to our email instead and we will remove you.</p>`));
   }
   @Post('stop') @HttpCode(200)
-  async stopPost(@Query('e') e: string, @Query('t') t: string) {
-    if (!(await this.stop(e, t))) throw new BadRequestException('Invalid link');
-    return { ok: true };
+  async stopPost(@Query('e') e: string, @Query('t') t: string, @Req() req: { headers: Record<string, string | undefined> }, @Res() res: Response) {
+    const ok = await this.stop(e, t);
+    if (String(req.headers.accept ?? '').includes('text/html')) {
+      res.status(ok ? 200 : 400).type('html').send(stopPage(ok
+        ? '<h1>You are unsubscribed</h1><p>BuySense will not email this address about business sourcing or partnerships again.</p>'
+        : '<h1>This link is not valid</h1><p>Please reply "stop" to our email instead and we will remove you.</p>'));
+      return;
+    }
+    if (!ok) { res.status(400).json({ message: 'Invalid link' }); return; }
+    res.status(200).json({ ok: true });
   }
 }
+
+const escapeHtml = (v: string) => v.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+const stopPage = (inner: string) => `<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BuySense</title><body style="font-family:sans-serif;max-width:560px;margin:60px auto;padding:0 16px">${inner}</body>`;
 
 const CATALOG_FILE_TYPES = { 'application/pdf': { ext: /\.pdf$/i, magic: (b: Buffer) => b.subarray(0, 5).toString('latin1') === '%PDF-', label: 'PDF' },
   'application/vnd.ms-excel': { ext: /\.xls$/i, magic: (b: Buffer) => b.subarray(0, 8).equals(Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])), label: 'Excel 97-2003 (.xls)' } } as const;
@@ -678,4 +1033,53 @@ export function checkCatalogFile(body: unknown, contentType: string, name: strin
   if (!clean || !t.ext.test(clean)) throw new BadRequestException(`The file name must end in ${type === 'application/pdf' ? '.pdf' : '.xls'}.`);
   if (!t.magic(body)) throw new BadRequestException(`That file is not a real ${t.label} file.`);
   return { name: clean, type, bytes: body };
+}
+
+const PARTNER_ROW = z.object({
+  country: z.string().trim().toUpperCase(), name: z.string().trim().min(2).max(160), website: z.string().trim().url().max(300),
+  email: z.string().trim().toLowerCase().email().max(200), sourceUrl: z.string().trim().url().max(500),
+  does: z.string().trim().max(120).optional(), needs: z.array(z.string().trim().min(3).max(80)).max(3).optional(),
+});
+const hostOf = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, '').toLowerCase(); } catch { return ''; } };
+/** One hand-found agent: checked against the country rules, and the email must have been read on the agent's own site. */
+export function partnerRow(raw: unknown): { error: string } | { country: string; name: string; website: string; host: string; email: string; sourceUrl: string; does?: string; needs: string[] } {
+  const p = PARTNER_ROW.safeParse(raw);
+  if (!p.success) return { error: `invalid ${p.error.issues[0]?.path.join('.') || 'row'}` };
+  const r = p.data; const host = hostOf(r.website);
+  if (!canEmailCountry(r.country)) return { error: `${r.country}: we don't email businesses there` };
+  if (!host || hostOf(r.sourceUrl) !== host) return { error: 'the email must come from a page on the agent\'s own website' };
+  if (excludedTrade(`${r.name} ${r.does ?? ''}`)) return { error: 'excluded trade' };
+  const needs = (r.needs ?? []).filter((n) => !excludedTrade(n) && !/[@\[\]|*]|https?:/i.test(n));
+  return { country: r.country, name: r.name, website: `https://${host}`, host, email: r.email, sourceUrl: r.sourceUrl, does: r.does, needs };
+}
+
+const HAND_BUYER_ROW = z.object({
+  country: z.string().trim().toUpperCase(), name: z.string().trim().min(2).max(160), website: z.string().trim().url().max(300),
+  email: z.string().trim().toLowerCase().email().max(200).optional(), segment: z.string().trim().min(2).max(80).optional(),
+  need: z.string().trim().min(3).max(120).optional(), quantity: z.string().trim().max(80).optional(),
+  level: z.enum(['asked', 'likely']).default('likely'), sourceUrl: z.string().trim().url().max(500).optional(),
+  seenOn: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), emailedOn: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  sheet: z.string().trim().max(40).optional(),
+});
+/**
+ * One buyer from the deal desk's lead sheet. "asked" = the buyer stated this need on a page we can show (sourceUrl, date seen);
+ * "likely" = our own reading (expansion news, the trade they are in), which is never worded to anyone as a request.
+ */
+export function handFoundBuyerRow(raw: unknown): { error: string } | { country: string; name: string; website: string; host: string; email: string | null; segment: string;
+    need: string | null; quantity: string | null; level: 'asked' | 'likely'; sourceUrl: string | null; seenOn: string | null; emailedOn: string | null; sheet: string } {
+  const p = HAND_BUYER_ROW.safeParse(raw);
+  if (!p.success) return { error: `invalid ${p.error.issues[0]?.path.join('.') || 'row'}` };
+  const r = p.data; const host = hostOf(r.website);
+  if (!isCountryCode(r.country) || r.country === 'PK') return { error: `${r.country}: not a country we work with` };
+  if (!host) return { error: 'invalid website' };
+  const plain = (x?: string) => (x && !/[<>@\[\]|*{}]|https?:|www\./i.test(x) ? x : undefined);
+  if ([r.need, r.quantity, r.segment].some((x) => x !== undefined && plain(x) === undefined)) return { error: 'links, addresses or markup in the need, quantity or trade' };
+  if (excludedTrade(`${r.name} ${r.segment ?? ''} ${r.need ?? ''}`)) return { error: 'excluded trade' };
+  if (r.level === 'asked' && (!r.need || !r.sourceUrl || !r.seenOn)) return { error: 'a stated need needs the item, the page it was posted on and the date seen' };
+  const today = new Date().toISOString().slice(0, 10);
+  if ((r.seenOn && r.seenOn > today) || (r.emailedOn && r.emailedOn > today)) return { error: 'date in the future' };
+  if (r.emailedOn && !r.email) return { error: 'emailed on a date but no address given' };
+  return { country: r.country, name: r.name, website: `https://${host}`, host, email: r.email ?? null, segment: (r.segment ?? 'hand-found buyers').toLowerCase(),
+    need: r.need ?? null, quantity: r.quantity ?? null, level: r.level, sourceUrl: r.sourceUrl ?? null, seenOn: r.seenOn ?? null, emailedOn: r.emailedOn ?? null,
+    sheet: `deal desk${r.sheet ? ` ${r.sheet}` : ''}` };
 }

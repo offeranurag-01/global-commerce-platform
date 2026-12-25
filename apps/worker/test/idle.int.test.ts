@@ -4,19 +4,20 @@ import pg from 'pg';
 import { migrate, seed } from '@gacp/db';
 import { processJob } from '../src/orchestrator.js';
 
-const mail = vi.hoisted(() => ({ messages: [] as any[], fetchArgs: [] as any[] }));
+const mail = vi.hoisted(() => ({ messages: [] as any[], fetchArgs: [] as any[], sources: {} as Record<string, string> }));
 vi.mock('imapflow', () => ({
   ImapFlow: class {
     constructor(public opts: any) {}
     async connect() { if (this.opts.auth.pass !== 'mailpass') throw new Error('auth failed'); }
     async getMailboxLock() { return { release() {} }; }
     async *fetch(range: unknown, query: unknown, o: unknown) { mail.fetchArgs.push([range, query, o]); for (const m of mail.messages) yield m; }
+    async fetchOne(uid: string) { return mail.sources[uid] ? { source: Buffer.from(mail.sources[uid]) } : null; }
     async logout() {}
   },
 }));
 
 const DB = process.env.TEST_DATABASE_URL!;
-const env: Record<string, string> = { DATABASE_URL: DB, AWIN_API_TOKEN: 'awtok', AFF_AWIN: '3186699', ADMITAD_CLIENT_ID: 'cid', ADMITAD_CLIENT_SECRET: 'sec', ADMITAD_WEBSITE_ID: '3035485', SMTP_USER: 'info@buysense.online', SMTP_PASSWORD: 'mailpass' };
+const env: Record<string, string> = { DATABASE_URL: DB, DISCOVERY_MARKET: 'US', AWIN_API_TOKEN: 'awtok', AFF_AWIN: '3186699', ADMITAD_CLIENT_ID: 'cid', ADMITAD_CLIENT_SECRET: 'sec', ADMITAD_WEBSITE_ID: '3035485', SMTP_USER: 'info@buysense.online', SMTP_PASSWORD: 'mailpass' };
 let db: pg.Pool;
 const run = (code: string, e = env) => processJob(db, e, { id: `t-${Date.now()}-${Math.random()}`, data: { agentCode: code, trigger: 'manual' }, attemptsMade: 0, opts: { attempts: 1 } } as never) as Promise<any>;
 
@@ -103,6 +104,18 @@ describe('idle agents started 15 Dec', () => {
     // second run continues after the last UID
     mail.messages = []; await run('A18');
     expect(mail.fetchArgs.at(-1)).toEqual(['13:*', { envelope: true, uid: true }, { uid: true }]);
+    // 22 Dec: a mailer-daemon report for one of our outreach recipients suppresses that address
+    await db.query(`INSERT INTO outreach_log (direction, subject, status, created_by, to_email) VALUES ('out','Hi','sent','A37','gone@deadco.example')`);
+    mail.messages = [{ uid: 20, envelope: { from: [{ address: 'MAILER-DAEMON@mx.hostinger.com' }], subject: 'Undelivered Mail Returned to Sender', messageId: '<d@mx>' } }];
+    mail.sources['20'] = 'Final-Recipient: rfc822; gone@deadco.example\r\nAction: failed\r\nStatus: 5.1.1\r\n';
+    const b = await run('A18'); expect(b.result ?? b).toMatchObject({ bounces: 1 });
+    expect((await db.query(`SELECT reason FROM outreach_suppressions WHERE email='gone@deadco.example'`)).rows[0]?.reason).toBe('bounce');
+    // 24 Dec: a report from a sender that isn't mailer-daemon/postmaster is read by its name or subject; a reply is not
+    await db.query(`INSERT INTO outreach_log (direction, subject, status, created_by, to_email) VALUES ('out','Hi','sent','A37','gone2@deadco2.example')`);
+    mail.messages = [{ uid: 21, envelope: { from: [{ address: 'noreply@relay.example', name: 'Mail Delivery Subsystem' }], subject: 'Delivery Status Notification (Failure)', messageId: '<d2@mx>' } }];
+    mail.sources['21'] = 'From: Mail Delivery Subsystem <noreply@relay.example>\r\n\r\nAddress not found. Your message wasn\'t delivered to gone2@deadco2.example because the domain deadco2.example couldn\'t be found.\r\n';
+    const b2 = await run('A18'); expect(b2.result ?? b2).toMatchObject({ bounces: 1 });
+    expect((await db.query(`SELECT reason FROM outreach_suppressions WHERE email='gone2@deadco2.example'`)).rows[0]?.reason).toBe('bounce');
     const { SMTP_PASSWORD, ...noMail } = env;
     const s = await run('A18', noMail);
     expect(JSON.stringify(s)).toMatch(/SMTP_PASSWORD/);

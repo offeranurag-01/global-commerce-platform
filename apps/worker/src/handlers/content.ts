@@ -1,6 +1,7 @@
 import { listingMeta, verifyArticle, categoriseEnquiry, replyDraft } from '@gacp/core';
 import { smtpConfig } from '@gacp/db';
 import { computeSignals, saveSignals } from './signals.js';
+import { demandTopics } from './demand-topics.js';
 import type { AgentHandler } from '../context.js';
 
 const BATCH = 1000;
@@ -35,13 +36,14 @@ export const contentVerification: AgentHandler = async (ctx) => {
   const out = { approved: 0, rejected: 0, publishedRechecked: 0, publishedWithIssues: 0 };
   for (const a of articles) {
     const v = verifyArticle({ title: a.title, body: a.body_md, productIds: a.product_ids, liveProductIds: live, hasAffiliateOffers: a.has_aff });
+    // Merged into what is stored, never replacing it: A25 keeps the guide's category there and must not write it twice.
     const verification = { checkedAt: ctx.now.toISOString(), agent: 'A26', ...v };
     if (a.status === 'verifying') {
-      await ctx.db.query(`UPDATE articles SET status=$2, verification=$3, updated_at=now() WHERE id=$1`, [a.id, v.ok ? 'approved' : 'rejected', JSON.stringify(verification)]);
+      await ctx.db.query(`UPDATE articles SET status=$2, verification=coalesce(verification,'{}'::jsonb) || $3::jsonb, updated_at=now() WHERE id=$1`, [a.id, v.ok ? 'approved' : 'rejected', JSON.stringify(verification)]);
       v.ok ? out.approved++ : out.rejected++;
     } else {
       out.publishedRechecked++;
-      await ctx.db.query(`UPDATE articles SET verification=$2, updated_at=now() WHERE id=$1`, [a.id, JSON.stringify(verification)]);
+      await ctx.db.query(`UPDATE articles SET verification=coalesce(verification,'{}'::jsonb) || $2::jsonb, updated_at=now() WHERE id=$1`, [a.id, JSON.stringify(verification)]);
       if (!v.ok) { out.publishedWithIssues++; await ctx.log('warn', 'published article now fails verification', { article: a.id, issues: v.issues }); }
     }
   }
@@ -135,6 +137,11 @@ export const internationalSeo: AgentHandler = async (ctx) => {
 export const cmo: AgentHandler = async (ctx) => {
   const states = Object.fromEntries((await ctx.db.query(`SELECT code, persistent_state s FROM agent_definitions WHERE code IN ('A07','A29','A50','A51','A22')`)).rows.map((r) => [r.code, r.s]));
   const priorities: string[] = [];
+  // 24 Dec (agents as one team): business demand first, from the shared demand topics A20 and A37 search.
+  const topics = await demandTopics(ctx.db, 6, 'business');
+  if (topics.length) priorities.push(`Business demand the buyer and supplier search works from: ${topics.join(', ')}. Business posts and guides should answer these, linking to /rfq/new.`);
+  const rfq = states.A51?.rfqForm28d as { views?: number; starts?: number; posted?: number } | undefined;
+  if (rfq) priorities.push(`Quote form, 28 days: ${rfq.views ?? 0} views, ${rfq.starts ?? 0} started, ${rfq.posted ?? 0} posted.`);
   const unmet = (states.A07?.unmetDemand ?? []) as { query: string; n: number }[];
   if (unmet.length) priorities.push(`Source products for searches with no results: ${unmet.slice(0, 5).map((u) => `"${u.query}" (${u.n})`).join(', ')}.`);
   const demand = (states.A29?.demandWithoutOffers ?? []) as { country: string }[];

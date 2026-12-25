@@ -9,8 +9,10 @@ import { fileURLToPath } from 'node:url';
 import next from 'next';
 import { createPool, migrate, seed } from '@gacp/db';
 import { buildServer } from './app.mjs';
+import { alignedEvery } from './aligned.mjs';
+let pageViews = null; // set once the app is built; flushed at shutdown
 import { bootstrapAdmin } from './bootstrap-admin.mjs';
-import { refreshStatesFromEnv, runTick } from '@gacp/worker';
+import { refreshStatesFromEnv, runTick, tickNeeded } from '@gacp/worker';
 
 const env = process.env;
 const port = Number(env.PORT ?? 3000);
@@ -81,7 +83,8 @@ async function boot() {
   const webDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../web');
   const web = next({ dev: false, dir: webDir });
   await web.prepare();
-  const { app } = await buildServer({ db, env, nextHandler: web.getRequestHandler() });
+  const built = await buildServer({ db, env, nextHandler: web.getRequestHandler() });
+  const { app } = built; pageViews = built.pageViews;
   handler = app; phase = 'ready'; bootError = null;
   console.log(`[server] BuySense ready on ${port}`);
 }
@@ -96,26 +99,37 @@ for (let attempt = 1; !handler; attempt++) {
 // Self-tick (15 Dec 2026, "agents work 24x7"): the external cron stopped calling /internal/tick for hours, so the process
 // also runs due agents itself every SELF_TICK_MINUTES (default 5). The tick lease makes this safe alongside the cron.
 // SELF_TICK=false turns it off.
+// 23 Dec: a tick with nothing due no longer touches the database (tickNeeded), so the Neon database can sleep between
+// agent windows instead of staying awake all day on the free plan's 100 compute hours. Admin "run now" and schedule edits
+// set globalThis.__gacpTickRequested so they still start within one self-tick. SELF_TICK_ALWAYS_DB=true restores the old way.
 let selfTickBusy = false;
+let lastTick = null;
 const selfTickMs = Math.max(1, Number(env.SELF_TICK_MINUTES ?? 5)) * 60_000;
-const selfTimer = env.SELF_TICK === 'false' ? null : setInterval(async () => {
+// 24 Dec: the self-tick runs on the clock grid (20 s after each 5-minute mark), so the quarter-hour agents all start in the
+// same minute instead of up to 5 minutes late and spread out, and the database gets idle gaps to sleep in.
+const selfTimer = env.SELF_TICK === 'false' ? null : alignedEvery(selfTickMs, 20_000, async () => {
   if (selfTickBusy) return;
+  const now = new Date();
+  const requested = globalThis.__gacpTickRequested === true;
+  if (env.SELF_TICK_ALWAYS_DB !== 'true' && !tickNeeded(lastTick, now, { requested, dbUsedAt: globalThis.__gacpDbUsedAt })) return;
   selfTickBusy = true;
+  globalThis.__gacpTickRequested = false;
   try {
-    const r = await runTick(db, env, { budgetMs: Number(env.TICK_BUDGET_MS ?? 90_000) });
+    const r = await runTick(db, env, { budgetMs: Number(env.TICK_BUDGET_MS ?? 90_000), now });
+    if (r.schedules) lastTick = { at: now.getTime(), doneAt: Date.now(), schedules: r.schedules, retryPending: r.retryPending, deferred: r.deferred.length };
     if (r.ran.length || r.skipped) console.log(`[self-tick] ran ${r.ran.length}, failed ${r.ran.filter((x) => !x.ok).length}, deferred ${r.deferred.length}${r.skipped ? `, skipped: ${r.skipped}` : ''}`);
   } catch (e) { console.error('[self-tick]', scrub(e instanceof Error ? e.message : e)); }
   finally { selfTickBusy = false; }
-}, selfTickMs);
-selfTimer?.unref?.();
+});
 // Keep-awake (owner 16 Dec, agents 24x7): shared hosting puts an app to sleep when no request comes in, and a sleeping app
 // runs no agents. Every KEEPALIVE_MINUTES (default 4) the app requests its own public health URL, which arrives through the
 // host's front door like a visitor and keeps it awake. KEEPALIVE=false turns it off. Not counted as a visit (/api is skipped).
-const keepAliveUrl = `${(env.SITE_URL ?? '').replace(/\/$/, '')}/api/health`;
+// 23 Dec: /api/ping answers without the database (/api/health runs SELECT 1, which kept Neon awake every 4 minutes).
+const keepAliveUrl = `${(env.SITE_URL ?? '').replace(/\/$/, '')}/api/ping`;
 const keepTimer = env.KEEPALIVE === 'false' || !/^https:\/\//.test(keepAliveUrl) ? null : setInterval(() => {
   fetch(keepAliveUrl, { headers: { 'user-agent': 'BuySense-keepalive' }, signal: AbortSignal.timeout(20_000) }).catch(() => undefined);
 }, Math.max(1, Number(env.KEEPALIVE_MINUTES ?? 4)) * 60_000);
 keepTimer?.unref?.();
-const shutdown = () => { if (selfTimer) clearInterval(selfTimer); if (keepTimer) clearInterval(keepTimer); internal.close(); server.close(async () => { await db.end(); process.exit(0); }); };
+const shutdown = () => { selfTimer?.stop(); pageViews?.stop(); if (keepTimer) clearInterval(keepTimer); internal.close(); server.close(async () => { await pageViews?.flush().catch(() => undefined); await db.end(); process.exit(0); }); };
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);

@@ -20,6 +20,8 @@ import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import { ipHash, recordSecurityEvent, sendMail, smtpConfig } from '@gacp/db';
 import { InjectPool } from './db.js';
 import { audit } from './auth.js';
+import { AFFILIATE_TERMS } from '@gacp/core';
+import { joinAffiliate, plainName, sendWelcome } from './affiliate-accounts.js';
 import { decrypt, encrypt, hashPassword, newToken, sha256, verifyPassword } from './security.js';
 
 export const BUYER_COOKIE = 'bsid';
@@ -69,6 +71,10 @@ export async function loadBuyer(db: pg.Pool, req: Request): Promise<BuyerUser | 
   return row ? { id: row.id, email: row.email, sessionId: row.sid } : null;
 }
 
+/** What someone registers as (owner 21 Dec 2026), and where they go right after sign-up. */
+export const REGISTERING_AS = ['customer', 'business', 'supplier', 'consultant', 'affiliate'] as const;
+const NEXT_STEP: Record<string, string | null> = { customer: null, business: '/rfq/new', supplier: '/supplier', consultant: '/partners/consultants', affiliate: '/affiliates/me' };
+
 @Controller('account')
 export class AccountController {
   constructor(@InjectPool() private db: pg.Pool) {}
@@ -92,8 +98,13 @@ export class AccountController {
     await this.db.query(`UPDATE email_otps SET code_hash=$2, attempts=0, last_sent_at=now(), expires_at=now() + make_interval(mins => $3) WHERE id=$1`, [id, codeHash(id, code), CODE_MINUTES]);
     const what = purpose === 'signup' ? 'finish creating your account' : purpose === 'login' ? 'sign in' : 'reset your password';
     const sent = await sendMail(this.db, process.env, { kind: 'account_code', to: email, relatedId: id,
-      subject: `${code} is your ${brand()} code`,
-      text: [`Your ${brand()} code is: ${code}`, '', `Enter it on the website to ${what}. It expires in ${CODE_MINUTES} minutes.`, '',
+      subject: purpose === 'reset' ? `Reset your ${brand()} password` : `${code} is your ${brand()} code`,
+      // Owner 21 Dec: a password reset email carries a link that opens our own set-new-password page. The code
+      // rides in the URL fragment, which browsers never send to a server or in a Referer header.
+      text: [...(purpose === 'reset'
+        ? [`Someone asked to reset the password for your ${brand()} account.`, '', `[[Set a new password|${site()}/account/reset#c=${id}&k=${code}]]`, '',
+           `The link opens ${site().replace(/^https?:\/\//, '')} and works for ${CODE_MINUTES} minutes. You can also type this code on the reset page: **${code}**`, '']
+        : [`Your ${brand()} code is: ${code}`, '', `Enter it on the website to ${what}. It expires in ${CODE_MINUTES} minutes.`, '']),
         `Never share this code. ${brand()} will never ask for it by phone, chat or email.`,
         `If you did not ask for it, someone may have typed your email by mistake; you can ignore this email.`, '', brand()].join('\n') });
     if (sent.status !== 'sent') throw new ServiceUnavailableException('We could not send the email code. Please try again in a few minutes.');
@@ -147,9 +158,12 @@ export class AccountController {
   @Post('signup') @HttpCode(200) @Throttle(AUTH_LIMIT)
   async signup(@Body() body: unknown, @Req() req: Request) {
     const p = z.object({ name: Name, email: Email, password: Password, country: Country, phone: Phone,
-      marketing: z.boolean().optional(), website: z.string().max(0).optional() }).safeParse(body);
+      marketing: z.boolean().optional(), website: z.string().max(0).optional(),
+      registeringAs: z.enum(REGISTERING_AS).optional(),
+      affiliateChannel: z.string().trim().max(300).optional(), acceptAffiliateTerms: z.boolean().optional(), affiliateTermsVersion: z.string().max(40).optional() }).safeParse(body); // owner 21 Dec: "registering as" dropdown
     if (!p.success) bad(p.error);
     const d = p.data;
+    if (d.registeringAs === 'affiliate' && !(d.acceptAffiliateTerms && d.affiliateTermsVersion === AFFILIATE_TERMS.version)) throw new BadRequestException('Please accept the affiliate terms.');
     if (!(await this.db.query(`SELECT 1 FROM countries WHERE code=$1`, [d.country])).rowCount) throw new BadRequestException('Please choose your country.');
     const existing = (await this.db.query(`SELECT id, is_admin FROM users WHERE lower(email)=$1 AND deleted_at IS NULL`, [d.email])).rows[0];
     if (existing) {
@@ -158,12 +172,12 @@ export class AccountController {
       if (!existing.is_admin) await sendMail(this.db, process.env, { kind: 'account_notice', to: d.email, relatedId: id,
         subject: `You already have a ${brand()} account`,
         text: [`Someone (hopefully you) tried to create a ${brand()} account with this email, but you already have one.`, '',
-          `Sign in: ${site()}/account/login`, `Forgot your password? ${site()}/account/forgot`, '', `If this was not you, you can ignore this email.`, '', brand()].join('\n') });
+          `Sign in: ${site()}/account/login`, `Forgot your password? ${site()}/account/forgot`, ...(d.registeringAs === 'affiliate' ? [`To join as an affiliate, sign in first and then open ${site()}/affiliates/me`] : []), '', `If this was not you, you can ignore this email.`, '', brand()].join('\n') });
       return { challengeId: id, resendAfterSeconds: RESEND_SECONDS };
     }
     const passwordHash = await hashPassword(d.password, MIN_PASSWORD);
     const id = await this.sendCode('signup', d.email, { send: true, ip: req.ip,
-      payload: { name: d.name, passwordHash, country: d.country, phone: d.phone || null, marketing: !!d.marketing } });
+      payload: { name: d.name, passwordHash, country: d.country, phone: d.phone || null, marketing: !!d.marketing, registeringAs: d.registeringAs ?? 'customer', affiliateChannel: d.affiliateChannel || null } });
     return { challengeId: id, resendAfterSeconds: RESEND_SECONDS };
   }
 
@@ -171,12 +185,13 @@ export class AccountController {
   async signupVerify(@Body() body: unknown, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const c = await this.checkCode(body, 'signup');
     if (!c.payload) throw new BadRequestException('That code is not right.');
-    const d = c.payload as { name: string; passwordHash: string; country: string; phone: string | null; marketing: boolean };
+    const d = c.payload as { name: string; passwordHash: string; country: string; phone: string | null; marketing: boolean; registeringAs?: string; affiliateChannel?: string | null };
     const currency = (await this.db.query(`SELECT currency_code FROM countries WHERE code=$1`, [d.country])).rows[0]?.currency_code ?? null;
     let userId: string;
     try {
-      userId = (await this.db.query(`INSERT INTO users (email, password_hash, display_name, country_code, currency_code, phone, email_verified_at, is_admin)
-        VALUES ($1,$2,$3,$4,$5,$6, now(), false) RETURNING id`, [c.email, d.passwordHash, d.name, d.country, currency, d.phone])).rows[0].id;
+      userId = (await this.db.query(`INSERT INTO users (email, password_hash, display_name, country_code, currency_code, phone, email_verified_at, is_admin, registered_as)
+        VALUES ($1,$2,$3,$4,$5,$6, now(), false, $7) RETURNING id`, [c.email, d.passwordHash, d.name, d.country, currency, d.phone,
+        (REGISTERING_AS as readonly string[]).includes(d.registeringAs ?? '') ? d.registeringAs : 'customer'])).rows[0].id;
     } catch (e) {
       if ((e as { code?: string }).code === '23505') throw new BadRequestException('An account with this email already exists. Please sign in.');
       throw e;
@@ -186,8 +201,11 @@ export class AccountController {
     if (d.marketing) await this.db.query(`INSERT INTO marketing_consent (email, user_id, channel, status, source, ip) VALUES ($1,$2,'email','opted_in','account_signup',$3)
       ON CONFLICT (email, channel) DO UPDATE SET status='opted_in', user_id=EXCLUDED.user_id, source=EXCLUDED.source, changed_at=now()`, [c.email, userId, req.ip ?? null]);
     await audit(this.db, userId, 'buyer_signup', 'user', userId, undefined, req.ip);
+    // The email is proved by the code, so an affiliate who joined earlier with the form keeps their code and results.
+    if (d.registeringAs === 'affiliate') await joinAffiliate(this.db, { name: plainName(d.name), email: c.email, country: d.country, channel: d.affiliateChannel })
+      .then((j) => (j?.created ? sendWelcome(this.db, j.row) : null)).catch((e) => console.error('[affiliate join at sign-up]', (e as Error).message)); // the panel offers to join again
     await this.startSession(userId, req, res);
-    return { ok: true };
+    return { ok: true, next: NEXT_STEP[d.registeringAs ?? 'customer'] ?? null };
   }
 
   // ───────────── login (password + email code) ─────────────
@@ -216,12 +234,12 @@ export class AccountController {
   @Post('login/verify') @HttpCode(200) @Throttle(AUTH_LIMIT)
   async loginVerify(@Body() body: unknown, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const c = await this.checkCode(body, 'login');
-    const u = (await this.db.query(`SELECT id FROM users WHERE id=$1 AND deleted_at IS NULL AND NOT is_admin`, [c.userId])).rows[0];
+    const u = (await this.db.query(`SELECT id, registered_as FROM users WHERE id=$1 AND deleted_at IS NULL AND NOT is_admin`, [c.userId])).rows[0];
     if (!u) throw new BadRequestException('Please start again.');
     await this.db.query(`UPDATE users SET email_verified_at=coalesce(email_verified_at, now()) WHERE id=$1`, [u.id]);
     await audit(this.db, u.id, 'buyer_login', 'user', u.id, undefined, req.ip);
     await this.startSession(u.id, req, res);
-    return { ok: true };
+    return { ok: true, next: u.registered_as === 'affiliate' ? NEXT_STEP.affiliate : null };
   }
 
   // ───────────── forgot password ─────────────
@@ -261,11 +279,11 @@ export class AccountController {
   @Get('me')
   async profile(@Req() req: Request) {
     const u = await this.me(req);
-    const r = (await this.db.query(`SELECT u.email, u.display_name, u.phone, u.country_code, u.currency_code, u.created_at,
+    const r = (await this.db.query(`SELECT u.email, u.display_name, u.phone, u.country_code, u.currency_code, u.created_at, u.registered_as,
         (SELECT status FROM marketing_consent m WHERE m.email=u.email AND m.channel='email') marketing
       FROM users u WHERE u.id=$1`, [u.id])).rows[0];
     return { email: r.email, name: r.display_name, phone: r.phone, country: r.country_code?.trim() ?? null, currency: r.currency_code?.trim() ?? null,
-      memberSince: r.created_at, marketing: r.marketing === 'opted_in' };
+      memberSince: r.created_at, marketing: r.marketing === 'opted_in', registeredAs: r.registered_as ?? 'customer' };
   }
 
   @Patch('profile') @Throttle(AUTH_LIMIT)

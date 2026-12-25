@@ -1,8 +1,10 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { cleanTitle } from '@gacp/core';
-import { storedReferral } from './ReferralCapture';
+import { storedAffiliate, storedReferral } from './ReferralCapture';
 import { Icon } from '@/components/ui/Icon';
+import { countStep } from '@/components/product/BuyNowButton';
+import { importNotice } from '@/lib/import-notice';
 
 interface Quote {
   title: string; slug: string; image: string | null; variant: string | null; model: string; currency: string;
@@ -12,7 +14,8 @@ interface Quote {
 const money = (n: number, c: string) => new Intl.NumberFormat('en-US', { style: 'currency', currency: c }).format(n);
 
 /** Order summary: every figure comes from the server (GET /api/checkout/quote), the same rules the order uses. Sticky on desktop. */
-function OrderSummary({ q, delivery }: { q: Quote; delivery?: string }) {
+function OrderSummary({ q, delivery, country }: { q: Quote; delivery?: string; country?: string }) {
+  const duties = q.model === 'digital' ? null : importNotice(country);
   return (
     <section aria-label="Order summary" className="rounded-2xl border border-line bg-white p-5 shadow-card lg:sticky lg:top-6 md:p-6">
       <h2 className="text-lg">Order summary</h2>
@@ -31,6 +34,7 @@ function OrderSummary({ q, delivery }: { q: Quote; delivery?: string }) {
         <div className="flex items-baseline justify-between border-t border-line pt-3"><dt className="font-semibold text-ink-900">Total to pay</dt><dd className="font-display text-2xl font-extrabold text-ink-900">{q.total == null ? '—' : money(q.total, q.currency)}</dd></div>
       </dl>
       {(q.deliveryInfo || delivery) && <p className="mt-4 flex gap-2 rounded-lg bg-mist p-3 text-sm text-ink-700"><Icon name="truck" size={18} className="text-teal-700" /><span><strong>Expected delivery:</strong> {q.deliveryInfo ?? delivery}. Tracking is emailed when it ships.</span></p>}
+      {duties && <p className="mt-3 rounded-lg border border-line bg-white p-3 text-sm text-ink-700" role="note"><strong>Import taxes:</strong> {duties}</p>}
       <p className="mt-3 text-xs text-ink-500">No extra tax is added at checkout. Voucher or referral discounts are taken off on the PayPal page before you pay.</p>
       {!q.available && <ul className="mt-3 text-sm text-danger">{q.reasons.map((r) => <li key={r}>{r}</li>)}</ul>}
       <ul className="mt-4 space-y-1.5 border-t border-line pt-4 text-xs text-ink-600">
@@ -58,6 +62,9 @@ export function CheckoutForm({ offerId, ownerTest = false, delivery, initialQty 
 
   useEffect(() => { const m = document.cookie.match(/(?:^|; )market=([A-Z]{2})/); if (m) setCountry(m[1]!); }, []);
   useEffect(() => { fetch(`/api/checkout/availability/${country}`).then((r) => r.json()).then(setAvail).catch(() => setAvail(null)); }, [country]);
+  // Cookie-free funnel count (23 Dec): one checkout open, or blocked for this country, per page load.
+  const counted = useRef(false);
+  useEffect(() => { if (!avail || counted.current || ownerTest) return; counted.current = true; countStep(avail.available ? 'checkout_open' : 'checkout_blocked', country); }, [avail, country, ownerTest]);
 
   useEffect(() => {
     const ctl = new AbortController();
@@ -66,15 +73,16 @@ export function CheckoutForm({ offerId, ownerTest = false, delivery, initialQty 
   }, [offerId, country, qty]);
 
   if (!avail) return <p className="text-ink-600" role="status">Checking checkout availability…</p>;
-  const summary = quote ? <OrderSummary q={quote} delivery={delivery} /> : <p className="text-sm text-ink-600" role="status">Loading order summary…</p>;
+  const summary = quote ? <OrderSummary q={quote} delivery={delivery} country={country} /> : <p className="text-sm text-ink-600" role="status">Loading order summary…</p>;
   const sandboxOnly = ownerTest && avail.mode === 'sandbox' && avail.reasons.every((r) => r.includes('sandbox'));
   if (!avail.available && !sandboxOnly)
     return (
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_400px]"><div className="card space-y-2 self-start">
         <h2 className="text-lg">Direct checkout isn’t open for {country} yet</h2>
         <ul className="list-disc pl-5 text-sm text-ink-600">{avail.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
-        <p className="text-sm text-ink-600">You can still compare sellers on the product page and set a price alert.</p>
-      </div><div>{quote && <OrderSummary q={quote} delivery={delivery} />}</div></div>
+        <p className="text-sm text-ink-600">You can still compare sellers on the product page and set a price alert, or ask us to find a seller who delivers to {country}.</p>
+        <a href="/assistant#find-it" className="btn-primary inline-flex">Find it for me in {country}</a>
+      </div><div>{quote && <OrderSummary q={quote} delivery={delivery} country={country} />}</div></div>
     );
 
   return (
@@ -85,7 +93,7 @@ export function CheckoutForm({ offerId, ownerTest = false, delivery, initialQty 
       const f = new FormData(e.currentTarget);
       const res = await fetch('/api/checkout/orders', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
         email: f.get('email'), country, idempotencyKey: idem, ...(sandboxOnly || (ownerTest && avail.mode === 'sandbox') ? { testMode: true } : {}),
-        referralCode: referral ?? undefined, voucherCode: String(f.get('voucher') ?? '').trim() || undefined,
+        referralCode: referral ?? undefined, voucherCode: String(f.get('voucher') ?? '').trim() || undefined, affiliateCode: storedAffiliate() ?? undefined,
         items: [{ offerId, quantity: qty }],
         shippingAddress: { name: f.get('name'), line1: f.get('line1'), line2: f.get('line2') || undefined, city: f.get('city'), region: f.get('region') || undefined, postalCode: f.get('postalCode'), country },
       }) });

@@ -1,16 +1,17 @@
 /** Small fetch helpers for the supplier portal and buyer RFQ pages (same-origin cookies, readable errors). */
+import { formFetch, formErrorMessage } from '@/lib/form-errors';
+
 export class ApiError extends Error { constructor(message: string, public status: number) { super(message); } }
 
 export async function api<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
-  const res = await fetch(`/api/${path}`, {
+  const res = await formFetch(`/api/${path}`, {
     method: init?.method ?? (init?.body !== undefined ? 'POST' : 'GET'), credentials: 'same-origin', cache: 'no-store',
     headers: init?.body !== undefined ? { 'content-type': 'application/json' } : undefined,
     body: init?.body !== undefined ? JSON.stringify(init.body) : undefined,
   });
   const data = await res.json().catch(() => null);
   if (!res.ok) {
-    const m = data?.message;
-    throw new ApiError(typeof m === 'string' ? m : Array.isArray(m) ? m.join(' ') : res.status === 429 ? 'Too many tries. Please wait a minute.' : 'Something went wrong. Please try again.', res.status);
+    throw new ApiError(formErrorMessage(res.status, data), res.status);
   }
   return data as T;
 }

@@ -3,6 +3,8 @@
  * Nothing here invents facts: text is assembled only from stored product data and policy text.
  */
 
+import { dropResellerNotes } from './listing-text.js';
+
 export interface ListingInput { title: string; brand: string | null; category: string | null; description: string | null; specs: { key: string; value: string; unit: string | null }[] }
 
 const clip = (s: string, n: number) => (s.length <= n ? s : `${s.slice(0, n - 1).replace(/\s+\S*$/, '')}…`);
@@ -12,7 +14,8 @@ export function listingMeta(p: ListingInput, brandName = 'BuySense'): { title: s
   if (!p.description) missing.push('description');
   if (!p.specs.length) missing.push('specifications');
   if (!p.category) missing.push('category');
-  const titleCore = p.brand && !p.title.toLowerCase().includes(p.brand.toLowerCase()) ? `${p.brand} ${p.title}` : p.title;
+  const name = dropResellerNotes(p.title); // 25 Dec: "Banned From Amazon" and the like are notes to resellers, never page text
+  const titleCore = p.brand && !name.toLowerCase().includes(p.brand.toLowerCase()) ? `${p.brand} ${name}` : name;
   const title = clip(`${titleCore} | ${brandName}`.length <= 60 ? `${titleCore} | ${brandName}` : titleCore, 60);
   const firstSentence = p.description?.split(/(?<=[.!?])\s/)[0]?.trim();
   const specText = p.specs.slice(0, 3).map((s) => `${s.key}: ${s.value}${s.unit ? ` ${s.unit}` : ''}`).join(', ');

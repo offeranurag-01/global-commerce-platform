@@ -1,11 +1,13 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { cleanTitle, cleanDescription, listingSummary, buyTiming, deliveredTotal, sortByDeliveredTotal } from '@gacp/core';
+import { cleanTitle, cleanDescription, dropResellerNotes, listingSummary, buyTiming, deliveredTotal, sortByDeliveredTotal } from '@gacp/core';
 import { api, money, ago, SITE_URL, type SearchResult } from '@/lib/api';
 import { ProductGrid } from '@/components/ProductGrid';
 import { PriceAlertForm } from '@/components/PriceAlertForm';
 import { Gallery } from '@/components/product/Gallery';
 import { Icon } from '@/components/ui/Icon';
+import { importNotice } from '@/lib/import-notice';
+import { BuyNowButton } from '@/components/product/BuyNowButton';
 import { breadcrumbLd, ldJson } from '@/lib/seo';
 
 interface Offer { id: string; model: string; price: number; currency_code: string; availability: string; delivery_info: string | null; shipping_price: number | null; country_code: string; price_observed_at: string; merchant: string | null; merchant_rating: number | null; action: { type: 'redirect'; url: string } | { type: 'add_to_cart'; offerId: string } | { type: 'unavailable'; reason: string } }
@@ -21,9 +23,11 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const d = await load(slug);
   if (!d) return {};
   const title = cleanTitle(d.product.title);
-  const description = d.seo?.description ?? (listingSummary(d.product.description) || undefined);
+  // Stored search titles were built from the supplier's raw title, so its notes to resellers are dropped here too.
+  const seoTitle = d.seo?.title ? dropResellerNotes(d.seo.title) : null;
+  const description = (d.seo?.description ? dropResellerNotes(d.seo.description) : null) ?? (listingSummary(d.product.description) || undefined);
   const image = d.images[0]?.url;
-  return { title: d.seo?.title ? { absolute: d.seo.title } : title, description, alternates: { canonical: `/p/${d.product.slug}` }, robots: { index: d.product.indexable, follow: true },
+  return { title: seoTitle ? { absolute: seoTitle } : title, description, alternates: { canonical: `/p/${d.product.slug}` }, robots: { index: d.product.indexable, follow: true },
     openGraph: { type: 'website', title, description, url: `/p/${d.product.slug}`, ...(image ? { images: [{ url: image, alt: d.images[0]?.alt_text ?? title }] } : {}) } };
 }
 
@@ -108,14 +112,14 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
               <dl className="mt-5 space-y-3 border-t border-line pt-5 text-sm">
                 <div className="flex gap-3"><dt className="sr-only">Seller</dt><Icon name="store" className="text-ink-400" /><dd>{PARTNER(best) ? <>Sold by <strong>{best.merchant ?? 'partner store'}</strong> on their own site</> : <>Sold by <strong>BuySense</strong>, shipped by our supplier{best.merchant ? ` (${best.merchant})` : ''}</>}{best.merchant_rating ? ` · rated ${best.merchant_rating}/5` : ''}</dd></div>
                 <div className="flex gap-3"><dt className="sr-only">Shipping</dt><Icon name="truck" className="text-ink-400" /><dd>{shippingText(best)}</dd></div>
+                {!PARTNER(best) && importNotice(best.country_code) && <div className="flex gap-3"><dt className="sr-only">Import taxes</dt><Icon name="info" className="text-ink-400" /><dd>{importNotice(best.country_code)}</dd></div>}
                 <div className="flex gap-3"><dt className="sr-only">Estimated delivery</dt><Icon name="clock" className="text-ink-400" /><dd>Delivery: {deliveryText(best)}</dd></div>
                 <div className="flex gap-3"><dt className="sr-only">Returns</dt><Icon name="returns" className="text-ink-400" /><dd>{PARTNER(best) ? <>Returns and warranty handled by {best.merchant ?? 'the store'}</> : <>Returns accepted · <Link href="/legal/returns" className="link">Return policy</Link> · <Link href="/legal/shipping" className="link">Shipping policy</Link></>}</dd></div>
               </dl>
               {best.action.type === 'redirect'
                 ? <a href={best.action.url} rel="sponsored nofollow noopener" target="_blank" className="btn-primary btn-lg mt-6 w-full">Buy from {best.merchant ?? 'seller'}<Icon name="external" size={18} /></a>
-                : best.action.type === 'add_to_cart' ? <a href={`/checkout?offer=${best.action.offerId}`} className="btn-primary btn-lg mt-6 w-full">Buy now</a>
+                : best.action.type === 'add_to_cart' ? <BuyNowButton offerId={best.action.offerId} shipsTo={best.country_code} otherStores={hasAffiliate} />
                 : <p className="mt-6 rounded-xl bg-mist p-3 text-center text-sm text-ink-600">{best.action.reason}. Set a price alert below to hear when it does.</p>}
-              {best.action.type === 'add_to_cart' && <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-ink-500"><Icon name="lock" size={14} />Secure checkout with PayPal. Total shown before you pay.</p>}
               {hasAffiliate && <p className="mt-3 text-xs text-ink-500">Partner links: the seller handles payment, delivery, returns and warranty. We may earn a commission at no extra cost to you. Prices can change after the time shown.</p>}
             </>) : <p className="text-sm text-ink-600">No current offers in your country. Set a price alert below and we will email you when one appears.</p>}
           </div>

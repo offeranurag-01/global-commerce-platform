@@ -14,15 +14,19 @@ async function call(path: string, init?: RequestInit): Promise<{ ok: boolean; st
 
 export function Procurement() {
   const [quotes, setQuotes] = useState<Json[]>([]); const [prospects, setProspects] = useState<Json[]>([]); const [exps, setExps] = useState<Json[]>([]);
-  const [demand, setDemand] = useState<Json>(null); const [suppliers, setSuppliers] = useState<Json[]>([]); const [apiUse, setApiUse] = useState<Json>(null); const [outreach, setOutreach] = useState<Json>(null); const [orders, setOrders] = useState<Json[]>([]); const [rfqs, setRfqs] = useState<Json[]>([]); const [revenue, setRevenue] = useState<Json[]>([]); const [files, setFiles] = useState<Json[]>([]); const [pStatus, setPStatus] = useState(''); const [msg, setMsg] = useState('');
+  const [demand, setDemand] = useState<Json>(null); const [suppliers, setSuppliers] = useState<Json[]>([]); const [apiUse, setApiUse] = useState<Json>(null); const [outreach, setOutreach] = useState<Json>(null); const [orders, setOrders] = useState<Json[]>([]); const [rfqs, setRfqs] = useState<Json[]>([]); const [allRfqs, setAllRfqs] = useState<Json[]>([]); const [revenue, setRevenue] = useState<Json[]>([]); const [files, setFiles] = useState<Json[]>([]); const [pStatus, setPStatus] = useState(''); const [msg, setMsg] = useState(''); const [consultants, setConsultants] = useState<Json[]>([]);
+  const [agents, setAgents] = useState<Json[]>([]);
   const load = useCallback(() => {
     void call('/admin/procurement/quotes').then((r) => r.ok && setQuotes(r.data));
     void call(`/admin/procurement/prospects${pStatus ? `?status=${pStatus}` : ''}`).then((r) => r.ok && setProspects(r.data));
     void call('/admin/procurement/experiments').then((r) => r.ok && setExps(r.data));
     void call('/admin/procurement/suppliers').then((r) => r.ok && setSuppliers(r.data));
+    void call('/admin/consultants').then((r) => r.ok && setConsultants(r.data));
     void call('/admin/procurement/outreach').then((r) => r.ok && setOutreach(r.data));
+    void call('/admin/procurement/country-agents').then((r) => r.ok && setAgents(r.data));
     void call('/admin/procurement/rfq-orders').then((r) => r.ok && setOrders(r.data));
     void call('/admin/procurement/rfqs').then((r) => r.ok && setRfqs(r.data));
+    void call('/admin/procurement/rfqs/manage').then((r) => r.ok && setAllRfqs(r.data));
     void call('/admin/procurement/catalog-files').then((r) => r.ok && setFiles(r.data));
     void call('/admin/divisions/revenue').then((r) => r.ok && setRevenue(r.data));
     void call('/admin/developer/usage').then((r) => r.ok && setApiUse(r.data));
@@ -33,6 +37,59 @@ export function Procurement() {
   const post = async (path: string, body?: Json) => { const r = await call(path, { method: 'POST', body: body ? JSON.stringify(body) : undefined }); setMsg(r.ok ? 'Done.' : `Not done: ${r.data?.message ?? `HTTP ${r.status}`}`); if (r.ok) load(); };
   return (<div className="space-y-6 text-sm">
     {msg && <p role="status" className="text-ink-700">{msg}</p>}
+    <section className="card">
+      <h3 className="text-base">Consultants{consultants.filter((x) => x.status === 'pending').length ? <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-900">{consultants.filter((x) => x.status === 'pending').length} waiting for verification</span> : null}</h3>
+      <p className="mt-1 text-xs text-ink-500">Sales and import consultants who send client RFQs with their code (/partners/consultants). Their share is worked out from fees we actually receive; you approve every payout.</p>
+      {!consultants.length ? <p className="mt-3 text-ink-600">None yet.</p> : <ul className="mt-3 space-y-3">{consultants.map((c) => (
+        <li key={c.id} className="border-t border-ink-100 pt-3">
+          <div className="flex flex-wrap justify-between gap-2"><b>{c.name}{c.company ? ` · ${c.company}` : ''} <span className="font-normal text-ink-500">{c.code} · {c.country_code ?? '-'}</span></b><span>{c.status}</span></div>
+          <p className="text-xs text-ink-600">{c.email}{c.website ? <> · <a className="underline" href={c.website} target="_blank" rel="noreferrer noopener">{c.website}</a></> : null} · RFQs {c.rfqs} ({c.rfqs_confirmed} confirmed) · requirements {c.requirements ?? 0}{c.speciality ? ` · ${c.speciality}` : ''}</p>
+          {c.status === 'pending' && <form className="mt-1 flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); const d = ((e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value ?? 'verify';
+            void post(`/admin/consultants/${c.id}/${d}`, { note: String(f.get('note') || '') }); }}>
+            <input name="note" className="input w-64 py-1" placeholder="What you checked (needed to verify)" maxLength={1000} />
+            <button className="btn-ghost" value="verify">Verify</button><button className="btn-ghost" value="reject">Reject</button></form>}
+          {(c.status === 'verified' || c.status === 'suspended') && <form className="mt-1 flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); const d = ((e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value ?? 'suspend';
+            if (d === 'remove' && !window.confirm(`Remove ${c.name} for good? Their code stops working. Their requests stay on record. This can't be undone.`)) return;
+            void post(`/admin/consultants/${c.id}/${d}`, { note: String(f.get('note') || '') }); }}>
+            <input name="note" className="input w-64 py-1" placeholder="Reason (needed to remove)" maxLength={1000} />
+            {c.status === 'verified' ? <button className="btn-ghost" value="suspend">Pause (suspend)</button> : <button className="btn-ghost" value="resume">Resume</button>}
+            <button className="btn-ghost text-danger" value="remove">Remove for good</button></form>}
+        </li>))}</ul>}
+    </section>
+    <section className="card">
+      <h3 className="text-base">Add sales agents (partner invitations)</h3>
+      <p className="mt-1 text-xs text-ink-500">Local sales agents, import consultants, forwarders and trade representatives found by hand. One per line: country code | company | website | email | page on their own site where the email is shown | up to 3 things we are sourcing there, separated by ";". A37 invites them to the consultant programme (share agreed per deal, no %) inside the daily caps and country rules. Anyone already emailed from info@ or who opted out is skipped.</p>
+      <form className="mt-2 space-y-2" onSubmit={async (e) => { e.preventDefault(); const f = new FormData(e.currentTarget);
+        const rows = String(f.get('rows') || '').split(/\r?\n/).map((l) => l.split('|').map((x) => x.trim())).filter((c) => c.length >= 5 && c[0])
+          .map(([country, name, website, email, sourceUrl, needs]) => ({ country, name, website, email, sourceUrl, needs: needs ? needs.split(';').map((x) => x.trim()).filter(Boolean).slice(0, 3) : undefined }));
+        if (!rows.length) { setMsg('Not done: no lines with 5 or 6 fields.'); return; }
+        const r = await call('/admin/procurement/partners/import', { method: 'POST', body: JSON.stringify({ rows }) });
+        setMsg(r.ok ? `Added ${r.data.added} of ${rows.length}.${r.data.skipped.length ? ` Skipped: ${r.data.skipped.map((x: Json) => `line ${x.row} (${x.reason})`).join(', ')}.` : ''}` : `Not done: ${r.data?.message ?? `HTTP ${r.status}`}`); if (r.ok) load(); }}>
+        <textarea name="rows" className="input h-28 w-full font-mono text-xs" placeholder="NG | Example Trading Ltd | https://example.ng | sales@example.ng | https://example.ng/contact | solar mini-grid components; school solar systems" />
+        <button className="btn-ghost">Add agents</button>
+      </form>
+      <form className="mt-3 flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); void post('/admin/procurement/suppress', { email: String(f.get('email') || '') }); e.currentTarget.reset(); }}>
+        <input name="email" type="email" required className="input w-72 py-1" placeholder="Address that replied stop" maxLength={200} />
+        <button className="btn-ghost">Never email again</button>
+      </form>
+    </section>
+    <section className="card">
+      <h3 className="text-base">Add buyers found by hand (deal desk)</h3>
+      <p className="mt-1 text-xs text-ink-500">Buyers the deal desk found and emailed by hand, from the lead sheets. They count in the daily report and the demand topics, and their replies are matched like any other, but A37 never emails them and their names are never shown to suppliers. One per line:
+        country code | company | website | email | date emailed (YYYY-MM-DD) | item | asked or likely | quantity | page where they posted it | date seen | sheet (e.g. DD11) | trade.
+        Use &quot;asked&quot; only when the buyer stated the need on that page; otherwise &quot;likely&quot; (our own reading). Leave a field empty but keep its |. A company we already have is updated, not added twice.</p>
+      <form className="mt-2 space-y-2" onSubmit={async (e) => { e.preventDefault(); const f = new FormData(e.currentTarget);
+        const v = (x?: string) => (x && x.trim() ? x.trim() : undefined);
+        const rows = String(f.get('buyers') || '').split(/\r?\n/).map((l) => l.split('|').map((x) => x.trim())).filter((c) => c.length >= 3 && c[0])
+          .map(([country, name, website, email, emailedOn, need, level, quantity, sourceUrl, seenOn, sheet, segment]) => ({ country, name, website,
+            email: v(email), emailedOn: v(emailedOn), need: v(need), level: v(level)?.toLowerCase(), quantity: v(quantity), sourceUrl: v(sourceUrl), seenOn: v(seenOn), sheet: v(sheet), segment: v(segment) }));
+        if (!rows.length) { setMsg('Not done: no lines with at least country | company | website.'); return; }
+        const r = await call('/admin/procurement/buyers/import', { method: 'POST', body: JSON.stringify({ rows }) });
+        setMsg(r.ok ? `Added ${r.data.added}, updated ${r.data.updated} of ${rows.length} (${r.data.asked} with a stated need).${r.data.skipped.length ? ` Skipped: ${r.data.skipped.map((x: Json) => `line ${x.row} (${x.reason})`).join(', ')}.` : ''}` : `Not done: ${r.data?.message ?? `HTTP ${r.status}`}`); if (r.ok) load(); }}>
+        <textarea name="buyers" className="input h-28 w-full font-mono text-xs" placeholder="AE | Example Foods LLC | https://examplefoods.ae | purchase@examplefoods.ae | 2026-12-24 | 1121 sella rice | asked | 25 MT | https://examplefoods.ae/tenders | 2026-12-20 | DD11 | food importer" />
+        <button className="btn-ghost">Add buyers</button>
+      </form>
+    </section>
     <section className="card">
       <h3 className="text-base">Registered suppliers{suppliers.filter((x) => x.status === 'pending').length ? <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-900">{suppliers.filter((x) => x.status === 'pending').length} waiting for verification</span> : null}</h3>
       <p className="mt-1 text-xs text-ink-500">Companies that registered at /supplier. Only verified suppliers see RFQs and can quote. Verify only after checking the website, business address and contact; write what you checked. The supplier gets an email from info@buysense.online when you verify or reject.</p>
@@ -56,12 +113,17 @@ export function Procurement() {
           </form></details>
           <form className="mt-2 flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget);
             const d = ((e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value ?? 'verify';
+            if (d === 'remove' && !window.confirm(`Remove ${s.company} for good? Their page, shop items and request alerts stop, open quotes are withdrawn. Past quotes and orders stay on record. This can't be undone.`)) return;
             void post(`/admin/procurement/suppliers/${s.id}/${d}`, { note: String(f.get('note') || '') }); }}>
-            <input name="note" className="input max-w-md" placeholder={s.status === 'verified' ? 'Reason (for suspend)' : 'What you checked (website, address, call) or reason'} />
-            {s.status !== 'verified' && <button value="verify" className="btn-primary">Verify and email them</button>}
-            {s.status !== 'rejected' && s.status !== 'verified' && <button value="reject" className="btn-ghost">Reject</button>}
-            {s.status === 'verified' && <button value="suspend" className="btn-ghost">Suspend</button>}
+            {s.status === 'removed' ? <p className="text-xs text-ink-600"><b>Removed</b>{s.status_note ? `: ${s.status_note}` : ''}. Past quotes and orders are kept.</p> : <>
+            <input name="note" className="input max-w-md" placeholder={s.status === 'verified' ? 'Reason (for pause or remove)' : 'What you checked (website, address, call) or reason'} />
+            {s.status === 'pending' || s.status === 'rejected' ? <button value="verify" className="btn-primary">Verify and email them</button> : null}
+            {s.status === 'pending' && <button value="reject" className="btn-ghost">Reject</button>}
+            {s.status === 'verified' && <button value="suspend" className="btn-ghost">Pause (suspend)</button>}
+            {s.status === 'suspended' && <button value="resume" className="btn-primary">Resume (no email)</button>}
+            <button value="remove" className="btn-ghost text-danger">Remove for good</button></>}
           </form>
+          {s.status === 'suspended' && <p className="text-xs text-ink-500">Paused: their page, shop items and request alerts are off and they can't quote. Resume puts everything back.</p>}
           {s.status === 'verified' && (
             <div className="mt-2 rounded-lg bg-mist p-2 text-xs">
               <p><b>Sell US items in the shop:</b> {s.shop_listing === 'on' ? 'on' : 'off'} · {s.us_items} qualifying items (ships from US, USD, us_shipping, MOQ 1) · {s.shop_live} live now
@@ -83,7 +145,7 @@ export function Procurement() {
       {!quotes.length ? <p className="mt-3 text-ink-600">No quotes yet. They appear when a confirmed RFQ matches one of our own products.</p> : <ul className="mt-3 space-y-3">{quotes.map((q) => (
         <li key={q.id} className="border-t border-ink-100 pt-3">
           <div className="flex flex-wrap justify-between gap-2"><b>{q.quantity} × <a className="underline" href={`/p/${q.slug}`} target="_blank" rel="noreferrer">{q.title}</a></b><span>{q.status}</span></div>
-          <p className="text-xs text-ink-600">For {q.company || q.email} · asked “{q.request_text}” (max {q.max_price} {q.currency_code}/unit){q.needed_by ? ` · needed by ${String(q.needed_by).slice(0, 10)}` : ''}</p>
+          <p className="text-xs text-ink-600">For {q.company || q.email} · asked “{q.request_text}” {q.max_price ? `(max ${q.max_price} ${q.currency_code}/unit)` : '(no price ceiling given)'}{q.needed_by ? ` · needed by ${String(q.needed_by).slice(0, 10)}` : ''}</p>
           <p>Price {q.unit_price.toFixed(2)}/unit · total {q.total.toFixed(2)} {q.currency_code} · our cost {q.unit_cost.toFixed(2)}/unit · margin {q.margin.toFixed(2)} · valid until {String(q.valid_until).slice(0, 10)}</p>
           {q.status === 'draft' && <div className="mt-2 flex gap-2"><button className="btn-primary" onClick={() => void post(`/admin/procurement/quotes/${q.id}/approve`)}>Approve and email buyer</button><button className="btn-ghost" onClick={() => void post(`/admin/procurement/quotes/${q.id}/decline`)}>Decline</button></div>}
         </li>))}</ul>}
@@ -93,6 +155,7 @@ export function Procurement() {
         {outreach?.settings && <button className="btn-ghost" onClick={() => void post(`/admin/procurement/outreach/${outreach.settings.enabled ? 'off' : 'on'}`)}>{outreach.settings.enabled ? 'Pause outreach' : 'Resume outreach'}</button>}</div>
       <p className="mt-1 text-xs text-ink-500">From info@buysense.online, weekdays 06:20–22:20 UTC, suppliers worldwide (countries take turns). Daily cap ramps {outreach?.settings?.ramp?.join(' → ')} (every {outreach?.settings?.rampStepDays} days). Only addresses published on the supplier's own site; opt-out link, postal address, max 2 follow-ups; any reply stops follow-ups.</p>
       {outreach && <p className="mt-2">Status: <b>{outreach.settings?.enabled ? 'on' : 'paused'}</b> · sent today {outreach.sentToday} · 7 days {outreach.sent7d} sent, {outreach.replies7d} replies · {outreach.withEmail} prospects ready · {outreach.suppressed} suppressed</p>}
+      {outreach?.health && <p className="mt-1 text-xs text-ink-600">Last 7 days, bounces (hold above 3%): suppliers {outreach.health.suppliers.bounces} of {outreach.health.suppliers.sent} ({outreach.health.suppliers.bounceRate}%){outreach.health.suppliers.byDomain.length ? ` · top domains ${outreach.health.suppliers.byDomain.slice(0, 4).map((d: Json) => `${d.domain} ${d.n}`).join(', ')}` : ''} · buyers {outreach.health.buyers.bounces} of {outreach.health.buyers.sent} ({outreach.health.buyers.bounceRate}%){outreach.health.buyers.bySource.length ? ` · by source ${outreach.health.buyers.bySource.map((d: Json) => `${d.source} ${d.n}`).join(', ')}` : ''}</p>}
       {outreach?.recent?.length > 0 && <ul className="mt-2 space-y-1 text-xs text-ink-600">{outreach.recent.map((l: Json, i: number) => (
         <li key={i}>{String(l.at).slice(0, 16).replace('T', ' ')} · {l.audience === 'buyer' ? 'buyer ' : ''}{l.direction === 'in' ? 'reply from' : l.step ? `follow-up ${l.step} to` : 'to'} {l.name} ({l.to_email}) · {l.status}</li>))}</ul>}
     </section>
@@ -110,6 +173,24 @@ export function Procurement() {
             <button className="btn-ghost">Save fee</button>
           </form>
         </li>))}</ul>}
+    </section>
+    <section className="card">
+      <h3 className="text-base">Business requests: delete or archive</h3>
+      <p className="mt-1 text-xs text-ink-500">Every business request of the last 90 days, confirmed or not. Delete spam, tests and dead requests for good. A request with a supplier quote, our own quote or an order can't be deleted (it's a business record): archive it instead, which closes it and takes it out of every list.</p>
+      {!allRfqs.length ? <p className="mt-3 text-ink-600">No business requests.</p> : <ul className="mt-3 space-y-2">{allRfqs.map((r: Json) => { const kept = r.supplier_quotes + r.our_quotes > 0; return (
+        <li key={r.id} className="rounded border border-ink-100 p-2">
+          <p className="font-medium">{r.quantity ? `${r.quantity} × ` : ''}{String(r.request_text).slice(0, 140)}</p>
+          <p className="text-xs text-ink-600">{r.company ? `${r.company} · ` : ''}{r.country_code ? `${r.country_code} · ` : ''}posted {String(r.created_at).slice(0, 10)} · {r.confirmed ? (r.active ? 'open' : 'closed') : 'not confirmed'} · {r.supplier_quotes} supplier quotes · {r.our_quotes} our quotes{r.orders ? ` · ${r.orders} order` : ''}</p>
+          <form className="mt-1 flex flex-wrap items-center gap-1 text-xs" onSubmit={async (e) => { e.preventDefault(); const f = new FormData(e.currentTarget); const reason = String(f.get('reason') ?? '').trim();
+            const del = ((e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value === 'delete';
+            if (del && !window.confirm('Delete this request for good? This cannot be undone.')) return;
+            const res = await call(`/admin/procurement/rfqs/${r.id}/${del ? 'delete' : 'archive'}`, { method: 'POST', body: JSON.stringify(del ? { confirm: 'DELETE', reason } : { reason }) });
+            setMsg(res.ok ? (del ? 'Deleted.' : 'Archived.') : `Not done: ${res.data?.message ?? `HTTP ${res.status}`}`); if (res.ok) load(); }}>
+            <input name="reason" required minLength={3} maxLength={300} placeholder="Reason (spam, test, duplicate...)" className="input w-56 py-1" aria-label="Reason" />
+            {!kept && <button value="delete" className="btn-ghost text-danger">Delete</button>}
+            <button value="archive" className="btn-ghost">Archive</button>
+          </form>
+        </li>); })}</ul>}
     </section>
     <section className="card">
       <h3 className="text-base">Catalogue files from suppliers</h3>
@@ -159,6 +240,8 @@ export function Procurement() {
       {outreach.buyers.campaigns?.length > 0 && <div className="mt-2 text-xs text-ink-600"><p className="font-medium">Email campaigns (daily tactics; only the subject and opening of first emails change):</p>
         <ul className="mt-1 list-disc pl-5">{outreach.buyers.campaigns.map((c: Json) => { const st = outreach.buyers.campaignStats?.find((x: Json) => x.campaign === c.id);
           return <li key={c.id}>“{c.subject}” · {c.from} to {c.to} · {c.countries.join(', ')} · {c.segments.join(', ')} · {st ? `${st.sent} sent to ${st.prospects} companies, ${st.replies} replies, ${st.stops} opt-outs, ${st.rfqs} RFQs` : 'nothing sent yet'}</li>; })}</ul></div>}
+      {outreach.buyers.openTenders?.length > 0 && <p className="mt-1 text-xs text-ink-600">Posted requirements (open tenders from open-licence sources, by source and country): {outreach.buyers.openTenders.map((r: Json) => `${r.source === 'contracts_finder_tender' ? 'UK Contracts Finder' : String(r.source).replace('ocp_', 'Open Contracting #')} ${r.country_code ?? '?'}: ${r.tenders} found, ${r.open} still open, ${r.leads} became leads, ${r.waiting} waiting`).join(' · ')}</p>}
+      {outreach.buyers.byNeedLevel?.length > 0 && <p className="mt-1 text-xs text-ink-600">Proof of need (first emails split 50/50, proven vs general): {outreach.buyers.byNeedLevel.map((r: Json) => `${({ asked: 'asked now', awarded: 'won a contract', general: 'general' } as Record<string, string>)[r.level] ?? r.level}: ${r.leads} leads, ${r.waiting} waiting, ${r.emailed_today} emailed today, ${r.replied} of ${r.emailed} replied`).join(' · ')}</p>}
       {outreach.buyers.byCountry?.length > 0 && <p className="mt-1 text-xs text-ink-600">By country: {outreach.buyers.byCountry.map((c: Json) => `${c.country_code} ${c.contacted}/${c.prospects}`).join(' · ')} (contacted/found)</p>}
     </section>}
     <section className="card">
@@ -167,6 +250,16 @@ export function Procurement() {
       {!apiUse?.keys?.length ? <p className="mt-3 text-ink-600">No API keys yet.</p> : <ul className="mt-3 space-y-1">{apiUse.keys.map((k: Json) => (
         <li key={k.prefix}>{k.prefix}… “{k.name}” · {k.email} · {k.status} · today {k.today} · 30 days {k.last30}</li>))}</ul>}
       {apiUse?.endpoints?.length > 0 && <p className="mt-2 text-xs text-ink-600">Last 30 days: {apiUse.endpoints.map((e: Json) => `${e.endpoint} ${e.calls}${e.errors ? ` (${e.errors} errors)` : ''}`).join(' · ')}</p>}
+    </section>
+    <section className="card">
+      <h3 className="text-base">Country agents (search for buyers and suppliers)</h3>
+      <p className="mt-1 text-xs text-ink-500">One agent per country we may email. Free source first (Wikidata; SAM.gov for the US), then a paid AI search shared by 5 countries at a time. {agents.length} countries; {agents.filter((a) => a.free_source === 'wikidata' || a.free_source === 'sam').length} with a working free source; {agents.filter((a) => a.free_source === 'none').length} with none (paid search only); {agents.filter((a) => a.last_run_at && Date.now() - new Date(a.last_run_at).getTime() < 86_400_000).length} searched in the last 24 hours.</p>
+      {!agents.length ? <p className="mt-3 text-ink-600">Not started yet (the first runs create them).</p> : <details className="mt-3"><summary className="cursor-pointer">Show all {agents.length} countries</summary>
+        <table className="mt-2 w-full text-xs"><thead><tr className="text-left text-ink-500"><th>Country</th><th>Free source</th><th>Last free run</th><th>Added (last / total)</th><th>Sectors covered</th><th>Companies with email (today / all)</th><th>Paid searches</th><th>Last paid sector</th></tr></thead>
+          <tbody>{agents.map((a) => <tr key={a.country_code} className="border-t border-ink-100"><td>{a.country_code}</td>
+            <td>{a.free_source === 'none' ? <span className="text-amber-700">none</span> : a.free_source ?? 'not run yet'}{a.last_error ? <span className="text-amber-700"> ({a.last_error})</span> : ''}</td>
+            <td>{a.last_run_at ? new Date(a.last_run_at).toLocaleString() : '-'}</td><td>{a.last_added} / {a.companies_added}</td><td>{a.sectors_covered}</td>
+            <td>{a.found_today} / {a.companies_found}</td><td>{a.paid_searches} ({a.paid_added} found)</td><td>{a.last_paid_sector ?? '-'}</td></tr>)}</tbody></table></details>}
     </section>
     <section className="card">
       <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-base">Partner prospects</h3>

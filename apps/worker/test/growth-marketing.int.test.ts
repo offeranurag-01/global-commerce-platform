@@ -6,7 +6,7 @@ import { processJob } from '../src/orchestrator.js';
 
 const DB = process.env.TEST_DATABASE_URL!;
 let db: pg.Pool;
-const base = { DATABASE_URL: DB, SITE_URL: 'https://buysense.test', DEFAULT_MARKET: 'IN' };
+const base = { DATABASE_URL: DB, SITE_URL: 'https://buysense.test', DEFAULT_MARKET: 'IN', SOCIAL_PRODUCT_POSTS: 'on' };
 const run = (code: string, env: Record<string, string> = base) => processJob(db, env, { id: `g-${Math.random()}`, data: { agentCode: code, trigger: 'manual' }, attemptsMade: 0, opts: { attempts: 1 } } as never) as Promise<any>;
 const calls: { url: string; body: string }[] = [];
 let failCreative = false;
@@ -27,6 +27,7 @@ beforeAll(async () => {
   db = new pg.Pool({ connectionString: DB });
   await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await migrate(db); await seed(db);
+  await db.query('DELETE FROM social_posts'); // migrations queue the owner's real posts for fixed dates; once due, they would be published here too
   setMarketingFetchForTests(fakeFetch);
   setMailTransportForTests(() => ({ sendMail: async () => ({ messageId: `m${Math.random()}` }), verify: async () => true }));
   const cat = (await db.query(`SELECT id FROM categories WHERE parent_id IS NULL LIMIT 1`)).rows[0].id;
@@ -66,6 +67,8 @@ describe('A61 Growth Agent', () => {
   });
 
   it('tracks the owner\'s monthly revenue target from commission and margin, never GMV', async () => {
+    // Migration 0093 closed the December target (value 0, owner 23 Dec); the mechanism still works when a target is set.
+    await db.query(`UPDATE business_targets SET value=5000 WHERE key='monthly_revenue_usd'`);
     const prog = (await db.query(`INSERT INTO affiliate_programmes (name, kind, status) VALUES ('Rev test','network','approved') RETURNING id`)).rows[0].id;
     await db.query(`INSERT INTO commissions (programme_id, network_transaction_id, status, amount, currency_code, sale_amount, event_at) VALUES
       ($1,'t1','approved',12.50,'USD',250,now()), ($1,'t2','pending',7.50,'USD',150,now()), ($1,'t3','reversed',99,'USD',900,now())`, [prog]);
@@ -83,7 +86,7 @@ describe('marketing agents', () => {
     await db.query(`UPDATE system_settings SET value='false' WHERE key='social_auto_publish'`);
     const r = await run('A30');
     expect(r.drafted).toBeGreaterThanOrEqual(3);
-    const post = (await db.query(`SELECT id, content, disclosure_included FROM social_posts WHERE platform='facebook' ORDER BY created_at LIMIT 1`)).rows[0];
+    const post = (await db.query(`SELECT id, content, disclosure_included FROM social_posts WHERE platform='facebook' AND created_by='A30' ORDER BY created_at LIMIT 1`)).rows[0];
     expect(post.disclosure_included).toBe(true);
     expect(post.content.text).toMatch(/#ad/);
     expect(post.content.link).toMatch(/^https:\/\/buysense\.test\/p\/.+utm_source=facebook/);
@@ -108,7 +111,7 @@ describe('marketing agents', () => {
     const env = { ...base, SOCIAL_PUBLISHING_ENABLED: 'true', META_PAGE_ID: '42', META_PAGE_ACCESS_TOKEN: 'page-token-secret' };
     const pub = await run('A33', env);
     const fb = Number((await db.query(`SELECT count(*) n FROM social_posts WHERE platform='facebook' AND status='published' AND published_at > now() - interval '1 day'`)).rows[0].n);
-    expect(fb).toBeLessThanOrEqual(3);
+    expect(fb).toBeLessThanOrEqual(6);
     expect(pub.published).toBeGreaterThan(0);
     await db.query(`DELETE FROM social_posts`);
   });
@@ -220,6 +223,20 @@ describe('A09 re-screen and A15 margin floor (14 Dec fixes)', () => {
     expect(p.compliance).toMatchObject({ legal: true, safety: true, flags: [] });
   });
 
+  it('sends a live product the newer keyword list flags to review, once, never one the owner reviewed (S9.5)', async () => {
+    const add = async (slug: string, title: string, compliance: object) => (await db.query(`INSERT INTO products (slug, title, description, product_type, status, compliance) VALUES ($1,$2,'A famous brand story in the text','physical','active',$3) RETURNING id`, [slug, title, JSON.stringify(compliance)])).rows[0].id;
+    const old = { legal: true, safety: true, licence: true, distributionRights: true, flags: [], screen: 'keyword screen v2 (not a legal review)' };
+    const needle = await add('needle', 'Manual Microneedle', old), reviewed = await add('needle-ok', 'Derma roller', { ...old, reviewedBy: 'owner' }), shelf = await add('shelf', 'Bathroom shelf', old);
+    const get = async (id: string) => (await db.query(`SELECT status, compliance FROM products WHERE id=$1`, [id])).rows[0];
+    await run('A09');
+    expect(await get(needle)).toMatchObject({ status: 'needs_review', compliance: { legal: false, flags: ['medical_device'] } });
+    expect((await get(reviewed)).status).toBe('active');
+    expect(await get(shelf)).toMatchObject({ status: 'active', compliance: { legal: true, titleScreen: expect.stringContaining('v3') } }); // only the title counts
+    await run('A09');
+    expect((await get(needle)).status).toBe('needs_review');
+    await db.query(`DELETE FROM products WHERE id = ANY($1::uuid[])`, [[needle, reviewed, shelf]]);
+  });
+
   it('A15 fills a missing margin floor on an already-priced supplier offer and sends it back to A09', async () => {
     const p = (await db.query(`INSERT INTO products (slug, title, product_type, status, compliance) VALUES ('pod-mug','Logo mug','physical','research','{}') RETURNING id`)).rows[0].id;
     const cb = { fixed: { supplierCost: 8, shipping: 5, packaging: 0, paymentFixedFee: 0.3, dutiesAndTaxes: 0 },
@@ -250,7 +267,7 @@ describe('A30 page posts', () => {
   it('shares the newest guide page from the sitemap once, with its own title and image', async () => {
     await db.query(`DELETE FROM social_posts`);
     // The business pages (quote tool, supplier, business, developers, AI) were shared yesterday, so none is due yet.
-    await db.query(`INSERT INTO social_posts (platform, content, disclosure_included, created_by, status, created_at) VALUES ${['/rfq/analyse','/supplier','/business','/developers','/ai','/watch','/widgets'].map((p) => `('facebook', '{"page":"${p}","text":"x"}', false, 'A30', 'published', now() - interval '21 hours')`).join(',')}`);
+    await db.query(`INSERT INTO social_posts (platform, content, disclosure_included, created_by, status, created_at) VALUES ${['/rfq/new','/rfq/analyse','/supplier','/business','/developers','/ai','/watch','/widgets'].map((p) => `('facebook', '{"page":"${p}","text":"x"}', false, 'A30', 'published', now() - interval '21 hours')`).join(',')}`);
     vi.stubGlobal('fetch', async (u: string) => {
       if (String(u).endsWith('/sitemap.xml')) return new Response('<urlset><url><loc>https://buysense.test/guides/old-guide</loc><lastmod>2026-12-01</lastmod></url><url><loc>https://buysense.test/guides/best-gifts-for-dad</loc><lastmod>2026-12-15</lastmod></url><url><loc>https://buysense.test/p/kettle</loc></url></urlset>');
       if (String(u).endsWith('/guides/best-gifts-for-dad')) return new Response('<html><head><title>Best gifts for Dad under $50 | BuySense</title><meta property="og:image" content="https://buysense.test/og/dad.png"></head></html>');
@@ -265,20 +282,40 @@ describe('A30 page posts', () => {
       expect(p.text).toMatch(/#ad/);
       await db.query(`UPDATE social_posts SET created_at = now() - interval '1 day'`);
       expect((await run('A30')).pagePosts).toBe(3); // next day: the older guide, never the same page again
-      expect((await db.query(`SELECT count(DISTINCT content->>'page')::int n, count(*)::int c FROM social_posts WHERE content ? 'page'`)).rows[0]).toEqual({ n: 9, c: 13 }); // 2 guides + the 7 earlier business-page posts
+      expect((await db.query(`SELECT count(DISTINCT content->>'page')::int n, count(*)::int c FROM social_posts WHERE content ? 'page'`)).rows[0]).toEqual({ n: 10, c: 14 }); // 2 guides + the 8 earlier business-page posts
       // Pinterest publisher paused (app on Trial access, 16 Dec): no Pinterest drafts until it is resumed.
       await db.query(`UPDATE agent_definitions SET paused=true WHERE code='A34'`);
       await db.query(`DELETE FROM social_posts`);
+      await db.query(`DELETE FROM system_settings WHERE key='demand_focus'`); // seeded by migration 0093; start with no list
       expect((await run('A30')).pagePosts).toBe(2);
       expect((await db.query(`SELECT count(*)::int n FROM social_posts WHERE platform='pinterest'`)).rows[0].n).toBe(0);
       // Owner item 7: with no quote-tool post in 3 days, it leads the page post, framed for B2B buyers.
-      const rfq = (await db.query(`SELECT content FROM social_posts WHERE content->>'page'='/rfq/analyse' AND platform='facebook'`)).rows[0].content;
-      expect(rfq.text).toMatch(/supplier quotes/); expect(rfq.link).toMatch(/utm_campaign=a30-rfq/);
+      // Owner 23 Dec: the 24-48 hour supplier finder leads the rotation.
+      const rfq = (await db.query(`SELECT content FROM social_posts WHERE content->>'page'='/rfq/new' AND platform='facebook'`)).rows[0].content;
+      expect(rfq.text).toMatch(/24-48 hours/); expect(rfq.link).toMatch(/utm_campaign=a30-b2b-find/);
+      expect(rfq.text).not.toMatch(/For example/); // no demand topics yet: the copy is unchanged
+      // 24 Dec (agents as one team): the buyer post names what the team is sourcing now, trade words only.
+      await db.query(`INSERT INTO system_settings (key, value) VALUES ('demand_focus', $1) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value`, [JSON.stringify({ topics: ['Basmati rice', 'Spices', 'Fresh vegetables', 'Packaged food'] })]);
+      await db.query(`DELETE FROM social_posts WHERE content->>'page'='/rfq/new'`);
+      await db.query(`UPDATE social_posts SET created_at = now() - interval '1 day'`);
+      await run('A30');
+      const rfq2 = (await db.query(`SELECT content FROM social_posts WHERE content->>'page'='/rfq/new' AND platform='facebook'`)).rows[0].content;
+      expect(rfq2.text).toContain('For example: basmati rice, spices, fresh vegetables, or anything else your business buys.');
+      await db.query(`DELETE FROM system_settings WHERE key='demand_focus'`);
       // Next day the next business page in the rotation, with the worldwide supplier copy and its own image.
       await db.query(`UPDATE social_posts SET created_at = now() - interval '1 day'`);
       await run('A30');
       const sup = (await db.query(`SELECT content FROM social_posts WHERE content->>'page'='/supplier' AND platform='facebook'`)).rows[0].content;
       expect(sup.link).toMatch(/utm_campaign=a30-b2b-supplier/); expect(sup.imageUrl).toMatch(/\/ads\/supplier-1080\.png$/); expect(sup.text).toMatch(/#b2b/);
     } finally { vi.unstubAllGlobals(); await db.query(`UPDATE agent_definitions SET paused=false WHERE code='A34'`); }
+  });
+});
+
+describe('spreadByCategory (owner 21 Dec: every category, not the same few items)', () => {
+  it('takes one per category in turn, least-posted categories first', async () => {
+    const { spreadByCategory } = await import('../src/handlers/marketing.js');
+    const rows = [{ id: 1, category_id: 'a' }, { id: 2, category_id: 'a' }, { id: 3, category_id: 'b' }, { id: 4, category_id: 'c' }, { id: 5, category_id: 'a' }];
+    expect(spreadByCategory(rows, new Map([['a', 5]]), 4).map((r) => r.id)).toEqual([3, 4, 1, 2]);
+    expect(spreadByCategory(rows, new Map(), 10).map((r) => r.id)).toEqual([1, 3, 4, 2, 5]);
   });
 });

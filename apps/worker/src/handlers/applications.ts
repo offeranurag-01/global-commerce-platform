@@ -9,6 +9,7 @@
  */
 import { admitadConfig, admitadToken, admitadWebsite } from '@gacp/db';
 import type { AgentHandler } from '../context.js';
+import { affiliateMarketOfTheDay } from './signals.js';
 
 interface Campaign { id: number; name: string; connected?: boolean; connection_status?: string | null; status?: string; regions?: { region: string }[]; traffics?: { name: string; enabled: boolean }[] }
 
@@ -29,7 +30,7 @@ export const affiliateRegistration: AgentHandler = async (ctx) => {
   if ((ctx.env.AUTOMATIC_APPLICATIONS_ENABLED ?? '').toLowerCase() === 'false') return { skipped: 'AUTOMATIC_APPLICATIONS_ENABLED=false' };
   const ad = admitadConfig(ctx.env);
   if (!ad) return { skipped: 'Admitad not configured', manualNetworks: ['Awin', 'CJ', 'impact.com', 'Amazon'] };
-  const market = (ctx.env.DISCOVERY_MARKET ?? 'US').toUpperCase();
+  const market = await affiliateMarketOfTheDay(ctx); // owner 22 Dec: every country in turn, not only the US
   const max = Math.max(0, Math.min(20, Number(ctx.env.AUTO_APPLY_DAILY_MAX ?? 5)));
   const day = ctx.now.toISOString().slice(0, 10);
   const st = await ctx.getState<{ day?: string; today?: number; applied?: { id: number; name: string; at: string }[] }>();

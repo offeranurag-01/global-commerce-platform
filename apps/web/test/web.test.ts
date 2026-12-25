@@ -102,3 +102,82 @@ describe('quote comparison export (owner item 12)', async () => {
     expect(csv).toMatch(/Total = unit price x quantity/);
   });
 });
+
+describe('import notice and shipping policy for Singapore and Canada (24 Dec)', () => {
+  it('warns Canadian buyers about import taxes on delivery, and nobody else', async () => {
+    const { importNotice } = await import('../lib/import-notice');
+    expect(importNotice('CA')).toMatch(/GST\/HST.*courier/);
+    expect(importNotice('ca')).toBe(importNotice('CA'));
+    for (const c of ['US', 'SG', 'GB', null, undefined]) expect(importNotice(c)).toBeNull();
+  });
+  it('the shipping policy lists Singapore and Canada and the Canadian duties', async () => {
+    const { LEGAL } = await import('../lib/legal');
+    const body = (LEGAL as Record<string, { body: string[] }>).shipping!.body.join(' ');
+    expect(body).toContain('United States, Singapore and Canada');
+    expect(body).toMatch(/S\$400/);
+    expect(body).toMatch(/Canadian GST\/HST/);
+  });
+});
+
+import { STUDIO_PRODUCTS, studioPrice, studioOrderText, studioPhoto } from '../lib/own-products';
+describe('owner studio shop on /our-products (24 Dec 2026)', () => {
+  it('lists the 19 distinct catalogue items with their shop links and real prices, no duplicate', () => {
+    expect(STUDIO_PRODUCTS).toHaveLength(19);
+    expect(new Set(STUDIO_PRODUCTS.map((p) => p.id)).size).toBe(19);
+    expect(STUDIO_PRODUCTS.some((p) => p.id.startsWith('2852d2e5'))).toBe(false); // duplicate moss wall terrarium left out
+    for (const p of STUDIO_PRODUCTS) {
+      expect(p.priceInr).toBeGreaterThanOrEqual(350); expect(p.priceInr).toBeLessThanOrEqual(4500);
+      expect(p.id).toMatch(/^[0-9a-f-]{36}$/);
+      expect(studioPhoto(p.photo)).toMatch(/^https:\/\/res\.cloudinary\.com\/dumfb836q\/image\/upload\/c_fill,w_600,h_600,q_auto,f_auto\/v\d+\/myshop\/[a-z0-9]+\.jpg$/);
+      expect(studioPrice(p.priceInr)).toBeGreaterThanOrEqual(Math.round(p.priceInr * 110) / 100);
+      expect(studioPrice(p.priceInr) - p.priceInr * 1.1).toBeLessThan(10);
+    }
+    // Owner 24 Dec: shop price plus 10%, rounded up to the next ₹10.
+    expect([350, 800, 1000, 1200, 1500, 1800, 3500, 4500].map(studioPrice)).toEqual([390, 880, 1100, 1320, 1650, 1980, 3850, 4950]);
+    expect(studioOrderText({ name: 'Dwarf jade bonsai', priceInr: 800 })).toBe("Hi BuySense, I'd like to order: Dwarf jade bonsai (₹880). Delivery to (city, country): ");
+  });
+});
+
+import { BULK_POWDERS, bulkOrderText, POWDER_JARS, powderOrderText, powderPriceText } from '../lib/own-products';
+import { existsSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { AFFILIATE_RATES, AFFILIATE_TERMS } from '@gacp/core';
+import { READY_POSTS } from '../lib/affiliate-posts';
+describe('no studio, maker or supplier name in public product text (owner 24 Dec 2026)', () => {
+  it('neither the pages nor the affiliate wording name one; the heading is "Our products"', () => {
+    const src = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const f of ['../app/our-products/page.tsx', '../app/affiliates/page.tsx', '../components/affiliates/AffiliateLinks.tsx', '../lib/own-products.ts'])
+      expect(src(f)).not.toMatch(/petite|ownmy\.shop/i);
+    for (const f of ['../app/our-products/page.tsx', '../components/affiliates/AffiliateLinks.tsx']) expect(src(f)).toContain('>Our products</h');
+    expect(JSON.stringify([AFFILIATE_TERMS, AFFILIATE_RATES])).not.toMatch(/petite/i);
+  });
+});
+describe('ready-made affiliate posts (owner 24 Dec 2026)', () => {
+  it('each has the link, the disclosure, files that exist and a place on /our-products that exists; no names, rates or health claims', () => {
+    const page = readFileSync(new URL('../app/our-products/page.tsx', import.meta.url), 'utf8');
+    for (const p of READY_POSTS) {
+      expect(p.text).toContain('{link}'); expect(p.text).toContain('Affiliate link: I may earn a commission');
+      expect(p.text).not.toMatch(/petite|nutridry|%|health|cure|immun|christmas|new year/i);
+      const id = p.path.split('#')[1]!; expect(page.includes(`id="${id}"`) || POWDER_JARS.some((j) => j.id === id)).toBe(true);
+      expect(p.files.length).toBeGreaterThan(0); for (const f of p.files) expect(existsSync(new URL(`../public${f.href}`, import.meta.url))).toBe(true);
+    }
+  });
+});
+describe('owner powders on /our-products (24 Dec 2026)', () => {
+  it('lists the 25 bulk powders with a whole-rupee price per kg and the 10 kg minimum in the order text', () => {
+    expect(BULK_POWDERS).toHaveLength(25);
+    expect(new Set(BULK_POWDERS.map((p) => p.id)).size).toBe(25);
+    for (const p of BULK_POWDERS) { expect(p.id).toMatch(/^bulk-[a-z0-9-]+$/); expect(Number.isInteger(p.pricePerKg) && p.pricePerKg > 0).toBe(true); }
+    expect(bulkOrderText(BULK_POWDERS[3]!)).toMatch(/^Hi BuySense, I'd like to order: Beetroot powder in bulk \(₹\d+ per kg, smallest order 10 kg in total\)/);
+  });
+  it('lists the 10 jars with a photo, net weight and whole-rupee price each', () => {
+    expect(POWDER_JARS).toHaveLength(10);
+    expect(new Set(POWDER_JARS.map((p) => p.id)).size).toBe(10);
+    for (const p of POWDER_JARS) {
+      expect(existsSync(new URL(`../public${p.photo}`, import.meta.url))).toBe(true);
+      expect(Number.isInteger(p.priceInr) && p.priceInr > 0).toBe(true);
+    }
+    expect(powderPriceText(POWDER_JARS[1]!)).toBe('₹61 incl. GST, plus delivery'); // ₹58 + 5% GST (owner, 25 Dec)
+    expect(powderOrderText(POWDER_JARS[1]!)).toBe("Hi BuySense, I'd like to order: Beetroot powder, 100 g jar (₹61). Number of jars and delivery to (city in India, PIN code): ");
+  });
+});

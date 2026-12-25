@@ -60,14 +60,14 @@ describe('admin auth with mandatory MFA', () => {
   });
   it('overview returns real DB values (AC2)', async () => {
     const r = await request(http).get('/admin/overview').set('Authorization', `Bearer ${token}`).expect(200);
-    expect(r.body.agents.totalAgents).toBe(62);
+    expect(r.body.agents.totalAgents).toBe(63);
     expect(r.body.catalogue.unique_products).toBe(0);
     expect(r.body.finance.today.commissionsApproved).toEqual({});
   });
-  it('lists 62 agents; run-now, pause, resume, schedule edit work and are audited', async () => {
+  it('lists 63 agents; run-now, pause, resume, schedule edit work and are audited', async () => {
     const auth = { Authorization: `Bearer ${token}` };
     const list = await request(http).get('/admin/agents').set(auth).expect(200);
-    expect(list.body).toHaveLength(62);
+    expect(list.body).toHaveLength(63);
     await request(http).post('/admin/agents/A52/run').set(auth).expect(202);
     expect((await db.query(`SELECT 1 FROM agent_tasks WHERE agent_code='A52' AND kind='run_now'`)).rowCount).toBe(1);
     await request(http).post('/admin/agents/A58/pause').set(auth).expect(200);
@@ -130,6 +130,21 @@ describe('public catalogue and affiliate redirect', () => {
       VALUES ($1,'affiliate','US','USD',799,'active','in_stock','m','sku1','https://merchant.example/p/1?tag=store-21') RETURNING id`, [p.rows[0].id]);
     offerId = o.rows[0].id;
   });
+  it('sitemap lists only product pages with real content of their own (25 Dec 2026, Search Console: 1,497 discovered, not indexed)', async () => {
+    const cat = (await db.query(`SELECT id FROM categories WHERE slug='electronics--laptops'`)).rows[0].id;
+    const make = async (slug: string, desc: string, specs: number) => {
+      const id = (await db.query(`INSERT INTO products (slug, title, description, product_type, category_id, status, indexable) VALUES ($1,$2,$3,'physical',$4,'active',true) RETURNING id`, [slug, slug, desc, cat])).rows[0].id;
+      for (let i = 0; i < specs; i++) await db.query(`INSERT INTO product_specs (product_id, key, value) VALUES ($1,$2,'v')`, [id, `k${i}`]);
+    };
+    await make('sitemap-rich', 'x'.repeat(320), 4);
+    await make('sitemap-short-description', 'x'.repeat(150), 4);
+    await make('sitemap-few-specs', 'x'.repeat(400), 2);
+    const slugs = (await request(http).get('/catalog/sitemap').expect(200)).body.map((r: any) => r.slug);
+    expect(slugs).toContain('sitemap-rich');
+    expect(slugs).not.toContain('sitemap-short-description');
+    expect(slugs).not.toContain('sitemap-few-specs');
+    expect(slugs.length).toBeLessThanOrEqual(200);
+  });
   it('search finds real products and logs the query', async () => {
     const r = await request(http).get('/catalog/search?q=video%20editing&country=US&maxPrice=800').expect(200);
     expect(r.body.results[0].slug).toBe('test-laptop');
@@ -181,6 +196,24 @@ describe('public catalogue and affiliate redirect', () => {
     expect(d.options.map((o: { slug: string }) => o.slug).sort()).toEqual(['sk-89', 'sk-xl']);
     await db.query(`DELETE FROM products WHERE slug IN ('sk-67','sk-89','sk-xl','ph-15','ph-14')`);
   });
+  it('75 permanent campaigns: staff only, at most 8 promoted, waiting needs a reason, changes are audited', async () => {
+    const auth = { Authorization: `Bearer ${adminToken}` };
+    await request(http).get('/admin/marketing/campaigns').expect(401);
+    const list = (await request(http).get('/admin/marketing/campaigns').set(auth).expect(200)).body.campaigns;
+    expect(list).toHaveLength(75);
+    const set = (id: number, b: object) => request(http).patch(`/admin/marketing/campaigns/${id}`).set(auth).send(b);
+    await set(76, { status: 'PAUSED' }).expect(400);
+    await set(2, {}).expect(400);
+    await set(2, { orders: 5 }).expect(400); // results are counted, never typed in
+    await set(49, { promoted: true }).expect(400); // 8 are promoted already
+    await set(49, { status: 'AWAITING_DEPENDENCY' }).expect(400);
+    await set(49, { status: 'AWAITING_DEPENDENCY', dependency: 'Photo upload' }).expect(200);
+    await set(49, { status: 'READY', dependency: null, nextRunAt: '2027-01-01T17:00:00+05:30', reviewed: true }).expect(200);
+    const c = (await db.query(`SELECT status, dependency, last_reviewed_at IS NOT NULL reviewed FROM marketing_campaigns WHERE id=49`)).rows[0];
+    expect(c).toEqual({ status: 'READY', dependency: null, reviewed: true });
+    expect((await db.query(`SELECT count(*)::int n FROM audit_logs WHERE action='marketing_campaign'`)).rows[0].n).toBe(2);
+  });
+
   it('Merchant feed lists only costed US direct-sale items in stock with a photo, shipping included in the price, never affiliate offers', async () => {
     expect((await request(http).get('/catalog/merchant-feed').expect(200)).body.items).toEqual([]); // the laptop is an affiliate offer
     const cat = (await db.query(`SELECT id FROM categories WHERE slug='electronics--laptops'`)).rows[0].id;
@@ -195,6 +228,29 @@ describe('public catalogue and affiliate redirect', () => {
     expect(items.map((x: { slug: string }) => x.slug)).toEqual(['feed-ok']);
     // A15 prices our own items over supplier cost + delivery, so shoppers pay no separate shipping (17 Dec: it was charged twice).
     expect(items[0]).toMatchObject({ price: 20, shipping: 0, currency_code: 'USD', image: 'https://img.example/x.jpg' });
+    // 23 Dec: Admin overrides per item (a cleaner stored photo, or leave out); only the product's own photos are accepted.
+    const auth = { Authorization: `Bearer ${adminToken}` };
+    const pid = items[0].id as string;
+    await db.query(`INSERT INTO product_images (product_id, url, sort_order, usage_rights) VALUES ($1,'https://img.example/clean.jpg',1,'supplier feed')`, [pid]);
+    expect((await request(http).get(`/admin/products/${pid}/images`).set(auth).expect(200)).body.images).toHaveLength(2);
+    await request(http).patch('/admin/settings/merchant_feed_overrides').set(auth).send({ [pid]: { image: 'https://elsewhere.example/a.jpg' } }).expect(400);
+    await request(http).patch('/admin/settings/merchant_feed_overrides').set(auth).send({ [pid]: { image: 'https://img.example/clean.jpg' } }).expect(200);
+    expect((await request(http).get('/catalog/merchant-feed').expect(200)).body.items[0].image).toBe('https://img.example/clean.jpg');
+    await request(http).patch('/admin/settings/merchant_feed_overrides').set(auth).send({ [pid]: { exclude: true } }).expect(200);
+    expect((await request(http).get('/catalog/merchant-feed').expect(200)).body.items).toEqual([]);
+    await request(http).patch('/admin/settings/merchant_feed_overrides').set(auth).send({ [pid]: null }).expect(200);
+    expect((await request(http).get('/catalog/merchant-feed').expect(200)).body.items).toHaveLength(1);
+    // Read-only audit evidence (23 Dec).
+    expect((await request(http).get('/admin/evidence?days=7').set(auth).expect(200)).body).toMatchObject({ days: 7 });
+    expect((await request(http).get('/admin/owner-outbox/rows?hours=24').set(auth).expect(200)).body.rows).toEqual([]);
+    // 24 Dec (agents as one team): the market list A20 and A37 search after real asks.
+    await request(http).patch('/admin/settings/demand_focus').send({ topics: ['rice'] }).expect(401);
+    await request(http).patch('/admin/settings/demand_focus').set(auth).send({ topics: ['<script>'] }).expect(400);
+    await request(http).patch('/admin/settings/demand_focus').set(auth).send({ topics: Array.from({ length: 16 }, (_, i) => `topic ${i}`) }).expect(400);
+    expect((await request(http).patch('/admin/settings/demand_focus').set(auth).send({ topics: ['Basmati rice', 'basmati rice', 'Spices'] }).expect(200)).body.topics).toEqual(['basmati rice', 'Spices']);
+    expect((await request(http).get('/admin/settings/demand_focus').set(auth).expect(200)).body.topics).toEqual(['basmati rice', 'Spices']);
+    await db.query(`DELETE FROM system_settings WHERE key='demand_focus'`);
+    await db.query(`DELETE FROM system_settings WHERE key='merchant_feed_overrides'`);
     await db.query(`DELETE FROM products WHERE slug LIKE 'feed-%'`);
   });
   it('direct offers show in production but offer Buy now only with live PayPal (owner 16 Dec: all products live)', async () => {

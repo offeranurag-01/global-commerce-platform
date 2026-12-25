@@ -60,7 +60,10 @@ describe('procurement Phase A', () => {
     const from = new Date(Date.now() - 86_400_000), to = new Date(Date.now() + 60_000);
     const { lines, data } = await procurementReport(db, { from, to });
     expect(data).toMatchObject({ programmesDiscovered: 2, suppliersDiscovered: 0, approvedPartnersTotal: 0, rfqs: 1, businessCustomers: 1, quotesDrafted: 1, quotesAwaitingOwner: 1, earlyAccess: 2 });
-    expect(lines).toHaveLength(13);
+    expect(lines).toHaveLength(17);
+    expect(lines[16]).toMatch(/^  14. Buyer leads by proof of need .*asked now: 0 found.*won a contract: .*general companies: /);
+    expect(lines[14]).toMatch(/Search breadth \(all trades\): new buyers yesterday came from \d+ industries and named \d+ different items; new suppliers named \d+ different items\. Fresh published addresses found: \d+ \(owner floor: at least 1,000 a day, BELOW FLOOR\)\./);
+    expect(lines[13]).toMatch(/Contact pipeline: crawled \d+ companies yesterday.*Buyers contacted yesterday \d+; \d+ buyer addresses waiting \(STARVED/);
     expect(lines[12]).toMatch(/GMV vs checkpoint: \d{4}-\d{2} so far USD 0\./);
     expect(lines[11]).toMatch(/GMV, orders placed through BuySense \(NOT revenue.*yesterday 0; last 365 days 0/);
     expect(lines.join('\n')).toContain('prospects, not partners');
@@ -94,8 +97,8 @@ describe('procurement Phase A', () => {
     expect((await db.query(`SELECT count(*)::int n FROM system_settings WHERE key='pricing_live'`)).rows[0].n).toBe(0);
   });
   it('GMV vs checkpoint uses the owner-approved monthly checkpoints', () => {
-    expect(gmvCheckpointLine('2027-01', [{ currency: 'USD', shop: 2500, rfq: 0, total: 2500 }])).toContain('Checkpoint for 2027-01: USD 10,000 a month; 25.0% reached.');
+    expect(gmvCheckpointLine('2027-01', [{ currency: 'USD', shop: 2500, rfq: 0, total: 2500 }])).toContain('Checkpoint for 2027-01: USD 300,000 a month; 0.8% reached.');
     expect(gmvCheckpointLine('2027-06', [])).toContain('USD 5,000,000–10,000,000 a month; 0.0% reached');
-    expect(gmvCheckpointLine('2026-12', [{ currency: 'INR', shop: 500, rfq: 0, total: 500 }])).toBe('  12. GMV vs checkpoint: 2026-12 so far USD 0 (plus INR 500, not converted). No checkpoint this month; the first is 2027-01 at USD 10,000.');
+    expect(gmvCheckpointLine('2026-12', [{ currency: 'INR', shop: 500, rfq: 0, total: 500 }])).toBe('  12. GMV vs checkpoint: 2026-12 so far USD 0 (plus INR 500, not converted). No checkpoint this month; the first is 2027-01 at USD 300,000.');
   });
 });

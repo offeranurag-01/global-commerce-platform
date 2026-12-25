@@ -21,6 +21,10 @@ import { processJob, refreshAgentStates, type RunJobData } from './orchestrator.
 
 export interface TickResult {
   gapMinutes?: number;
+  /** Cron schedules read this tick (code -> schedule/timezone), so the self-tick can tell, without the database, when the next agent is due. */
+  schedules?: { code: string; schedule: string; timezone: string }[];
+  /** A failed agent is waiting for a retry, so the next tick must read the database. */
+  retryPending?: boolean;
   skipped?: string;
   ran: { agent: string; trigger: string; ok: boolean; error?: string }[];
   deferred: string[];
@@ -53,6 +57,13 @@ export async function runTick(db: pg.Pool, env: Record<string, string | undefine
             ON CONFLICT (key) DO UPDATE SET value = (SELECT coalesce(jsonb_agg(x), '[]'::jsonb) FROM (SELECT x FROM jsonb_array_elements(system_settings.value || jsonb_build_array($1::jsonb)) x OFFSET greatest(0, jsonb_array_length(system_settings.value) + 1 - 50)) t), updated_at = now()`,
           [JSON.stringify({ from: last, to: now.toISOString(), minutes: gapMin })]);
         result.gapMinutes = gapMin;
+      }
+      // 23 Dec: record this process's memory each tick, so after the next unexplained restart Admin → Settings shows how full
+      // memory was just before it (agents run inside the website process; the host restarts the site when it runs out).
+      if (typeof process !== 'undefined' && typeof process.memoryUsage === 'function') {
+        const m = process.memoryUsage(); const mb = (n: number) => Math.round(n / 1_048_576);
+        await db.query(`INSERT INTO system_settings (key, value) VALUES ('process_health', $1::jsonb) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
+          [JSON.stringify({ at: now.toISOString(), rssMb: mb(m.rss), heapUsedMb: mb(m.heapUsed), heapTotalMb: mb(m.heapTotal), externalMb: mb(m.external), uptimeMin: Math.round(process.uptime() / 60) })]).catch(() => undefined);
       }
       // Runs cut off by a restart or redeploy (agents run inside the web process) would otherwise stay "running" forever and
       // block that agent's schedule. Ticks hold an advisory lock, so nothing legitimately runs longer than the tick budget.
@@ -92,10 +103,12 @@ export async function runTick(db: pg.Pool, env: Record<string, string | undefine
         if (r.last_status === 'failed') {
           const consecutive = (await db.query(`SELECT count(*)::int AS n FROM agent_runs WHERE agent_code=$1 AND status='failed' AND started_at > coalesce($2::timestamptz, '-infinity')`, [r.code, r.last_success_at])).rows[0].n as number;
           const wait = def.retry.backoffMs * 2 ** Math.max(0, consecutive - 1);
+          if (consecutive < def.retry.attempts) result.retryPending = true;
           if (consecutive < def.retry.attempts && r.last_failed_at && now.getTime() - new Date(r.last_failed_at).getTime() >= wait)
             queue.push({ agent: r.code, trigger: 'retry', attemptsMade: consecutive });
         }
       }
+      result.schedules = rows.map((r) => ({ code: r.code, schedule: r.schedule, timezone: r.timezone }));
       // Health first, then the rest in code order
       queue.sort((a, b) => (a.agent === 'A52' ? -1 : b.agent === 'A52' ? 1 : 0));
 
@@ -126,4 +139,25 @@ export async function runTick(db: pg.Pool, env: Record<string, string | undefine
 /** Recomputes agent readiness from the current env (called at server start so a redeploy shows new handlers and flags at once). */
 export async function refreshStatesFromEnv(db: pg.Pool, env: Record<string, string | undefined>): Promise<void> {
   await refreshAgentStates(db, env, flagsFromEnv(env));
+}
+
+/**
+ * 23 Dec (Neon free plan: 100 compute hours a month, and the database sleeps only after 5 idle minutes). The self-tick
+ * runs every 5 minutes; reading the database each time kept it awake around the clock (about 6 compute hours a day,
+ * on course to run out on 29 Dec and take the whole site down). This decides, without touching the database, whether a
+ * tick has anything to do: an agent's cron occurrence since the last database tick, a retry waiting, work deferred, an
+ * Admin "run now", any other database use since the last tick (a visitor or form woke it, so queued tasks run at once),
+ * or an hour since the last full tick (stale-run clean-up, schedule edits). Agents still run on time.
+ */
+export function tickNeeded(last: { at: number; doneAt?: number; schedules?: TickResult['schedules']; retryPending?: boolean; deferred?: number } | null, now: Date, opts: { maxIdleMs?: number; requested?: boolean; dbUsedAt?: number } = {}): boolean {
+  if (!last || !last.schedules?.length) return true;
+  if (opts.requested || last.retryPending || (last.deferred ?? 0) > 0) return true;
+  // Someone else used the database after the last tick finished: it is awake anyway, so run queued tasks now.
+  if (opts.dbUsedAt && opts.dbUsedAt > (last.doneAt ?? last.at) + 1000) return true;
+  if (now.getTime() - last.at >= (opts.maxIdleMs ?? 60 * 60_000)) return true;
+  for (const s of last.schedules) {
+    const prev = prevOccurrence(s.schedule, s.timezone || 'UTC', now);
+    if (prev && prev.getTime() > last.at) return true;
+  }
+  return false;
 }
