@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — 25 Dec 2026 — AdSense: correct ads.txt, ad-cookie disclosure
+- /ads.txt used the wrong certification ID; now Google's TAG ID `f08c47fec0942fa0` (same line as the owner's other sites).
+- Privacy and cookie policies disclose Google AdSense advertising cookies and how to opt out (AdSense policy). Still no ad script on the site.
+
 ## Unreleased — 25 Dec 2026 — 27 December creators reel: new terms (S17.4)
 Migration 0115 swaps the video and caption of the waiting last-call reel (27 Dec, 5 PM IST) for the owner's 25 Dec terms: Rs 250 to 500 agreed before recording, 1,000 to 10,000 followers. The old video is removed from the site. Test: worker service-reels.int.
 
