@@ -1,5 +1,8 @@
 # Project status
 
+## 25 Dec 2026 — 27 December creators reel, new terms (migration 0115)
+- Tested, not live until merged; must be live before 27 Dec, 5 PM IST. After the deploy: /reels/2026-12-27-lastcall-v2.mp4 opens and the queue row points to it.
+
 ## 25 Dec 2026 — request form units, first answer matching, browser titles (no migration)
 - Built and tested, not live until merged. After the deploy: /rfq/new shows the unit list and the bathroom shelves page has no "Banned From Amazon" in its title.
 

@@ -44,6 +44,16 @@ describe('service reels', () => {
     }
   });
 
+  it('the 27 Dec last call carries the creator terms in force since 25 Dec (0115)', async () => {
+    const rows = (await db.query(`SELECT content FROM social_posts WHERE created_by='service-reels' AND to_char(scheduled_for AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD HH24:MI')='2026-12-27 17:00'`)).rows;
+    expect(rows).toHaveLength(2);
+    for (const { content } of rows) {
+      expect(content.videoUrl).toBe('https://buysense.online/reels/2026-12-27-lastcall-v2.mp4');
+      expect(content.text).toContain('₹250 to ₹500'); expect(content.text).toContain('1,000 to 10,000'); expect(content.text).not.toMatch(/5,000/);
+      expect(content.imageUrl).toBeUndefined();
+    }
+  });
+
   it('A33 sends a due reel as a Facebook video and an Instagram Reel', async () => {
     await db.query(`UPDATE social_posts SET status='cancelled' WHERE created_by <> 'service-reels' OR content->>'videoUrl' NOT LIKE '%2026-12-24-creators%'`);
     await db.query(`UPDATE social_posts SET scheduled_for=now() - interval '1 minute', approved_at=now() WHERE status='approved'`);
