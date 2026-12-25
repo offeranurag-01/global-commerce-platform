@@ -6,6 +6,7 @@
  * When there is no fresh demand, discovery explores on its own (any product or service businesses are buying now).
  */
 import type { AgentContext } from '../context.js';
+import { notTestRequestSql } from '@gacp/core';
 import { researchDemandKeywords } from './growth-research.js';
 
 const clean = (t: unknown) => String(t ?? '').replace(/[\r\n\t]+/g, ' ').replace(/[^\p{L}\p{N} &,./+()'-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 80);
@@ -24,13 +25,15 @@ export async function demandTopics(db: AgentContext['db'], limit = 12, scope: 'a
     SELECT topic, sum(w)::float score FROM (
       SELECT lower(trim(query)) topic, 1 w FROM search_history WHERE $2 AND searched_at >= now() - interval '30 days' AND coalesce(results, 0) <= 2 AND length(trim(query)) BETWEEN 3 AND 80
       UNION ALL SELECT lower(trim(left(request_text, 80))), 5 FROM shopping_requests WHERE created_at >= now() - interval '30 days' AND ($2 OR kind = 'business')
+        -- 25 Dec: our own TEST requests are never demand (an Instagram post listed "test - internal form check" as an example).
+        AND ${notTestRequestSql()}
       UNION ALL SELECT lower(trim(keyword)), 3 + searches + 5 * requests FROM product_gaps WHERE $2 AND status = 'not_found'
       -- 24 Dec (agents as one team): a buyer's reply that the AI read as naming a product counts like a request.
       UNION ALL SELECT lower(trim(left(product, 80))), 5 FROM reply_supplier_searches WHERE status = 'searched' AND cost_usd > 0 AND product IS NOT NULL AND searched_at >= now() - interval '30 days'
     ) d GROUP BY topic ORDER BY score DESC, topic LIMIT $1`, [limit * 2, shop])).rows;
   const own = await ownNames(db);
   const out: string[] = []; const seen = new Set<string>();
-  const add = (v: unknown) => { const t = clean(v); if (t.length >= 3 && !seen.has(t.toLowerCase()) && !isOwnName(t, own)) { seen.add(t.toLowerCase()); out.push(t); } };
+  const add = (v: unknown) => { const t = clean(v); if (t.length >= 3 && !/^test\b/i.test(t) && !seen.has(t.toLowerCase()) && !isOwnName(t, own)) { seen.add(t.toLowerCase()); out.push(t); } };
   for (const r of rows) add(r.topic);
   // 24 Dec (owner: agents work as one team): the market list the owner and the coordinator set in Admin (demand_focus). It steers
   // searches only, after real asks; it is never worded to anyone as "buyers are asking" (supplier emails use openDemand()).
