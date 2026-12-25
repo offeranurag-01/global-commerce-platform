@@ -30,7 +30,7 @@ jobs:
       IN_REMOVE: ${{ github.event.inputs.remove }}
       IN_DRY: ${{ github.event.inputs.dry_run }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - name: Set
