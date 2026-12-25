@@ -13,6 +13,7 @@ import { alignedEvery } from './aligned.mjs';
 let pageViews = null; // set once the app is built; flushed at shutdown
 import { bootstrapAdmin } from './bootstrap-admin.mjs';
 import { refreshStatesFromEnv, runTick, tickNeeded } from '@gacp/worker';
+import { readBuildInfo, deployRole } from './deploy-guard.mjs';
 
 const env = process.env;
 const port = Number(env.PORT ?? 3000);
@@ -23,8 +24,17 @@ process.env.INTERNAL_API_TOKEN ??= randomBytes(24).toString('hex');
 // Listen at once: while startup runs (migrations, seed, Next.js), /health reports the phase and any error
 // and other pages get a short 503, instead of nginx timing out with a 504 and no clue why.
 let handler = null; let phase = 'starting'; let bootError = null;
+// Copy guard (25 Dec): a copy built from another branch stays inert (see deploy-guard.mjs). Unknown branch = start as before.
+const buildInfo = readBuildInfo(path.join(path.dirname(fileURLToPath(import.meta.url)), 'build-info.json'));
+const deploy = deployRole(buildInfo, env);
+if (deploy.warning) console.warn(deploy.warning);
+const inertCopy = deploy.role === 'copy';
 const scrub = (m) => String(m).replace(/postgres(ql)?:\/\/[^\s'"]+/gi, 'postgres://***').slice(0, 500);
 const server = http.createServer((req, res) => {
+  if (inertCopy) {
+    res.writeHead(503, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex' });
+    return res.end('This copy of the site is switched off.');
+  }
   if (handler) return handler(req, res);
   if ((req.url ?? '').startsWith('/health') || (req.url ?? '').startsWith('/api/health')) {
     res.writeHead(503, { 'content-type': 'application/json', 'cache-control': 'no-store' });
@@ -34,6 +44,12 @@ const server = http.createServer((req, res) => {
   res.end('<!doctype html><title>BuySense</title><h1>BuySense is starting up</h1><p>Please try again in a minute.</p>');
 });
 server.listen(port, '0.0.0.0', () => console.log(`[server] listening on ${port} (starting up)`));
+if (inertCopy) {
+  // Stop here: no internal listener, database pool, migrations, seed, agents or keep-awake.
+  const stop = () => server.close(() => process.exit(0));
+  process.on('SIGTERM', stop); process.on('SIGINT', stop);
+  await new Promise(() => {});
+}
 
 // Server-side page renders call the API. On Hostinger the public listener is taken over by the host (Passenger-style),
 // so 127.0.0.1:PORT is not reachable (14 Dec 2026: every product page 404'd with "fetch failed"). A second listener on a

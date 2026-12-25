@@ -1,13 +1,14 @@
-# S27 dependency watch (15 Dec 2026): weekly PRs for vulnerable or outdated packages and workflow actions.
+# S27 dependency watch (15 Dec 2026). 25 Dec 2026: no automatic pull requests (limit 0); updates are applied by hand in a reviewed change.
 version: 2
 updates:
   - package-ecosystem: npm
     directory: /
     schedule: { interval: weekly, day: monday }
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     groups:
       security-minor:
         update-types: [minor, patch]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 0
