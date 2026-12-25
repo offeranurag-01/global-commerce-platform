@@ -76,6 +76,12 @@ export interface IndiaShopSettings {
   deliveryJars: IndiaDeliveryTiers | null;
   /** Delivery for any order with a plant in it; null = not set. */
   deliveryPlants: IndiaDeliveryTiers | null;
+  /**
+   * The seller's 14-digit FSSAI licence or registration number. FSSAI's e-commerce rules: a food listing must show it, and the
+   * label details must match the pack. Until it is set, jars can be paid for only in the owner's test, never by shoppers,
+   * and they stay out of the Merchant Center feed (25 Dec 2026).
+   */
+  jarFssai: string | null;
 }
 const OWNER_DELIVERY: IndiaDeliveryTiers = { tiers: [{ upToItems: 1, inr: 99 }, { upToItems: 5, inr: 299 }] };
 /**
@@ -83,8 +89,14 @@ const OWNER_DELIVERY: IndiaDeliveryTiers = { tiers: [{ upToItems: 1, inr: 99 }, 
  * decorative pots wait for the CA. Delivery: the owner's figures above.
  */
 export const INDIA_SHOP: IndiaShopSettings = {
-  gstJar: 0.05, gstPlant: 0, gstDecorated: null, plantPricesIncludeGst: false, deliveryJars: OWNER_DELIVERY, deliveryPlants: OWNER_DELIVERY,
+  gstJar: 0.05, gstPlant: 0, gstDecorated: null, plantPricesIncludeGst: false, deliveryJars: OWNER_DELIVERY, deliveryPlants: OWNER_DELIVERY, jarFssai: null,
 };
+
+/** True once the FSSAI number is set, so jars may be sold to shoppers. */
+export const jarsListable = (s: IndiaShopSettings = INDIA_SHOP): boolean => /^\d{14}$/.test((s.jarFssai ?? '').trim());
+
+/** What a shopper can pay for: every item of indiaShopItems, except jars until jarsListable. */
+export const indiaShopperItems = (s: IndiaShopSettings = INDIA_SHOP): IndiaShopItem[] => indiaShopItems(s).filter((i) => i.kind !== 'jar' || jarsListable(s));
 
 export type StudioGstGroup = 'plain' | 'decorated';
 /** A bonsai or succulent with nothing but the plant is 'plain'; terrariums and anything in a decorative pot or with a figurine are not. */
@@ -151,8 +163,8 @@ export interface IndiaQuote {
 }
 
 /** The order total, from our prices only. Throws on an unknown item, a bad quantity, too many items, or when payment isn't set up. */
-export function indiaQuote(cart: IndiaCartLine[], s: IndiaShopSettings = INDIA_SHOP): IndiaQuote {
-  const items = new Map(indiaShopItems(s).map((i) => [i.id, i]));
+export function indiaQuote(cart: IndiaCartLine[], s: IndiaShopSettings = INDIA_SHOP, o: { ownerTest?: boolean } = {}): IndiaQuote {
+  const items = new Map((o.ownerTest ? indiaShopItems(s) : indiaShopperItems(s)).map((i) => [i.id, i]));
   if (!items.size) throw new Error('online payment is not set up yet');
   if (!cart.length || cart.length > 20) throw new Error('empty or too large cart');
   const seen = new Set<string>();

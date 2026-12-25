@@ -12,7 +12,7 @@
  * price first (JAR_PAGES_LIVE); today a jar sits on its powder page under the bulk price, and Google would see a different price.
  * Photos are the real ones already on the site. No maker, studio or supplier name goes in the feed.
  */
-import { indiaSingleDelivery, studioGstGroup } from '@gacp/core';
+import { indiaSingleDelivery, jarsListable, studioGstGroup } from '@gacp/core';
 import { INDIA_SHOP, POWDER_JARS, STUDIO_PRODUCTS, studioPhoto, studioPrice } from './own-products';
 import { ownProductHref } from './own-product-pages';
 
@@ -26,6 +26,8 @@ export interface IndiaFeedSettings {
   deliveryInr: number | null;
   /** The same for one jar, if it differs; null = use deliveryInr. */
   deliveryJarInr?: number | null;
+  /** The FSSAI number shown on the jar pages; null = jars not listed. */
+  jarFssai?: string | null;
   /** True once every jar has its own page showing the jar price (BUILD). */
   jarPagesLive: boolean;
   /** True when the plant prices already include GST (then the price is not raised again). */
@@ -39,6 +41,7 @@ export interface IndiaFeedSettings {
 export const INDIA_FEED: IndiaFeedSettings = {
   get gstJar() { return INDIA_SHOP.gstJar; }, get gstPlant() { return INDIA_SHOP.gstPlant; }, get gstDecorated() { return INDIA_SHOP.gstDecorated; },
   get deliveryInr() { return indiaSingleDelivery(STUDIO_PRODUCTS.find((p) => studioGstGroup(p) === 'plain')!.id); },
+  get jarFssai() { return jarsListable(INDIA_SHOP) ? INDIA_SHOP.jarFssai : null; },
   get deliveryJarInr() { return indiaSingleDelivery(POWDER_JARS[0]!.id); },
   get plantPricesIncludeGst() { return INDIA_SHOP.plantPricesIncludeGst; }, jarPagesLive: true,
 };
@@ -64,7 +67,8 @@ export function indiaFeedItems(site: string, only: string[] | 'all', s: IndiaFee
       category: 'Home & Garden > Plants' });
   }
   const jarDelivery = s.deliveryJarInr === undefined ? s.deliveryInr : s.deliveryJarInr;
-  if (s.gstJar !== null && s.jarPagesLive && jarDelivery !== null) for (const j of POWDER_JARS) {
+  // FSSAI: a food listing must show the seller's licence number, so jars wait for it (INDIA_SHOP.jarFssai).
+  if (s.gstJar !== null && s.jarPagesLive && jarDelivery !== null && (s.jarFssai ?? null) !== null) for (const j of POWDER_JARS) {
     const href = ownProductHref(j.id);
     if (!href) continue;
     items.push({ id: `in-${j.id}`, title: `${j.name}, ${j.grams} g jar`, description: `${j.name} in a ${j.grams} g jar, for cooking and home use. Sent within India.`,

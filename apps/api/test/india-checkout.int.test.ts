@@ -46,9 +46,9 @@ const buyer = (over: Record<string, unknown> = {}) => ({
 const sign = (raw: string, ts: string) => createHmac('sha256', SECRET).update(ts + raw).digest('base64');
 
 // Synthetic test figures only; the real ones live in packages/core own-products-in.ts.
-const OFF = { gstJar: null, gstPlant: null, gstDecorated: null, plantPricesIncludeGst: false, deliveryJars: null, deliveryPlants: null };
+const OFF = { gstJar: null, gstPlant: null, gstDecorated: null, plantPricesIncludeGst: false, deliveryJars: null, deliveryPlants: null, jarFssai: null };
 const TIERS = { tiers: [{ upToItems: 1, inr: 80 }, { upToItems: 5, inr: 150 }] };
-const SET = { gstJar: 0.05, gstPlant: 0.18, gstDecorated: null, plantPricesIncludeGst: false, deliveryJars: TIERS, deliveryPlants: TIERS };
+const SET = { gstJar: 0.05, gstPlant: 0.18, gstDecorated: null, plantPricesIncludeGst: false, deliveryJars: TIERS, deliveryPlants: TIERS, jarFssai: '10000000000001' };
 let SAVED: any;
 beforeAll(async () => {
   await new Promise<void>((r) => mock.listen(0, '127.0.0.1', () => r()));
@@ -117,6 +117,10 @@ describe('India checkout (Cashfree)', () => {
     await request(srv).post('/india-checkout/orders').send(buyer({ items: [{ id: 'some-partner-item', quantity: 1 }] })).expect(400);
     const six = await request(srv).post('/india-checkout/orders').send(buyer({ items: [{ id: 'powder-amla', quantity: 6 }] })).expect(400);
     expect(six.body.message).toContain('WhatsApp'); // above five items: no online payment
+    core.INDIA_SHOP.jarFssai = null; // FSSAI number not set: shoppers can't buy jars
+    await request(srv).post('/india-checkout/orders').send(buyer({ idempotencyKey: 'fssai-check-0000001' })).expect(400);
+    expect((await request(srv).get('/india-checkout/config').expect(200)).body.items.some((i: any) => i.kind === 'jar')).toBe(false);
+    core.INDIA_SHOP.jarFssai = SET.jarFssai;
     await request(srv).post('/india-checkout/orders').send(buyer({ phone: '12345' })).expect(400);
   });
 

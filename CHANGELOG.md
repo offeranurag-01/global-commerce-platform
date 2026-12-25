@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — 25 Dec 2026 — Jars wait for the FSSAI number; order checks in Admin
+- INDIA_SHOP.jarFssai (14 digits, null today). FSSAI's e-commerce rules: a food listing must show the seller's licence number. Until it is set, shoppers can't pay for jars and the India feed leaves them out; the owner's admin test still can. Once set, each jar page shows "FSSAI licence no. ...". Plants are unaffected.
+- GET /admin/india-orders now shows, per order: Cashfree payment id recorded, webhooks received, notified time, and the buyer email and owner alert with the mail server's status (for the owner's first test order).
+- Order emails leave out "includes GST of Rs 0" when no GST applies (plain plants).
 ## Unreleased — 25 Dec 2026 — Request form: units, better first answer; browser titles without reseller notes
 No migration.
 - Quote form: a unit beside the quantity (pieces, kg, tonnes, litres, metres and others). It is written into the request text, so emails, supplier alerts, the supplier portal and Admin all show it. Before, 600 kg reached suppliers as "600 units". POST /api/rfq takes an optional `unit`; leaving it out means pieces, as before.
