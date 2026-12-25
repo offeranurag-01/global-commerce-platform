@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased — 25 Dec 2026 — Our own text on the 15 most-viewed product pages (AdSense thin content)
+The supplier overview on these pages was boilerplate or wrong (a car-wash brush on a car seat bag, shipping-label text on a power bank). apps/web/lib/product-summaries.ts holds a short summary per product id, written from the specifications only; it replaces the overview text, meta description and JSON-LD description. The specs table stays. Test: web product-summaries.
+
 ## Unreleased — 25 Dec 2026 — Category page introductions (AdSense thin content)
 All 18 category pages get an original introduction and a "What to check before you buy" list (apps/web/lib/category-intros.ts), on the main list only. No prices, ratings, reviews or delivery promises. Test: web category-intros.
 
