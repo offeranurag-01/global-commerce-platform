@@ -216,7 +216,7 @@ export class IndiaOrdersAdminController {
     const rows = (await this.db.query(`SELECT o.order_ref, o.status, o.items, o.total_inr::float total_inr, o.delivery_inr::float delivery_inr, o.customer_name, o.customer_phone, o.customer_email,
         o.address_enc, o.cf_env, o.is_test, o.paid_at, o.created_at, o.notified_at, (o.cf_payment_id IS NOT NULL) cf_payment_recorded,
         (SELECT coalesce(json_agg(json_build_object('type', w.event_type, 'at', w.received_at) ORDER BY w.received_at), '[]') FROM cashfree_webhook_events w WHERE w.order_ref=o.order_ref) webhooks,
-        (SELECT coalesce(json_agg(json_build_object('kind', l.kind, 'status', l.status, 'at', l.sent_at) ORDER BY l.sent_at), '[]') FROM email_log l
+        (SELECT coalesce(json_agg(json_build_object('kind', l.kind, 'to', l.to_email, 'status', l.status, 'error', l.error, 'at', l.sent_at) ORDER BY l.sent_at), '[]') FROM email_log l
           WHERE l.related_id=o.id::text AND l.kind IN ('order_confirmation','owner_alert')) emails
       FROM india_orders o WHERE ($1::text IS NULL OR o.status=$1) ORDER BY o.created_at DESC LIMIT 200`, [st])).rows;
     return rows.map(({ address_enc, ...r }) => {
