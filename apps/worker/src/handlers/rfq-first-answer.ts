@@ -11,6 +11,7 @@
  * through the supplier portal. Nothing is bought, reserved or promised.
  */
 import { llmComplete, llmConfigured, paidSearchMode, parseJsonFromText, sendMail, smtpConfig } from '@gacp/db';
+import { unitOf } from '@gacp/core';
 import type { AgentContext } from '../context.js';
 
 export interface FirstAnswerOption {
@@ -42,7 +43,8 @@ export function composeFirstAnswer(r: Pick<Rfq, 'request_text' | 'quantity' | 'm
   }
   const lines = options.map((o, i) => {
     const price = o.unitPrice != null && o.currency ? `${fmt(o.unitPrice)} ${o.currency} per unit (${o.verified ? "supplier's catalogue price" : 'as shown on their public page'})` : 'price on request';
-    const landed = indicativeLanded(o, r.quantity);
+    // A public price is rarely per kg or per metre, so price × quantity would be wrong when the buyer asked in such a unit.
+    const landed = unitOf(r.request_text) ? null : indicativeLanded(o, r.quantity);
     return [`${i + 1}. ${o.supplier}${o.country ? ` (${o.country})` : ''}${o.verified ? ' · verified BuySense supplier' : ' · not verified by BuySense'}`,
       `   Price: ${price}${o.moq ? ` · minimum order ${o.moq}` : ''}`,
       landed != null && o.currency ? `   Estimated landed cost for ${Math.max(r.quantity, o.moq ?? 1)} units: about ${fmt(landed)} ${o.currency} (price plus estimated shipping; duties and taxes not included)` : null,
@@ -66,14 +68,26 @@ async function catalogueOptions(ctx: AgentContext, r: Rfq): Promise<FirstAnswerO
     moq: x.moq, shippingEstimate: null, note: x.lead_days != null ? `Lead time ${x.lead_days} days (supplier's catalogue)` : null }));
 }
 
+/** Words that say nothing about what the product is; they must not count as a match. */
+const GENERIC = new Set(['custom', 'bulk', 'wholesale', 'quality', 'premium', 'new', 'best', 'size', 'large', 'small', 'brand', 'branded', 'product', 'products', 'item', 'items', 'supply', 'supplies', 'supplier', 'suppliers', 'price', 'order', 'and', 'with', 'per', 'grade', 'type']);
+
+/** Product words as search prefixes: "boxes" -> "box", "chairs" -> "chair". */
+export function matchWords(terms: string): string[] {
+  const w = terms.toLowerCase().split(/[\s-]+/).filter((x) => /^[a-z0-9]{3,}$/.test(x) && !GENERIC.has(x));
+  return [...new Set(w.map((x) => x.replace(/(x|ch|sh|ss)es$/, '$1').replace(/([^s])s$/, '$1')))];
+}
+/** More than half of the product words must fit: one shared word sent "steel water bottles" to water-treatment companies. */
+export const wordsNeeded = (n: number): number => Math.floor(n / 2) + 1;
+
 /** Supplier prospects already in our database (found on their own sites), matched by category or industry. Not verified. */
 async function prospectOptions(ctx: AgentContext, r: Rfq, want: number): Promise<FirstAnswerOption[]> {
-  if (want <= 0) return [];
-  const rows = (await ctx.db.query(`SELECT name, website, feed_url, country_code, kind FROM partner_prospects
+  const words = matchWords(r.terms);
+  if (want <= 0 || !words.length) return [];
+  const rows = (await ctx.db.query(`SELECT name, website, feed_url, country_code, kind FROM (
+    SELECT p.*, (SELECT count(*) FROM unnest($1::text[]) w WHERE to_tsvector('simple', array_to_string(p.categories, ' ; ')) @@ to_tsquery('simple', w || ':*')) hits FROM partner_prospects p
      WHERE kind IN ('manufacturer','wholesaler','distributor') AND status NOT IN ('rejected','not_suitable')
-       AND EXISTS (SELECT 1 FROM unnest(categories) c WHERE to_tsvector('simple', c) @@ to_tsquery('simple', $1))
-     ORDER BY (feed_url IS NOT NULL) DESC, created_at LIMIT $2`,
-    [r.terms.split(/\s+/).filter((w) => /^[a-z0-9]{3,}$/i.test(w)).map((w) => `${w}:*`).join(' | ') || 'zzzz', want])).rows;
+    ) m WHERE hits >= $3
+     ORDER BY hits DESC, (feed_url IS NOT NULL) DESC, created_at LIMIT $2`, [words, want, wordsNeeded(words.length)])).rows;
   return rows.map((x) => ({ supplier: x.name, url: x.feed_url ?? x.website, country: x.country_code ?? null, verified: false, unitPrice: null, currency: null, moq: null, shippingEstimate: null,
     note: `${x.kind === 'manufacturer' ? 'Manufacturer' : x.kind === 'wholesaler' ? 'Wholesaler' : 'Distributor'} in this category; ask for a quote${x.feed_url ? ' (catalogue on their site)' : ''}` }));
 }

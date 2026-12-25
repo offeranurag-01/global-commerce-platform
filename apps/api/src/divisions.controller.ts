@@ -11,7 +11,7 @@ import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
 import { searchTerms } from './public.controller.js';
 import { consultantForCode } from './consultant.controller.js';
-import { whatsappDigits, SCOPE_EXCLUDED_COUNTRIES, countryName } from '@gacp/core';
+import { REQUEST_UNITS, withUnit, whatsappDigits, SCOPE_EXCLUDED_COUNTRIES, countryName } from '@gacp/core';
 
 /**
  * BuySense divisions, Phase 1 (owner 17 Dec 2026): early-access lists, RFQ / business purchase requests, AI quotation analysis,
@@ -68,7 +68,7 @@ export class DivisionsController {
     const p = z.object({
       email: z.string().email().max(254), product: z.string().trim().min(3).max(300), details: z.string().trim().max(3000).optional(),
       // 23 Dec: the price ceiling is optional; many buyers won't share one with a new company. Only what, how much and an email are required.
-      quantity: z.number().int().positive().max(10_000_000), maxUnitPrice: z.number().positive().max(10_000_000).nullish(), currency: z.string().regex(/^[A-Z]{3}$/).default('USD'),
+      quantity: z.number().int().positive().max(10_000_000), unit: z.enum(REQUEST_UNITS).optional(), maxUnitPrice: z.number().positive().max(10_000_000).nullish(), currency: z.string().regex(/^[A-Z]{3}$/).default('USD'),
       neededBy: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), country: Country.optional(), company: z.string().trim().max(200).optional(),
       website: z.string().max(0).optional(), ref: z.string().max(20).optional(), // ref = consultant code (owner 21 Dec)
       whatsapp: z.string().trim().max(24).optional(), whatsappConsent: z.boolean().optional(), // owner 23 Dec: optional, opt-in only
@@ -86,20 +86,21 @@ export class DivisionsController {
     if (recent >= 5) throw new BadRequestException('You already have 5 new requests today. Please try again tomorrow.');
     const terms = searchTerms(p.data.product);
     if (!terms) throw new BadRequestException('Please name the product you need.');
+    const product = withUnit(p.data.product, p.data.unit); // 25 Dec: "600" of a powder is kg, not pieces; the unit travels in the text
     const confirm = randomBytes(24).toString('base64url'); const stop = randomBytes(24).toString('base64url');
     const id = (await this.db.query(`INSERT INTO shopping_requests (email, request_text, terms, max_price, currency_code, country_code, confirm_token, stop_token, kind, quantity, needed_by, company, details, expires_at, consultant_id, utm_source, utm_campaign)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'business',$9,$10,$11,$12, now() + interval '30 days',$13,$14,$15) RETURNING id`,
-      [p.data.email, p.data.product, terms, p.data.maxUnitPrice ?? null, p.data.currency, p.data.country ?? null, confirm, stop, p.data.quantity, p.data.neededBy ?? null, p.data.company || null, p.data.details || null, consultantId, utmTag(p.data.utmSource), utmTag(p.data.utmCampaign)])).rows[0].id;
+      [p.data.email, product, terms, p.data.maxUnitPrice ?? null, p.data.currency, p.data.country ?? null, confirm, stop, p.data.quantity, p.data.neededBy ?? null, p.data.company || null, p.data.details || null, consultantId, utmTag(p.data.utmSource), utmTag(p.data.utmCampaign)])).rows[0].id;
     // Owner 23 Dec: WhatsApp contact only with the ticked opt-in; the number alone is never kept.
     if (wa) await recordWhatsappConsent(this.db, { phone: wa, email: p.data.email, source: 'rfq', sourceId: String(id) });
-    const text = ['Request for quotation (BuySense RFQ)', ...(consultantId ? [`Via consultant code: ${String(p.data.ref).toUpperCase()}`] : []), `Company: ${p.data.company || '-'}`, `Product: ${p.data.product}`, `Quantity: ${p.data.quantity}`,
+    const text = ['Request for quotation (BuySense RFQ)', ...(consultantId ? [`Via consultant code: ${String(p.data.ref).toUpperCase()}`] : []), `Company: ${p.data.company || '-'}`, `Product: ${p.data.product}`, `Quantity: ${p.data.quantity} ${p.data.unit ?? 'pieces'}`,
       `Max per unit: ${p.data.maxUnitPrice ? `${p.data.maxUnitPrice} ${p.data.currency}` : 'not given'}`, `Needed by: ${p.data.neededBy || '-'}`, `Deliver to: ${p.data.country || '-'}`, '', p.data.details || ''].join('\n');
     const enq = (await this.db.query(`INSERT INTO customer_enquiries (email, subject, body) VALUES ($1,$2,$3) RETURNING id`, [p.data.email, `RFQ: ${p.data.quantity} × ${p.data.product.slice(0, 100)}`, text])).rows[0].id;
     await this.db.query(`INSERT INTO agent_tasks (agent_code, created_by, kind, dedupe_key) VALUES ('A41','api','run_now',$1) ON CONFLICT (dedupe_key) DO NOTHING`, [`a41-enquiry:${enq}`]);
     const site = process.env.SITE_URL ?? 'https://buysense.online'; const brand = process.env.BRAND_NAME ?? 'BuySense';
     const sent = await sendMail(this.db, process.env, { kind: 'request_confirm', to: p.data.email, relatedId: id,
       subject: `Confirm your ${brand} RFQ: ${p.data.quantity} × ${p.data.product.slice(0, 50)}`,
-      text: `Someone (hopefully you) posted a request for quotation on ${brand}: ${p.data.quantity} × "${p.data.product}"${p.data.maxUnitPrice ? `, up to ${p.data.maxUnitPrice} ${p.data.currency} per unit` : ''}.\n\nConfirm it: ${site}/api/requests/confirm?token=${confirm}\n\nAfter you confirm, we start searching suppliers worldwide right away and email you what we have found within 24-48 hours (a search update, not a quote). Supplier quotes follow as suppliers reply, compared by total landed cost. You can compare them at ${site}/account/rfqs. We never buy or accept a quote for you.\n\nStop at any time: ${site}/api/requests/stop?token=${stop}\n\nIf this was not you, ignore this email.\n\n${brand}`,
+      text: `Someone (hopefully you) posted a request for quotation on ${brand}: ${p.data.quantity} × "${product}"${p.data.maxUnitPrice ? `, up to ${p.data.maxUnitPrice} ${p.data.currency} per unit` : ''}.\n\nConfirm it: ${site}/api/requests/confirm?token=${confirm}\n\nAfter you confirm, we start searching suppliers worldwide right away and email you what we have found within 24-48 hours (a search update, not a quote). Supplier quotes follow as suppliers reply, compared by total landed cost. You can compare them at ${site}/account/rfqs. We never buy or accept a quote for you.\n\nStop at any time: ${site}/api/requests/stop?token=${stop}\n\nIf this was not you, ignore this email.\n\n${brand}`,
     });
     return { id, status: sent.status === 'sent' ? 'confirmation_sent' : 'confirmation_not_sent' };
   }

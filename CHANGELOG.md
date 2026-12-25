@@ -4,6 +4,12 @@
 - INDIA_SHOP.jarFssai (14 digits, null today). FSSAI's e-commerce rules: a food listing must show the seller's licence number. Until it is set, shoppers can't pay for jars and the India feed leaves them out; the owner's admin test still can. Once set, each jar page shows "FSSAI licence no. ...". Plants are unaffected.
 - GET /admin/india-orders now shows, per order: Cashfree payment id recorded, webhooks received, notified time, and the buyer email and owner alert with the mail server's status (for the owner's first test order).
 - Order emails leave out "includes GST of Rs 0" when no GST applies (plain plants).
+## Unreleased — 25 Dec 2026 — Request form: units, better first answer; browser titles without reseller notes
+No migration.
+- Quote form: a unit beside the quantity (pieces, kg, tonnes, litres, metres and others). It is written into the request text, so emails, supplier alerts, the supplier portal and Admin all show it. Before, 600 kg reached suppliers as "600 units". POST /api/rfq takes an optional `unit`; leaving it out means pieces, as before.
+- First answer (A40): collected suppliers are offered only when more than half of the product words fit their category. Before, one shared word was enough, so "steel water bottles" could bring a water-treatment company. No price x quantity estimate when the buyer asked in kg, metres and so on.
+- Confirmation page: a business buyer reads the 24-48 hour promise the form made, not the shopper text about catalogue matches.
+- Product browser titles and search descriptions drop suppliers' notes to resellers ("Banned From Amazon"), for new and already stored ones.
 
 ## Unreleased — 25 Dec 2026 — India checkout: the owner's GST and delivery figures; TEST quote requests stay internal
 - INDIA_SHOP (packages/core own-products-in.ts): GST 5% on powder jars, 0% on plain live plants (owner: "gst - correct"). Terrariums and plants in a decorative pot or with a figurine stay off online payment until the CA gives a rate (gstDecorated null).

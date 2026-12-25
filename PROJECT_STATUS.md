@@ -1,5 +1,8 @@
 # Project status
 
+## 25 Dec 2026 — request form units, first answer matching, browser titles (no migration)
+- Built and tested, not live until merged. After the deploy: /rfq/new shows the unit list and the bathroom shelves page has no "Banned From Amazon" in its title.
+
 ## 25 Dec 2026 — more own items in Singapore and Canada (no migration)
 - The limit of 60 products per country is raised to 200. country-offers.int.test.ts 2/2 against a stand-in for the supplier. Not proven live: after the deploy, count /api/public/affiliates/products for SG (41 before) and CA (45 before); it fills up over about two days.
 
