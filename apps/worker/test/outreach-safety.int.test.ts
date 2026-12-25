@@ -31,6 +31,12 @@ async function draft(prospectId: string, to: string, step: number, minutesAgo: n
 }
 
 describe('A37 send safety (25 Dec)', () => {
+  it('both automatic email streams carry the full company address from the site (migration 0112)', async () => {
+    const rows = (await db.query(`SELECT key, value->>'postalAddress' a FROM system_settings WHERE key IN ('supplier_outreach','buyer_outreach') ORDER BY key`)).rows;
+    expect(rows).toHaveLength(2);
+    for (const r of rows) expect(r.a).toBe('Shashwatek Innovations Pvt Ltd, C-6, First Floor, Lohia Path, near Ashoka Tubewells, Gomti Nagar, Lucknow, Uttar Pradesh 226010, India');
+  });
+
   it('settles drafts from email_log: sent becomes sent, failed becomes failed, skipped is removed, unknown stays', async () => {
     await saveProspects(db, 'A20', [
       { kind: 'wholesaler', name: 'One', website: 'https://one-supply.com', country: 'IN', contactEmail: 'sales@one-supply.com', contactSource: 'https://one-supply.com/contact' },

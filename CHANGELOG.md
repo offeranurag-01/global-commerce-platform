@@ -1,7 +1,7 @@
 # Changelog
 
 ## Unreleased — 25 Dec 2026 — A37 emails: an interrupted run never sends twice or leaves a send unrecorded (S10.4)
-Migration 0111 (index on email_log.related_id).
+Migrations 0111 (index on email_log.related_id) and 0112 (full company address in both automatic email streams, as on the site).
 - 24 Dec: 24 of 84 A37 runs failed (17 cut by a restart or the 15-minute limit, 7 by a database connection timeout, the latter retried since PR 161).
 - Each run first settles old 'draft' outreach rows from email_log: sent -> sent (real send time, prospect contacted), failed -> failed, skipped -> removed. A draft with no email_log row stays, and follow-ups treat it as sent at that step, so it is never repeated.
 - One run sends at a time (lease per stream, renewed after every email): a retry started after the 15-minute cut-off no longer sends alongside the old run.
