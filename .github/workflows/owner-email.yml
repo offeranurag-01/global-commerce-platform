@@ -1,18 +1,22 @@
 # Owner 19 Dec 2026: "All emails should go with info@buysense". Queue ONE email the owner asked for (a named contact, optional cc);
 # the site mailer sends it from info@buysense.online within the hour. Needs repository secret DATABASE_URL.
+# 25 Dec 2026 (Actions minutes): a batch of up to 25 emails can go in ONE run through the `batch` input, a JSON list of
+# {"to","cc","subject","body","priority"}; then leave to/subject/body empty. Every email is checked first, nothing is queued if
+# one is wrong, opted-out addresses are skipped, and the log shows only queue ids and counts. Same limits and priorities.
 name: Send email from info@
 on:
   workflow_dispatch:
     inputs:
-      to: { description: 'To (one address)', required: true }
+      to: { description: 'To (one address; empty when batch is used)', required: false }
       cc: { description: 'Cc, comma separated (optional, up to 5)', required: false }
-      subject: { description: 'Subject', required: true }
-      body: { description: 'Body (plain text; write \n for a new line)', required: true }
+      subject: { description: 'Subject (empty when batch is used)', required: false }
+      body: { description: 'Body (plain text; write \n for a new line; empty when batch is used)', required: false }
       priority:
         description: 'reply = answer to someone who wrote to us, deal = live deal, normal, bulk = invitations (sent last)'
         type: choice
         options: [normal, reply, deal, bulk]
         default: normal
+      batch: { description: 'Up to 25 emails as a JSON list of {"to","cc","subject","body","priority"} (instead of to/subject/body)', required: false }
 jobs:
   queue:
     runs-on: ubuntu-latest
