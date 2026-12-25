@@ -20,7 +20,7 @@ jobs:
       - name: Check secrets
         id: check
         run: if [ -z "$SAM_API_KEY" ] || [ -z "$DATABASE_URL" ]; then echo "SAM_API_KEY or DATABASE_URL not set; skipping"; echo "skip=1" >> "$GITHUB_OUTPUT"; fi
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: steps.check.outputs.skip != '1'
       - uses: actions/setup-node@v4
         if: steps.check.outputs.skip != '1'

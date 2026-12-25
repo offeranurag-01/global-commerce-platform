@@ -22,7 +22,7 @@ jobs:
       IN_AT: ${{ github.event.inputs.at }}
       IN_EVIDENCE: ${{ github.event.inputs.evidence }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - name: Record
