@@ -15,7 +15,7 @@
  * counted separately), ahead of registry prospects. Skips: consultancies and advisers, large IT resellers and brands that make
  * the goods themselves, countries we may not email, and companies already emailed by hand from info@ or by any outreach.
  */
-import { canEmailCountry, parseCountry } from '@gacp/core';
+import { canEmailCountry, parseCountry, notHeldEmailSql, notHeldHostSql } from '@gacp/core';
 import { llmComplete, llmConfigured, routinePaidSearch, parseJsonFromText } from '@gacp/db';
 import type { AgentContext } from '../context.js';
 import { a37AiShare } from './ai-share.js';
@@ -145,7 +145,7 @@ async function alreadyContacted(ctx: AgentContext, host: string, email: string):
   return Boolean((await ctx.db.query(`SELECT 1 WHERE EXISTS (SELECT 1 FROM buyer_prospects WHERE host=$1) OR EXISTS (SELECT 1 FROM partner_prospects WHERE host=$1)
       OR EXISTS (SELECT 1 FROM owner_outbox WHERE lower(split_part(to_email, '@', 2)) IN ($1, $2))
       OR EXISTS (SELECT 1 FROM outreach_log WHERE lower(split_part(to_email, '@', 2)) IN ($1, $2))
-      OR EXISTS (SELECT 1 FROM outreach_suppressions WHERE email=$3)`, [host, domain.toLowerCase(), email])).rowCount);
+      OR EXISTS (SELECT 1 FROM outreach_suppressions WHERE email=$3) OR NOT ${notHeldEmailSql('$3')} OR NOT ${notHeldHostSql('$1')}`, [host, domain.toLowerCase(), email])).rowCount);
 }
 
 const LEGAL_SUFFIX = /\b(limited|ltd|llc|l\.l\.c|inc|incorporated|corp|corporation|plc|gmbh|ag|sa|s\.a|bv|nv|pty|pte|co|company|srl|spa|ab|as|oy)\b\.?/g;

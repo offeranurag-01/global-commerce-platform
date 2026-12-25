@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — 25 Dec 2026 — Outreach holds: companies we write to by hand get no automatic email
+Migration 0114 (outreach_holds). For MATEST (and any thread) writing to companies by hand from info@.
+- A hold is a domain (covers subdomains) or one address (for free-mail senders; a whole free-mail domain is refused). Optional end date.
+- Skipped while held: A37 supplier first emails and follow-ups, buyer first emails and follow-ups (all campaigns), seller matching, supplier welcome lists; award and tender finders don't add a held company as a lead. The owner outbox ("Send email from info@") is NOT blocked.
+- Admin: GET /admin/procurement/outreach/holds (with automatic emails ever sent to each), POST .../holds (1-50 targets, reason, until), POST .../holds/remove. Audited.
+- Tests: core outreach-holds (3), worker outreach-holds.int (3).
 ## Unreleased — 25 Dec 2026 — India checkout: the owner's GST and delivery figures; TEST quote requests stay internal
 - INDIA_SHOP (packages/core own-products-in.ts): GST 5% on powder jars, 0% on plain live plants (owner: "gst - correct"). Terrariums and plants in a decorative pot or with a figurine stay off online payment until the CA gives a rate (gstDecorated null).
 - Delivery (owner: "make 99 per box for single and upto five 299"): Rs 99 for one item, Rs 299 for 2 to 5 items, anywhere in India; above 5 items the checkout refuses and points to WhatsApp. Plants have their own delivery setting (same figures today). Config returns delivery per quantity; quantity choice stops at 5.

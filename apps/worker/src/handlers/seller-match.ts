@@ -1,4 +1,4 @@
-import { notTestRequestSql } from '@gacp/core';
+import { notTestRequestSql, notHeldEmailSql } from '@gacp/core';
 /**
  * Owner 21 Dec 2026 12:58 UTC: "buyers can be our sellers for their products .. but not for all companies - just keep that
  * when we get any their product enquiry we will contact them". Every buyer prospect keeps what it makes or sells
@@ -19,7 +19,7 @@ export async function matchSellersToRfqs(ctx: Pick<AgentContext, 'db' | 'log'>, 
         WHERE b.contact_email IS NOT NULL AND cardinality(b.sells) > 0 AND b.status <> 'not_suitable' AND b.discovered_by <> 'hand-found'
           AND EXISTS (SELECT 1 FROM unnest(b.sells) x, unnest($1::text[]) w WHERE lower(x) LIKE '%' || w || '%')
           AND NOT EXISTS (SELECT 1 FROM partner_prospects p WHERE p.host=b.host)
-          AND NOT EXISTS (SELECT 1 FROM outreach_suppressions s WHERE s.email=b.contact_email)
+          AND NOT EXISTS (SELECT 1 FROM outreach_suppressions s WHERE s.email=b.contact_email) AND ${notHeldEmailSql('b.contact_email')}
         ORDER BY b.created_at LIMIT $2`, [words, perRfq])).rows;
       for (const b of m) {
         const ins = await ctx.db.query(`INSERT INTO partner_prospects (kind, name, website, host, country_code, categories, discovered_by, contact_email, contact_source, source_url)

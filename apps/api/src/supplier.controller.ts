@@ -18,7 +18,7 @@ import type { Request, Response } from 'express';
 import type pg from 'pg';
 import { z } from 'zod';
 import { sendMail, smtpConfig, outreachStopValid, syncSupplierShop, buyerCampaignStats, parseCatalog, saveCatalog, syncCatalogFeed, checkFeedUrl, recordWhatsappConsent } from '@gacp/db';
-import { compareQuotes, type ParsedQuote, FEE_SCHEDULES, SUPPLIER_TERMS_VERSIONS, currentSupplierTermsVersion, upcomingSupplierTermsVersion, supplierStandardRates, termsAccepted, supplierFeeAgreement, transactionFee, rfqFeePerRequest, RFQ_FEE_LIMITS, isCountryCode } from '@gacp/core';
+import { compareQuotes, type ParsedQuote, FEE_SCHEDULES, SUPPLIER_TERMS_VERSIONS, currentSupplierTermsVersion, upcomingSupplierTermsVersion, supplierStandardRates, termsAccepted, supplierFeeAgreement, transactionFee, rfqFeePerRequest, RFQ_FEE_LIMITS, isCountryCode, parseHold } from '@gacp/core';
 import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
 import { utmTag } from './utm.js';
@@ -812,6 +812,47 @@ export class SupplierAdminController {
     await audit(this.db, req.user.id, 'hand_found_buyers_import', 'buyer_prospects', undefined,
       { added: out.added, updated: out.updated, asked: out.asked, skipped: out.skipped.length }, req.ip);
     return out;
+  }
+
+  /**
+   * 25 Dec: outreach holds. A domain or one address that a thread writes to by hand: every automatic stream skips it, the owner
+   * outbox does not (see packages/core outreach-holds.ts). GET lists them with whether any automatic email ever went there.
+   */
+  @Get('procurement/outreach/holds')
+  async holds() {
+    const rows = (await this.db.query(`SELECT h.target, h.reason, h.held_until, h.created_at,
+        (SELECT count(*)::int FROM outreach_log l WHERE l.direction='out' AND l.status='sent'
+          AND (lower(l.to_email::text) = h.target OR lower(split_part(l.to_email::text, '@', 2)) = h.target OR lower(split_part(l.to_email::text, '@', 2)) LIKE '%.' || h.target)) auto_sent,
+        (SELECT max(l.sent_at) FROM outreach_log l WHERE l.direction='out' AND l.status='sent'
+          AND (lower(l.to_email::text) = h.target OR lower(split_part(l.to_email::text, '@', 2)) = h.target OR lower(split_part(l.to_email::text, '@', 2)) LIKE '%.' || h.target)) last_auto_sent
+      FROM outreach_holds h ORDER BY h.created_at DESC`)).rows;
+    return { holds: rows };
+  }
+
+  @Post('procurement/outreach/holds') @HttpCode(200)
+  async addHolds(@Body() body: unknown, @Req() req: { user: SessionUser; ip?: string }) {
+    const p = z.object({ targets: z.array(z.string().max(254)).min(1).max(50), reason: z.string().trim().min(3).max(300),
+      until: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }).safeParse(body);
+    if (!p.success) throw new BadRequestException('Send targets (1-50 domains or addresses), a reason and optionally until (YYYY-MM-DD).');
+    const added: string[] = []; const skipped: { target: string; reason: string }[] = [];
+    for (const raw of p.data.targets) {
+      const h = parseHold(raw);
+      if ('error' in h) { skipped.push({ target: String(raw).slice(0, 80), reason: h.error }); continue; }
+      await this.db.query(`INSERT INTO outreach_holds (target, reason, held_until, created_by) VALUES ($1,$2,$3,$4)
+        ON CONFLICT (target) DO UPDATE SET reason=EXCLUDED.reason, held_until=EXCLUDED.held_until`, [h.target, p.data.reason, p.data.until ?? null, req.user.id]);
+      added.push(h.target);
+    }
+    await audit(this.db, req.user.id, 'outreach_hold', 'outreach_holds', undefined, { added: added.length, skipped: skipped.length }, req.ip);
+    return { added, skipped };
+  }
+
+  @Post('procurement/outreach/holds/remove') @HttpCode(200)
+  async removeHold(@Body() body: unknown, @Req() req: { user: SessionUser; ip?: string }) {
+    const p = z.object({ target: z.string().trim().toLowerCase().min(3).max(254) }).safeParse(body);
+    if (!p.success) throw new BadRequestException('One target.');
+    const n = (await this.db.query(`DELETE FROM outreach_holds WHERE target=$1`, [p.data.target])).rowCount ?? 0;
+    await audit(this.db, req.user.id, 'outreach_hold_remove', 'outreach_holds', p.data.target, undefined, req.ip);
+    return { removed: n };
   }
 
   /** 23 Dec: a "stop" reply to a hand-sent email from info@ (owner outbox) isn't matched automatically; suppress it here the same day. */

@@ -10,7 +10,7 @@
  *   header and the company's postal address (CAN-SPAM). It never calls the prospect a partner.
  * - Daily cap from system_settings.supplier_outreach (ramp); each hourly run sends a share of what is left.
  */
-import { whatsappLink, WHATSAPP_SUPPLY_TEXT } from '@gacp/core';
+import { whatsappLink, WHATSAPP_SUPPLY_TEXT, notHeldEmailSql } from '@gacp/core';
 import { plainCategories } from './naics.js';
 import { a37AiShare, awardsWaiting } from './ai-share.js';
 import { domainAcceptsMail, sendRunsLeft, holdRamp, linearCap, mailboxRoom, rampHealthProblem, sentYesterday, streamHealth, THROTTLE, type LinearRamp, type RampHealth, type RampHold } from './ramp.js';
@@ -241,14 +241,14 @@ export async function supplierOutreach(ctx: AgentContext, opts: { lookUp?: boole
      WHERE p.status='contacted' AND p.contact_email IS NOT NULL AND last.step < 2 AND (p.country_code = ANY($3) OR (p.country_code IS NULL AND coalesce(substring(lower(p.host) from '\\.([a-z]{2})$'), '') <> ALL($4)))
        AND NOT EXISTS (SELECT 1 FROM outreach_log i WHERE i.prospect_id=p.id AND i.direction='in')
        AND NOT EXISTS (SELECT 1 FROM outreach_log d WHERE d.prospect_id=p.id AND d.direction='out' AND d.status='draft' AND d.step > last.step) -- 25 Dec: maybe sent by a cut-off run
-       AND NOT EXISTS (SELECT 1 FROM outreach_suppressions x WHERE x.email=p.contact_email)
+       AND NOT EXISTS (SELECT 1 FROM outreach_suppressions x WHERE x.email=p.contact_email) AND ${notHeldEmailSql('p.contact_email')}
        AND last.sent_at <= now() - make_interval(days => (($2::int[])[last.step + 1] - coalesce(($2::int[])[last.step], 0)))
      ORDER BY last.sent_at LIMIT $1`, [quota, s.followUpDays, openCountries, skipTlds])).rows;
   let fresh = (await ctx.db.query(`
     SELECT * FROM (SELECT p.id, p.name, p.host, p.kind, p.categories, p.country_code, p.contact_email, 0 next_step, p.created_at, p.discovered_by,
            row_number() OVER (PARTITION BY coalesce(p.country_code, '--') ORDER BY p.created_at) turn FROM partner_prospects p
      WHERE p.status='prospect' AND p.contact_email IS NOT NULL AND p.kind NOT IN ('affiliate_network','affiliate_programme') AND (p.country_code = ANY($2) OR (p.country_code IS NULL AND coalesce(substring(lower(p.host) from '\\.([a-z]{2})$'), '') <> ALL($3)))
-       AND NOT EXISTS (SELECT 1 FROM outreach_suppressions x WHERE x.email=p.contact_email)
+       AND NOT EXISTS (SELECT 1 FROM outreach_suppressions x WHERE x.email=p.contact_email) AND ${notHeldEmailSql('p.contact_email')}
        AND NOT EXISTS (SELECT 1 FROM outreach_log l WHERE l.prospect_id=p.id AND l.direction='out')
        AND NOT EXISTS (SELECT 1 FROM owner_outbox o WHERE lower(split_part(o.to_email, '@', 2)) = p.host)) q
      ORDER BY (discovered_by = 'A37-rfq-match') DESC, turn, created_at LIMIT $1`, [Math.max(0, quota - follow.length) * 4, openCountries, skipTlds])).rows; // sellers matched to a real RFQ first
@@ -264,7 +264,7 @@ export async function supplierOutreach(ctx: AgentContext, opts: { lookUp?: boole
     looked = await lookUpContacts(ctx, 8).catch(async (e) => { await ctx.log('warn', 'contact lookup failed', { error: (e as Error).message }); return 0; });
     if (looked) fresh = fresh.concat((await ctx.db.query(`SELECT p.id, p.name, p.host, p.kind, p.categories, p.country_code, p.contact_email, 0 next_step FROM partner_prospects p
       WHERE p.status='prospect' AND p.contact_email IS NOT NULL AND NOT (p.id = ANY($2)) AND p.kind NOT IN ('affiliate_network','affiliate_programme') AND (p.country_code = ANY($3) OR (p.country_code IS NULL AND coalesce(substring(lower(p.host) from '\\.([a-z]{2})$'), '') <> ALL($4)))
-        AND NOT EXISTS (SELECT 1 FROM outreach_suppressions x WHERE x.email=p.contact_email)
+        AND NOT EXISTS (SELECT 1 FROM outreach_suppressions x WHERE x.email=p.contact_email) AND ${notHeldEmailSql('p.contact_email')}
         AND NOT EXISTS (SELECT 1 FROM outreach_log l WHERE l.prospect_id=p.id AND l.direction='out')
       ORDER BY p.created_at LIMIT $1`, [quota - follow.length - fresh.length, fresh.map((f) => f.id), openCountries, skipTlds])).rows);
   }
