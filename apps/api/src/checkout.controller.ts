@@ -13,6 +13,7 @@ import type pg from 'pg';
 import { z } from 'zod';
 import { sumFixed, sumVariable, CURRENCY_MINOR_UNITS, directSaleBlockers, flagsFromEnv, selectPaymentProvider } from '@gacp/core';
 import { InjectPool } from './db.js';
+import { IndiaCheckoutController } from './india-checkout.controller.js';
 import { encrypt } from './security.js';
 import { sendOrderConfirmation, computeOrderDiscount, referralOnPaid, activeAffiliate, affiliateOnPaid } from '@gacp/db';
 import { captureOrder, createOrder, formatAmount, paypalConfig, verifyWebhook, type PayPalOrder } from './paypal.js';
@@ -64,6 +65,12 @@ export class CheckoutController {
   @Get('checkout/availability/:country')
   async availability(@Param('country') country: string) {
     if (!/^[A-Z]{2}$/.test(country)) throw new BadRequestException();
+    // India: our own products through Cashfree (25 Dec). Live only when the owner has switched it on with production keys
+    // and the GST rates and delivery charge are set; the Merchant Center India feed (PR 168) waits for this.
+    if (country === 'IN') {
+      const s = IndiaCheckoutController.shopperOpen(this.env());
+      return { available: s.open, provider: s.open ? 'cashfree' : null, mode: s.open ? 'live' : null, scope: 'own-products', reasons: s.reason ? [s.reason] : [] };
+    }
     const route = selectPaymentProvider(country, flagsFromEnv(this.env()), this.env());
     const blockers = await this.gateBlockers(country, route.provider !== null);
     return { available: blockers.length === 0, provider: route.provider, mode: route.mode, reasons: blockers };
