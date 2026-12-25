@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased — 25 Dec 2026 — Facebook and Instagram: waiting posts go out by priority
+When the 6-a-day cap is full, A33 now sends the waiting posts in this order: service reels, the creator call, the 1 January launch posts (utm_campaign=launch-100), then the rest, oldest first within each. The cap, the 36-hour expiry and each post's scheduled time are unchanged; no post is deleted. No migration. Test: worker post-priority.int (1).
+
 ## Unreleased — 25 Dec 2026 — Outreach holds: companies we write to by hand get no automatic email
 Migration 0114 (outreach_holds). For MATEST (and any thread) writing to companies by hand from info@.
 - A hold is a domain (covers subdomains) or one address (for free-mail senders; a whole free-mail domain is refused). Optional end date.

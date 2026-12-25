@@ -367,6 +367,15 @@ async function ingestVideos(ctx: AgentContext, auto: boolean): Promise<number> {
   return made;
 }
 
+/**
+ * Coordinator, 25 Dec 2026: when the daily cap is full, the waiting posts go out in this order, not just oldest first:
+ * the daily service reels, then the creator call (applications close 28 Dec), then the 1 January launch posts, then the rest.
+ * Nothing is skipped or deleted and the cap is unchanged; a post still never goes out before its scheduled time.
+ */
+export const POST_PRIORITY_SQL = `CASE WHEN content->>'campaign' LIKE 'reel-%' THEN 0
+  WHEN content->>'campaign' = 'creators-open-call' THEN 1
+  WHEN content->>'campaign' LIKE 'launch%' OR content->>'link' LIKE '%utm_campaign=launch-%' THEN 2 ELSE 3 END`;
+
 async function publishApproved(ctx: AgentContext, platforms: string[]) {
   const cfg = socialConfig(ctx.env) as Record<string, boolean>;
   // S17.4 daily caps (max): Facebook 2, Instagram 2, Pinterest 5; SOCIAL_DAILY_POST_CAP overrides all.
@@ -384,7 +393,7 @@ async function publishApproved(ctx: AgentContext, platforms: string[]) {
     if (platform === 'facebook') await ctx.db.query(`UPDATE social_posts SET status='approved', error=NULL, content = content || '{"retriedPageToken":true}'::jsonb
         WHERE platform='facebook' AND status='failed' AND created_at > now() - interval '3 days' AND error LIKE 'Meta 403: (#200)%' AND NOT (content ? 'retriedPageToken')`);
     const today = Number((await ctx.db.query(`SELECT count(*) n FROM social_posts WHERE platform=$1 AND status='published' AND published_at > now() - interval '24 hours'`, [platform])).rows[0].n);
-    const rows = (await ctx.db.query(`SELECT id, content FROM social_posts WHERE platform=$1 AND status='approved' AND (scheduled_for IS NULL OR scheduled_for <= now()) ORDER BY approved_at LIMIT $2`, [platform, Math.max(0, Number(ctx.env.SOCIAL_DAILY_POST_CAP ?? CAPS[platform] ?? 2) - today)])).rows;
+    const rows = (await ctx.db.query(`SELECT id, content FROM social_posts WHERE platform=$1 AND status='approved' AND (scheduled_for IS NULL OR scheduled_for <= now()) ORDER BY ${POST_PRIORITY_SQL}, approved_at LIMIT $2`, [platform, Math.max(0, Number(ctx.env.SOCIAL_DAILY_POST_CAP ?? CAPS[platform] ?? 2) - today)])).rows;
     for (const r of rows) {
       const c = r.content as { text: string; link: string; title: string; imageUrl?: string; videoUrl?: string; igContainer?: string };
       try {
