@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — 25 Dec 2026 — A37 emails: an interrupted run never sends twice or leaves a send unrecorded (S10.4)
+Migration 0111 (index on email_log.related_id).
+- 24 Dec: 24 of 84 A37 runs failed (17 cut by a restart or the 15-minute limit, 7 by a database connection timeout, the latter retried since PR 161).
+- Each run first settles old 'draft' outreach rows from email_log: sent -> sent (real send time, prospect contacted), failed -> failed, skipped -> removed. A draft with no email_log row stays, and follow-ups treat it as sent at that step, so it is never repeated.
+- One run sends at a time (lease per stream, renewed after every email): a retry started after the 15-minute cut-off no longer sends alongside the old run.
+- sendMail never reports a delivered email as failed when recording it fails (it used to, and the caller could send it again).
+- Run results now include `reconciled` counts.
+
 ## Unreleased — 25 Dec 2026 — More of our own items in Singapore and Canada (owner: "Search more products which can be given to affiliates") (S14.3)
 No migration.
 - `syncCountryOffers()` looked at the 60 most viewed own products per country; now 200 (`COUNTRY_OFFER_PRODUCTS`, at most 300). Up to 60 delivery quotes per pricing run instead of 24 (`COUNTRY_OFFER_QUOTES_PER_RUN`), and the run stops after 200 seconds (`COUNTRY_OFFER_MAX_MS`) so other agents are not held up.
