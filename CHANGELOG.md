@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased — 25 Dec 2026 — 27 December creators reel: new terms (S17.4)
+Migration 0115 swaps the video and caption of the waiting last-call reel (27 Dec, 5 PM IST) for the owner's 25 Dec terms: Rs 250 to 500 agreed before recording, 1,000 to 10,000 followers. The old video is removed from the site. Test: worker service-reels.int.
+
 ## Unreleased — 25 Dec 2026 — Facebook and Instagram: waiting posts go out by priority
 When the 6-a-day cap is full, A33 now sends the waiting posts in this order: service reels, the creator call, the 1 January launch posts (utm_campaign=launch-100), then the rest, oldest first within each. The cap, the 36-hour expiry and each post's scheduled time are unchanged; no post is deleted. No migration. Test: worker post-priority.int (1).
 
