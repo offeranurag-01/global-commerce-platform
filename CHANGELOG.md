@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased — 25 Dec 2026 — Buyers with a posted requirement are not held by the Christmas and New Year closures
+Owner, 25 Dec (permanent): a real buyer gets our first email the same day, or the next day at the latest. On the short closures (UK, Canada, Australia, New Zealand holidays and season weekends; the Christmas-day countries on 24-26 and 31 Dec-2 Jan), first emails to buyers with need_level 'asked' still go. General first emails and all follow-ups wait as before; the US stays held until 2 Jan; caps, per-country limits, bounce, suppression, hold and duplicate rules are unchanged. A37's buyer result shows askedHolidayPass. Test: holiday-calendar.int (+1).
+
 ## Unreleased — 25 Dec 2026 — Facebook and Instagram: waiting posts go out by priority
 When the 6-a-day cap is full, A33 now sends the waiting posts in this order: service reels, the creator call, the 1 January launch posts (utm_campaign=launch-100), then the rest, oldest first within each. The cap, the 36-hour expiry and each post's scheduled time are unchanged; no post is deleted. No migration. Test: worker post-priority.int (1).
 

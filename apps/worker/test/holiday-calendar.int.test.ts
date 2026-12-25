@@ -47,4 +47,21 @@ describe('holiday calendar for buyer emails', () => {
     const us = sent.filter((m) => /@us\d+\.example$/.test(m.to));
     expect(us.length).toBe(20);
   });
+
+  it('25 Dec: a buyer that posted a requirement still gets its first email in a closed country; general ones and the US wait', async () => {
+    await db.query(`DELETE FROM outreach_log`); await db.query(`DELETE FROM buyer_prospects`);
+    const add = (host: string, cc: string, level: 'asked' | 'general') => db.query(`INSERT INTO buyer_prospects (name, website, host, country_code, segment, sells, contact_email, contact_source, discovered_by, status, need_level, need_product, need_source_url)
+      VALUES ($1,$2,$1,$3,'IT hardware buyers','{}',$4,$2,'t','prospect',$5,$6,$7)`, [host, `https://${host}`, cc, `info@${host}`, level, level === 'asked' ? 'Supply of 20 laptops' : null, level === 'asked' ? `https://${host}/tenders/1` : null]);
+    await add('ke-asked.example', 'KE', 'asked'); await add('ke-general.example', 'KE', 'general');
+    await add('us-asked.example', 'US', 'asked'); await add('in-general.example', 'IN', 'general');
+    sent.length = 0;
+    const r = await buyerOutreach(ctx(new Date('2026-12-25T10:30:00Z')), { discover: false }) as any;
+    expect(r.holidayHeld).toEqual(expect.arrayContaining(['KE', 'US']));
+    const to = sent.map((m) => m.to).sort();
+    expect(to).toContain('info@ke-asked.example');
+    expect(to).not.toContain('info@ke-general.example');
+    expect(to).not.toContain('info@us-asked.example');
+    expect(r.askedHolidayPass).toBe(1);
+  });
 });
+
