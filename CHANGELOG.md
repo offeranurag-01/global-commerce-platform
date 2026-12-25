@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased — 25 Dec 2026 — Category page introductions (AdSense thin content)
+All 18 category pages get an original introduction and a "What to check before you buy" list (apps/web/lib/category-intros.ts), on the main list only. No prices, ratings, reviews or delivery promises. Test: web category-intros.
+
 ## Unreleased — 25 Dec 2026 — AdSense: correct ads.txt, ad-cookie disclosure
 - /ads.txt used the wrong certification ID; now Google's TAG ID `f08c47fec0942fa0` (same line as the owner's other sites).
 - Privacy and cookie policies disclose Google AdSense advertising cookies and how to opt out (AdSense policy). Still no ad script on the site.
