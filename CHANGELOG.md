@@ -8,6 +8,13 @@ Migrations 0111 (index on email_log.related_id) and 0112 (full company address i
 - sendMail never reports a delivered email as failed when recording it fails (it used to, and the caller could send it again).
 - Run results now include `reconciled` counts.
 
+## Unreleased — 25 Dec 2026 — Sitemap lists only product pages with content of their own (S16.5, AC22)
+No migration.
+- Search Console on 25 Dec: 52 pages indexed and 1,497 "discovered, currently not indexed". A new site gets little crawl, so the sitemap now points Google at its strongest product pages first.
+- `/catalog/sitemap` lists a product only if it is indexable AND has a description of at least 300 characters AND at least 3 specs, richest first, at most 200 (`SITEMAP_MIN_DESCRIPTION`, `SITEMAP_MIN_SPECS`, `SITEMAP_MAX_PRODUCTS`).
+- Thin product pages are not hidden or set to noindex; they stay reachable through links. Static pages, own products, guides, categories, tools and business pages are listed as before.
+- Test: `api.int.test.ts` "sitemap lists only product pages with real content of their own".
+
 ## Unreleased — 25 Dec 2026 — More of our own items in Singapore and Canada (owner: "Search more products which can be given to affiliates") (S14.3)
 No migration.
 - `syncCountryOffers()` looked at the 60 most viewed own products per country; now 200 (`COUNTRY_OFFER_PRODUCTS`, at most 300). Up to 60 delivery quotes per pricing run instead of 24 (`COUNTRY_OFFER_QUOTES_PER_RUN`), and the run stops after 200 seconds (`COUNTRY_OFFER_MAX_MS`) so other agents are not held up.
