@@ -1,8 +1,14 @@
 name: CI
+# 25 Dec 2026 (Actions minutes, before the repo goes private): every pull request is already tested against the latest
+# main (GitHub tests the merge result), so pushes to main are not tested again; the weekly run still tests main.
+# A newer push to the same PR cancels the older run, and changes to text files or reel videos only are not tested.
+# The audit runs as the first step of the one job instead of a second job (each job is billed at least one minute).
 on:
-  push: { branches: [main] }
   pull_request:
-  schedule: [{ cron: '30 2 * * 1' }]   # weekly dependency audit even when nothing is pushed (S27)
+    paths-ignore: ['**/*.md', 'docs/**', 'apps/web/public/reels/**']
+  schedule: [{ cron: '30 2 * * 1' }]   # weekly dependency audit and full test even when nothing is pushed (S27)
+  workflow_dispatch:
+concurrency: { group: 'ci-${{ github.event.pull_request.number || github.ref }}', cancel-in-progress: true }
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -25,18 +31,11 @@ jobs:
         with: { node-version: 22, cache: pnpm }
       - run: sudo apt-get update && sudo apt-get install -y postgresql-client-18 || sudo apt-get install -y postgresql-client
       - run: pnpm install --frozen-lockfile
+      # S27: fail on known high/critical vulnerabilities in production dependencies.
+      - run: pnpm audit --prod --audit-level high
       - run: pnpm -r build
       - run: pnpm --filter @gacp/core test
       - run: pnpm --filter @gacp/web test
       - run: pnpm --filter @gacp/worker test
       - run: pnpm --filter @gacp/api test
       - run: pnpm --filter @gacp/server test
-  audit:
-    # S27: fail on known high/critical vulnerabilities in production dependencies.
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - run: pnpm audit --prod --audit-level high
