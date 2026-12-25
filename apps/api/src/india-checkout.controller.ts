@@ -13,7 +13,7 @@ import type { Request } from 'express';
 import type pg from 'pg';
 import { randomBytes, createHash } from 'node:crypto';
 import { z } from 'zod';
-import { INDIA_SHOP, indiaDeliveryFor, indiaDeliveryText, indiaMaxItems, indiaQuote, indiaShopItems, type IndiaQuote } from '@gacp/core';
+import { INDIA_SHOP, indiaShopperItems, indiaDeliveryFor, indiaDeliveryText, indiaMaxItems, indiaQuote, indiaShopItems, type IndiaQuote } from '@gacp/core';
 import { sendMail } from '@gacp/db';
 import { InjectPool } from './db.js';
 import { AdminGuard, loadSession } from './auth.js';
@@ -49,12 +49,14 @@ export class IndiaCheckoutController {
   @Get('india-checkout/config')
   async config(@Req() req?: Request) {
     const c = this.cfg();
-    const items = indiaShopItems(INDIA_SHOP);
+    const all = indiaShopItems(INDIA_SHOP);
     const reasons: string[] = [];
     if (c.problem) reasons.push(c.problem);
-    if (!items.length) reasons.push('GST rates or delivery charges are not set yet');
     let adminOk = false;
     if (c.mode === 'admin' && req) { const u = await loadSession(this.db, req).catch(() => null); adminOk = !!(u?.isAdmin && u.mfaEnabled && u.mfaVerified); }
+    // The owner's test may buy jars before the FSSAI number is set; shoppers may not.
+    const items = adminOk ? all : indiaShopperItems(INDIA_SHOP);
+    if (!items.length) reasons.push('GST rates or delivery charges are not set yet');
     const open = !reasons.length && (c.mode === 'on' || adminOk);
     if (!reasons.length && c.mode === 'admin' && !adminOk) reasons.push('India online payment is being tested by the owner');
     return {
@@ -73,7 +75,7 @@ export class IndiaCheckoutController {
     const c = cashfreeConfig(env);
     if (c.problem) return { open: false, reason: c.problem, mode: c.env };
     if (c.mode !== 'on') return { open: false, reason: 'India online payment is in the owner test (CASHFREE_CHECKOUT=admin)', mode: c.env };
-    if (!indiaShopItems(INDIA_SHOP).length) return { open: false, reason: 'GST rates or delivery charges are not set yet', mode: c.env };
+    if (!indiaShopperItems(INDIA_SHOP).length) return { open: false, reason: 'GST rates or delivery charges are not set yet', mode: c.env };
     return { open: true, reason: null, mode: c.env };
   }
 
@@ -82,16 +84,17 @@ export class IndiaCheckoutController {
     const c = this.cfg();
     if (c.problem) throw new ServiceUnavailableException(c.problem);
     let isTest = c.env === 'sandbox';
+    let ownerTest = false;
     if (c.mode === 'admin') {
       const u = req ? await loadSession(this.db, req).catch(() => null) : null;
       if (!u?.isAdmin || !u.mfaEnabled || !u.mfaVerified) throw new ForbiddenException('India online payment is being tested by the owner; order on WhatsApp for now');
-      isTest = true;
+      isTest = true; ownerTest = true;
     }
     const p = CreateBody.safeParse(body);
     if (!p.success) throw new BadRequestException(p.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ').slice(0, 300));
     const o = p.data;
     let quote: IndiaQuote;
-    try { quote = indiaQuote(o.items, INDIA_SHOP); } catch (e) { throw new BadRequestException((e as Error).message); }
+    try { quote = indiaQuote(o.items, INDIA_SHOP, { ownerTest }); } catch (e) { throw new BadRequestException((e as Error).message); }
 
     const existing = (await this.db.query(`SELECT order_ref, status FROM india_orders WHERE idempotency_key=$1`, [o.idempotencyKey])).rows[0];
     if (existing) {
@@ -182,7 +185,7 @@ export class IndiaCheckoutController {
 
   private async notifyPaid(row: Row) {
     const lines = row.items.map((l) => `- ${l.name} x ${l.quantity}: ${inr(l.lineInr)}`).join('\n');
-    const money = `${lines}\nDelivery: ${inr(Number(row.delivery_inr))}\nTotal paid: ${inr(Number(row.total_inr))} (includes GST of ${inr(Number(row.gst_included_inr))})`;
+    const money = `${lines}\nDelivery: ${inr(Number(row.delivery_inr))}\nTotal paid: ${inr(Number(row.total_inr))}${Number(row.gst_included_inr) > 0 ? ` (includes GST of ${inr(Number(row.gst_included_inr))})` : ''}`;
     const test = row.is_test ? '[TEST] ' : '';
     await sendMail(this.db, process.env, { kind: 'order_confirmation', to: row.customer_email, relatedId: row.id,
       subject: `${test}Your BuySense order ${row.order_ref} is paid`,
@@ -208,8 +211,14 @@ export class IndiaOrdersAdminController {
   @Get()
   async list(@Query('status') status?: string) {
     const st = status && /^[a-z_]{3,20}$/.test(status) ? status : null;
-    const rows = (await this.db.query(`SELECT order_ref, status, items, total_inr::float total_inr, delivery_inr::float delivery_inr, customer_name, customer_phone, customer_email,
-        address_enc, cf_env, is_test, paid_at, created_at FROM india_orders WHERE ($1::text IS NULL OR status=$1) ORDER BY created_at DESC LIMIT 200`, [st])).rows;
+    // 25 Dec: what happened to each order, for the owner's test and for support: Cashfree's payment id, the webhooks that
+    // arrived (signature checked), and whether the buyer's email and the owner alert were accepted by the mail server.
+    const rows = (await this.db.query(`SELECT o.order_ref, o.status, o.items, o.total_inr::float total_inr, o.delivery_inr::float delivery_inr, o.customer_name, o.customer_phone, o.customer_email,
+        o.address_enc, o.cf_env, o.is_test, o.paid_at, o.created_at, o.notified_at, (o.cf_payment_id IS NOT NULL) cf_payment_recorded,
+        (SELECT coalesce(json_agg(json_build_object('type', w.event_type, 'at', w.received_at) ORDER BY w.received_at), '[]') FROM cashfree_webhook_events w WHERE w.order_ref=o.order_ref) webhooks,
+        (SELECT coalesce(json_agg(json_build_object('kind', l.kind, 'to', l.to_email, 'status', l.status, 'error', l.error, 'at', l.sent_at) ORDER BY l.sent_at), '[]') FROM email_log l
+          WHERE l.related_id=o.id::text AND l.kind IN ('order_confirmation','owner_alert')) emails
+      FROM india_orders o WHERE ($1::text IS NULL OR o.status=$1) ORDER BY o.created_at DESC LIMIT 200`, [st])).rows;
     return rows.map(({ address_enc, ...r }) => {
       let address = null; try { address = JSON.parse(decrypt(address_enc)); } catch { /* unreadable with this key */ }
       return { ...r, address };
