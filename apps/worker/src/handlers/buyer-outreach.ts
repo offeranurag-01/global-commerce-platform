@@ -230,6 +230,25 @@ export function generalBounceFactor(h: { sent: number; bounces: number }, minSam
   return { factor: rate > 0.05 ? 0 : rate > 0.03 ? 0.5 : 1, rate: Math.round(rate * 1000) / 10 };
 }
 
+/** Most first emails a day that go to posted-requirement buyers in countries closed for the holidays (owner rule 25 Dec). */
+export const ASKED_HOLIDAY_DAILY = 20;
+
+/**
+ * Limits on the holiday pass: how many are left today, and a stop while emails to proven leads (posted a requirement or won a
+ * contract) bounced above 5% in the last 7 days (at least 20 sent). General bounces don't count here; they have their own stop.
+ */
+export async function askedHolidayGuard(ctx: Pick<AgentContext, 'db'>, passCountries: string[]): Promise<{ left: number; stop: boolean; bounceRate: number | null }> {
+  const r = (await ctx.db.query(`SELECT
+      (SELECT count(*) FROM outreach_log l JOIN buyer_prospects p ON p.id=l.buyer_prospect_id WHERE l.direction='out' AND l.status='sent' AND l.step=0
+         AND l.sent_at >= date_trunc('day', now()) AND p.need_level='asked' AND p.country_code = ANY($1::text[]))::int today,
+      (SELECT count(*) FROM outreach_log l JOIN buyer_prospects p ON p.id=l.buyer_prospect_id WHERE l.direction='out' AND l.status='sent'
+         AND l.sent_at > now() - interval '7 days' AND p.need_level <> 'general')::int sent,
+      (SELECT count(*) FROM outreach_suppressions x WHERE x.reason='bounce' AND x.created_at > now() - interval '7 days'
+         AND EXISTS (SELECT 1 FROM buyer_prospects b WHERE b.contact_email=x.email AND b.need_level <> 'general'))::int bounces`, [passCountries])).rows[0];
+  const rate = r.sent >= 20 ? r.bounces / r.sent : null;
+  return { left: Math.max(0, ASKED_HOLIDAY_DAILY - r.today), stop: rate !== null && rate > 0.05, bounceRate: rate === null ? null : Math.round(rate * 1000) / 10 };
+}
+
 /** Alternate two lists (proven, general, proven, ...) so a stop part-way through a run never starves one half. */
 export function interleave<T>(a: T[], b: T[]): T[] { const out: T[] = []; for (let i = 0; i < Math.max(a.length, b.length); i++) { if (i < a.length) out.push(a[i]!); if (i < b.length) out.push(b[i]!); } return out; }
 
@@ -327,7 +346,11 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean; d
   const holidayHeld = closedCountries(s.countries, ctx.now);
   if (holidayHeld.length) s.countries = workingCountries(s.countries, ctx.now);
   // Owner 25 Dec (permanent): buyers that posted a requirement are not held by the short closures (US long hold still applies).
-  const askedPass = askedBuyerPassCountries([...s.countries, ...holidayHeld], ctx.now);
+  // Coordinator 25 Dec: the pass shares the one mailbox with the owner's hand-written emails and is not under the general
+  // bounce stop, so it has its own limits: at most ASKED_HOLIDAY_DAILY a day, and none while proven leads bounce above 5%.
+  let askedPass = askedBuyerPassCountries([...s.countries, ...holidayHeld], ctx.now);
+  const askedGuard = askedPass.length ? await askedHolidayGuard(ctx, askedPass) : null;
+  if (askedGuard?.stop) askedPass = [];
   if (!smtpConfig(ctx.env)) return { skipped: 'email not configured' };
   let cap = buyerDailyCap(s, ctx.now); // owner ramp 75 +5/day to 250
   // Deliverability guard (owner: without being marked as spam).
@@ -396,7 +419,9 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean; d
   const provenMax = provenCountryDailyMax(cap);
   const spread = (rows: any[], n: number, max = countryMax) => { const out: any[] = []; for (const r of rows) { if (out.length >= n) break; const k = String(r.country_code); const c = byCountry.get(k) ?? 0; if (c >= max) continue; byCountry.set(k, c + 1); out.push(r); } return out; };
   const full = (max = countryMax) => [...byCountry].filter(([, n]) => n >= max).map(([k]) => k);
-  const proven = provenRoom ? spread((await ctx.db.query(freshSql, [provenRoom * 4, s.countries, campaignKeys, partnerRoom, testingRoom, TESTING_SQL_RE, true, full(provenMax), askedPass])).rows, provenRoom, provenMax) : [];
+  let passLeft = askedGuard ? askedGuard.left : 0;
+  const proven = provenRoom ? spread((await ctx.db.query(freshSql, [provenRoom * 4, s.countries, campaignKeys, partnerRoom, testingRoom, TESTING_SQL_RE, true, full(provenMax), askedPass])).rows
+    .filter((p) => !askedPass.includes(String(p.country_code)) || passLeft-- > 0), provenRoom, provenMax) : [];
   const bounceGuard = s.health ? generalBounceFactor(await streamHealth(ctx, 'buyer'), s.health.minSample) : { factor: 1, rate: null };
   const generalRoom = Math.floor((freshQuota - proven.length) * bounceGuard.factor);
   const general = generalRoom > 0 ? spread((await ctx.db.query(freshSql, [generalRoom * 4, s.countries, campaignKeys, partnerRoom, testingRoom, TESTING_SQL_RE, false, full(), []])).rows, generalRoom) : [];
@@ -460,7 +485,7 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean; d
   // runs on EVERY run (it used to wait for the AI discovery gate, so 30,000 queued companies got ~40 crawls in 3 days).
   // Owner 22 Dec: companies that just won a public goods or works contract (known, current need) come before registry companies.
   const askedHolidayPass = proven.filter((p) => askedPass.includes(String(p.country_code))).length;
-  if (!discover) return { cap, sentToday: sentToday + sent, sent, failed, followUps: follow.length, heldFollowUps, holidayHeld, askedHolidayPass, newProspects: fresh.length, provenFirst: proven.length, generalFirst: general.length, generalBounceGuard: bounceGuard, skippedNoMailDomain: noMx, skippedExcludedTrade: excluded, ...(reconciled ? { reconciled } : {}) };
+  if (!discover) return { cap, sentToday: sentToday + sent, sent, failed, followUps: follow.length, heldFollowUps, holidayHeld, askedHolidayPass, askedHolidayGuard: askedGuard, newProspects: fresh.length, provenFirst: proven.length, generalFirst: general.length, generalBounceGuard: bounceGuard, skippedNoMailDomain: noMx, skippedExcludedTrade: excluded, ...(reconciled ? { reconciled } : {}) };
   // 23 Dec: Admin can pause only the crawling/downloading part (it runs inside the website process); emails above keep going.
   if (await crawlPaused(ctx.db as never)) return { cap, sentToday: sentToday + sent, sent, failed, followUps: follow.length, crawlPaused: true };
   // 23 Dec: posted buyer requirements (open tenders) from open-licence sources become "asked now" leads.

@@ -3,7 +3,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import pg from 'pg';
 import { migrate, seed, setMailTransportForTests } from '@gacp/db';
 import { setHolidayCalendarForTests } from '@gacp/core';
-import { buyerOutreach } from '../src/handlers/buyer-outreach.js';
+import { buyerOutreach, askedHolidayGuard, ASKED_HOLIDAY_DAILY } from '../src/handlers/buyer-outreach.js';
 import { setCrawlerFetchForTests } from '../src/handlers/company-crawler.js';
 
 const DB = process.env.TEST_DATABASE_URL!;
@@ -62,6 +62,21 @@ describe('holiday calendar for buyer emails', () => {
     expect(to).not.toContain('info@ke-general.example');
     expect(to).not.toContain('info@us-asked.example');
     expect(r.askedHolidayPass).toBe(1);
+  });
+
+  it('the holiday pass stops while proven leads bounce above 5%, and counts its daily allowance', async () => {
+    await db.query(`DELETE FROM outreach_log`); await db.query(`DELETE FROM outreach_suppressions`); await db.query(`DELETE FROM buyer_prospects`);
+    for (let i = 0; i < 20; i++) {
+      const id = (await db.query(`INSERT INTO buyer_prospects (name, website, host, country_code, segment, sells, contact_email, contact_source, discovered_by, status, need_level)
+        VALUES ($1,$2,$1,'KE','x','{}',$3,$2,'t','contacted','asked') RETURNING id`, [`b${i}.example`, `https://b${i}.example`, `info@b${i}.example`])).rows[0].id;
+      await db.query(`INSERT INTO outreach_log (buyer_prospect_id, direction, subject, body, status, created_by, to_email, step, sent_at) VALUES ($1,'out','s','b','sent','A37','x',0, now())`, [id]);
+    }
+    let g = await askedHolidayGuard({ db } as never, ['KE']);
+    expect(g).toMatchObject({ left: ASKED_HOLIDAY_DAILY - 20 < 0 ? 0 : ASKED_HOLIDAY_DAILY - 20, stop: false, bounceRate: 0 });
+    await db.query(`INSERT INTO outreach_suppressions (email, reason) VALUES ('info@b1.example','bounce'),('info@b2.example','bounce')`);
+    g = await askedHolidayGuard({ db } as never, ['KE']);
+    expect(g.stop).toBe(true);
+    expect(g.bounceRate).toBe(10);
   });
 });
 
