@@ -431,11 +431,16 @@ export class PublicController {
 
   @Get('requests/confirm')
   async requestConfirm(@Query('token') token: string, @Res() res: Response) {
-    const ok = typeof token === 'string' && /^[A-Za-z0-9_-]{20,64}$/.test(token)
-      && ((await this.db.query(`UPDATE shopping_requests SET confirmed_at=coalesce(confirmed_at, now()), active=true WHERE confirm_token=$1 AND expires_at > now() RETURNING id`, [token])).rowCount ?? 0) > 0;
+    const row = typeof token === 'string' && /^[A-Za-z0-9_-]{20,64}$/.test(token)
+      ? (await this.db.query(`UPDATE shopping_requests SET confirmed_at=coalesce(confirmed_at, now()), active=true WHERE confirm_token=$1 AND expires_at > now() RETURNING kind`, [token])).rows[0] : undefined;
+    const ok = !!row;
+    // 25 Dec: a business buyer is told what the form promised, not the shopper text about catalogue matches.
+    const next = row?.kind === 'business'
+      ? 'We are searching for suppliers now and will email you what we have found within 24-48 hours (a search update, not a quote). Supplier quotes follow as suppliers reply. You can reply to any of our emails to add details, and every email about this request has a link to stop it.'
+      : 'We are looking. You will get an email when products in our catalogue match your request and budget. Every email has a link to stop it.';
     if (ok) await this.db.query(`INSERT INTO agent_tasks (agent_code, created_by, kind, dedupe_key) VALUES ('A40','api','run_now',$1) ON CONFLICT (dedupe_key) DO NOTHING`, [`a40-request:${token.slice(0, 16)}`]);
     res.setHeader('Cache-Control', 'no-store'); res.setHeader('X-Robots-Tag', 'noindex');
-    res.status(ok ? 200 : 404).type('html').send(page(ok ? 'Request confirmed' : 'Link not valid', ok ? 'We are looking. You will get an email when products in our catalogue match your request and budget. Every email has a link to stop it.' : 'This confirmation link is not valid or has expired.'));
+    res.status(ok ? 200 : 404).type('html').send(page(ok ? 'Request confirmed' : 'Link not valid', ok ? next : 'This confirmation link is not valid or has expired.'));
   }
   @Get('requests/stop')
   async requestStopGet(@Query('token') token: string, @Res() res: Response) { return this.requestStop(token, res); }

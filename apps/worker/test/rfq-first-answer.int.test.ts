@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import pg from 'pg';
 import { migrate, seed, setMailTransportForTests } from '@gacp/db';
-import { rfqFirstAnswers, composeFirstAnswer, indicativeLanded } from '../src/handlers/rfq-first-answer.js';
+import { rfqFirstAnswers, composeFirstAnswer, indicativeLanded, matchWords } from '../src/handlers/rfq-first-answer.js';
 
 const DB = process.env.TEST_DATABASE_URL!;
 const env = { DATABASE_URL: DB, SMTP_HOST: 'smtp.example.test', SMTP_USER: 'info@buysense.test', SMTP_PASSWORD: 'x', APP_ENCRYPTION_KEY: 'k', SITE_URL: 'https://buysense.online' };
@@ -62,6 +62,22 @@ describe('RFQ first answer (owner: first options within 20 minutes)', () => {
     const nb = composeFirstAnswer({ request_text: 'boxes', quantity: 5000, max_price: null, currency_code: 'USD', stop_token: 't' }, [], env);
     expect(nb.text).toContain('(5000 × "boxes")');
     expect(nb.text).not.toMatch(/up to|null/);
+  });
+
+  it('25 Dec: offers collected suppliers only when most of the product words fit their category', async () => {
+    const add = (name: string, host: string, cats: string[]) => db.query(`INSERT INTO partner_prospects (kind, name, website, host, categories, discovered_by) VALUES ('manufacturer',$1,$2,$3,$4,'test')`, [name, `https://${host}`, host, cats]);
+    await add('Clearflow Water Treatment', 'clearflow.test', ['water treatment']); await add('Steelbottle Works', 'steelbottle.test', ['stainless steel bottles']);
+    await rfq('Steel water bottles', 'steel water bottles', 'buyer3@co.test');
+    await rfqFirstAnswers(ctx());
+    const m = sent.find((x) => x.to === 'buyer3@co.test');
+    expect(m.text).toContain('Steelbottle Works'); expect(m.text).not.toContain('Clearflow');
+    expect(matchWords('custom kraft mailer boxes bulk')).toEqual(['kraft', 'mailer', 'box']);
+  });
+
+  it('25 Dec: a request in kg gets no price x quantity estimate', () => {
+    const o = { supplier: 'Herb Co', url: null, country: 'IN', verified: false, unitPrice: 4, currency: 'USD', moq: null, shippingEstimate: 100, note: null };
+    const m = composeFirstAnswer({ request_text: 'neem powder (quantity in kg)', quantity: 600, max_price: null, currency_code: 'USD', stop_token: 't' }, [o], env);
+    expect(m.text).not.toContain('Estimated landed cost'); expect(m.text).toContain('600 × "neem powder (quantity in kg)"');
   });
 
   it('answers a shopper request from an empty search within the same run, never a plain site request', async () => {
