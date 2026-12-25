@@ -57,7 +57,9 @@ export async function sendMail(db: pg.Pool, env: Record<string, string | undefin
     const headers: Record<string, string> = {};
     if (m.listUnsubscribe) { headers['List-Unsubscribe'] = `<${m.listUnsubscribe}>`; headers['List-Unsubscribe-Post'] = 'List-Unsubscribe=One-Click'; }
     const r = await transportFactory(c).sendMail({ from: c.from, to: m.to, ...(m.cc?.length ? { cc: m.cc } : {}), replyTo: m.replyTo, subject: oneLine(m.subject), ...mailBodies(m), headers });
-    await log('sent', r.messageId ?? null, null);
+    // 25 Dec: the email has gone. A failure to record it (e.g. a database timeout) must never be reported as a failed send,
+    // or the caller would try again and send it twice. One more try, then the caller's own record is all there is.
+    await log('sent', r.messageId ?? null, null).catch(() => log('sent', r.messageId ?? null, null)).catch((e) => console.error('[mail] sent but not recorded in email_log', m.kind, String((e as Error)?.message ?? e).slice(0, 200)));
     return { status: 'sent', messageId: r.messageId };
   } catch (e) {
     const msg = String((e as Error).message ?? e).replace(c.pass, '***').slice(0, 300);
