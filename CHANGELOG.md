@@ -6,6 +6,8 @@
 - Pages show the GST-included price and the delivery rule; the Merchant Center India feed lists only items with a GST rate and sends the Rs 99 one-item charge. Shoppers still can't pay until CASHFREE_CHECKOUT=on with production keys.
 - Internal test requests: a business request whose text starts with "TEST -" from an @buysense.online address goes through confirmation and A40's first answer, but supplier alerts, supplier welcome lists, open demand in outreach and seller matching all skip it (core test-requests.ts).
 - Tests: core india-shop (4) and test-requests (2); api india-checkout (now 7 with the over-5 check); web pages and feed updated.
+## Unreleased — 25 Dec 2026 — Admin read: automatic emails by version and by country
+- GET /admin/procurement/outreach/breakdown?days=7 (read only, counts only): sent, bounced and replied per email version (campaign tag, else the first 4 words of the first subject), buyers and suppliers apart; and emails sent per IST day and prospect country. For the Tracker countries check and DIV's 6:45 PM report.
 
 ## Unreleased — 25 Dec 2026 — India checkout for our own jars and plants (Cashfree), switched off
 Migration 0113 (india_orders, cashfree_webhook_events). Owner, 25 Dec: "then lets go with cashfree".

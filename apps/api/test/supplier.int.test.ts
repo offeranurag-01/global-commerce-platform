@@ -324,6 +324,7 @@ describe('supplier terms version 2026-12-21 (owner 21 Dec 2026: no % in the cont
   });
 });
 
+let campaignsAdmin: Record<string, string> = {};
 describe('buyer email campaigns (daily tactics, 18 Dec)', () => {
   it('admin sets campaigns inside the outreach countries, no links, audited; the outreach summary shows them with results', async () => {
     await db.query(`INSERT INTO users (email, password_hash, is_admin) VALUES ('owner-campaigns@x.test',$1,true)`, [await hashPassword('correct horse battery staple')]);
@@ -331,6 +332,7 @@ describe('buyer email campaigns (daily tactics, 18 Dec)', () => {
     const auth = { Authorization: `Bearer ${l.body.token}` };
     const e = await request(http).post('/auth/mfa/enrol').set(auth).expect(200);
     await request(http).post('/auth/mfa/verify').set(auth).send({ code: totp(e.body.secret) }).expect(200);
+    campaignsAdmin = auth;
     const seeded = (await request(http).get('/admin/procurement/outreach').set(auth).expect(200)).body.buyers;
     expect(seeded.campaigns.map((c: any) => c.id)).toEqual(['india-2027-sourcing', 'packaging-january']);
     expect(seeded.campaignStats).toEqual([]);
@@ -632,5 +634,28 @@ describe('PR C: pause, resume and remove suppliers; delete or archive business r
     await request(http).post(`/admin/procurement/rfqs/${rid}/archive`).set(auth).send({ reason: 'again' }).expect(404);
     const acts = (await db.query(`SELECT action FROM audit_logs WHERE subject_id IN ($1,$2,$3) ORDER BY at`, [sid, rid, spam])).rows.map((r) => r.action);
     expect(acts).toEqual(expect.arrayContaining(['supplier_suspend', 'supplier_resume', 'supplier_remove', 'rfq_deleted', 'rfq_archived']));
+  });
+});
+
+describe('outreach breakdown by version and by country (25 Dec)', () => {
+  it('counts sent, bounced and replied per version and emails per day and country, admin only', async () => {
+    const auth = campaignsAdmin; // the signed-in admin from the campaigns test (login is rate-limited)
+    await request(http).get('/admin/procurement/outreach/breakdown').expect(401);
+    const b1 = (await db.query(`INSERT INTO buyer_prospects (name, website, host, country_code, segment, contact_email, discovered_by) VALUES ('BD One','https://bd1.example','bd1.example','KE','food','a@bd1.example','A37') RETURNING id`)).rows[0].id;
+    const b2 = (await db.query(`INSERT INTO buyer_prospects (name, website, host, country_code, segment, contact_email, discovered_by) VALUES ('BD Two','https://bd2.example','bd2.example','GH','food','b@bd2.example','A37') RETURNING id`)).rows[0].id;
+    const out = (pid: string, to: string, subject: string, ago: string, campaign: string | null = null) => db.query(
+      `INSERT INTO outreach_log (buyer_prospect_id, direction, status, subject, to_email, step, created_by, sent_at, campaign) VALUES ($1,'out','sent',$2,$3,0,'A37', now() - $4::interval, $5)`, [pid, subject, to, ago, campaign]);
+    await out(b1, 'a@bd1.example', 'Sourcing rice for Kenya this quarter', '3 days');
+    await out(b1, 'a@bd1.example', 'Re: Sourcing rice for Kenya this quarter', '1 day');
+    await out(b2, 'b@bd2.example', 'Anything else', '2 days', 'packaging-january');
+    await db.query(`INSERT INTO outreach_log (buyer_prospect_id, direction, status, subject, created_by, created_at) VALUES ($1,'in','received','Re: hello','A18', now() - interval '12 hours')`, [b1]);
+    await db.query(`INSERT INTO outreach_suppressions (email, reason) VALUES ('b@bd2.example','bounce') ON CONFLICT DO NOTHING`);
+    const r = (await request(http).get('/admin/procurement/outreach/breakdown?days=7').set(auth).expect(200)).body;
+    const v = (name: string) => r.byVersion.find((x: any) => x.audience === 'buyer' && x.version === name);
+    expect(v('Sourcing rice for Kenya')).toMatchObject({ sent: 2, first_emails: 1, bounced: 0, replied: 1 });
+    expect(v('packaging-january')).toMatchObject({ sent: 1, first_emails: 1, bounced: 1, replied: 0 });
+    const ke = r.byCountryDay.filter((x: any) => x.audience === 'buyer' && x.country === 'KE').reduce((a: number, x: any) => a + x.sent, 0);
+    expect(ke).toBe(2);
+    expect(JSON.stringify(r)).not.toContain('@');
   });
 });
