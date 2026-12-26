@@ -3,6 +3,7 @@
 ## 25 Dec 2026 — free purchasing assistant for businesses
 - core 149/149, web 62/62, api 158/158, worker 350/350, server 12/12. Build clean. Browser check on a local copy at 1280 and 390 px: a trade-size question on /assistant opens the assistant, the form is filled in, answers travel with the request, no page errors, no sideways scroll.
 - The AI answer was a stand-in (no key here): reading quality and real cost per use are not proven until one live reading.
+- Live, 26 Dec 7:04 PM IST (PR 187): /business/assistant 200. One real AI reading of "600 kg neem leaf powder, food grade, delivered to Dubai by 30 January": product, 600 kg, Dubai (AE), 30 Jan 2027 and "Food grade" all right, 3 sensible questions, readBy ai, 3.4 s; nothing sent. Trade-size question on /assistant redirects. Cost per reading not read yet (Admin, A41).
 - Before, read on the live site 25 Dec: "600 kg neem leaf powder ... Dubai" on /assistant gave a cooking spoon, a dog bowl and a bottle warmer; "200 office chairs ... Nairobi" gave a car storage bag and a massager.
 
 ## 25 Dec 2026 — Product Finder paging
