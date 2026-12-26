@@ -1,5 +1,8 @@
 # Project status
 
+## 26 Dec 2026 — supplier sign-up and company pages (migration 0117)
+- Built and tested, not live until merged. After the deploy: /supplier/register leads to /supplier, and "Request a quote" on a company page carries to=<page>.
+
 ## 26 Dec 2026 — One withdrawn supplier product no longer stops the import (S8.1, no migration)
 - Read live in Admin, 26 Dec 3:56 PM IST: every A06 run since 07:15 UTC failed for the CJ feed with "Product has been removed from shelves" (one item of 263), so no CJ price or stock was refreshed and nothing new was published. Fixed and tested against a stand-in for the supplier; not proven live. After the deploy, A06's CJ row shows rows again and withdrawn 1.
 - A62 (25 Dec fix) is live but was idle from 25 Dec 12:50 UTC: each keyword waits 3 days, and all had been searched. The next ones fall due from 26 Dec about 12:48 UTC.

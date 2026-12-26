@@ -53,6 +53,8 @@ describe('owner alerts', () => {
     expect(isAutoReply('Re: your request 50 units of paper')).toBe(false);
     expect(isAutoReply('Re: Free sourcing pilot')).toBe(false);
     expect(isAutoReply('Not interested')).toBe(false);
+    // 26 Dec: the links offered in the drafts must be pages that exist.
+    for (const kind of ['buyer', 'supplier'] as const) expect(draftReply({ kind, company: 'Acme', email: 'a@acme.test', subject: '', message: '' })).not.toMatch(/supplier\/register|business\/rfq/);
     expect(draftReply({ kind: 'buyer', company: 'Acme', email: 'a@acme.test', subject: '', message: '' })).toMatch(/^Hello Acme team,[\s\S]*within 24-48 hours/);
   });
 

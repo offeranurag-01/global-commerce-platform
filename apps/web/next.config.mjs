@@ -12,6 +12,13 @@ const nextConfig = {
       { source: '/((?!embed(?:/|$)).*)', headers: [{ key: 'X-Frame-Options', value: 'DENY' }] },
     ];
   },
+  // 26 Dec: addresses given out in our emails or likely to be typed; both answered "not found".
+  async redirects() {
+    return [
+      { source: '/supplier/register', destination: '/supplier', permanent: false },
+      { source: '/business/rfq', destination: '/rfq/new', permanent: false },
+    ];
+  },
   async rewrites() {
     // In development the browser talks to the API through Next; in production Caddy routes /api and /go.
     const api = process.env.API_INTERNAL_URL ?? 'http://localhost:4000';

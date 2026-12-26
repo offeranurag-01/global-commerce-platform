@@ -1,5 +1,10 @@
 # Test results
 
+## 26 Dec 2026 — supplier sign-up and company pages (migration 0117)
+- core 145/145, web 64/64, api 156/156, worker 358/358. Build clean. Local copy: both old addresses redirect, the company reaches the request form's submission, the open needs line reads correctly.
+- Read live before the fix, 26 Dec: /supplier/register and /business/rfq answered 404; /supplier showed one total of 603, of which 602 were public tenders and 1 was our own test request.
+- Not yet verified live.
+
 ## 26 Dec 2026 — Withdrawn supplier product
 - worker suppliers.int 14/14 (new: a withdrawn item comes off sale and the rest is imported; any other refusal still fails the run and changes nothing), shopping-agents.int 8/8. Full build clean. The full suites were not run here. Not yet verified live.
 ## 25 Dec 2026 — free purchasing assistant for businesses

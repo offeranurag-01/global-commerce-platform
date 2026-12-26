@@ -66,6 +66,19 @@ describe('RFQ alerts for verified suppliers', () => {
   });
 });
 
+describe('A request made on a company page (26 Dec 2026)', () => {
+  it('reaches that company although it neither matches its words nor its delivery countries', async () => {
+    await db.query(`UPDATE supplier_accounts SET rfq_alerts=false`);
+    const s = await supplier('sales@premix.test', 'verified', ['IN'], ['food premix']);
+    const id = await rfq('Vitamin blend for flour', 'KE');
+    sent.length = 0;
+    expect((await rfqSupplierAlerts(ctx())).emailed).toBe(0);
+    await db.query(`UPDATE shopping_requests SET supplier_id=$2 WHERE id=$1`, [id, s]);
+    expect((await rfqSupplierAlerts(ctx())).emailed).toBe(1);
+    expect(sent[0].text).toContain('1. [Asked on your BuySense page] Vitamin blend for flour: 50 units, deliver to KE');
+  });
+});
+
 describe('RFQ fee per request (owner 18 Dec 2026)', () => {
   it('asks the owner to set the fee; suppliers on the per-request terms hear of an RFQ only once the fee is set, and see it', async () => {
     await db.query(`UPDATE supplier_accounts SET rfq_alerts=false`);
