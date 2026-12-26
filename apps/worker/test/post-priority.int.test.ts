@@ -26,7 +26,11 @@ describe('waiting social posts go out by priority, then oldest first', () => {
     await add('launch', { link: 'https://buysense.online/rfq/new?utm_source=facebook&utm_campaign=launch-100' }, 20);
     await add('reel late', { campaign: 'reel-powders' }, 10);
     await add('reel later', { campaign: 'reel-requirement' }, 5);
+    // 26 Dec: plant gift posts go with the launch posts, ahead of routine business posts.
+    await db.query(`INSERT INTO social_posts (platform, content, disclosure_included, created_by, status, approved_at, scheduled_for)
+       VALUES ('facebook', $1, true, 'plant-gifts', 'approved', now() - interval '25 minutes', now() - interval '25 minutes')`,
+      [JSON.stringify({ title: 'plant', text: 'x', link: 'https://buysense.online/our-products', campaign: 'plant-gifts' })]);
     const order = (await db.query(`SELECT content->>'title' t FROM social_posts WHERE status='approved' ORDER BY ${POST_PRIORITY_SQL}, approved_at`)).rows.map((r) => r.t);
-    expect(order).toEqual(['reel late', 'reel later', 'creator', 'launch', 'routine old', 'no campaign']);
+    expect(order).toEqual(['reel late', 'reel later', 'creator', 'plant', 'launch', 'routine old', 'no campaign']);
   });
 });

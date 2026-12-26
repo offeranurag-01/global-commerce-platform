@@ -369,12 +369,14 @@ async function ingestVideos(ctx: AgentContext, auto: boolean): Promise<number> {
 
 /**
  * Coordinator, 25 Dec 2026: when the daily cap is full, the waiting posts go out in this order, not just oldest first:
- * the daily service reels, then the creator call (applications close 28 Dec), then the 1 January launch posts, then the rest.
+ * the daily service reels, then the creator call (applications close 28 Dec), then the 1 January launch posts and the plant gift
+ * posts (owner 24 Dec: promote plants as gifts; one expired on 26 Dec behind routine posts), then the rest.
  * Nothing is skipped or deleted and the cap is unchanged; a post still never goes out before its scheduled time.
  */
 export const POST_PRIORITY_SQL = `CASE WHEN content->>'campaign' LIKE 'reel-%' THEN 0
   WHEN content->>'campaign' = 'creators-open-call' THEN 1
-  WHEN content->>'campaign' LIKE 'launch%' OR content->>'link' LIKE '%utm_campaign=launch-%' THEN 2 ELSE 3 END`;
+  WHEN content->>'campaign' LIKE 'launch%' OR content->>'link' LIKE '%utm_campaign=launch-%' THEN 2
+  WHEN created_by = 'plant-gifts' THEN 2 ELSE 3 END`;
 
 async function publishApproved(ctx: AgentContext, platforms: string[]) {
   const cfg = socialConfig(ctx.env) as Record<string, boolean>;
