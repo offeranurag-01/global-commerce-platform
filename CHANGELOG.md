@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased — 26 Dec 2026 — One withdrawn supplier product no longer stops the import (S8.1)
+When CJ answers that a product "has been removed from shelves", A06 skips it, takes its offers off sale in every country and imports the rest. Before, that one answer failed every run from 26 Dec 07:15 UTC, so prices, stock and new products stood still. Any other supplier error still fails the run and changes nothing. The run summary shows `withdrawn`. Test: worker suppliers.int.
+
 ## Unreleased — 25 Dec 2026 — Product Finder adds new items every day again (S8.1, S8.2)
 Owner, 25 Dec: more and more products for affiliates. A62's market sourcing read the same first items for each keyword every three days, so it added nothing after 22 Dec. It now skips items the site already has, carries on to the supplier's next page and starts again after the last one. At most 100 new items a day (PRODUCT_FINDER_TREND_DAILY); the quality, price and compliance checks are unchanged. No migration. Test: worker shopping-agents.int.
 ## Unreleased — 25 Dec 2026 — Automatic emails only to real buyer or supplier interest (D22n)

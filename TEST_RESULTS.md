@@ -1,5 +1,8 @@
 # Test results
 
+## 26 Dec 2026 — Withdrawn supplier product
+- worker suppliers.int 14/14 (new: a withdrawn item comes off sale and the rest is imported; any other refusal still fails the run and changes nothing), shopping-agents.int 8/8. Full build clean. The full suites were not run here. Not yet verified live.
+
 ## 25 Dec 2026 — Product Finder paging
 - worker shopping-agents.int 8/8 (new: skips items already on the site, next page, back to the first page, daily limit). Core, db and worker compile. The full suites run in CI. Not yet verified live.
 

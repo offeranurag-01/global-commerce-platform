@@ -1,5 +1,9 @@
 # Project status
 
+## 26 Dec 2026 — One withdrawn supplier product no longer stops the import (S8.1, no migration)
+- Read live in Admin, 26 Dec 3:56 PM IST: every A06 run since 07:15 UTC failed for the CJ feed with "Product has been removed from shelves" (one item of 263), so no CJ price or stock was refreshed and nothing new was published. Fixed and tested against a stand-in for the supplier; not proven live. After the deploy, A06's CJ row shows rows again and withdrawn 1.
+- A62 (25 Dec fix) is live but was idle from 25 Dec 12:50 UTC: each keyword waits 3 days, and all had been searched. The next ones fall due from 26 Dec about 12:48 UTC.
+
 ## 25 Dec 2026 — Product Finder adds new items again (no migration)
 - Read live in Admin, 25 Dec: A62 added 68 items on 17 Dec, 2, 17 and 18 on 20-22 Dec, then 0. Cause: always the first items of each search. Fixed and tested against a stand-in for the supplier; not proven live. After the deploy, A62's run summary shows trendAddedToday above 0, and /api/affiliates/products?country=US (260 before) grows.
 

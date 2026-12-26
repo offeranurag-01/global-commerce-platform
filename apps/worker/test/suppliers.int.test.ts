@@ -11,6 +11,7 @@ const cjFreightFrom: string[] = [];
 let db: pg.Pool;
 let cjLogins = 0;
 let cjEmpty = false;
+let cjGone = '', cjGoneMessage = '';
 const run = (e: Record<string, string>) => processJob(db, e, { id: `t-${Date.now()}-${Math.random()}`, data: { agentCode: 'A06', trigger: 'manual' }, attemptsMade: 0, opts: { attempts: 1 } } as never) as Promise<any>;
 
 beforeAll(async () => {
@@ -27,6 +28,7 @@ beforeAll(async () => {
       if (u.pathname.endsWith('/product/myProduct/query')) return cjEmpty ? json({ result: true, data: {} }) : json({ result: true, data: { content: [{ productId: 'P1' }, { productId: 'P2' }] } });
       if (u.pathname.endsWith('/product/query')) {
         const pid = u.searchParams.get('pid');
+        if (pid === cjGone) return json({ result: false, message: `${cjGoneMessage}, pid:${pid}` });
         return json({ result: true, data: { pid, productNameEn: `LED desk lamp ${pid}`, productSku: `SKU-${pid}`, bigImage: `https://cf.cjdropshipping.com/${pid}.jpg`, description: '<p>Warm <b>light</b></p>', categoryName: 'Home / Lighting',
           variants: [{ vid: `${pid}-b`, variantSellPrice: '9.50', inventories: [{ countryCode: 'CN', totalInventory: 40 }] }, { vid: `${pid}-a`, variantSellPrice: 7.25, ...(pid === 'P1' ? { inventories: [{ countryCode: 'US', totalInventory: 3 }] } : {}) }] } });
       }
@@ -237,5 +239,23 @@ describe('Supplier APIs', () => {
       await db.query(`UPDATE product_feeds SET last_status='ok: 0 rows, pass complete' WHERE source='api:cj'`);
       expect((await run(e)).results[0]).toMatchObject({ rows: 2 });
     } finally { cjEmpty = false; }
+  });
+
+  it('S8.1 a product CJ has withdrawn comes off sale and the rest of the import carries on; other refusals still fail the run', async () => {
+    const env = { ...base, DROPSHIPPING_ENABLED: 'true' };
+    const again = () => db.query(`UPDATE product_feeds SET last_run_at=NULL, resume_offset=0`);
+    const state = async () => (await db.query(`SELECT source_product_id id, status FROM offers WHERE source_product_id LIKE 'cj:%' ORDER BY 1`)).rows;
+    const cjRow = (r: any) => r.results.find((x: any) => x.feed === 'CJdropshipping API → US');
+    await db.query(`UPDATE offers SET status='active', availability='in_stock' WHERE source_product_id LIKE 'cj:%'`);
+    try {
+      cjGone = 'P1'; cjGoneMessage = 'Too many requests'; await again();
+      expect(cjRow(await run(env)).error).toMatch(/Too many requests/);
+      expect((await state()).every((o) => o.status === 'active')).toBe(true);
+      cjGoneMessage = 'Product has been removed from shelves'; await again();
+      expect(cjRow(await run(env))).toMatchObject({ rows: 1, total: 2, withdrawn: 1 });
+      const after = await state();
+      expect(after.find((o) => o.id === 'cj:P1')!.status).toBe('stale');
+      expect(after.find((o) => o.id === 'cj:P2')!.status).not.toBe('stale');
+    } finally { cjGone = ''; }
   });
 });

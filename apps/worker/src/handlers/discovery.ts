@@ -73,7 +73,7 @@ export const productDiscovery: AgentHandler = async (ctx) => {
     const stats: ImportStats = { seen: 0, created: 0, updated: 0, rejected: 0, capped: 0, priceChanges: 0, errors: [] };
     const batchId = await startBatch(ctx.db, f as FeedRow, `feed_${f.format}` as 'feed_csv');
     try {
-      let slice: import('@gacp/core').FeedItem[]; let total: number; let startAt: number;
+      let slice: import('@gacp/core').FeedItem[]; let total: number; let startAt: number; let withdrawn = 0;
       if (typeof f.source === 'string' && f.source.startsWith('api:')) {
         // Supplier API: the client returns just this run's slice (each product needs detail + shipping calls).
         startAt = f.resume_offset;
@@ -84,6 +84,9 @@ export const productDiscovery: AgentHandler = async (ctx) => {
         if (page.total === 0 && (await ctx.db.query(`SELECT 1 FROM offers o JOIN import_batches b ON b.id=o.import_batch_id WHERE b.feed_id=$1 LIMIT 1`, [f.id])).rowCount)
           throw new Error(`${f.merchant_name} returned an empty product list, although we have its products; nothing was changed`);
         slice = page.items; total = page.total;
+        // Products the supplier no longer sells come off sale now, in every country, not only at the end of the pass.
+        if (page.gone?.length) withdrawn = (await ctx.db.query(`UPDATE offers SET status='stale', availability='unknown'
+          WHERE source_merchant=$1 AND source_product_id = ANY($2) AND status <> 'stale' AND NOT is_synthetic`, [f.merchant_name, page.gone])).rowCount ?? 0;
       } else {
         const text = await fetchFeed(resolveFeedUrl(f.url, ctx.env), f.auth_header_env ? ctx.env[f.auth_header_env] : undefined, lim);
         await new Promise((r) => setImmediate(r));
@@ -105,7 +108,7 @@ export const productDiscovery: AgentHandler = async (ctx) => {
       await ctx.db.query(`UPDATE product_feeds SET resume_offset=$2, pass_started_at=$3, last_run_at=now(), last_status=$4, last_batch_id=$5 WHERE id=$1`,
         [f.id, complete ? 0 : next, complete ? null : passStart, `ok: ${slice.length} rows${complete ? ', pass complete' : `, continues at ${next}`}`, batchId]);
       await finishBatch(ctx.db, batchId, stats, stats.errors.some((e) => e.reason.startsWith('chunk')) ? 'partial' : 'succeeded');
-      out.push({ feed: f.name, rows: slice.length, total, ...stats, errors: stats.errors.length, staleMarked: stale });
+      out.push({ feed: f.name, rows: slice.length, total, ...stats, errors: stats.errors.length, staleMarked: stale, withdrawn });
     } catch (e) {
       const msg = (e as Error).message.slice(0, 300);
       stats.errors.push({ reason: msg });
