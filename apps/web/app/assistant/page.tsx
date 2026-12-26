@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import { cleanTitle } from '@gacp/core';
+import { redirect } from 'next/navigation';
+import { cleanTitle, isBusinessNeed } from '@gacp/core';
 import { api, market, money, ago, type SearchResult } from '@/lib/api';
 import { parseQuery } from '@/lib/assistant';
 import { TOOLS, toolHref } from '@/lib/tools';
@@ -27,6 +28,8 @@ function AskBox({ q, autoFocus = false }: { q: string; autoFocus?: boolean }) {
 
 export default async function Assistant({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const q = ((await searchParams).q ?? '').slice(0, 500);
+  // 25 Dec 2026: "600 kg neem powder to Dubai" is a business purchase; the shop search showed cooking spoons for it.
+  if (q && isBusinessNeed(q)) redirect(`/business/assistant?q=${encodeURIComponent(q)}`);
   const country = await market();
   const parsed = q ? parseQuery(q) : null;
   let results: SearchResult[] = [];
@@ -69,6 +72,7 @@ export default async function Assistant({ searchParams }: { searchParams: Promis
             <h1 className="mt-5 text-3xl text-white md:text-5xl">Your AI purchasing assistant</h1>
             <p className="mx-auto mt-4 max-w-2xl text-ink-200">Describe what you need and your budget. It searches approved stores, compares their real prices and explains which products fit. Nothing is made up, and you always choose and buy yourself.</p>
             <div className="mx-auto mt-8 max-w-3xl text-left text-ink-900"><AskBox q="" autoFocus /></div>
+            <p className="mt-3 text-sm text-ink-200">Buying for a business? <Link href="/business/assistant" className="font-semibold text-teal-300 underline">Use the free business purchasing assistant</Link></p>
             <ul className="mt-4 flex flex-wrap justify-center gap-2">{EXAMPLES.map((e) => <li key={e}><Link className="chip-dark" href={`/assistant?q=${encodeURIComponent(e)}`}>{e}</Link></li>)}</ul>
           </div>
         </section>

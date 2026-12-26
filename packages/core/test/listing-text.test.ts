@@ -44,8 +44,10 @@ describe('cleanDescription', () => {
     expect(JSON.stringify(d)).not.toMatch(/OEM/);
   });
   it('fixes Title Case Sentences without inventing anything', () => {
-    const d = cleanDescription('Made From High-quality Materials, This Electronic Candle Is Durable And Bright.');
-    expect(d.paragraphs[0]).toBe('Made from High-quality materials, this electronic candle is durable and bright.');
+    // 25 Dec 2026: "High-quality" is now an unproven claim and its sentence is dropped, so the case fix is shown on a plain fact.
+    const d = cleanDescription('Made From Wax-coated Materials, This Electronic Candle Is Durable And Bright.');
+    expect(d.paragraphs[0]).toBe('Made from Wax-coated materials, this electronic candle is durable and bright.');
+    expect(cleanDescription('Made From High-quality Materials, This Electronic Candle Is Durable And Bright.').paragraphs).toEqual([]);
   });
   it('handles empty input and summaries', () => {
     expect(cleanDescription(null)).toEqual({ paragraphs: [], bullets: [], facts: [] });
