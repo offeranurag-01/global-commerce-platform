@@ -56,9 +56,9 @@ async function cjGet<T>(key: string, path: string, q: Record<string, string | nu
  * Only items held in the given warehouse country are returned (fast local delivery). Read-only.
  */
 export interface CjCandidate { id: string; name: string; sku: string; image: string | null; sellPrice: number | null; category: string | null }
-export async function cjSearchProducts(env: Record<string, string | undefined>, keyword: string, country = 'US', size = 10): Promise<CjCandidate[]> {
+export async function cjSearchProducts(env: Record<string, string | undefined>, keyword: string, country = 'US', size = 10, page = 1): Promise<CjCandidate[]> {
   const key = env.CJ_API_KEY; if (!key) throw new Error('CJ_API_KEY not set');
-  const d = await cjGet<{ content?: { productList?: Record<string, unknown>[] }[] }>(key, '/product/listV2', { keyWord: keyword.slice(0, 100), countryCode: country, page: 1, size });
+  const d = await cjGet<{ content?: { productList?: Record<string, unknown>[] }[] }>(key, '/product/listV2', { keyWord: keyword.slice(0, 100), countryCode: country, page, size });
   const list = (d?.content ?? []).flatMap((c) => c.productList ?? []);
   return list.map((p) => ({ id: String(p.id ?? ''), name: String(p.nameEn ?? ''), sku: String(p.sku ?? ''), image: p.bigImage ? String(p.bigImage) : null,
     sellPrice: Number.isFinite(Number(String(p.sellPrice ?? '').split(/[-~ ]/)[0])) && String(p.sellPrice ?? '') !== '' ? Number(String(p.sellPrice).split(/[-~ ]/)[0]) : null,

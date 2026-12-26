@@ -75,7 +75,10 @@ export const productFinder: AgentHandler = async (ctx) => {
   // 3b) Owner 17 Dec: "1,000-2,000 marketable products in 7 days ... keep adding daily whatever market asks". With shopper
   // gaps handled first, the rest of this run sources what the market is asking for: A07's hot keywords (site search, Search
   // Console, clicks) and steady US best-selling everyday categories. Only items in CJ's US warehouse, up to $40 cost.
+  // 25 Dec: each keyword now carries on where it stopped. Before, it took the same first items every time, so nothing new
+  // was added after 22 Dec.
   const trendKw = Number(ctx.env.PRODUCT_FINDER_TREND_PER_RUN ?? 6), perKw = Number(ctx.env.PRODUCT_FINDER_PER_TREND ?? 5);
+  const trendCap = Math.min(dailyCap, Number(ctx.env.PRODUCT_FINDER_TREND_DAILY ?? 100)), PAGE = 100, MAX_ADD_CALLS = 15;
   const signals = (await ctx.db.query(`SELECT value FROM system_settings WHERE key='team_signals'`)).rows[0]?.value as { hotKeywords?: { keyword: string }[] } | undefined;
   const seen = ((await ctx.db.query(`SELECT value FROM system_settings WHERE key='a62_trend_sourcing'`)).rows[0]?.value ?? {}) as Record<string, string>;
   // Owner 21 Dec: source across every trade, not a short list. Every physical category on the site (industrial, office,
@@ -86,25 +89,39 @@ export const productFinder: AgentHandler = async (ctx) => {
   const researched = (await researchDemandKeywords(ctx.db).catch(() => [] as string[])).map(gapKeyword); // A63 (owner 21 Dec)
   const pool = [...new Set([...(signals?.hotKeywords ?? []).map((k) => gapKeyword(k.keyword)), ...researched, ...catNames, ...EVERYDAY_DEMAND].filter((k) => k.length >= 3))];
   const due = pool.filter((k) => !seen[k] || Date.parse(seen[k]!) < ctx.now.getTime() - 3 * 86400_000).slice(0, trendKw);
+  const today = ctx.now.toISOString().slice(0, 10);
+  const progress = ((await ctx.db.query(`SELECT value FROM system_settings WHERE key='a62_trend_progress'`)).rows[0]?.value ?? {}) as { pages?: Record<string, number>; day?: string; added?: number };
+  const pages = progress.pages ?? {}, trendBefore = progress.day === today ? progress.added ?? 0 : 0;
   let trendAdded = 0; const trendDone: string[] = [];
+  const room = () => trendBefore + trendAdded < trendCap && addedToday + added + trendBefore + trendAdded < dailyCap;
   for (const k of due) {
-    if (addedToday + added + trendAdded >= dailyCap) break;
+    if (!room()) break;
     try {
-      const hits = (await cjSearchProducts(ctx.env, k, 'US', 20)).filter((c) => c.sellPrice != null && c.sellPrice <= 40 && nameMatches(k, c.name));
-      for (const c of hits.slice(0, perKw)) {
-        if (addedToday + added + trendAdded >= dailyCap) break;
-        if ((await cjAddToMyProducts(ctx.env, c.id)) === 'added') trendAdded++;
+      const page = pages[k] ?? 1;
+      const list = await cjSearchProducts(ctx.env, k, 'US', PAGE, page);
+      const fits = list.filter((c) => c.sellPrice != null && c.sellPrice <= 40 && nameMatches(k, c.name));
+      const have = new Set((await ctx.db.query(`SELECT source_product_id id FROM offers WHERE source_product_id = ANY($1)`, [fits.map((c) => `cj:${c.id}`)])).rows.map((r) => r.id as string));
+      const fresh = fits.filter((c) => !have.has(`cj:${c.id}`));
+      let got = 0, calls = 0;
+      for (const c of fresh) {
+        if (got >= perKw || calls >= MAX_ADD_CALLS || !room()) break;
+        calls++;
+        if ((await cjAddToMyProducts(ctx.env, c.id)) === 'added') { got++; trendAdded++; }
       }
+      // Every item of this page was tried: next time the following page, or the first again after the last one.
+      if (calls >= fresh.length) pages[k] = list.length < PAGE ? 1 : page + 1;
       seen[k] = ctx.now.toISOString(); trendDone.push(k);
     } catch (e) { errors.push(`${k}: ${String((e as Error).message).slice(0, 200)}`); }
   }
+  await ctx.db.query(`INSERT INTO system_settings (key, value) VALUES ('a62_trend_progress', $1::jsonb) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now()`,
+    [JSON.stringify({ pages, day: today, added: trendBefore + trendAdded })]);
   await ctx.db.query(`INSERT INTO system_settings (key, value) VALUES ('a62_trend_sourcing', $1::jsonb) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now()`, [JSON.stringify(seen)]);
   if (trendAdded) handed.push(`market demand: ${trendDone.join(', ')}`);
   // 4) Hand over to the product agent so the new items are imported on its next run, not in 15 minutes.
   if (handed.length) await ctx.enqueueTask('A06', 'run_now', { reason: `A62 added supplier products for: ${handed.join(', ')}` }, `a62-a06-${ctx.now.toISOString().slice(0, 13)}`);
   if (errors.length) await ctx.log('warn', 'supplier search failed for some keywords', { errors });
   const open = (await ctx.db.query(`SELECT status, count(*)::int n FROM product_gaps GROUP BY 1`)).rows;
-  const out = { wantedKeywords: wanted.size, searchedNow: todo.length, supplierMatches: found, addedToMyProducts: added, trendKeywordsSearched: trendDone, addedFromMarketDemand: trendAdded, handedToA06: handed, closedAsStocked: stocked,
+  const out = { wantedKeywords: wanted.size, searchedNow: todo.length, supplierMatches: found, addedToMyProducts: added, trendKeywordsSearched: trendDone, addedFromMarketDemand: trendAdded, trendAddedToday: trendBefore + trendAdded, trendDailyCap: trendCap, handedToA06: handed, closedAsStocked: stocked,
     gaveUp: notFound, errors: errors.length, gaps: Object.fromEntries(open.map((r) => [r.status, r.n])), dailyAddCap: dailyCap,
     informs: 'A40 emails shoppers whose requests match once A06 publishes the product' };
   await ctx.setState(out);

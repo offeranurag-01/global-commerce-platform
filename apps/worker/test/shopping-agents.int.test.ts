@@ -36,6 +36,10 @@ beforeAll(async () => {
         { id: 'Y2', nameEn: 'Yoga Mats Thick TPE', sku: 'S2', sellPrice: '9.10-12.00' },
         { id: 'Y3', nameEn: 'Yoga Mat Bag', sku: 'S3', sellPrice: '4' },
         { id: 'Z9', nameEn: 'Resistance band', sku: 'S4', sellPrice: '3' }] }] } });
+      if (kw === 'pet toy') { // 100 on page 1, 4 on page 2
+        const page = Number(u.searchParams.get('page')), n = page === 1 ? 100 : page === 2 ? 4 : 0;
+        return json({ result: true, data: { content: [{ productList: Array.from({ length: n }, (_, i) => ({ id: `P${page}-${i}`, nameEn: `Pet toy ${page}-${i}`, sku: `P${i}`, sellPrice: '5' })) }] } });
+      }
       return json({ result: true, data: { content: [] } });
     }
     if (u.pathname.endsWith('/product/addToMyProduct')) { cjAdds.push(JSON.parse(String(init?.body)).productId); return json({ result: true }); }
@@ -113,5 +117,31 @@ describe('A62 Product Finder (S8, owner 17 Dec 2026)', () => {
   it('gives up on a keyword after 3 tries with no supplier match', async () => {
     for (let i = 0; i < 3; i++) { await db.query(`UPDATE product_gaps SET last_searched_at = now() - interval '2 days' WHERE keyword='unobtainium widget'`); await run('A62'); }
     expect((await db.query(`SELECT status, attempts FROM product_gaps WHERE keyword='unobtainium widget'`)).rows[0]).toEqual({ status: 'not_found', attempts: 3 });
+  });
+
+  it('market sourcing carries on to items it has not taken yet, then to the next page, and stops at the daily limit (owner 25 Dec 2026)', async () => {
+    const again = () => db.query(`UPDATE system_settings SET value = value - 'pet toy' WHERE key='a62_trend_sourcing'`);
+    const pet = () => cjAdds.filter((x) => x.startsWith('P'));
+    const progress = async () => (await db.query(`SELECT value FROM system_settings WHERE key='a62_trend_progress'`)).rows[0].value;
+    await db.query(`INSERT INTO system_settings (key, value) VALUES ('team_signals', '{"hotKeywords":[{"keyword":"pet toy"}]}') ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value`);
+    await db.query(`DELETE FROM system_settings WHERE key='a62_trend_progress'`);
+    const have = (await db.query(`SELECT id FROM products LIMIT 1`)).rows[0].id;
+    const stock = (from: number, to: number, page = 1) => db.query(`INSERT INTO offers (product_id, model, country_code, currency_code, price, status, source_merchant, source_product_id)
+      SELECT $1,'dropship','US','USD',9,'active','CJ','cj:P' || $4::int || '-' || i FROM generate_series($2::int,$3::int) i`, [have, from, to, page]);
+    await again();
+    cjAdds.length = 0;
+    expect((await run('A62')).addedFromMarketDemand).toBe(5);
+    expect(pet()).toEqual(['P1-0', 'P1-1', 'P1-2', 'P1-3', 'P1-4']);
+    await stock(0, 97); await again(); cjAdds.length = 0;
+    await run('A62');
+    expect(pet()).toEqual(['P1-98', 'P1-99']); // skips the ones on the site, finishes the page
+    expect((await progress()).pages['pet toy']).toBe(2);
+    await stock(98, 99); await again(); cjAdds.length = 0;
+    await run('A62');
+    expect(pet()).toEqual(['P2-0', 'P2-1', 'P2-2', 'P2-3']);
+    expect(await progress()).toMatchObject({ added: 11, pages: { 'pet toy': 1 } }); // last page done: starts again from the first
+    await db.query(`UPDATE system_settings SET value = value || '{"added":100}' WHERE key='a62_trend_progress'`); await again(); cjAdds.length = 0;
+    expect((await run('A62')).addedFromMarketDemand).toBe(0);
+    expect(pet()).toEqual([]);
   });
 });
