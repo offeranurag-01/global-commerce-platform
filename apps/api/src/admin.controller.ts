@@ -568,6 +568,25 @@ export class AdminController {
     return { threshold, byStatus: spread.rows, needsReview: rows.rows, supplierOffers };
   }
 
+  /**
+   * Description lengths (25 Dec 2026, read-only): how many live, indexable, real products have short, medium or long supplier
+   * descriptions, counted on the text with HTML tags and &nbsp; removed. Counts only; no product text is returned.
+   */
+  @Get('products/description-lengths')
+  async descriptionLengths() {
+    const rows = (await this.db.query(`WITH t AS (
+        SELECT length(btrim(regexp_replace(regexp_replace(coalesce(description,''), '<[^>]*>', ' ', 'g'), '&nbsp;|\\s+', ' ', 'g'))) n,
+          (SELECT count(*) FROM product_specs s WHERE s.product_id = p.id) specs
+        FROM products p WHERE p.status = 'active' AND p.indexable AND NOT p.is_synthetic AND p.merged_into IS NULL)
+      SELECT CASE WHEN n < 120 THEN 'under_120' WHEN n < 300 THEN '120_299' ELSE '300_plus' END bucket,
+        count(*)::int products, count(*) FILTER (WHERE specs = 0)::int without_specs
+      FROM t GROUP BY 1`)).rows as { bucket: string; products: number; without_specs: number }[];
+    const get = (b: string) => rows.find((r) => r.bucket === b) ?? { products: 0, without_specs: 0 };
+    const buckets = { under_120: get('under_120'), '120_299': get('120_299'), '300_plus': get('300_plus') };
+    const total = rows.reduce((a, r) => a + r.products, 0);
+    return { total, buckets, note: 'Active, indexable, non-synthetic products. Length is counted after removing HTML tags and &nbsp;.' };
+  }
+
   /** Owner decision on a flagged product: approve = owner confirms it may be listed (A09 rescores it); reject = excluded. */
   @Post('products/:id/review') @HttpCode(200)
   async reviewProduct(@Param('id') id: string, @Body() body: unknown, @Req() req: AReq) {

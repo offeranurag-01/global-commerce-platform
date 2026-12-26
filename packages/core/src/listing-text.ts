@@ -51,11 +51,22 @@ export function cleanTitle(raw: string, maxLen = 80): string {
 }
 
 // Sentences shoppers must never see: carrier/waybill notes, supplier instructions, photo disclaimers, OEM offers, image placeholders.
+/**
+ * Claims a supplier makes that we cannot check: quality superlatives, safety and health claims, guarantees.
+ * Google's Misrepresentation policy wants listings "accurate, realistic and truthful", so these never reach a page or feed.
+ * "100% cotton" is a material fact and stays; "100% new" or "100% satisfaction" is a claim and goes.
+ */
+export const UNPROVEN_CLAIM = /\b(high[- ]quality|top[- ]quality|premium quality|best (quality|choice|gift|seller)|100%\s*(brand\s*)?(new|quality|satisfaction|safe|safety|natural|guarantee\w*)|non[- ]?toxic|no harm|harmless|guarantee\w*|warrant(y|ies)|risk[- ]free|eco[- ]?friendly|environmentally friendly|ultraviolet|uv (rays?|protection|resistant)|anti[- ]?(bacterial|aging|ageing|radiation)|cures?|heal(s|ing)?|medical|therapeutic|whiten\w*|fat[- ]burn\w*|weight loss|lose weight|perfect (gift|choice|for)|unique design|stylish and beautiful)\b/i;
+
+/** True when a title or text carries a claim we cannot prove (used to keep such items out of the shopping feed). */
+export const hasUnprovenClaim = (s: string | null | undefined) => !!s && UNPROVEN_CLAIM.test(s);
+
 const DROP_SENTENCE = [
   /waybill|logistics|self-pickup|carriers? that support|tracking number|shipping (method|time|fee)|ship(ped|s)? within|warehouse|customs/i,
   /\b(OEM|ODM|wholesale|dropship\w*)\b|welcome to (ask|question|contact)|contact us|feel free to|leave (us )?a message/i,
   /(light|screen|monitor) (and|&) (screen|display|monitor)?.*differen|colou?r (may|might) (be )?(slightly )?differ|manual measurement|allow \d.*(error|deviation)|1-3 ?cm/i,
-  /^product image:?$|^(package|packing) (size|weight)|100% brand new|high quality\.?$|^note:?$/i,
+  /^product image:?$|^(package|packing) (size|weight)|100% brand new|high quality\.?$|^note:?$/i,  // Supplier claims we cannot prove (Merchant Center "Misrepresentation", 25 Dec 2026): the whole sentence is dropped.
+  UNPROVEN_CLAIM,
 ];
 // Generic "Key: value" pairs that are headings rather than facts, and facts shoppers do not need.
 const HEADING_KEYS = /^(specifications?|product information|product info|overview|features?|description|product description|details|note|notes|packing|package)$/i;
@@ -151,6 +162,18 @@ function sentenceCase(s: string) {
     s = words.map((w, i) => (i > 0 && /^(A|[A-Z][a-z]+[,.]?)$/.test(w) ? w.toLowerCase() : w)).join(' ');
   }
   return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+/**
+ * Plain description for a shopping feed: the cleaned prose and feature bullets, never the raw supplier text, with claims
+ * removed (see UNPROVEN_CLAIM). Falls back to the stated facts, then to the title. Max 4,900 characters.
+ */
+export function feedDescription(raw: string | null | undefined, title: string, max = 4900): string {
+  const c = cleanDescription(raw);
+  let text = [...c.paragraphs, ...c.bullets.map((b) => `${b.replace(/[.!]+$/, '')}.`)].join(' ');
+  if (!text) text = c.facts.map((f) => `${f.key}: ${f.value}`).join('; ');
+  if (!text) text = title;
+  return text.length > max ? text.slice(0, max - 1).replace(/\s+\S*$/, '') + '…' : text;
 }
 
 /** Short plain-text summary for meta descriptions and cards (first clean paragraph, ≤ 155 chars). */

@@ -76,7 +76,7 @@ export default function OurProducts() {
           ))}
         </ul>
         <h3 className="mt-8 text-lg">In jars</h3>
-        <p className="mt-1 max-w-2xl text-ink-600">Prices are per jar in Indian rupees. Delivery and GST are extra. We confirm the price, stock, tax and delivery cost before you pay. You can ask us for the full label before you order.</p>
+        <p className="mt-1 max-w-2xl text-ink-600">Prices are per jar in Indian rupees and include GST. Delivery is extra. We confirm the price, stock, tax and delivery cost before you pay. You can ask us for the full label before you order.</p>
         <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {POWDER_JARS.map((p) => (
             <li key={p.id} id={p.id} className="card scroll-mt-40 flex flex-col items-start gap-3">

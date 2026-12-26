@@ -17,7 +17,8 @@ const BASE = { cj: 'https://developers.cjdropshipping.com/api2.0/v1', printful: 
 const UA = 'BuySense/1.0 (supplier sync)';
 // Owner 17 Dec: 1,000-2,000 marketable products in 7 days, then keep adding. A06 still takes a slice per run (detail + shipping lookups).
 const MAX_PRODUCTS = Number(process.env.CJ_MAX_PRODUCTS ?? 5000);
-export type SupplierPage = { items: FeedItem[]; total: number };
+/** `gone`: source ids the supplier says it no longer sells. */
+export type SupplierPage = { items: FeedItem[]; total: number; gone?: string[] };
 
 export function configuredSuppliers(env: Record<string, string | undefined>): SupplierCode[] {
   return (Object.keys(SUPPLIERS) as SupplierCode[]).filter((s) => !!env[SUPPLIERS[s].env]);
@@ -91,10 +92,15 @@ async function cjItems(key: string, country: string, start: number, n: number): 
   }
   total = Math.min(total || all.length, MAX_PRODUCTS);
   all.splice(MAX_PRODUCTS);
-  const out: FeedItem[] = [];
+  const out: FeedItem[] = [], gone: string[] = [];
   for (const p of all.slice(start, start + n)) {
-    const d = await cjGet<{ pid: string; productNameEn: string; productSku: string; bigImage?: string; description?: string; categoryName?: string;
-      variants?: { vid: string; variantSellPrice: number | string; inventories?: { countryCode: string; totalInventory: number }[] }[] }>(key, '/product/query', { pid: p.productId });
+    let d: { pid: string; productNameEn: string; productSku: string; bigImage?: string; description?: string; categoryName?: string;
+      variants?: { vid: string; variantSellPrice: number | string; inventories?: { countryCode: string; totalInventory: number }[] }[] };
+    try { d = await cjGet<typeof d>(key, '/product/query', { pid: p.productId }); } catch (e) {
+      // 26 Dec: one withdrawn product stayed in My Products and stopped every import. Only CJ's own "removed" answer is skipped.
+      if (!/removed from shelves/i.test((e as Error).message)) throw e;
+      gone.push(`cj:${p.productId}`); continue;
+    }
     const vs = (d.variants ?? []).map((v) => ({ ...v, cost: Number(v.variantSellPrice) })).filter((v) => Number.isFinite(v.cost)).sort((a, b) => a.cost - b.cost);
     // Faster US delivery (owner checklist 4): prefer a variant with stock in CJ's US warehouse, then ship from there.
     const usStock = (x: (typeof vs)[number]) => (x.inventories ?? []).filter((i) => i.countryCode === country).reduce((n, i) => n + (Number(i.totalInventory) || 0), 0);
@@ -129,7 +135,7 @@ async function cjItems(key: string, country: string, start: number, n: number): 
       price: v.cost, currency: 'USD', url: `https://cjdropshipping.com/product/-p-${d.pid}.html`, imageUrl: d.bigImage,
       availability: stock > 0 ? 'in_stock' : 'unknown', category: d.categoryName?.replace(/ \/ /g, ' > '), shipping, deliveryInfo });
   }
-  return { items: out, total };
+  return { items: out, total, gone };
 }
 
 // ─── Printful (store-level private token) ───
