@@ -3,6 +3,9 @@
 ## 25 Dec 2026 — free purchasing assistant for businesses (no migration)
 - Built and tested on branch claude/project-thread-nl6cgh, not live until merged. The AI reading is tested with a stand-in only. After the deploy: open /business/assistant, read one real sentence with AI (nothing is sent), check the form and the A41 cost row in Admin.
 
+## 25 Dec 2026 — Product Finder adds new items again (no migration)
+- Read live in Admin, 25 Dec: A62 added 68 items on 17 Dec, 2, 17 and 18 on 20-22 Dec, then 0. Cause: always the first items of each search. Fixed and tested against a stand-in for the supplier; not proven live. After the deploy, A62's run summary shows trendAddedToday above 0, and /api/affiliates/products?country=US (260 before) grows.
+
 ## 25 Dec 2026 — 27 December creators reel, new terms (migration 0115)
 - Tested, not live until merged; must be live before 27 Dec, 5 PM IST. After the deploy: /reels/2026-12-27-lastcall-v2.mp4 opens and the queue row points to it.
 

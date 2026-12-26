@@ -5,6 +5,13 @@
 - POST /rfq/assist reads the text and stores nothing. AI reads at most ASSIST_DAILY_AI (30) texts a day in all and 5 per visitor, inside the USD 2 daily cap, recorded under A41; otherwise plain rules (packages/core purchase-brief.ts) read it. Quantities, unit prices and dates the buyer did not write are dropped.
 - /assistant sends trade-size requests ("600 kg neem powder to Dubai") there; before, it showed unrelated shop products.
 
+## Unreleased — 25 Dec 2026 — Product Finder adds new items every day again (S8.1, S8.2)
+Owner, 25 Dec: more and more products for affiliates. A62's market sourcing read the same first items for each keyword every three days, so it added nothing after 22 Dec. It now skips items the site already has, carries on to the supplier's next page and starts again after the last one. At most 100 new items a day (PRODUCT_FINDER_TREND_DAILY); the quality, price and compliance checks are unchanged. No migration. Test: worker shopping-agents.int.
+## Unreleased — 25 Dec 2026 — Automatic emails only to real buyer or supplier interest (D22n)
+Owner 25 Dec, 6:09-6:12 PM IST: no general emails; 100-150 a day in all; each email about the company's own need. Migration 0116 adds the setting `interest_only` (on; totalDaily 150 counting hand-written owner_outbox sends; buyerDaily 50; supplierDaily 25; bounceStop 3%; levels ["asked"]). While on: buyer first emails and follow-ups only to buyers that posted a requirement, with the item and the notice link (tenders also show the closing date); no general, testing, award or campaign emails; supplier emails only for a confirmed RFQ, open tender or posted buyer need, logged as campaign `request`; each stream stops for the day above its own 7-day bounce stop. Test: worker interest-only.int (6).
+## Unreleased — 25 Dec 2026 — Our own text on the 15 most-viewed product pages (AdSense thin content)
+The supplier overview on these pages was boilerplate or wrong (a car-wash brush on a car seat bag, shipping-label text on a power bank). apps/web/lib/product-summaries.ts holds a short summary per product id, written from the specifications only; it replaces the overview text, meta description and JSON-LD description. The specs table stays. Test: web product-summaries.
+
 ## Unreleased — 25 Dec 2026 — Category page introductions (AdSense thin content)
 All 18 category pages get an original introduction and a "What to check before you buy" list (apps/web/lib/category-intros.ts), on the main list only. No prices, ratings, reviews or delivery promises. Test: web category-intros.
 

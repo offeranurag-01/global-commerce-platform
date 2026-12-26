@@ -5,6 +5,9 @@
 - The AI answer was a stand-in (no key here): reading quality and real cost per use are not proven until one live reading.
 - Before, read on the live site 25 Dec: "600 kg neem leaf powder ... Dubai" on /assistant gave a cooking spoon, a dog bowl and a bottle warmer; "200 office chairs ... Nairobi" gave a car storage bag and a massager.
 
+## 25 Dec 2026 — Product Finder paging
+- worker shopping-agents.int 8/8 (new: skips items already on the site, next page, back to the first page, daily limit). Core, db and worker compile. The full suites run in CI. Not yet verified live.
+
 ## 25 Dec 2026 — request form units, first answer, browser titles
 - core 141/141, web 59/59, worker 343/343, api 156/156. Build clean.
 - Local browser check at 375 and 1200 px: the unit is sent with the request, comes back with the saved draft, and the page does not scroll sideways.
