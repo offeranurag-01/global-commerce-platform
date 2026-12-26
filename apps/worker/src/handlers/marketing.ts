@@ -368,7 +368,7 @@ async function ingestVideos(ctx: AgentContext, auto: boolean): Promise<number> {
 }
 
 /** The series marker, not only the campaign: 8 of the 16 December reels carry another campaign name (plant-gifts, creators-open-call, ...). */
-export const IS_REEL_SQL = `(created_by = 'service-reels' OR coalesce(content->>'campaign' LIKE 'reel-%', false))`;
+export const IS_REEL_SQL = `(coalesce(created_by = 'service-reels', false) OR coalesce(content->>'campaign' LIKE 'reel-%', false))`;
 
 /**
  * Coordinator, 25 Dec 2026: when the daily cap is full, the waiting posts go out in this order, not just oldest first:

@@ -50,5 +50,8 @@ describe('waiting social posts go out by priority, then oldest first', () => {
     expect(await due()).toEqual([]);
     await db.query(`UPDATE social_posts SET published_at = now() - interval '25 hours' WHERE content->>'title' IN ('other 4', 'reel yesterday 1')`);
     expect(await due()).toEqual(['reel extra', 'waiting post']);
+    // A post without created_by or campaign is an ordinary post: it must neither get stuck nor count as a reel.
+    await db.query(`UPDATE social_posts SET created_by=NULL, content = content - 'campaign' WHERE content->>'title'='waiting post'`);
+    expect(await due()).toEqual(['reel extra', 'waiting post']);
   });
 });
