@@ -447,6 +447,13 @@ describe('no fixed products or services (owner 21 Dec 2026: "for going to 1 bill
     // 24 Dec: A37's demand turn takes business demand only (RFQs, buyer replies, the market list); shop searches stay out.
     const biz = await demandTopics(db, 12, 'business');
     expect(biz).not.toContain('moringa powder bulk');
+    // 25 Dec: our own TEST request never becomes an example in posts or a demand topic; a real request does.
+    await db.query(`INSERT INTO shopping_requests (email, request_text, terms, max_price, currency_code, confirm_token, stop_token, kind) VALUES
+      ('ops@buysense.online','TEST - internal form check, ignore','t',10,'USD','c-test-dt','s-test-dt','business'),
+      ('buyer@example.com','Jute bags','t',10,'USD','c-jute-dt','s-jute-dt','business')`);
+    const biz2 = await demandTopics(db, 12, 'business');
+    expect(biz2).toContain('jute bags');
+    expect(biz2.some((x) => /internal form check/i.test(x))).toBe(false);
     expect(biz).toContain((await openFocus(at(1), { countries: ['US'] }, []))?.segment);
     expect((await openFocus(at(2), { countries: ['US'] }, []))?.segment).toBe(EXPLORE);
     // owner 12:42 UTC: the third turn is the next trade sector of the whole economy, not a campaign's product

@@ -372,12 +372,14 @@ export const IS_REEL_SQL = `(coalesce(created_by = 'service-reels', false) OR co
 
 /**
  * Coordinator, 25 Dec 2026: when the daily cap is full, the waiting posts go out in this order, not just oldest first:
- * the daily service reels, then the creator call (applications close 28 Dec), then the 1 January launch posts, then the rest.
+ * the daily service reels, then the creator call (applications close 28 Dec), then the 1 January launch posts and the plant gift
+ * posts (owner 24 Dec: promote plants as gifts; one expired on 26 Dec behind routine posts), then the rest.
  * Nothing is skipped or deleted and the cap is unchanged; a post still never goes out before its scheduled time.
  */
 export const POST_PRIORITY_SQL = `CASE WHEN ${IS_REEL_SQL} THEN 0
   WHEN content->>'campaign' = 'creators-open-call' THEN 1
-  WHEN content->>'campaign' LIKE 'launch%' OR content->>'link' LIKE '%utm_campaign=launch-%' THEN 2 ELSE 3 END`;
+  WHEN content->>'campaign' LIKE 'launch%' OR content->>'link' LIKE '%utm_campaign=launch-%' THEN 2
+  WHEN created_by = 'plant-gifts' THEN 2 ELSE 3 END`;
 
 /**
  * Owner, 24 Dec 2026: two service reels every day at 5 PM and 9 PM IST. Reels and other posts have separate limits, so other
