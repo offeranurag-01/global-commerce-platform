@@ -1,5 +1,7 @@
 # Test results
 
+## 26 Dec 2026 — Withdrawn supplier product
+- worker suppliers.int 14/14 (new: a withdrawn item comes off sale and the rest is imported; any other refusal still fails the run and changes nothing), shopping-agents.int 8/8. Full build clean. The full suites were not run here. Not yet verified live.
 ## 25 Dec 2026 — free purchasing assistant for businesses
 - core 149/149, web 62/62, api 158/158, worker 350/350, server 12/12. Build clean. Browser check on a local copy at 1280 and 390 px: a trade-size question on /assistant opens the assistant, the form is filled in, answers travel with the request, no page errors, no sideways scroll.
 - The AI answer was a stand-in (no key here): reading quality and real cost per use are not proven until one live reading.

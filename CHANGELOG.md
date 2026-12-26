@@ -1,5 +1,7 @@
 # Changelog
 
+## Unreleased — 26 Dec 2026 — One withdrawn supplier product no longer stops the import (S8.1)
+When CJ answers that a product "has been removed from shelves", A06 skips it, takes its offers off sale in every country and imports the rest. Before, that one answer failed every run from 26 Dec 07:15 UTC, so prices, stock and new products stood still. Any other supplier error still fails the run and changes nothing. The run summary shows `withdrawn`. Test: worker suppliers.int.
 ## Unreleased — 25 Dec 2026 — Free purchasing assistant for businesses (S12, owner 25 Dec, R110)
 - /business/assistant: a business says what it needs in its own words; the request form is filled in, missing quantity, country or date is named, and up to 3 product questions are asked. The buyer checks and sends it through the existing POST /rfq (email confirmation unchanged). No migration.
 - POST /rfq/assist reads the text and stores nothing. AI reads at most ASSIST_DAILY_AI (30) texts a day in all and 5 per visitor, inside the USD 2 daily cap, recorded under A41; otherwise plain rules (packages/core purchase-brief.ts) read it. Quantities, unit prices and dates the buyer did not write are dropped.
