@@ -2,6 +2,13 @@
 
 ## Unreleased — 26 Dec 2026 — One withdrawn supplier product no longer stops the import (S8.1)
 When CJ answers that a product "has been removed from shelves", A06 skips it, takes its offers off sale in every country and imports the rest. Before, that one answer failed every run from 26 Dec 07:15 UTC, so prices, stock and new products stood still. Any other supplier error still fails the run and changes nothing. The run summary shows `withdrawn`. Test: worker suppliers.int.
+## Unreleased — 25 Dec 2026 — Free purchasing assistant for businesses (S12, owner 25 Dec, R110)
+- /business/assistant: a business says what it needs in its own words; the request form is filled in, missing quantity, country or date is named, and up to 3 product questions are asked. The buyer checks and sends it through the existing POST /rfq (email confirmation unchanged). No migration.
+- POST /rfq/assist reads the text and stores nothing. AI reads at most ASSIST_DAILY_AI (30) texts a day in all and 5 per visitor, inside the USD 2 daily cap, recorded under A41; otherwise plain rules (packages/core purchase-brief.ts) read it. Quantities, unit prices and dates the buyer did not write are dropped.
+- /assistant sends trade-size requests ("600 kg neem powder to Dubai") there; before, it showed unrelated shop products.
+
+## Unreleased — 25 Dec 2026 — Merchant Center "Misrepresentation" fixes
+Supplier claims we cannot prove (quality superlatives, "non-toxic", UV, health, guarantees) are dropped from product pages and the US feed (core UNPROVEN_CLAIM, feedDescription). The feed uses our own summaries or the cleaned text, never raw supplier HTML, and leaves out items whose title makes such a claim. Shipping policy: who fulfils orders, and the US duty line replaced with wording we know is true (de minimis suspended). About page: who we are and the two kinds of offers. Tests: core unproven-claims, listing-text.
 
 ## Unreleased — 25 Dec 2026 — Product Finder adds new items every day again (S8.1, S8.2)
 Owner, 25 Dec: more and more products for affiliates. A62's market sourcing read the same first items for each keyword every three days, so it added nothing after 22 Dec. It now skips items the site already has, carries on to the supplier's next page and starts again after the last one. At most 100 new items a day (PRODUCT_FINDER_TREND_DAILY); the quality, price and compliance checks are unchanged. No migration. Test: worker shopping-agents.int.
