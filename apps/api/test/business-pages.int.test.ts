@@ -56,6 +56,16 @@ describe('business pages (owner 23 Dec)', () => {
     expect(json).not.toMatch(/Ravi|99999|sales@okra|"id"/);
     expect((await request(http).get('/companies?q=okra').expect(200)).body.companies.map((c: any) => c.slug)).toEqual([me.page_slug]);
     expect((await request(http).get('/companies?country=GB').expect(200)).body.companies).toEqual([]);
+    // 26 Dec: "Request a quote" on the page reaches this company even for a country it did not list; a made-up page is ignored.
+    const ask = { email: 'buyer@co.test', product: 'vegetables', quantity: 5, country: 'KE' };
+    const named = await request(http).post('/rfq').send({ ...ask, supplier: me.page_slug }).expect(201);
+    const other = await request(http).post('/rfq').send({ ...ask, supplier: 'no-such-page' }).expect(201);
+    // Our own form test is confirmed too, but no supplier may see it or have it counted.
+    const own = await request(http).post('/rfq').send({ ...ask, email: 'info@buysense.online', product: 'TEST - form check' }).expect(201);
+    await db.query(`UPDATE shopping_requests SET active=true, confirmed_at=now() WHERE id = ANY($1::uuid[])`, [[named.body.id, other.body.id, own.body.id]]);
+    expect((await request(http).get('/supplier/rfqs').set(a).expect(200)).body.map((r: any) => r.id)).toEqual([named.body.id]);
+    expect((await request(http).get('/supplier/open-requests').expect(200)).body.rfqs).toBe(2);
+    expect((await db.query(`SELECT count(*)::int n FROM customer_enquiries WHERE body LIKE '%Asked on the page of: Okra & Spice%'`)).rows[0].n).toBe(1);
     await request(http).put('/supplier/page').set(a).send({ on: false }).expect(200); // the business withdraws consent
     await request(http).get(`/companies/${me.page_slug}`).expect(404);
   });

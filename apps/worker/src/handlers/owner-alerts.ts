@@ -128,11 +128,11 @@ export function draftReply(r: Reply): string {
     'Thank you for your reply. To get you supplier quotes, could you tell us:', '',
     '- what you need (item, specification or brand),', '- the quantity,', '- the delivery country and city,', '- when you need it by.', '',
     'We start searching suppliers worldwide right away and send you what we have found within 24-48 hours (a search update, not a quote); supplier quotes follow as suppliers reply. It is free for buyers: you pay only if you decide to buy.', '',
-    'You can also post the request here: https://buysense.online/business/rfq', '', 'Best regards,', 'BuySense team'].join('\n');
+    'You can also post the request here: https://buysense.online/rfq/new', '', 'Best regards,', 'BuySense team'].join('\n');
   return [hello, '',
     'Thank you for your reply. To match you with buyer enquiries, could you send:', '',
     '- your main products and price list (or a link to it),', '- minimum order quantity,', '- lead time and the countries you ship to.', '',
-    'Registering is free: https://buysense.online/supplier/register . Our fee is agreed with you project by project, before you quote.', '',
+    'Registering is free: https://buysense.online/supplier . Our fee is agreed with you project by project, before you quote.', '',
     'Best regards,', 'BuySense team'].join('\n');
 }
 

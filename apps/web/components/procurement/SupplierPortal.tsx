@@ -46,11 +46,11 @@ export function SupplierPortal() {
 
   if (signedOut) return (
     <div className="card space-y-3">
-      <h2 className="text-lg">Sign in to continue</h2>
-      <p className="text-sm text-ink-600">Suppliers use a normal BuySense account. Sign in or create one, then come back here to register your company.</p>
+      <h2 className="text-lg">Register your company</h2>
+      <p className="text-sm text-ink-600">New here? Create a free account first; you then come straight back to this page to register your company.</p>
       <div className="flex flex-wrap gap-2">
-        <Link href={`/account/login?next=${encodeURIComponent(withUtm('/supplier'))}`} className="btn-primary">Sign in</Link>
-        <Link href={`/account/signup?next=${encodeURIComponent(withUtm('/supplier'))}`} className="btn-ghost">Create an account</Link>
+        <Link href={`/account/signup?next=${encodeURIComponent(withUtm('/supplier'))}`} className="btn-primary">Create a free account</Link>
+        <Link href={`/account/login?next=${encodeURIComponent(withUtm('/supplier'))}`} className="btn-ghost">I have an account: sign in</Link>
       </div>
     </div>
   );
@@ -131,7 +131,7 @@ function Register({ email, onDone }: { email: string; onDone: () => void }) {
       <label className="text-sm">Contact name<input name="contactName" required maxLength={120} className="input mt-1" /></label>
       <label className="text-sm">Website<input name="website" type="url" placeholder="https://" className="input mt-1" /></label>
       <label className="text-sm">Phone or WhatsApp, with country code (optional)<input name="phone" type="tel" placeholder="+91 98765 43210" className="input mt-1" /></label>
-      <CountrySelect name="country" label="Country" defaultValue="US" required />
+      <CountrySelect name="country" label="Country" required />
       <label className="text-sm">Business type<select name="kind" className="input mt-1">{KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
       <label className="text-sm">Categories (comma separated)<input name="categories" placeholder="office furniture, lighting" className="input mt-1" /></label>
       <CountryMultiSelect name="shipsTo" label="Countries you ship to" />

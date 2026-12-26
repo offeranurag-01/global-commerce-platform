@@ -30,7 +30,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const description = own?.meta ?? (d.seo?.description ? dropResellerNotes(d.seo.description) : null) ?? (listingSummary(d.product.description) || undefined);
   const image = d.images[0]?.url;
   return { title: seoTitle ? { absolute: seoTitle } : title, description, alternates: { canonical: `/p/${d.product.slug}` }, robots: { index: d.product.indexable, follow: true },
-    openGraph: { type: 'website', title, description, url: `/p/${d.product.slug}`, ...(image ? { images: [{ url: image, alt: d.images[0]?.alt_text ?? title }] } : {}) } };
+    openGraph: { type: 'website', title, description, url: `/p/${d.product.slug}`, ...(image ? { images: [{ url: image, alt: title }] } : {}) } };
 }
 
 /** Delivery estimate we can stand behind: the seller's own text, or our configured shipping time for items we sell. Never guessed. */
@@ -50,7 +50,8 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
   const { slug } = await params;
   const d = await load(slug);
   if (!d) notFound();
-  const { product: p, specs, images, offers } = d;
+  const { product: p, specs, offers } = d;
+  const images = d.images.map((i) => ({ ...i, alt_text: i.alt_text && dropResellerNotes(i.alt_text) })); // the picture text repeats the supplier's raw title
   const history = (await api<{ observed_at: string; price: number; currency_code: string; offer_id?: string; valid_until?: string | null }[]>(`/catalog/products/${p.slug}/price-history`, { revalidate: 3600 })) ?? [];
   // Replacement finder (BuySense AI, capability 15): cheaper products in the same category that share a product word.
   const cheaper = (await api<{ results: (SearchResult & { saving: number })[] }>(`/catalog/products/${p.slug}/alternatives`, { revalidate: 600 }))?.results ?? [];

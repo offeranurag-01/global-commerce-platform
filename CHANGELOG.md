@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — 26 Dec 2026 — Supplier sign-up and company pages
+Migration 0117 (shopping_requests.supplier_id).
+- "Request a quote" on a company page now really reaches that company: the request records it, the company sees it first in its portal and alert email, also when its words or delivery countries don't match. Before, the page promised this but nothing recorded which company was asked.
+- Draft answers offered to the owner linked to /supplier/register and /business/rfq, which did not exist. The drafts now link to /supplier and /rfq/new, and both old addresses redirect.
+- Our own "TEST -" requests no longer show in suppliers' portals or in the open request count.
+- /supplier names each kind of open need (requests to quote on here, businesses asking, public tenders) instead of one total.
+- Supplier registration: no country is chosen in advance (it was United States), and "Create a free account" is the main button for signed-out visitors.
+- Product picture text drops suppliers' notes to resellers.
+
 ## Unreleased — 25 Dec 2026 — Product Finder adds new items every day again (S8.1, S8.2)
 Owner, 25 Dec: more and more products for affiliates. A62's market sourcing read the same first items for each keyword every three days, so it added nothing after 22 Dec. It now skips items the site already has, carries on to the supplier's next page and starts again after the last one. At most 100 new items a day (PRODUCT_FINDER_TREND_DAILY); the quality, price and compliance checks are unchanged. No migration. Test: worker shopping-agents.int.
 ## Unreleased — 25 Dec 2026 — Automatic emails only to real buyer or supplier interest (D22n)

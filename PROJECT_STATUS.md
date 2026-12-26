@@ -1,5 +1,8 @@
 # Project status
 
+## 26 Dec 2026 — supplier sign-up and company pages (migration 0117)
+- Built and tested, not live until merged. After the deploy: /supplier/register leads to /supplier, and "Request a quote" on a company page carries to=<page>.
+
 ## 25 Dec 2026 — Product Finder adds new items again (no migration)
 - Read live in Admin, 25 Dec: A62 added 68 items on 17 Dec, 2, 17 and 18 on 20-22 Dec, then 0. Cause: always the first items of each search. Fixed and tested against a stand-in for the supplier; not proven live. After the deploy, A62's run summary shows trendAddedToday above 0, and /api/affiliates/products?country=US (260 before) grows.
 

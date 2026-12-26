@@ -19,7 +19,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 export default async function CompanyPage({ params }: { params: Promise<{ slug: string }> }) {
   const c = await get((await params).slug);
   if (!c) notFound();
-  const quote = `/rfq/new?product=${encodeURIComponent((c.categories[0] ?? c.items[0] ?? '').slice(0, 300))}`;
+  const quote = `/rfq/new?product=${encodeURIComponent((c.categories[0] ?? c.items[0] ?? '').slice(0, 300))}&to=${c.slug}`;
   const ld = { '@context': 'https://schema.org', '@type': 'Organization', name: c.company, url: c.website ?? `${SITE_URL}/companies/${c.slug}`, address: { '@type': 'PostalAddress', addressCountry: c.country_code } };
   return (
     <div className="container-page max-w-3xl py-10">

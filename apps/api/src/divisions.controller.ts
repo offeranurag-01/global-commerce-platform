@@ -70,7 +70,7 @@ export class DivisionsController {
       // 23 Dec: the price ceiling is optional; many buyers won't share one with a new company. Only what, how much and an email are required.
       quantity: z.number().int().positive().max(10_000_000), unit: z.enum(REQUEST_UNITS).optional(), maxUnitPrice: z.number().positive().max(10_000_000).nullish(), currency: z.string().regex(/^[A-Z]{3}$/).default('USD'),
       neededBy: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), country: Country.optional(), company: z.string().trim().max(200).optional(),
-      website: z.string().max(0).optional(), ref: z.string().max(20).optional(), // ref = consultant code (owner 21 Dec)
+      website: z.string().max(0).optional(), ref: z.string().max(20).optional(), supplier: z.string().max(100).optional(), // supplier = page of the company the buyer asked; ref = consultant code (owner 21 Dec)
       whatsapp: z.string().trim().max(24).optional(), whatsappConsent: z.boolean().optional(), // owner 23 Dec: optional, opt-in only
       utmSource: z.string().optional(), utmCampaign: z.string().optional(), // where the buyer came from (link tags only)
     }).safeParse(body);
@@ -79,6 +79,9 @@ export class DivisionsController {
     // Owner's standing rule: no trade with Pakistan or sanctioned countries. Checked here so the API and MCP tools can't skip it.
     if (p.data.country && SCOPE_EXCLUDED_COUNTRIES.includes(p.data.country)) throw new BadRequestException(`Sorry, we can't take requests for delivery to ${countryName(p.data.country)}.`);
     const consultantId = await consultantForCode(this.db, p.data.ref);
+    // The company whose page the buyer came from (26 Dec). An unknown, unverified or hidden page is ignored, never an error.
+    const named = p.data.supplier && /^[a-z0-9-]{3,80}$/.test(p.data.supplier)
+      ? (await this.db.query(`SELECT id, company FROM supplier_accounts WHERE page_slug=$1 AND status='verified' AND public_page`, [p.data.supplier])).rows[0] : undefined;
     const wa = p.data.whatsappConsent && p.data.whatsapp ? whatsappDigits(p.data.whatsapp) : null;
     if (p.data.whatsappConsent && p.data.whatsapp && !wa) throw new BadRequestException('Please enter your WhatsApp number with the country code, for example +91 98765 43210.');
     if (!smtpConfig(process.env)) throw new ServiceUnavailableException('Requests are not available yet. Please check back soon.');
@@ -88,12 +91,12 @@ export class DivisionsController {
     if (!terms) throw new BadRequestException('Please name the product you need.');
     const product = withUnit(p.data.product, p.data.unit); // 25 Dec: "600" of a powder is kg, not pieces; the unit travels in the text
     const confirm = randomBytes(24).toString('base64url'); const stop = randomBytes(24).toString('base64url');
-    const id = (await this.db.query(`INSERT INTO shopping_requests (email, request_text, terms, max_price, currency_code, country_code, confirm_token, stop_token, kind, quantity, needed_by, company, details, expires_at, consultant_id, utm_source, utm_campaign)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'business',$9,$10,$11,$12, now() + interval '30 days',$13,$14,$15) RETURNING id`,
-      [p.data.email, product, terms, p.data.maxUnitPrice ?? null, p.data.currency, p.data.country ?? null, confirm, stop, p.data.quantity, p.data.neededBy ?? null, p.data.company || null, p.data.details || null, consultantId, utmTag(p.data.utmSource), utmTag(p.data.utmCampaign)])).rows[0].id;
+    const id = (await this.db.query(`INSERT INTO shopping_requests (email, request_text, terms, max_price, currency_code, country_code, confirm_token, stop_token, kind, quantity, needed_by, company, details, expires_at, consultant_id, utm_source, utm_campaign, supplier_id)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'business',$9,$10,$11,$12, now() + interval '30 days',$13,$14,$15,$16) RETURNING id`,
+      [p.data.email, product, terms, p.data.maxUnitPrice ?? null, p.data.currency, p.data.country ?? null, confirm, stop, p.data.quantity, p.data.neededBy ?? null, p.data.company || null, p.data.details || null, consultantId, utmTag(p.data.utmSource), utmTag(p.data.utmCampaign), named?.id ?? null])).rows[0].id;
     // Owner 23 Dec: WhatsApp contact only with the ticked opt-in; the number alone is never kept.
     if (wa) await recordWhatsappConsent(this.db, { phone: wa, email: p.data.email, source: 'rfq', sourceId: String(id) });
-    const text = ['Request for quotation (BuySense RFQ)', ...(consultantId ? [`Via consultant code: ${String(p.data.ref).toUpperCase()}`] : []), `Company: ${p.data.company || '-'}`, `Product: ${p.data.product}`, `Quantity: ${p.data.quantity} ${p.data.unit ?? 'pieces'}`,
+    const text = ['Request for quotation (BuySense RFQ)', ...(consultantId ? [`Via consultant code: ${String(p.data.ref).toUpperCase()}`] : []), ...(named ? [`Asked on the page of: ${named.company}`] : []), `Company: ${p.data.company || '-'}`, `Product: ${p.data.product}`, `Quantity: ${p.data.quantity} ${p.data.unit ?? 'pieces'}`,
       `Max per unit: ${p.data.maxUnitPrice ? `${p.data.maxUnitPrice} ${p.data.currency}` : 'not given'}`, `Needed by: ${p.data.neededBy || '-'}`, `Deliver to: ${p.data.country || '-'}`, '', p.data.details || ''].join('\n');
     const enq = (await this.db.query(`INSERT INTO customer_enquiries (email, subject, body) VALUES ($1,$2,$3) RETURNING id`, [p.data.email, `RFQ: ${p.data.quantity} × ${p.data.product.slice(0, 100)}`, text])).rows[0].id;
     await this.db.query(`INSERT INTO agent_tasks (agent_code, created_by, kind, dedupe_key) VALUES ('A41','api','run_now',$1) ON CONFLICT (dedupe_key) DO NOTHING`, [`a41-enquiry:${enq}`]);

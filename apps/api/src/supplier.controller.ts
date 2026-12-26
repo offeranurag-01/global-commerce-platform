@@ -23,7 +23,7 @@ import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
 import { utmTag } from './utm.js';
 import { loadBuyer, type BuyerUser } from './account.controller.js';
-import { whatsappDigits, canEmailCountry, excludedTrade } from '@gacp/core';
+import { notTestRequestSql, whatsappDigits, canEmailCountry, excludedTrade } from '@gacp/core';
 
 const FORM_LIMIT = { default: { limit: 10, ttl: 60_000 } };
 const KINDS = ['manufacturer', 'distributor', 'wholesaler', 'dropship', 'print_on_demand', 'digital', 'software', 'other'] as const;
@@ -264,7 +264,7 @@ export class SupplierController {
   @Get('supplier/open-requests')
   async openRequests() {
     const r = (await this.db.query(`SELECT
-        (SELECT count(*) FROM shopping_requests WHERE kind='business' AND archived_at IS NULL AND confirmed_at IS NOT NULL AND expires_at > now() AND created_at > now() - interval '30 days') rfqs,
+        (SELECT count(*) FROM shopping_requests WHERE kind='business' AND archived_at IS NULL AND confirmed_at IS NOT NULL AND expires_at > now() AND created_at > now() - interval '30 days' AND ${notTestRequestSql()}) rfqs,
         (SELECT count(*) FROM open_tenders WHERE status <> 'skipped' AND closes_at > now() + interval '3 days' AND created_at > now() - interval '30 days') tenders,
         (SELECT count(*) FROM buyer_prospects WHERE need_level='asked' AND need_product IS NOT NULL AND status <> 'not_suitable' AND tender_id IS NULL
           AND coalesce(need_seen_on, created_at::date) > now() - interval '30 days') asked`)).rows[0];
@@ -309,8 +309,9 @@ export class SupplierController {
         r.rfq_fee_rate::float fee_rate, q.fee_rate_shown::float quote_fee_rate, q.id quote_id, q.status quote_status, q.unit_price::float quote_unit_price, q.currency_code quote_currency
       FROM shopping_requests r LEFT JOIN rfq_quotes q ON q.request_id=r.id AND q.supplier_id=$1
       WHERE r.kind='business' AND r.active AND r.confirmed_at IS NOT NULL AND r.expires_at > now()
-        AND (cardinality($2::text[]) = 0 OR r.country_code IS NULL OR r.country_code = ANY($2::text[]))
-      ORDER BY r.created_at DESC LIMIT 100`, [s.id, s.ships_to])).rows;
+        AND ${notTestRequestSql('r.')}
+        AND (cardinality($2::text[]) = 0 OR r.country_code IS NULL OR r.country_code = ANY($2::text[]) OR r.supplier_id = $1)
+      ORDER BY (r.supplier_id IS NOT DISTINCT FROM $1) DESC, r.created_at DESC LIMIT 100`, [s.id, s.ships_to])).rows;
   }
 
   @Post('supplier/rfqs/:id/quote') @HttpCode(201) @Throttle(FORM_LIMIT)

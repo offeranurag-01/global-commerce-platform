@@ -1,5 +1,10 @@
 # Test results
 
+## 26 Dec 2026 — supplier sign-up and company pages (migration 0117)
+- core 145/145, web 64/64, api 156/156, worker 358/358. Build clean. Local copy: both old addresses redirect, the company reaches the request form's submission, the open needs line reads correctly.
+- Read live before the fix, 26 Dec: /supplier/register and /business/rfq answered 404; /supplier showed one total of 603, of which 602 were public tenders and 1 was our own test request.
+- Not yet verified live.
+
 ## 25 Dec 2026 — Product Finder paging
 - worker shopping-agents.int 8/8 (new: skips items already on the site, next page, back to the first page, daily limit). Core, db and worker compile. The full suites run in CI. Not yet verified live.
 

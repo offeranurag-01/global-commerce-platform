@@ -13,7 +13,10 @@ export const metadata: Metadata = {
 
 export default async function SupplierPage() {
   // D22g: real open requests only (RFQs, open public tenders, buyers asking now); hidden when there are none.
-  const open = (await api<{ total: number }>('/supplier/open-requests', { revalidate: 600 }))?.total ?? 0;
+  const open = await api<{ rfqs: number; tenders: number; asked: number }>('/supplier/open-requests', { revalidate: 600 });
+  // 26 Dec: each kind is named. One total read as if a supplier could quote on all of them here, but tenders go through the buyer's own portal.
+  const n = (x: number | undefined, one: string, many: string) => (x ? [`${x.toLocaleString('en')} ${x === 1 ? one : many}`] : []);
+  const counts = [...n(open?.rfqs, 'buyer request to quote on here', 'buyer requests to quote on here'), ...n(open?.asked, 'business asking now', 'businesses asking now'), ...n(open?.tenders, 'public tender we follow', 'public tenders we follow')];
   return (
     <div className="mx-auto max-w-5xl px-4 py-8">
       <EngagedView step="supplier_page_engaged" />
@@ -22,7 +25,7 @@ export default async function SupplierPage() {
         Sell to business buyers through BuySense RFQ. Register your company, we verify it, and then you can quote on open requests.
         Registering, quoting and <strong>your own business page</strong> (in the <Link href="/companies" className="underline">business directory</Link>) are free. Within 48 hours of registering we email you the buyer requests and likely buyers we find for what you sell, or tell you honestly that nothing matches yet. BuySense earns a commission only on completed orders it arranges, under our <Link href="/supplier/terms" className="underline">supplier terms</Link>.
       </p>
-      {open > 0 && <p className="mt-3 text-sm"><strong>Open buyer requests right now: {open.toLocaleString('en')}</strong> (business RFQs, public tenders and buyers asking now). Register free and tell us what you sell.</p>}
+      {counts.length > 0 && <p className="mt-3 text-sm"><strong>Open right now: {counts.join(', ')}.</strong> Tenders are bid for with the public buyer directly. Register free and tell us what you sell.</p>}
       <ol className="mt-4 grid gap-3 text-sm sm:grid-cols-3">
         <li className="card"><strong>1. Register</strong><p className="mt-1 text-ink-600">Sign in with a BuySense account and tell us about your business.</p></li>
         <li className="card"><strong>2. Get verified</strong><p className="mt-1 text-ink-600">Our team checks your website and business details before you can quote.</p></li>
