@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn, execFileSync } from 'node:child_process';
-import { readBuildInfo, deployRole } from '../deploy-guard.mjs';
+import { readBuildInfo, deployRole, siteFromPath } from '../deploy-guard.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const serverDir = path.resolve(here, '..');
@@ -32,12 +32,31 @@ describe('readBuildInfo and deployRole', () => {
   });
 });
 
+describe('site folder (26 Dec: a copy is caught even when its branch cannot be read)', () => {
+  const env = { SITE_URL: 'https://buysense.online' };
+  it('reads the site name from a host folder path', () => {
+    expect(siteFromPath('/home/u123/domains/buysense.online/hbuilds/source/repository/apps/server')).toBe('buysense.online');
+    expect(siteFromPath('/home/claude/gacp/apps/server')).toBe(null);
+  });
+  it('another site folder is a copy, the live one or none follows the branch', () => {
+    expect(deployRole({ branch: null, problem: 'x' }, env, '/home/u1/domains/efficient-x-35.hostingersite.com/nodejs/apps/server').role).toBe('copy');
+    expect(deployRole({ branch: 'main', site: 'efficient-x-35.hostingersite.com' }, env).role).toBe('copy');
+    expect(deployRole({ branch: 'main', site: 'buysense.online' }, env).role).toBe('production');
+    expect(deployRole({ branch: 'main' }, { SITE_URL: 'https://www.buysense.online' }, '/home/u1/domains/buysense.online/nodejs').role).toBe('production');
+    expect(deployRole({ branch: null, problem: 'x' }, env, '/home/u1/domains/buysense.online/nodejs').role).toBe('unknown');
+    expect(deployRole({ branch: 'feature', site: 'buysense.online' }, env).role).toBe('copy');
+    expect(deployRole({ branch: null, problem: 'x' }, {}, '/home/u1/domains/other.site/x').role).toBe('unknown');
+  });
+});
+
 describe('build-info script', () => {
   it('records the branch git reports, and never fails the build', () => {
     const saved = existsSync(infoFile) ? readFileSync(infoFile, 'utf8') : null;
     try {
       execFileSync('node', [path.resolve(serverDir, '../../scripts/build-info.mjs')], { stdio: 'pipe' });
-      const want = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: serverDir }).toString().trim();
+      const ref = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: serverDir }).toString().trim();
+      // Detached (CI pull requests): the branch comes from GITHUB_HEAD_REF, or is unknown.
+      const want = ref !== 'HEAD' ? ref : (process.env.GITHUB_HEAD_REF || null);
       expect(readBuildInfo(infoFile).branch).toBe(want);
     } finally { if (saved === null) rmSync(infoFile, { force: true }); else writeFileSync(infoFile, saved); }
   });

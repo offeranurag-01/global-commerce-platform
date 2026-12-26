@@ -26,7 +26,7 @@ process.env.INTERNAL_API_TOKEN ??= randomBytes(24).toString('hex');
 let handler = null; let phase = 'starting'; let bootError = null;
 // Copy guard (25 Dec): a copy built from another branch stays inert (see deploy-guard.mjs). Unknown branch = start as before.
 const buildInfo = readBuildInfo(path.join(path.dirname(fileURLToPath(import.meta.url)), 'build-info.json'));
-const deploy = deployRole(buildInfo, env);
+const deploy = deployRole(buildInfo, env, path.dirname(fileURLToPath(import.meta.url)));
 if (deploy.warning) console.warn(deploy.warning);
 const inertCopy = deploy.role === 'copy';
 const scrub = (m) => String(m).replace(/postgres(ql)?:\/\/[^\s'"]+/gi, 'postgres://***').slice(0, 500);
