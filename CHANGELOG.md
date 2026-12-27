@@ -4,7 +4,7 @@
 Migration 0119 (india_orders.affiliate_code).
 - The account sign-up and profile listed only the 24 shop countries, with the United States already chosen. They now list every country we work with and ask the person to choose.
 - Countries we don't work with are left out of the affiliate, consultant and supplier forms, and the API refuses them with a clear message.
-- An online order in India (Cashfree) now keeps the affiliate link that brought the buyer, and the sale is credited once the payment is confirmed. Test orders, unpaid orders and the affiliate's own orders never count. The price does not change.
+- An online order in India (Cashfree) now keeps the affiliate link that brought the buyer, and the sale is credited once the payment is confirmed; a credit lost to a restart is recovered by the daily run. Test orders, unpaid orders and the affiliate's own orders never count. The price does not change.
 - The business directory shows full country names for every country.
 
 ## Unreleased — 27 Dec 2026 — Purchasing assistant: right visitors, easier to find (S12.7, R110)

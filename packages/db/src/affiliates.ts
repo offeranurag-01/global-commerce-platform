@@ -81,6 +81,11 @@ export async function affiliateOnIndiaPaid(db: pg.Pool, orderRef: string): Promi
 
 /** Moves commissions to "due" after the hold and voids those whose order fell through. Run by A38; never pays anything. */
 export async function matureAffiliateSales(db: pg.Pool, now: Date): Promise<{ voided: number; due: number; dueOpen: number }> {
+  // A paid India order whose credit was lost (the site restarted between the two steps) is picked up here. Safe to repeat: one sale per order.
+  const missed = (await db.query(`SELECT i.order_ref FROM india_orders i JOIN affiliate_accounts a ON a.code=i.affiliate_code AND a.status='active'
+      WHERE i.paid_at > $1::timestamptz - interval '14 days' AND NOT i.is_test AND i.status IN ('paid','shipped','delivered') AND lower(a.email::text) <> lower(i.customer_email)
+        AND NOT EXISTS (SELECT 1 FROM affiliate_sales s WHERE s.source='order' AND s.reference=i.order_ref) ORDER BY i.paid_at LIMIT 200`, [now])).rows;
+  for (const m of missed) await affiliateOnIndiaPaid(db, m.order_ref).catch((e) => console.error(`[affiliates] India order ${m.order_ref} not credited: ${(e as Error).message}`));
   let voided = (await db.query(`UPDATE affiliate_sales s SET status='void', note='order '||o.status FROM orders o
       WHERE o.id=s.order_id AND s.status IN ('waiting','due') AND o.status IN ('cancelled','refund_pending','refunded','partially_refunded')`)).rowCount ?? 0;
   voided += (await db.query(`UPDATE affiliate_sales s SET status='void', note='order '||i.status FROM india_orders i

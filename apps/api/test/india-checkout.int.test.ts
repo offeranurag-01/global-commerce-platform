@@ -191,6 +191,12 @@ describe('India checkout (Cashfree)', () => {
     expect((await pay({})).sales).toHaveLength(0);
     expect((await pay({ affiliateCode: 'ZZZZ9999' })).sales).toHaveLength(0);
     expect((await pay({ affiliateCode: CODE, email: 'aff@example.test' })).sales).toHaveLength(0);
+    // A credit lost to a restart is recovered by the daily run, once, with the same amount.
+    const own = (await db.query(`SELECT count(*)::int n FROM affiliate_sales`)).rows[0].n;
+    await db.query(`DELETE FROM affiliate_sales WHERE reference=$1`, [j.ref]);
+    for (let i = 0; i < 2; i++) await matureAffiliateSales(db, new Date());
+    expect((await db.query(`SELECT count(*)::int n FROM affiliate_sales`)).rows[0].n).toBe(own);
+    expect((await db.query(`SELECT commission::float c FROM affiliate_sales WHERE reference=$1`, [j.ref])).rows[0].c).toBe(j.sales[0].commission);
     // A refunded order loses its commission; the others become due after the wait.
     await db.query(`UPDATE india_orders SET status='refunded' WHERE order_ref=$1`, [a.ref]);
     await matureAffiliateSales(db, new Date(Date.now() + 40 * 86_400_000));
