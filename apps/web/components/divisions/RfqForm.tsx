@@ -67,7 +67,7 @@ export function RfqForm({ defaultProduct, defaultDetails, brief }: { defaultProd
       const q = new URLSearchParams(window.location.search); // source tags from the link the buyer clicked
       const res = await formFetch('/api/rfq', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
         email: s('email'), company: s('company'), product: s('product'), details: [s('details'), ...(brief?.questions ?? []).map((x, i) => (s(`answer${i}`) ? `${x} ${s(`answer${i}`)}` : null))].filter(Boolean).join('\n').slice(0, 3000) || undefined, quantity: Number(f.get('quantity')), unit: s('unit'),
-        maxUnitPrice: Number(f.get('maxUnitPrice')) > 0 ? Number(f.get('maxUnitPrice')) : undefined, currency: s('currency'), neededBy: s('neededBy'), country: s('country')?.toUpperCase(), website: s('website'), ref,
+        maxUnitPrice: Number(f.get('maxUnitPrice')) > 0 ? Number(f.get('maxUnitPrice')) : undefined, currency: s('currency'), neededBy: s('neededBy'), country: s('country')?.toUpperCase(), website: s('website'), ref, supplier: q.get('to') ?? undefined,
         whatsapp: s('whatsapp'), whatsappConsent: f.get('whatsappConsent') === 'on',
         utmSource: q.get('utm_source') ?? undefined, utmCampaign: q.get('utm_campaign') ?? undefined }) })
         .catch((x: Error) => { setState('err'); setMsg(x.message); countStep('rfq_submit_error', country); return null; });

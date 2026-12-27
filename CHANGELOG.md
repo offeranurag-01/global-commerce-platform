@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased — 26 Dec 2026 — Supplier sign-up and company pages
+Migration 0117 (shopping_requests.supplier_id).
+- "Request a quote" on a company page now really reaches that company: the request records it, the company sees it first in its portal and alert email, also when its words or delivery countries don't match. Before, the page promised this but nothing recorded which company was asked.
+- Draft answers offered to the owner linked to /supplier/register and /business/rfq, which did not exist. The drafts now link to /supplier and /rfq/new, and both old addresses redirect.
+- Our own "TEST -" requests no longer show in suppliers' portals or in the open request count.
+- /supplier names each kind of open need (requests to quote on here, businesses asking, public tenders) instead of one total.
+- Supplier registration: no country is chosen in advance (it was United States), and "Create a free account" is the main button for signed-out visitors.
+- Product picture text drops suppliers' notes to resellers.
+
+## Unreleased — 25 Dec 2026 — Service reels keep their own places in the daily limit (S17.4)
+On 25 Dec, four other posts and the day before's reels filled the 6 places, so the 5 PM reel reached Instagram at 7:15 PM. On Facebook and Instagram, other posts now stop at 4 in 24 hours, and reels have their own limit of 3. Reels are now recognised by their series marker, because half of them have a campaign name without "reel-" and missed the priority order. No migration. Test: worker post-priority.int (+1).
+
+
+## Unreleased — 26 Dec 2026 — One withdrawn supplier product no longer stops the import (S8.1)
+When CJ answers that a product "has been removed from shelves", A06 skips it, takes its offers off sale in every country and imports the rest. Before, that one answer failed every run from 26 Dec 07:15 UTC, so prices, stock and new products stood still. Any other supplier error still fails the run and changes nothing. The run summary shows `withdrawn`. Test: worker suppliers.int.
 ## Unreleased — 25 Dec 2026 — Free purchasing assistant for businesses (S12, owner 25 Dec, R110)
 - /business/assistant: a business says what it needs in its own words; the request form is filled in, missing quantity, country or date is named, and up to 3 product questions are asked. The buyer checks and sends it through the existing POST /rfq (email confirmation unchanged). No migration.
 - POST /rfq/assist reads the text and stores nothing. AI reads at most ASSIST_DAILY_AI (30) texts a day in all and 5 per visitor, inside the USD 2 daily cap, recorded under A41; otherwise plain rules (packages/core purchase-brief.ts) read it. Quantities, unit prices and dates the buyer did not write are dropped.
