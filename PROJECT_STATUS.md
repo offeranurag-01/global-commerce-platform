@@ -1,5 +1,10 @@
 # Project status
 
+## 27 Dec 2026 — distinct plant names (S18.1a, no migration)
+- Built and tested, not live until merged. After the deploy: /our-products shows no two plants with one name, and /our-products/dwarf-jade-bonsai-a148ae still opens.
+- The product finder and import fixes of 25 and 26 Dec are proven live: 26 Dec 10:40 PM IST the import log had 7 clean runs, 170 items updated and 3 withdrawn; 27 Dec 9:37 AM the US feed had 10 new items.
+- Countries with no shop checkout: India waits for CASHFREE_CHECKOUT=on, the UK needs VAT registration first (orders of 135 pounds or less), Australia only needs country prices and the owner's yes.
+
 ## 27 Dec 2026 — sign-up from every country, affiliate codes on Indian orders (migration 0119)
 - Built and tested, not live until merged. After the deploy: /account/signup has no country chosen and lists Bangladesh, Nepal and Nigeria; Pakistan is missing there and on /affiliates.
 - Not provable live yet: the affiliate credit on an Indian online order, because Cashfree is still in the owner's test.

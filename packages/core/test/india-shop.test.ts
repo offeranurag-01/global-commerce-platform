@@ -7,7 +7,7 @@ describe('India shop figures (owner, 25 Dec 2026)', () => {
     const jar = POWDER_JARS[0]!;
     expect(items.find((i) => i.id === jar.id)!.priceInr).toBe(Math.round(jar.priceInr * 1.05));
     const plain = STUDIO_PRODUCTS.filter((p) => studioGstGroup(p) === 'plain');
-    expect(plain.map((p) => p.name).every((n) => /bonsai$/i.test(n))).toBe(true);
+    expect(plain.map((p) => p.baseName ?? p.name).every((n) => /bonsai$/i.test(n))).toBe(true);
     for (const p of plain) expect(items.find((i) => i.id === p.id)!.priceInr).toBe(studioPrice(p.priceInr));
     for (const p of STUDIO_PRODUCTS.filter((x) => studioGstGroup(x) === 'decorated')) expect(items.some((i) => i.id === p.id)).toBe(false);
     expect(STUDIO_PRODUCTS.filter((p) => p.kind === 'terrarium').every((p) => studioGstGroup(p) === 'decorated')).toBe(true);
