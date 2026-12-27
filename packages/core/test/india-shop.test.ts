@@ -46,3 +46,10 @@ describe('India shop figures (owner, 25 Dec 2026)', () => {
     expect(jarsListable({ ...INDIA_SHOP, jarFssai: '123' })).toBe(false);
   });
 });
+
+describe('decorated bonsai from the photo (27 Dec): GST waits for the CA', () => {
+  it('the three tagged-pot or on-rock bonsai are not sold online in India', () => {
+    const ids = ['e9d176d5-3957-53c6-aa55-7d8a042d8b31', 'b57bbcf9-decf-527b-9d7a-5bfafc90c277', '4559cbb2-f118-5ec9-a677-3980bb1e77c1'];
+    for (const id of ids) { expect(studioGstGroup(STUDIO_PRODUCTS.find((p) => p.id === id)!)).toBe('decorated'); expect(indiaShopItems().some((i) => i.id === id)).toBe(false); }
+  });
+});

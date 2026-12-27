@@ -10,7 +10,7 @@ describe('India Merchant Center feed (25 Dec 2026)', () => {
     expect(INDIA_FEED.gstJar).toBe(0.05); expect(INDIA_FEED.gstPlant).toBe(0); expect(INDIA_FEED.gstDecorated).toBeNull();
     expect(INDIA_FEED.deliveryInr).toBe(99); expect(INDIA_FEED.deliveryJarInr).toBe(99);
     const ids = indiaFeedItems(S, 'all').map((i) => i.id);
-    expect(ids.length).toBe(7); // the plain plants; jars wait for the FSSAI number
+    expect(ids.length).toBe(4); // the plain plants (3 decorated ones wait for the CA since 27 Dec); jars wait for the FSSAI number
     expect(INDIA_FEED.jarFssai).toBeNull();
     expect(ids).not.toContain(`in-${STUDIO_PRODUCTS.find((p) => p.kind === 'terrarium')!.id}`);
     expect(indiaFeedItems(S, 'all', { gstJar: null, gstPlant: null, deliveryInr: null, jarPagesLive: true })).toEqual([]);
