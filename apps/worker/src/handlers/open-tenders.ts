@@ -126,6 +126,63 @@ export async function collectOpenTenders(ctx: AgentContext, perRun = 3): Promise
   return out;
 }
 
+/**
+ * World Bank procurement notices (search.worldbank.org procnotices API; dataset licence CC BY 4.0, checked 27 Dec 2026).
+ * Coordinator 27 Dec: the FIRST runs are read-only. Up to 30 open goods notices a day with a published procurement email are
+ * saved as status 'skipped' with a "sample" note, so promoteOpenTenders never turns them into leads and nobody is emailed.
+ * Emailing from this source is a separate, later change after the sample is read.
+ */
+export const WORLD_BANK_URL = 'https://search.worldbank.org/api/v2/procnotices?format=json&rows=100&os=0&srt=submission_date&order=desc&notice_type_exact=Invitation%20for%20Bids'
+  + '&fl=id,notice_type,notice_status,submission_deadline_date,project_ctry_name,project_id,bid_reference_no,bid_description,procurement_group,procurement_method_name,contact_email,contact_organization,contact_ctry_name,submission_date';
+export const WORLD_BANK_SAMPLE_PER_DAY = 30;
+
+export interface WorldBankRead { fetched: number; goods: number; open: number; withEmail: number; kept: OpenTender[] }
+
+/** Open goods notices (closing 3+ days ahead) with the procurement email published in the notice. */
+export function parseWorldBankNotices(d: any, now: Date): WorldBankRead {
+  const list: any[] = Array.isArray(d?.procnotices) ? d.procnotices : []; const out: WorldBankRead = { fetched: list.length, goods: 0, open: 0, withEmail: 0, kept: [] };
+  for (const n of list) {
+    if (String(n?.procurement_group ?? '').toUpperCase() !== 'GO') continue; out.goods++;
+    if (n.notice_status && String(n.notice_status).toLowerCase() !== 'published') continue;
+    const end = n.submission_deadline_date ? new Date(n.submission_deadline_date) : null;
+    if (!end || isNaN(end.getTime()) || end.getTime() < now.getTime() + 3 * 86_400_000) continue; out.open++;
+    const email = String(n.contact_email ?? '').split(/[\s,;]+/)[0]!.trim().toLowerCase();
+    const ok = /^[a-z0-9._%+-]{1,64}@[a-z0-9.-]+\.[a-z]{2,}$/.test(email) && !NOT_BUYER_MAIL.test(email.split('@')[1] ?? '') && !/^(no-?reply|donotreply)/.test(email);
+    if (!ok) continue; out.withEmail++;
+    const title = clean(n.bid_description, 200); if (!title || !n.id) continue;
+    out.kept.push({ source: 'worldbank', externalId: clean(n.id, 60), country: parseCountry(String(n.project_ctry_name ?? '')) ?? parseCountry(String(n.contact_ctry_name ?? '')),
+      buyerName: clean(n.contact_organization, 160) || null, title, category: 'goods', trade: clean(n.procurement_method_name, 120) || null, value: null, currency: null,
+      closesAt: end.toISOString(), publishedOn: day(n.submission_date), noticeUrl: `https://projects.worldbank.org/en/projects-operations/procurement-detail/${encodeURIComponent(clean(n.id, 60))}`,
+      contactEmail: email });
+  }
+  return out;
+}
+
+/** Read-only sample: saves kept notices as 'skipped' with why each would or would not become a lead. Emails nobody. */
+export async function sampleWorldBank(ctx: AgentContext): Promise<Record<string, number> | null> {
+  const st = (await ctx.getState<{ worldBankDay?: string }>()) ?? {}; const today = ctx.now.toISOString().slice(0, 10);
+  if (st.worldBankDay === today) return null;
+  const r = await crawlerGet(WORLD_BANK_URL, 8_000_000, 30_000);
+  await ctx.setState({ worldBankDay: today });
+  if (!r || r.status >= 400) return { fetched: 0, failed: 1 };
+  let d: any; try { d = JSON.parse(r.text); } catch { return { fetched: 0, failed: 1 }; }
+  const read = parseWorldBankNotices(d, ctx.now); let saved = 0, wouldLead = 0;
+  for (const x of read.kept) {
+    if (saved >= WORLD_BANK_SAMPLE_PER_DAY) break;
+    const banned = excludedTrade(`${x.title} ${x.trade ?? ''}`); const host = x.contactEmail!.split('@')[1]!;
+    const seen = await ctx.db.query(`SELECT 1 WHERE EXISTS (SELECT 1 FROM buyer_prospects WHERE host=$1) OR EXISTS (SELECT 1 FROM outreach_suppressions WHERE email=$2)
+        OR EXISTS (SELECT 1 FROM owner_outbox WHERE lower(split_part(to_email, '@', 2))=$1) OR NOT ${notHeldEmailSql('$2')}`, [host, x.contactEmail]);
+    const why = !canEmailCountry(x.country) ? `country ${x.country ?? '?'} not emailed` : banned ? `excluded trade: ${banned}` : localServiceTender(x) ? 'local service or works'
+      : seen.rowCount ? 'buyer already a lead, contacted or held' : null;
+    const ins = await ctx.db.query(`INSERT INTO open_tenders (source, external_id, country_code, buyer_name, title, category, trade, value, currency, closes_at, published_on, notice_url, contact_email, status, note)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'skipped',$14) ON CONFLICT (source, external_id) DO NOTHING`,
+      [x.source, x.externalId, x.country, x.buyerName, x.title, x.category, x.trade, x.value, x.currency, x.closesAt, x.publishedOn, x.noticeUrl, x.contactEmail,
+       `World Bank sample, read-only: ${why ?? 'would be a lead'}`]);
+    if (ins.rowCount) { saved++; if (!why) wouldLead++; }
+  }
+  return { fetched: read.fetched, goods: read.goods, open: read.open, withEmail: read.withEmail, saved, wouldLead };
+}
+
 /** Open tenders → "asked now" buyer leads: one per buyer organisation (email domain), only while still open. */
 /**
  * 23 Dec audit: 5 of 9 tender emails were local services an overseas sourcing desk can't deliver (litter-bin emptying, taxi
