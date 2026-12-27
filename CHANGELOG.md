@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — 27 Dec 2026 — Sign-up from every country, affiliate codes on Indian orders
+Migration 0119 (india_orders.affiliate_code).
+- The account sign-up and profile listed only the 24 shop countries, with the United States already chosen. They now list every country we work with and ask the person to choose.
+- Countries we don't work with are left out of the affiliate, consultant and supplier forms, and the API refuses them with a clear message.
+- An online order in India (Cashfree) now keeps the affiliate link that brought the buyer, and the sale is credited once the payment is confirmed. Test orders, unpaid orders and the affiliate's own orders never count. The price does not change.
+- The business directory shows full country names for every country.
+
 ## Unreleased — 27 Dec 2026 — Purchasing assistant: right visitors, easier to find (S12.7, R110)
 - Fix: /assistant sent some shoppers ("200 watt speaker", "1000 piece puzzle", "2026 calendar") to the business assistant. A size, pack or year is no longer read as a quantity.
 - Trade words without a number ("need supplier for packaging boxes", "import tiles from India") now open it.

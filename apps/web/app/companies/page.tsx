@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { COUNTRIES } from '@gacp/core';
+import { SERVED_COUNTRIES, countryName as country } from '@gacp/core';
 import { api } from '@/lib/api';
 import { PageHero } from '@/components/ui/PageHero';
 import { WhatsAppButton } from '@/components/WhatsAppButton';
@@ -8,7 +8,6 @@ export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Business directory: verified companies on BuySense', description: 'Verified businesses from every trade and country: what they sell and buy. Register your company free and get your own page.', alternates: { canonical: '/companies' } };
 
 type Row = { slug: string; company: string; kind: string; country_code: string; categories: string[]; buys: string[] };
-const country = (c: string) => COUNTRIES.find((x) => x.code === c)?.name ?? c;
 
 export default async function Companies({ searchParams }: { searchParams: Promise<{ q?: string; country?: string }> }) {
   const sp = await searchParams;
@@ -20,7 +19,7 @@ export default async function Companies({ searchParams }: { searchParams: Promis
       <div className="container-page py-8">
         <form className="flex flex-wrap gap-2" action="/companies">
           <input name="q" defaultValue={sp.q ?? ''} placeholder="Product, service or company" className="input max-w-sm" aria-label="Search companies" />
-          <select name="country" defaultValue={sp.country ?? ''} className="input max-w-xs" aria-label="Country"><option value="">All countries</option>{COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}</select>
+          <select name="country" defaultValue={sp.country ?? ''} className="input max-w-xs" aria-label="Country"><option value="">All countries</option>{SERVED_COUNTRIES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select>
           <button className="btn-primary">Search</button>
         </form>
         <div className="mt-4 flex flex-wrap items-center gap-3 text-sm text-ink-600">Looking to buy or supply something? <WhatsAppButton kind="buy" label="I want to buy" /> <WhatsAppButton kind="supply" label="I want to supply" /></div>

@@ -68,6 +68,12 @@ describe('joining', () => {
     ({ code, token } = r.body); expect(code).toMatch(core.AFFILIATE_CODE); expect(r.body.emailed).toBe(true);
     const m = sent.find((x) => x.to === 'meera@creators.test'); expect(m.text).toContain(code); expect(m.text).toContain(`/affiliates/me#t=${token}`); expect(m.text).toContain(core.AFFILIATE_RATES[0]);
   });
+  it('refuses a country we do not work with and says why', async () => {
+    const r = await join({ email: 'no@creators.test', country: 'PK' }).expect(400);
+    expect(r.body.message).toMatch(/choose your country/i);
+    expect((await db.query(`SELECT 1 FROM affiliate_accounts WHERE email='no@creators.test'`)).rowCount).toBe(0);
+  });
+
   it('a repeat never shows the code or sends a second email within the hour', async () => {
     const before = sent.length; const r = await join().expect(201);
     expect(r.body).toEqual({ ok: true, alreadyRegistered: true }); expect(sent.length).toBe(before);

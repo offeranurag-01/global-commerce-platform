@@ -1,5 +1,9 @@
 # Project status
 
+## 27 Dec 2026 — sign-up from every country, affiliate codes on Indian orders (migration 0119)
+- Built and tested, not live until merged. After the deploy: /account/signup has no country chosen and lists Bangladesh, Nepal and Nigeria; Pakistan is missing there and on /affiliates.
+- Not provable live yet: the affiliate credit on an Indian online order, because Cashfree is still in the owner's test.
+
 ## 27 Dec 2026 — purchasing assistant: right visitors, easier to find (no migration)
 - Built and tested, not live until merged. After the deploy: /assistant?q=200+watt+speaker stays on the shop assistant, /assistant?q=need+supplier+for+packaging+boxes opens /business/assistant, and the homepage, /rfq/new and trade-size searches link to it. Admin's agents list then has cost_7d_usd (A41's cost of 26 Dec could not be read).
 

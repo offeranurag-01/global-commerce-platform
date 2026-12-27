@@ -1,5 +1,10 @@
 # Test results
 
+## 27 Dec 2026 — sign-up from every country, affiliate codes on Indian orders (migration 0119)
+- core 154/154, web 64/64, api 162/162, worker 363/363, server 22/22. Typecheck and full build clean (exit codes checked).
+- Read live before the fix, 27 Dec: the sign-up form offered 24 countries with the United States chosen; the affiliate form offered countries we don't work with. In the code, the India checkout never kept an affiliate code.
+- Not yet verified live. The India affiliate credit is proven only against the local stand-in for Cashfree.
+
 ## 27 Dec 2026 — purchasing assistant: right visitors, easier to find
 - core 153/153, web 64/64, server 22/22, api 159/159, worker 361/361. Build clean. Local copy at 1280 and 390 px: shoppers stay on /assistant, trade wording redirects, the three new links open the assistant, no page errors, no sideways scroll.
 - Before, checked 27 Dec with the live version of the rule: "200 watt speaker", "1000 piece puzzle", "32gb usb drive", "24 pack pens", "100 led string lights" and "2026 calendar" were all taken for business purchases. Requests posted by businesses 25-27 Dec: 0. The fix is not yet verified live.

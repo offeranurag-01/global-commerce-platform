@@ -1,5 +1,5 @@
 import type pg from 'pg';
-import { AFFILIATE_CODE, AFFILIATE_FOUNDING_DAYS, AFFILIATE_FOUNDING_KEY, AFFILIATE_FOUNDING_SEATS, AFFILIATE_HOLD_DAYS, CURRENCY_MINOR_UNITS, marginCommission, type AffiliateFoundingRates } from '@gacp/core';
+import { AFFILIATE_CODE, AFFILIATE_FOUNDING_DAYS, AFFILIATE_FOUNDING_KEY, AFFILIATE_FOUNDING_SEATS, AFFILIATE_HOLD_DAYS, AFFILIATE_POWDER_KEY, CURRENCY_MINOR_UNITS, POWDER_JARS, marginCommission, powderCommission, studioCommission, type AffiliateFoundingRates, type AffiliatePowderRates } from '@gacp/core';
 
 /** BuySense's own affiliate programme (owner 24 Dec 2026). Rates and terms: packages/core/src/affiliate-programme.ts. */
 export async function activeAffiliate(db: pg.Pool | pg.PoolClient, code: unknown): Promise<{ id: string; email: string; code: string } | null> {
@@ -12,6 +12,11 @@ export async function activeAffiliate(db: pg.Pool | pg.PoolClient, code: unknown
 export async function foundingRates(db: pg.Pool): Promise<AffiliateFoundingRates | null> {
   const v = (await db.query(`SELECT value FROM system_settings WHERE key=$1`, [AFFILIATE_FOUNDING_KEY])).rows[0]?.value;
   return typeof v?.share === 'number' && typeof v?.plants === 'number' ? { share: v.share, plants: v.plants } : null;
+}
+/** The owner's powder rates, as shares of the price; null until set in Admin → Affiliates. */
+export async function powderRates(db: pg.Pool): Promise<AffiliatePowderRates | null> {
+  const v = (await db.query(`SELECT value FROM system_settings WHERE key=$1`, [AFFILIATE_POWDER_KEY])).rows[0]?.value;
+  return typeof v?.jar === 'number' && typeof v?.bulk === 'number' ? { jar: v.jar, bulk: v.bulk } : null;
 }
 export interface FoundingState { rates: AffiliateFoundingRates; startedOn: string | null; endsOn: string | null; active: boolean }
 /**
@@ -52,10 +57,34 @@ export async function affiliateOnPaid(db: pg.Pool, orderId: string): Promise<voi
       commission == null ? 'Our cost for this order is not recorded: set the commission by hand' : commission === 0 ? 'No margin left on this order' : null, commission === 0 ? 'void' : 'waiting']);
 }
 
+/**
+ * The same for our own jars and plants paid online in India (Cashfree, 27 Dec 2026): a flat share of the item price, without tax
+ * or delivery, as for an order taken on WhatsApp. Idempotent on the order reference; the owner's and sandbox test orders never count.
+ */
+export async function affiliateOnIndiaPaid(db: pg.Pool, orderRef: string): Promise<void> {
+  const o = (await db.query(`SELECT customer_email, affiliate_code, items, paid_at FROM india_orders
+      WHERE order_ref=$1 AND paid_at IS NOT NULL AND affiliate_code IS NOT NULL AND NOT is_test`, [orderRef])).rows[0];
+  if (!o) return;
+  const a = await activeAffiliate(db, o.affiliate_code);
+  if (!a || a.email.toLowerCase() === String(o.customer_email).toLowerCase()) return; // no commission on one's own order
+  const lines = o.items as { id: string; name: string; lineInr: number; gstInr: number }[];
+  const jars = new Set<string>(POWDER_JARS.map((j) => j.id));
+  const powder = await powderRates(db);
+  const f = await foundingState(db, a.id, o.paid_at);
+  const each = lines.map((l) => (jars.has(l.id) ? powderCommission(l.lineInr - l.gstInr, powder?.jar) : studioCommission(l.lineInr - l.gstInr, 2, f?.active ? f.rates.plants : undefined)));
+  const sale = Math.round(lines.reduce((s, l) => s + l.lineInr - l.gstInr, 0) * 100) / 100;
+  const commission = each.some((c) => c === null) ? null : Math.round(each.reduce<number>((s, c) => s + c!, 0) * 100) / 100;
+  await db.query(`INSERT INTO affiliate_sales (affiliate_id, source, reference, item, sale_amount, commission, currency_code, received_at, note)
+      VALUES ($1,'order',$2,$3,$4,$5,'INR',$6,$7) ON CONFLICT DO NOTHING`,
+    [a.id, orderRef, lines.map((l) => l.name).join('; ').slice(0, 300), sale, commission, o.paid_at, commission === null ? 'Powder rates are not set: set the commission by hand' : null]);
+}
+
 /** Moves commissions to "due" after the hold and voids those whose order fell through. Run by A38; never pays anything. */
 export async function matureAffiliateSales(db: pg.Pool, now: Date): Promise<{ voided: number; due: number; dueOpen: number }> {
-  const voided = (await db.query(`UPDATE affiliate_sales s SET status='void', note='order '||o.status FROM orders o
+  let voided = (await db.query(`UPDATE affiliate_sales s SET status='void', note='order '||o.status FROM orders o
       WHERE o.id=s.order_id AND s.status IN ('waiting','due') AND o.status IN ('cancelled','refund_pending','refunded','partially_refunded')`)).rowCount ?? 0;
+  voided += (await db.query(`UPDATE affiliate_sales s SET status='void', note='order '||i.status FROM india_orders i
+      WHERE s.source='order' AND i.order_ref=s.reference AND s.status IN ('waiting','due') AND i.status IN ('cancelled','refunded')`)).rowCount ?? 0;
   const due = (await db.query(`UPDATE affiliate_sales s SET status='due' WHERE s.status='waiting' AND s.received_at <= $1::timestamptz - make_interval(days => $2)
       AND (s.order_id IS NULL OR EXISTS (SELECT 1 FROM orders o WHERE o.id=s.order_id AND o.status IN ('paid','fulfilment_pending','forwarded','shipped','delivered')))`,
     [now, AFFILIATE_HOLD_DAYS])).rowCount ?? 0;

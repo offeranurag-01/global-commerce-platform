@@ -1,17 +1,12 @@
 /** Creating affiliates (owner 24 Dec 2026), shared by the affiliate form, the account sign-up and the signed-in panel. */
 import type pg from 'pg';
 import { randomBytes } from 'node:crypto';
-import { foundingState, newCode, sendMail, smtpConfig } from '@gacp/db';
-import { AFFILIATE_FOUNDING_DAYS, AFFILIATE_POWDER_KEY, AFFILIATE_RATES, AFFILIATE_TERMS, affiliateLink, foundingRateLines, powderRateLine, type AffiliatePowderRates } from '@gacp/core';
+import { foundingState, newCode, powderRates, sendMail, smtpConfig } from '@gacp/db';
+import { AFFILIATE_FOUNDING_DAYS, AFFILIATE_RATES, AFFILIATE_TERMS, affiliateLink, foundingRateLines, powderRateLine, type AffiliatePowderRates } from '@gacp/core';
 
 const site = () => (process.env.SITE_URL ?? 'https://buysense.online').replace(/\/$/, '');
 const brand = () => process.env.BRAND_NAME ?? 'BuySense';
 
-/** The owner's powder rates, as shares of the price; null until set in Admin → Affiliates. */
-export const powderRates = async (db: pg.Pool): Promise<AffiliatePowderRates | null> => {
-  const v = (await db.query(`SELECT value FROM system_settings WHERE key=$1`, [AFFILIATE_POWDER_KEY])).rows[0]?.value;
-  return typeof v?.jar === 'number' && typeof v?.bulk === 'number' ? { jar: v.jar, bulk: v.bulk } : null;
-};
 export const rateLines = (p: AffiliatePowderRates | null) => (p ? [...AFFILIATE_RATES, powderRateLine(p)] : AFFILIATE_RATES);
 
 /** The welcome email with the code and the private results page. At most one an hour per person and 200 an hour in all. */
