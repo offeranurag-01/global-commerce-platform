@@ -1,5 +1,8 @@
 # Test results
 
+## 27 Dec 2026 — distinct plant names (no migration)
+- core india-shop 5/5 (GST groups unchanged) and web 64/64 (names unique, page addresses unchanged). Build clean. The full api, core and worker suites were not run here. Not yet verified live.
+
 ## 27 Dec 2026 — sign-up from every country, affiliate codes on Indian orders (migration 0119)
 - core 154/154, web 64/64, api 162/162, worker 363/363, server 22/22. Typecheck and full build clean (exit codes checked).
 - Read live before the fix, 27 Dec: the sign-up form offered 24 countries with the United States chosen; the affiliate form offered countries we don't work with. In the code, the India checkout never kept an affiliate code.

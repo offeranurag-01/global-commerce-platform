@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased — 27 Dec 2026 — Distinct plant names (S18.1a, no migration)
+- Eight plants that shared a name, or nearly did, now have names taken from what their photo shows (shape, pot colour). Page addresses, prices and GST groups are unchanged. No size is given, because none is known.
+
 ## Unreleased — 27 Dec 2026 — Sign-up from every country, affiliate codes on Indian orders
 Migration 0119 (india_orders.affiliate_code).
 - The account sign-up and profile listed only the 24 shop countries, with the United States already chosen. They now list every country we work with and ask the person to choose.
