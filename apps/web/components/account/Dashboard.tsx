@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { COUNTRIES } from '@gacp/core';
+import { COUNTRIES, SERVED_COUNTRIES } from '@gacp/core';
 import { post } from './AuthForms';
 
 /** Buyer dashboard: everything here comes from the buyer's own records; empty sections say so plainly. */
@@ -181,8 +181,9 @@ function ProfileForm({ me, onSaved }: { me: Profile; onSaved: (p: Profile) => vo
       <label className="label" htmlFor="p-phone">Phone (optional)</label>
       <input id="p-phone" name="phone" type="tel" defaultValue={me.phone ?? ''} maxLength={20} className="input" autoComplete="tel" />
       <label className="label" htmlFor="p-country">Country</label>
-      <select id="p-country" name="country" defaultValue={me.country ?? 'US'} className="input">
-        {COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.name} ({c.currency})</option>)}
+      <select id="p-country" name="country" required defaultValue={me.country ?? ''} className="input">
+        <option value="">Choose…</option>
+        {SERVED_COUNTRIES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
       </select>
       <label className="flex items-start gap-2 text-sm text-ink-700"><input type="checkbox" name="marketing" defaultChecked={me.marketing} className="mt-1" /> Email me weekly deals and price drops</label>
       <button className="btn-primary" disabled={busy}>{busy ? 'Saving…' : 'Save profile'}</button>
@@ -231,7 +232,7 @@ function Addresses({ list, onChange, defaultCountry }: { list: Address[]; onChan
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div><label className="label" htmlFor="a-country">Country</label>
-              <select id="a-country" name="country" defaultValue={defaultCountry} className="input">{COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}</select></div>
+              <select id="a-country" name="country" required defaultValue={COUNTRIES.some((c) => c.code === defaultCountry) ? defaultCountry : ''} className="input"><option value="">Choose…</option>{COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}</select></div>
             <div><label className="label" htmlFor="a-phone">Phone for delivery (optional)</label><input id="a-phone" name="phone" type="tel" maxLength={20} className="input" autoComplete="tel" /></div>
           </div>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="isDefault" defaultChecked={list.length === 0} /> Use as my default address</label>

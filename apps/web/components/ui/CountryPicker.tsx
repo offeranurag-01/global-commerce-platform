@@ -1,6 +1,6 @@
 'use client';
 import { useId, useMemo, useRef, useState } from 'react';
-import { WORLD_COUNTRIES, COUNTRY_REGIONS, countryName } from '@gacp/core';
+import { WORLD_COUNTRIES, COUNTRY_REGIONS, countryName, isServedCountry } from '@gacp/core';
 
 /**
  * Searchable country pickers (owner 18 Dec 2026: "dropdown list with search option" instead of typed 2-letter codes).
@@ -9,6 +9,8 @@ import { WORLD_COUNTRIES, COUNTRY_REGIONS, countryName } from '@gacp/core';
 type Option = { key: string; label: string; codes: string[] };
 const COUNTRY_OPTIONS: Option[] = WORLD_COUNTRIES.map(([code, name]) => ({ key: code, label: `${name} (${code})`, codes: [code] }))
   .sort((a, b) => a.label.localeCompare(b.label));
+/** Where a business can be based: the countries we work with. */
+const BASE_OPTIONS = COUNTRY_OPTIONS.filter((o) => isServedCountry(o.key));
 const REGION_OPTIONS: Option[] = COUNTRY_REGIONS.map((r) => ({ key: `region:${r.id}`, label: r.name, codes: r.codes }));
 
 function matches(options: Option[], q: string, limit: number): Option[] {
@@ -38,7 +40,7 @@ export function CountrySelect({ name, label, defaultValue = '', required }: { na
   const [code, setCode] = useState(defaultValue.toUpperCase());
   const [query, setQuery] = useState(defaultValue ? `${countryName(defaultValue)} (${defaultValue.toUpperCase()})` : '');
   const [open, setOpen] = useState(false); const [active, setActive] = useState(0);
-  const opts = useMemo(() => matches(COUNTRY_OPTIONS, code && query === `${countryName(code)} (${code})` ? '' : query, 50), [query, code]);
+  const opts = useMemo(() => matches(BASE_OPTIONS, code && query === `${countryName(code)} (${code})` ? '' : query, 50), [query, code]);
   const input = useRef<HTMLInputElement>(null);
   function pick(o: Option) { setCode(o.key); setQuery(o.label); setOpen(false); input.current?.setCustomValidity(''); }
   return (

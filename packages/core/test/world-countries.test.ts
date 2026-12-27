@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { WORLD_COUNTRIES, COUNTRY_REGIONS, countryName, isCountryCode, parseCountry } from '../src/world-countries.js';
+import { SERVED_COUNTRIES, SCOPE_EXCLUDED_COUNTRIES, isServedCountry } from '../src/agent-scope.js';
+import { COUNTRIES } from '../src/index.js';
 
 // Owner 18 Dec 2026: supplier form country fields are searchable dropdowns (names, not typed codes), with regions for Ship to.
 describe('world country list', () => {
@@ -26,5 +28,16 @@ describe('world country list', () => {
     expect(parseCountry('uk')).toBe('GB');
     expect(parseCountry('Europe')).toBeNull();
     expect(parseCountry('')).toBeNull();
+  });
+});
+
+describe('countries people can sign up from (27 Dec 2026)', () => {
+  it('is the whole world less the excluded countries, and includes every shop country', () => {
+    const codes = SERVED_COUNTRIES.map(([c]) => c);
+    expect(codes).toHaveLength(WORLD_COUNTRIES.length - SCOPE_EXCLUDED_COUNTRIES.length);
+    for (const c of SCOPE_EXCLUDED_COUNTRIES) expect(isServedCountry(c)).toBe(false);
+    for (const c of COUNTRIES) expect(isServedCountry(c.code)).toBe(true);
+    for (const c of ['BD', 'NP', 'LK', 'NG', 'KE', 'EG', 'VN', 'QA', 'KW', 'OM']) expect(isServedCountry(c)).toBe(true);
+    expect(isServedCountry('ZZ')).toBe(false);
   });
 });

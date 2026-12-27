@@ -14,7 +14,7 @@ import type pg from 'pg';
 import { randomBytes, createHash } from 'node:crypto';
 import { z } from 'zod';
 import { INDIA_SHOP, indiaShopperItems, indiaDeliveryFor, indiaDeliveryText, indiaMaxItems, indiaQuote, indiaShopItems, type IndiaQuote } from '@gacp/core';
-import { sendMail } from '@gacp/db';
+import { activeAffiliate, affiliateOnIndiaPaid, sendMail } from '@gacp/db';
 import { InjectPool } from './db.js';
 import { AdminGuard, loadSession } from './auth.js';
 import { decrypt, encrypt } from './security.js';
@@ -25,6 +25,7 @@ const ORDER_LIMIT = { default: { limit: Number(process.env.FORM_RATE_LIMIT_PER_M
 const CreateBody = z.object({
   idempotencyKey: z.string().min(16).max(100),
   items: z.array(z.object({ id: z.string().min(1).max(80), quantity: z.number().int().min(1).max(20) })).min(1).max(20),
+  affiliateCode: z.string().trim().max(20).optional(),
   name: z.string().trim().min(2).max(100),
   email: z.string().trim().email().max(254),
   phone: z.string().trim().transform((s) => s.replace(/[\s-]/g, '').replace(/^(\+91|91|0)(?=\d{10}$)/, '')).pipe(z.string().regex(/^[6-9]\d{9}$/, 'a 10-digit Indian mobile number')),
@@ -103,11 +104,13 @@ export class IndiaCheckoutController {
     }
     const orderRef = existing?.order_ref ?? `BSIN-${new Date().toISOString().slice(2, 10).replace(/-/g, '')}-${randomBytes(5).toString('hex')}`;
     if (!existing) {
+      // Affiliate link: never changes the price. A wrong or suspended code is left out, never a reason to refuse an order.
+      const affiliate = o.affiliateCode && !isTest ? await activeAffiliate(this.db, o.affiliateCode) : null;
       await this.db.query(`INSERT INTO india_orders (order_ref, idempotency_key, items, items_inr, gst_included_inr, delivery_inr, total_inr,
-          customer_name, customer_email, customer_phone, address_enc, status, cf_env, is_test)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'created',$12,$13)`,
+          customer_name, customer_email, customer_phone, address_enc, status, cf_env, is_test, affiliate_code)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'created',$12,$13,$14)`,
         [orderRef, o.idempotencyKey, JSON.stringify(quote.lines), quote.itemsInr, quote.gstIncludedInr, quote.deliveryInr, quote.totalInr,
-          o.name, o.email.toLowerCase(), o.phone, encrypt(JSON.stringify(o.address)), c.env, isTest]);
+          o.name, o.email.toLowerCase(), o.phone, encrypt(JSON.stringify(o.address)), c.env, isTest, affiliate?.code ?? null]);
     }
     let cf;
     try {
@@ -175,7 +178,10 @@ export class IndiaCheckoutController {
       const pay = (await cfGetPayments(c, row.order_ref)).find((x) => x.payment_status === 'SUCCESS');
       const up = await this.db.query(`UPDATE india_orders SET status='paid', paid_at=now(), cf_payment_id=$2, updated_at=now()
           WHERE id=$1 AND status IN ('created','payment_pending','failed') RETURNING id`, [row.id, pay?.cf_payment_id != null ? String(pay.cf_payment_id) : null]);
-      if (up.rowCount) await this.notifyPaid(row);
+      if (up.rowCount) {
+        await affiliateOnIndiaPaid(this.db, row.order_ref).catch((e) => console.error(`[affiliates] India order ${row.order_ref} not credited: ${(e as Error).message}`));
+        await this.notifyPaid(row);
+      }
     } else if (cf.order_status === 'PAID') {
       console.error('[india-checkout] amount or currency mismatch, not marked paid', row.order_ref);
     } else if (cf.order_status === 'EXPIRED' || cf.order_status === 'TERMINATED') {

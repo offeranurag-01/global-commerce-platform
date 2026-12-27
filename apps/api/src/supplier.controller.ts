@@ -23,7 +23,7 @@ import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
 import { utmTag } from './utm.js';
 import { loadBuyer, type BuyerUser } from './account.controller.js';
-import { notTestRequestSql, whatsappDigits, canEmailCountry, excludedTrade } from '@gacp/core';
+import { isServedCountry, notTestRequestSql, whatsappDigits, canEmailCountry, excludedTrade } from '@gacp/core';
 
 const FORM_LIMIT = { default: { limit: 10, ttl: 60_000 } };
 const KINDS = ['manufacturer', 'distributor', 'wholesaler', 'dropship', 'print_on_demand', 'digital', 'software', 'other'] as const;
@@ -36,7 +36,7 @@ const letter = (i: number) => (i < 26 ? String.fromCharCode(65 + i) : `#${i + 1}
 const Register = z.object({
   company: z.string().trim().min(2).max(200), contactName: z.string().trim().min(1).max(120),
   website: z.string().trim().url().max(300).refine((u) => u.startsWith('https://') || u.startsWith('http://'), 'Use a full website address.').optional().or(z.literal('')),
-  country: Country, phone: z.string().trim().regex(/^\+?[0-9 ()-]{6,20}$/, 'Enter a valid phone number.').optional().or(z.literal('')),
+  country: z.string().trim().toUpperCase().refine(isServedCountry, 'Choose a country from the list.'), phone: z.string().trim().regex(/^\+?[0-9 ()-]{6,20}$/, 'Enter a valid phone number.').optional().or(z.literal('')),
   kind: z.enum(KINDS).default('other'),
   categories: z.array(z.string().trim().min(1).max(60)).max(20).default([]),
   shipsTo: z.array(Country).max(250).default([]),

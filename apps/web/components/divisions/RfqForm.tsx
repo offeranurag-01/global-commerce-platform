@@ -1,9 +1,9 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { WORLD_COUNTRIES, SCOPE_EXCLUDED_COUNTRIES } from '@gacp/core';
+import { SERVED_COUNTRIES } from '@gacp/core';
 
 // Owner's rule: every country except Pakistan and sanctioned ones (the API refuses those too).
-const DELIVERY_COUNTRIES = WORLD_COUNTRIES.filter(([c]) => !SCOPE_EXCLUDED_COUNTRIES.includes(c));
+const DELIVERY_COUNTRIES = SERVED_COUNTRIES;
 import { Icon } from '@/components/ui/Icon';
 import { REQUEST_UNITS, WHATSAPP_CONSENT_TEXT, type PurchaseBrief } from '@gacp/core';
 import { formFetch, formErrorMessage } from '@/lib/form-errors';

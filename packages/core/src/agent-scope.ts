@@ -5,8 +5,12 @@
  */
 import { OUTREACH_NEVER } from './outreach-countries.js';
 import { TRADE_SECTORS_EXCLUDED } from './trade-sectors.js';
+import { WORLD_COUNTRIES, isCountryCode } from './world-countries.js';
 
 export const SCOPE_EXCLUDED_COUNTRIES: string[] = Object.keys(OUTREACH_NEVER);
+/** Every country people can sign up from: the whole world less the excluded ones. Forms list these and the API checks them. */
+export const SERVED_COUNTRIES = WORLD_COUNTRIES.filter(([c]) => !SCOPE_EXCLUDED_COUNTRIES.includes(c));
+export const isServedCountry = (code: string): boolean => isCountryCode(code) && !SCOPE_EXCLUDED_COUNTRIES.includes(code.toUpperCase());
 
 /** One plain paragraph, added to agent prompts and to the shared team signals. */
 export const AGENT_SCOPE_RULE = `Owner's standing rule: work across ALL countries of the world, never just 2-3 (excluded: ${SCOPE_EXCLUDED_COUNTRIES.join(', ')}: `
