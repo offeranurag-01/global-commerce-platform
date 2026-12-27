@@ -88,7 +88,8 @@ export function BusinessBand() {
           <h2 className="mt-2 text-2xl text-white md:text-3xl">Buying for your business?</h2>
           <p className="mt-2 max-w-xl text-ink-200">Post what you need once, get supplier quotations and compare them on total cost, delivery and terms. Posting a request is free; you decide every purchase.</p>
           <div className="mt-6 flex flex-wrap gap-3">
-            <Link href="/rfq/new" className="btn-primary btn-lg bg-teal-500 text-ink-950 hover:bg-teal-400">Request quotations</Link>
+            <Link href="/business/assistant" className="btn-primary btn-lg bg-teal-500 text-ink-950 hover:bg-teal-400">Free purchasing assistant</Link>
+            <Link href="/rfq/new" className="btn-on-dark btn-lg">Request quotations</Link>
             <Link href="/supplier" className="btn-on-dark btn-lg">Become a supplier</Link>
             <WhatsAppButton kind="buy" className="btn-lg" />
           </div>

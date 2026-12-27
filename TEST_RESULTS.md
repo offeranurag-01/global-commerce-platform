@@ -1,5 +1,9 @@
 # Test results
 
+## 27 Dec 2026 — purchasing assistant: right visitors, easier to find
+- core 153/153, web 64/64, server 22/22, api 159/159, worker 361/361. Build clean. Local copy at 1280 and 390 px: shoppers stay on /assistant, trade wording redirects, the three new links open the assistant, no page errors, no sideways scroll.
+- Before, checked 27 Dec with the live version of the rule: "200 watt speaker", "1000 piece puzzle", "32gb usb drive", "24 pack pens", "100 led string lights" and "2026 calendar" were all taken for business purchases. Requests posted by businesses 25-27 Dec: 0. The fix is not yet verified live.
+
 ## 26 Dec 2026 — supplier sign-up and company pages (migration 0117)
 - core 145/145, web 64/64, api 156/156, worker 358/358. Build clean. Local copy: both old addresses redirect, the company reaches the request form's submission, the open needs line reads correctly.
 - Read live before the fix, 26 Dec: /supplier/register and /business/rfq answered 404; /supplier showed one total of 603, of which 602 were public tenders and 1 was our own test request.

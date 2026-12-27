@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — 27 Dec 2026 — Purchasing assistant: right visitors, easier to find (S12.7, R110)
+- Fix: /assistant sent some shoppers ("200 watt speaker", "1000 piece puzzle", "2026 calendar") to the business assistant. A size, pack or year is no longer read as a quantity.
+- Trade words without a number ("need supplier for packaging boxes", "import tiles from India") now open it.
+- Links from the homepage business band, /rfq/new and trade-size shop searches; the assistant page links back to the shop. Admin agents list shows 7-day AI cost and calls. No migration.
+
 ## Unreleased — 26 Dec 2026 — Supplier sign-up and company pages
 Migration 0117 (shopping_requests.supplier_id).
 - "Request a quote" on a company page now really reaches that company: the request records it, the company sees it first in its portal and alert email, also when its words or delivery countries don't match. Before, the page promised this but nothing recorded which company was asked.

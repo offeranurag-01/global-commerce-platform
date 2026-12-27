@@ -17,6 +17,11 @@ export default function NewRfq() {
         <EngagedView step="rfq_page_engaged" />
         <aside className="space-y-4">
           <div className="panel">
+            <h2 className="text-base">Rather say it in your own words?</h2>
+            <p className="mt-1 text-sm text-ink-600">Our free assistant turns one message into this form and asks only for what is missing.</p>
+            <Link href="/business/assistant" className="btn-primary mt-3">Free purchasing assistant<Icon name="arrow" size={16} /></Link>
+          </div>
+          <div className="panel">
             <h2 className="text-base">Prefer WhatsApp?</h2>
             <p className="mt-1 text-sm text-ink-600">Tell us the product, quantity and delivery country in a chat instead.</p>
             <WhatsAppButton kind="buy" className="mt-3 w-full" />
