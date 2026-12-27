@@ -27,6 +27,7 @@ export default async function BusinessAssistant({ searchParams }: { searchParams
             <p className="mt-1 text-sm text-ink-600">Check one quote or compare up to five on total cost.</p>
             <Link href="/rfq/analyse" className="btn-ghost mt-3">Check quotes<Icon name="arrow" size={16} /></Link>
           </div>
+          <p className="px-1 text-sm text-ink-600">Shopping for yourself? <Link href={q ? `/search?q=${encodeURIComponent(q.slice(0, 200))}` : '/search'} className="link">Search the shop</Link>.</p>
           <ul className="space-y-2 px-1 text-sm text-ink-600">
             <li className="flex gap-2"><Icon name="shield" size={18} className="text-teal-700" />It never orders, pays or accepts a quote for you.</li>
             <li className="flex gap-2"><Icon name="check" size={18} className="text-teal-700" />It never makes up prices or suppliers, and we can’t promise a match for every request.</li>

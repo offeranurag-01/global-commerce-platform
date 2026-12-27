@@ -1,5 +1,9 @@
 # Test results
 
+## 27 Dec 2026 — purchasing assistant: right visitors, easier to find
+- core 153/153, web 64/64, server 22/22, api 159/159, worker 361/361. Build clean. Local copy at 1280 and 390 px: shoppers stay on /assistant, trade wording redirects, the three new links open the assistant, no page errors, no sideways scroll.
+- Before, checked 27 Dec with the live version of the rule: "200 watt speaker", "1000 piece puzzle", "32gb usb drive", "24 pack pens", "100 led string lights" and "2026 calendar" were all taken for business purchases. Requests posted by businesses 25-27 Dec: 0. The fix is not yet verified live.
+
 ## 26 Dec 2026 — supplier sign-up and company pages (migration 0117)
 - core 145/145, web 64/64, api 156/156, worker 358/358. Build clean. Local copy: both old addresses redirect, the company reaches the request form's submission, the open needs line reads correctly.
 - Read live before the fix, 26 Dec: /supplier/register and /business/rfq answered 404; /supplier showed one total of 603, of which 602 were public tenders and 1 was our own test request.
@@ -10,6 +14,7 @@
 ## 25 Dec 2026 — free purchasing assistant for businesses
 - core 149/149, web 62/62, api 158/158, worker 350/350, server 12/12. Build clean. Browser check on a local copy at 1280 and 390 px: a trade-size question on /assistant opens the assistant, the form is filled in, answers travel with the request, no page errors, no sideways scroll.
 - The AI answer was a stand-in (no key here): reading quality and real cost per use are not proven until one live reading.
+- Live, 26 Dec 7:04 PM IST (PR 187): /business/assistant 200. One real AI reading of "600 kg neem leaf powder, food grade, delivered to Dubai by 30 January": product, 600 kg, Dubai (AE), 30 Jan 2027 and "Food grade" all right, 3 sensible questions, readBy ai, 3.4 s; nothing sent. Trade-size question on /assistant redirects. Cost per reading not read yet (Admin, A41).
 - Before, read on the live site 25 Dec: "600 kg neem leaf powder ... Dubai" on /assistant gave a cooking spoon, a dog bowl and a bottle warmer; "200 office chairs ... Nairobi" gave a car storage bag and a massager.
 
 ## 25 Dec 2026 — Product Finder paging

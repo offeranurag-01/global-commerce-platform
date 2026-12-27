@@ -4,6 +4,7 @@ import { FindForMeForm } from '@/components/FindForMeForm';
 import { Pager } from '@/components/Pager';
 import Link from 'next/link';
 import { partnersForQuery } from '@/lib/partners';
+import { isBusinessNeed } from '@gacp/core';
 
 export const metadata = { title: 'Search', robots: { index: false, follow: true } };
 
@@ -20,6 +21,13 @@ export default async function Search({ searchParams }: { searchParams: Promise<{
     <div className="mx-auto max-w-7xl px-4 py-10">
       <h1 className="text-2xl">{q ? <>Results for “{q}”</> : max > 0 ? `Under ${max}` : 'All products'}</h1>
       <p className="mt-1 text-sm text-ink-500">{r ? `${r.total} products` : 'Search is temporarily unavailable.'}{country ? ` · showing offers for ${country}` : ''}</p>
+      {/* 27 Dec 2026: a trade-size search ("500 LED bulbs for a hotel") is offered the purchasing assistant; the products stay. */}
+      {q && isBusinessNeed(q) && (
+        <Link href={`/business/assistant?q=${encodeURIComponent(q)}`} className="card-link mt-6 flex max-w-xl flex-col">
+          <span className="font-semibold">Buying this for a business?</span>
+          <span className="mt-1 text-sm text-ink-600">Our free purchasing assistant turns it into a request that suppliers can quote on.</span>
+        </Link>
+      )}
       {partners.map((p) => (
         <Link key={p.slug} href={`/partners/${p.slug}`} className="card-link mt-6 flex max-w-xl flex-col">
           <span className="text-xs font-semibold uppercase tracking-wider text-teal-700">BuySense partner · {p.tagline}</span>

@@ -27,6 +27,11 @@ describe('purchasing assistant: reading a need without AI', () => {
     expect(b.questions).toHaveLength(3);
     expect(normaliseBrief({ country: 'ZZ', quantity: '600' }, text, today)).toMatchObject({ product: 'Neem powder', quantity: 600, country: 'AE' });
   });
+  it('does not take a shopper for a business buyer, and hears trade words (27 Dec)', () => {
+    for (const t of ['200 watt speaker', '1000 piece puzzle', '32gb usb drive', '24 pack pens', '100 led string lights', '2026 calendar', '20000 mah power bank', 'laptop under 50000']) expect(isBusinessNeed(t), t).toBe(false);
+    for (const t of ['need supplier for packaging boxes', 'looking for a manufacturer of steel pipes', 'I want to import tiles from India', 'two containers of ceramic tiles', '1000 pieces of steel bolts', '500 LED bulbs for a hotel']) expect(isBusinessNeed(t), t).toBe(true);
+    expect(read('We need 1000 pieces of steel bolts')).toMatchObject({ quantity: 1000, unit: 'pieces' });
+  });
   it('tells a business purchase from a shopping search', () => {
     for (const t of ['We need 600 kg neem leaf powder', '200 office chairs for our office', 'bulk steel bottles', '1 container of tiles', '2 tonnes rice']) expect(isBusinessNeed(t), t).toBe(true);
     for (const t of ['I need a laptop under $800 for video editing', 'Find a birthday gift for my father under ₹2,000', 'RTX 4090 graphics card', 'iphone 15 case', 'Office chair for a small team under $150', '5 kg dumbbells', '500 ml water bottle', 'gift for 50 year old']) expect(isBusinessNeed(t), t).toBe(false);

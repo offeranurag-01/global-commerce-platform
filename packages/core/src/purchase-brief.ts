@@ -83,10 +83,11 @@ function findQuantity(text: string): { quantity: number; unit: RequestUnit | nul
   for (const m of text.matchAll(withUnit)) {
     const before = text.slice(0, m.index).toLowerCase();
     if (/(?:\bper|\/|\bof|\bin|each|under|below|max|usd|inr|rs\.?|[$₹£€])\s*$/.test(before)) continue; // "bags of 25 kg", "in 5 litres packs": a pack size
+    if (/^(?:piece|pair|set)$/i.test(m[2]!) && /^[\s-]+(?!of\b|needed\b|required\b|to\b|for\b|by\b)[a-z]/i.test(text.slice(m.index + m[0].length))) continue; // "1000 piece puzzle": what it is, not how many
     const unit = UNIT_WORDS.find(([re]) => re.test(m[2]!.toLowerCase()))?.[1] ?? null;
     const w = whole(toNum(m[1]!), unit); if (w) return { ...w, match: m[0] };
   }
-  const bare = text.match(new RegExp(`(?:^|\\b(?:need|needs|want|require|buy|order|quote for|looking for|supply of|purchase|qty:?|quantity:?|quantity of)\\s+(?:about\\s+|around\\s+|approx\\.?\\s+)?)(${NUM})(?=\\s*(?:[a-z]|$|[,;.\\n]))(?!\\s*(?:mm|cm|inch|gsm|g|ml|w|v|kw|hp|%|x|star|seater?|ply|st|nd|rd|th|${MONTH_RE})\\b)`, 'i'));
+  const bare = text.match(new RegExp(`(?:^|\\b(?:need|needs|want|require|buy|order|quote for|looking for|supply of|purchase|qty:?|quantity:?|quantity of)\\s+(?:about\\s+|around\\s+|approx\\.?\\s+)?)(${NUM})(?=\\s*(?:[a-z]|$|[,;.\\n]))(?!\\s*(?:mm|cm|inch|gsm|g|ml|w|watts?|v|volts?|kw|kva|hp|mah|ah|amps?|[mgt]b|k|%|x|piece|pack|page|count|led (?:string|fairy|strip)|star|seater?|ply|st|nd|rd|th|${MONTH_RE})\\b)`, 'i'));
   if (bare) { const w = whole(toNum(bare[1]!), null); if (w) return { ...w, match: bare[1]! }; }
   return null;
 }
@@ -140,6 +141,10 @@ export function normaliseBrief(raw: Record<string, unknown>, text: string, today
 /** A purchase for a business, not a shopping search: a trade-size quantity or trade words. Sends /assistant users to the right place. */
 export function isBusinessNeed(text: string): boolean {
   if (/\b(?:bulk|wholesale|moq|rfq|tender|per container|fcl)\b/i.test(text)) return true;
+  if (/\b(?:suppliers?|manufacturers?|exporters?|distributors?|factory|factories)\s+(?:for|of|to (?:make|supply))\b/i.test(text)) return true;
+  if (/\b(?:want|need|looking|like|plan|we)\b.{0,30}\b(?:import|source)\b.{1,80}\bfrom\b/i.test(text)) return true;
+  if (/\b(?:a|one|two|three|four|five|six|ten|full)\s+(?:(?:20|40)\s?(?:ft|feet)\s+)?(?:containers?|tonnes?|truckloads?)\s+(?:loads?\s+)?of\b/i.test(text)) return true;
   const q = findQuantity(text); if (!q) return false;
+  if (q.unit === null && /^\s*20[2-3]\d\b/.test(text)) return false; // "2026 calendar": a year
   return q.unit === 'tonnes' || q.unit === 'containers' || (q.unit === 'cartons' && q.quantity >= 5) || (q.unit === 'pieces' || q.unit === null || q.unit === 'pairs' || q.unit === 'sets' ? q.quantity >= 20 : q.quantity >= 50);
 }

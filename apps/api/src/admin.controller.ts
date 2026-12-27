@@ -89,6 +89,8 @@ export class AdminController {
              d.unmet_requirements, d.permissions, d.tools, d.uses_llm, d.financial, d.daily_cost_limit_usd::float,
              d.last_run_at, d.last_success_at, d.next_run_at,
              (SELECT coalesce(sum(cost_usd),0)::float FROM agent_costs c WHERE c.agent_code=d.code AND c.incurred_at >= date_trunc('day', now())) cost_today_usd,
+             (SELECT coalesce(sum(cost_usd),0)::float FROM agent_costs c WHERE c.agent_code=d.code AND c.incurred_at > now() - interval '7 days') cost_7d_usd,
+             (SELECT count(*)::int FROM agent_costs c WHERE c.agent_code=d.code AND c.incurred_at > now() - interval '7 days') cost_rows_7d,
              (SELECT count(*)::int FROM agent_runs r WHERE r.agent_code=d.code AND r.status='succeeded' AND r.started_at > now() - interval '7 days') ok_7d,
              (SELECT count(*)::int FROM agent_runs r WHERE r.agent_code=d.code AND r.status='failed' AND r.started_at > now() - interval '7 days') failed_7d
         FROM agent_definitions d ORDER BY d.code`)).rows;
