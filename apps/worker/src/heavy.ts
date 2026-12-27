@@ -1,7 +1,7 @@
 import type { AgentContext } from './context.js';
 import { crawlCandidates, refillCandidates, WIKIDATA_MIN_QUEUED } from './handlers/company-crawler.js';
 import { collectAwards, resolveAwardWinners } from './handlers/contract-awards.js';
-import { collectOpenTenders, promoteOpenTenders } from './handlers/open-tenders.js';
+import { collectOpenTenders, promoteOpenTenders, sampleWorldBank } from './handlers/open-tenders.js';
 
 /**
  * A37's heavy discovery work: downloads and scans of registry files and company websites (23 Dec 2026). It runs in its
@@ -13,11 +13,12 @@ export const HEAVY_TASKS = {
     const warn = (what: string, fallback: unknown) => async (e: unknown) => { await ctx.log('warn', `${what} failed`, { error: (e as Error).message }); return fallback; };
     const tenders = await collectOpenTenders(ctx).catch(warn('open tenders', null));
     const tenderLeads = await promoteOpenTenders(ctx).catch(warn('open tender leads', null));
+    const worldBank = await sampleWorldBank(ctx).catch(warn('World Bank sample', null));
     const awards = await collectAwards(ctx).catch(warn('contract awards', null));
     const winners = await resolveAwardWinners(ctx).catch(warn('award winner lookup', null));
     const refill = (await refillCandidates(ctx).catch(warn('company source refill', { added: 0 }))) as { added: number };
     const crawl = (await crawlCandidates(ctx).catch(warn('company crawl', { crawled: 0, found: 0, buyers: 0, suppliers: 0, partners: 0 }))) as { buyers: number } & Record<string, number>;
-    return { tenders, tenderLeads, awards, winners, refill, crawl };
+    return { tenders, tenderLeads, worldBank, awards, winners, refill, crawl };
   },
   /** The :05, :35 and :50 runs: the company crawl plus two Wikidata country pages. */
   async 'a37-crawl'(ctx: AgentContext) {
