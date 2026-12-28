@@ -22,6 +22,10 @@ describe('agent scope rule', () => {
     expect(AGENT_SCOPE_RULE).toMatch(/ALL countries/);
     expect(AGENT_SCOPE_RULE).toContain('PK');
     expect(AGENT_SCOPE_RULE).toMatch(/explosives/);
+    // Owner 28 Dec 2026: the target is every country, trade, product line and service line; channels are only ways to reach people.
+    expect(AGENT_SCOPE_RULE).toMatch(/every product line and every service line/);
+    expect(AGENT_SCOPE_RULE).toMatch(/only ways to reach people/);
+    expect(AGENT_SCOPE_RULE).toMatch(/India AND the rest of the world, for buyers and for sellers/);
     expect(agentScope().excludedCountries).toContain('PK');
     expect(agentScope().excludedCountries).not.toContain('US');
   });
