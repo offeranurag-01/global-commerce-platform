@@ -79,6 +79,27 @@ describe('A06 product discovery', () => {
     expect(Number(r.n)).toBe(1); expect(Number(r.offers)).toBe(2);
   });
 
+  it("a store's foreign-price feed leaves a country where it already has local prices, and stays where it has none (28 Dec)", async () => {
+    await db.query(`UPDATE product_feeds SET enabled=false`);
+    const feed = (name: string, merchant: string) => db.query(`INSERT INTO product_feeds (name, merchant_name, model, format, url, country_code, default_currency, links_are_tracked, usage_authorisation)
+      VALUES ($1,$2,'affiliate','csv','https://feeds.example/scan.csv','US','USD',true,'Programme terms allow feed use')`, [name, merchant]);
+    const row = (id: string, title: string, cur: string) => `${id},${title},189.00,${cur},https://www.awin1.com/pclick.php?p=${id}&a=123,Scanco,,1,Scanners,x`;
+    const live = async (id: string) => (await db.query(`SELECT status FROM offers WHERE source_product_id=$1`, [id])).rows[0]?.status;
+    await feed('scan-eu', 'Scan Store');
+    feedBody = CSV([row('SCAN1', 'Scanner turntable stand', 'EUR'), row('SCAN2', 'Scanner tripod mount', 'EUR')]);
+    expect((await run('A06') as any).results[0]).toMatchObject({ rows: 2, rejected: 0 }); // only foreign prices so far: kept
+    await db.query(`UPDATE offers SET status='active' WHERE source_product_id IN ('SCAN1','SCAN2')`);
+    await db.query(`UPDATE product_feeds SET enabled=false`);
+    await feed('scan-us', 'Scan Store');
+    feedBody = CSV([row('SCAN3', 'Desktop scanner pro', 'USD')]);
+    await run('A06');
+    await db.query(`UPDATE offers SET status='active' WHERE source_product_id='SCAN3'`);
+    await db.query(`UPDATE product_feeds SET enabled=(name='scan-eu')`);
+    feedBody = CSV([row('SCAN1', 'Scanner turntable stand', 'EUR'), row('SCAN2', 'Scanner tripod mount', 'EUR')]);
+    expect((await run('A06') as any).results[0]).toMatchObject({ rows: 0, rejected: 2, staleMarked: 2 });
+    expect([await live('SCAN1'), await live('SCAN2'), await live('SCAN3')]).toEqual(['stale', 'stale', 'active']);
+  });
+
   it('activates affiliate offers only when AFFILIATE_ENABLED and the product is live', async () => {
     await db.query(`UPDATE products SET status='active' WHERE id=(SELECT product_id FROM offers WHERE source_product_id='1')`);
     let r = await run('A09') as any;
