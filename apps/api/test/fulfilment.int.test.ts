@@ -146,6 +146,14 @@ describe('newsletter, marketing approvals and growth (A36, A30-A39, A61)', () =>
     await admin('post', `/admin/marketing/campaigns/${camp}/approve`).send({}).expect(400); // rejected stays rejected
     const m = (await admin('get', '/admin/marketing').expect(200)).body;
     expect(m.adsDailyCapInr).toBe(100);
+    // 28 Dec: a post booked days ahead stays listed (with its time) however many newer posts exist, so it can still be rejected.
+    const later = (await db.query(`INSERT INTO social_posts (platform, content, disclosure_included, created_by, status, approved_at, scheduled_for, created_at)
+      VALUES ('facebook','{"text":"Booked ahead"}',true,'A30','approved', now(), now() + interval '4 days', now() - interval '5 days') RETURNING id`)).rows[0].id;
+    await db.query(`INSERT INTO social_posts (platform, content, disclosure_included, created_by, status, created_at)
+      SELECT 'instagram', '{"text":"filler"}', true, 'A30', 'published', now() - (g || ' minutes')::interval FROM generate_series(1, 150) g`);
+    const m2 = (await admin('get', '/admin/marketing').expect(200)).body;
+    const booked = m2.posts.find((p: any) => p.id === later);
+    expect(booked).toMatchObject({ status: 'approved' }); expect(booked.scheduled_for).toBeTruthy();
     expect(m.setup.find((s: any) => s.channel.startsWith('Meta ads')).ready).toBe(false);
     expect((await admin('get', '/admin/growth').expect(200)).body).toHaveProperty('targets');
   });

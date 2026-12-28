@@ -607,8 +607,13 @@ export class AdminController {
   async marketing() {
     const env = process.env; const flags = flagsFromEnv(env);
     const [posts, campaigns, spend, subs, cap] = await Promise.all([
-      this.db.query(`SELECT id, platform, status, content, disclosure_included, created_at, approved_at, published_at, platform_post_id, error FROM social_posts
-        WHERE status IN ('draft','approved','failed') OR created_at > now() - interval '7 days' ORDER BY created_at DESC LIMIT 100`),
+      // 28 Dec: waiting posts (draft, approved, failed) are listed in full, soonest first, so a post booked days ahead (the 1 Jan
+      // launch) can't drop out behind newer reels and stays rejectable; then the last 7 days of finished posts, newest first.
+      this.db.query(`(SELECT id, platform, status, content, disclosure_included, created_at, approved_at, scheduled_for, published_at, platform_post_id, error FROM social_posts
+          WHERE status IN ('draft','approved','failed') ORDER BY scheduled_for NULLS LAST, created_at LIMIT 1000)
+        UNION ALL
+        (SELECT id, platform, status, content, disclosure_included, created_at, approved_at, scheduled_for, published_at, platform_post_id, error FROM social_posts
+          WHERE status NOT IN ('draft','approved','failed') AND created_at > now() - interval '7 days' ORDER BY created_at DESC LIMIT 100)`),
       this.db.query(`SELECT id, name, kind, status, payload, daily_budget::float, currency_code, sent_count, platform_ids, error, created_at, approved_at FROM campaigns
         WHERE kind IN ('email','meta_ads') ORDER BY created_at DESC LIMIT 50`),
       this.db.query(`SELECT day, platform, spend::float, currency_code, clicks, link_clicks, impressions, cpc::float, checked_at FROM ad_spend_daily ORDER BY day DESC LIMIT 14`),

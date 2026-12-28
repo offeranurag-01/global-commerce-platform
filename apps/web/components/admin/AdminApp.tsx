@@ -587,7 +587,7 @@ function Marketing() {
     <div className="card space-y-3"><h3 className="text-base">Social posts waiting ({drafts.length})</h3>
       {!drafts.length && <p className="text-sm text-ink-600">No drafts. The Social Media Manager drafts posts every morning from the featured products.</p>}
       {drafts.map((p: Json) => <div key={p.id} className="border-t border-ink-100 pt-2 text-sm">
-        <p className="text-xs text-ink-500">{p.platform} · {p.status}{p.error ? ` · ${p.error}` : ''}</p>
+        <p className="text-xs text-ink-500">{p.platform} · {p.status}{p.scheduled_for ? ` · goes out from ${new Date(p.scheduled_for).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' })} IST` : ''}{p.error ? ` · ${p.error}` : ''}</p>
         {p.content.imageUrl && /* eslint-disable-next-line @next/next/no-img-element */ <img src={p.content.imageUrl} alt="" className="my-1 h-20 w-20 rounded object-cover" />}
         <textarea className="input h-28 w-full text-sm" value={edit[p.id] ?? p.content.text} onChange={(e) => setEdit((x) => ({ ...x, [p.id]: e.target.value }))} aria-label="Post text" />
         <div className="mt-1 flex flex-wrap gap-2">
