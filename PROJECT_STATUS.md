@@ -1,5 +1,9 @@
 # Project status
 
+## 28 Dec 2026 — one price list per store in each country (S8.3, no migration)
+- Built and tested, not live until merged. After the deploy, once each of the store's feeds has finished a full pass: the US shop search for "3d scanner" shows no item in EUR or CAD.
+- Open: the UK shop fell from 347 items (27 Dec) to 68 (28 Dec). An item not refreshed for 24 hours is hidden, and A06 reads 2 feeds a run. Cause not proven yet: needs the A06 log in Admin.
+
 ## 28 Dec 2026 — phone view and clearer shop items (S8, no migration)
 - Built and tested, not live until merged. After the deploy: /rfq/new on a phone shows the first field clear of the analytics question; /p/lifetime-20-41ab9ab5 and the items titled in Japanese leave the US shop after each feed's next complete import.
 - Left: some US items from partner feeds are priced in euros, yen or Canadian dollars, because one partner supplies a feed per region.
