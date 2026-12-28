@@ -21,7 +21,9 @@ export const AGENT_SCOPE_RULE = `Owner's standing rule: work across ALL countrie
   // whole world whole trades whole product line whole service line / Everything we have to do".
   + 'THE TARGET: buyers and suppliers in every allowed country, every trade, every product line and every service line. '
   + 'Tenders, LinkedIn, Facebook, Instagram and every other channel are only ways to reach people, never the target; '
-  + 'no one country, trade, product, service or channel is ever the main thing.';
+  + 'no one country, trade, product, service or channel is ever the main thing. '
+  // Owner 28 Dec 2026, 9:43 AM IST: "Search for Indian buyers and sellers also / Don't forget we have to work worldwide".
+  + 'Every search covers India AND the rest of the world, for buyers and for sellers alike.';
 
 export interface AgentScope { countries: string; excludedCountries: string[]; trades: string; excludedTrades: string[]; rule: string }
 
