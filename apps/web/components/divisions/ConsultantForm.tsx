@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { WORLD_COUNTRIES, CONSULTANT_TERMS } from '@gacp/core';
+import { SERVED_COUNTRIES, CONSULTANT_TERMS } from '@gacp/core';
 import { Icon } from '@/components/ui/Icon';
 import { utmFromUrl } from '@/lib/utm';
 import { FormDraft } from '@/lib/form-draft';
@@ -33,7 +33,7 @@ export function ConsultantForm() {
         <div><label className="label" htmlFor="c-company">Company (optional)</label><input id="c-company" name="company" maxLength={200} className="input" /></div>
         <div><label className="label" htmlFor="c-email">Business email</label><input id="c-email" name="email" type="email" required className="input" /></div>
         <div><label className="label" htmlFor="c-country">Country</label>
-          <select id="c-country" name="country" className="input" defaultValue=""><option value="">Choose…</option>{WORLD_COUNTRIES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select></div>
+          <select id="c-country" name="country" className="input" defaultValue=""><option value="">Choose…</option>{SERVED_COUNTRIES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select></div>
         <div className="sm:col-span-2"><label className="label" htmlFor="c-site">Website or LinkedIn (optional)</label><input id="c-site" name="site" type="url" placeholder="https://" className="input" /></div>
         <div className="sm:col-span-2"><label className="label" htmlFor="c-spec">What do your clients buy or import? (optional)</label><textarea id="c-spec" name="speciality" maxLength={500} rows={3} className="input" /></div>
       </div>
@@ -73,7 +73,7 @@ export function ConsultantRequirementForm() {
         <div><label className="label" htmlFor="r-code">Your consultant code</label><input id="r-code" name="code" required pattern="[A-Za-z0-9]{6,12}" className="input font-mono uppercase" /></div>
         <div><label className="label" htmlFor="r-client">Client name (optional)</label><input id="r-client" name="client" maxLength={200} className="input" /></div>
         <div className="sm:col-span-2"><label className="label" htmlFor="r-country">Deliver to (optional)</label>
-          <select id="r-country" name="country" className="input" defaultValue=""><option value="">Choose…</option>{WORLD_COUNTRIES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select></div>
+          <select id="r-country" name="country" className="input" defaultValue=""><option value="">Choose…</option>{SERVED_COUNTRIES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select></div>
         <div className="sm:col-span-2"><label className="label" htmlFor="r-req">Requirement</label><textarea id="r-req" name="requirement" required minLength={10} maxLength={5000} rows={5} className="input" placeholder="e.g. 2 containers of moringa powder, organic certified, for a food brand in Dubai; samples first" /></div>
       </div>
       <input name="hp" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden="true" />

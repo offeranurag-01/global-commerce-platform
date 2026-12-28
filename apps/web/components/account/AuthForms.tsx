@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { AFFILIATE_TERMS, COUNTRIES } from '@gacp/core';
+import { AFFILIATE_TERMS, SERVED_COUNTRIES, isServedCountry } from '@gacp/core';
 import { formFetch, formErrorMessage } from '@/lib/form-errors';
 import { FormDraft } from '@/lib/form-draft';
 
@@ -98,8 +98,8 @@ export function SignupForm() {
   const [kind, setKind] = useState<RegisteringAs>(REGISTERING_AS.some(([k]) => k === asParam) ? asParam as RegisteringAs : 'customer');
   const [step, setStep] = useState<{ challengeId: string; email: string } | null>(null);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
-  const [country, setCountry] = useState('US');
-  useEffect(() => { const m = document.cookie.match(/(?:^|; )market=([A-Z]{2})/); if (m) setCountry(m[1]!); }, []);
+  const [country, setCountry] = useState('');
+  useEffect(() => { const m = document.cookie.match(/(?:^|; )market=([A-Z]{2})/); if (m && isServedCountry(m[1]!)) setCountry(m[1]!); }, []);
   if (step) return <CodeStep {...step} submitLabel="Create account" verify={async (code) => {
     const r = await post('signup/verify', { challengeId: step.challengeId, code });
     router.replace(explicitNext ? next : safeNext(r?.next ?? null)); router.refresh(); }} />;
@@ -130,8 +130,9 @@ export function SignupForm() {
       <input id="email" name="email" type="email" required autoComplete="email" maxLength={254} className="input" />
       <div className="grid gap-3 sm:grid-cols-2">
         <div><label className="label" htmlFor="country">Country</label>
-          <select id="country" name="country" value={country} onChange={(e) => setCountry(e.target.value)} className="input">
-            {COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
+          <select id="country" name="country" required value={country} onChange={(e) => setCountry(e.target.value)} className="input">
+            <option value="">Choose…</option>
+            {SERVED_COUNTRIES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
           </select></div>
         <div><label className="label" htmlFor="phone">Phone (optional)</label>
           <input id="phone" name="phone" type="tel" autoComplete="tel" maxLength={20} className="input" placeholder="+1 555 123 4567" /></div>

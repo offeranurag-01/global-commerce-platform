@@ -1,5 +1,17 @@
 # Project status
 
+## 28 Dec 2026 — the purchasing assistant takes services too (no migration)
+- Built and tested, not live until merged. After the deploy: /assistant?q=daily+cleaning+services+for+our+office opens /business/assistant, the request form has the unit "service", and /assistant?q=car+service+near+me stays in the shop. The AI reading of a service is tested with rules and a stand-in only.
+
+## 27 Dec 2026 — distinct plant names (S18.1a, no migration)
+- Built and tested, not live until merged. After the deploy: /our-products shows no two plants with one name, and /our-products/dwarf-jade-bonsai-a148ae still opens.
+- The product finder and import fixes of 25 and 26 Dec are proven live: 26 Dec 10:40 PM IST the import log had 7 clean runs, 170 items updated and 3 withdrawn; 27 Dec 9:37 AM the US feed had 10 new items.
+- Countries with no shop checkout: India waits for CASHFREE_CHECKOUT=on, the UK needs VAT registration first (orders of 135 pounds or less), Australia only needs country prices and the owner's yes.
+
+## 27 Dec 2026 — sign-up from every country, affiliate codes on Indian orders (migration 0119)
+- Built and tested, not live until merged. After the deploy: /account/signup has no country chosen and lists Bangladesh, Nepal and Nigeria; Pakistan is missing there and on /affiliates.
+- Not provable live yet: the affiliate credit on an Indian online order, because Cashfree is still in the owner's test.
+
 ## 27 Dec 2026 — purchasing assistant: right visitors, easier to find (no migration)
 - LIVE since 27 Dec 1:23 PM IST (PR 195), checked live. Checks: /assistant?q=200+watt+speaker stays on the shop assistant, /assistant?q=need+supplier+for+packaging+boxes opens /business/assistant, and the homepage, /rfq/new and trade-size searches link to it. Admin's agents list then has cost_7d_usd (A41's cost of 26 Dec could not be read).
 

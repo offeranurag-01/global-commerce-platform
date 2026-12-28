@@ -7,13 +7,13 @@ import { Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
 import type pg from 'pg';
 import { z } from 'zod';
-import { activeAffiliate, foundingRates, foundingState } from '@gacp/db';
-import { AFFILIATE_FOUNDING_KEY, AFFILIATE_FOUNDING_SEATS, AFFILIATE_HOLD_DAYS, AFFILIATE_STUDIO_RATE, AFFILIATE_TERMS, CURRENCY_MINOR_UNITS, foundingRateLines, isCountryCode, marginCommission, studioCommission, AFFILIATE_POWDER_KEY, powderCommission, type AffiliateFoundingRates, type AffiliatePowderRates } from '@gacp/core';
+import { activeAffiliate, foundingRates, foundingState, powderRates } from '@gacp/db';
+import { AFFILIATE_FOUNDING_KEY, AFFILIATE_FOUNDING_SEATS, AFFILIATE_HOLD_DAYS, AFFILIATE_STUDIO_RATE, AFFILIATE_TERMS, CURRENCY_MINOR_UNITS, foundingRateLines, isServedCountry, marginCommission, studioCommission, AFFILIATE_POWDER_KEY, powderCommission, type AffiliateFoundingRates, type AffiliatePowderRates } from '@gacp/core';
 import { InjectPool } from './db.js';
 import { AdminGuard, audit, loadSession, type SessionUser } from './auth.js';
 import { unitCost } from './checkout.controller.js';
 import { loadBuyer } from './account.controller.js';
-import { joinAffiliate, plainName, powderRates, rateLines, sendWelcome } from './affiliate-accounts.js';
+import { joinAffiliate, plainName, rateLines, sendWelcome } from './affiliate-accounts.js';
 
 const FORM_LIMIT = { default: { limit: 10, ttl: 60_000 } }; // mobile networks share one address between many people
 const Uuid = z.string().uuid();
@@ -24,6 +24,7 @@ const BOT = /bot|crawl|spider|slurp|preview|facebookexternalhit|headless|lightho
 const DUE_ON = `received_at + interval '${AFFILIATE_HOLD_DAYS} days'`;
 /** Only a due commission on an order that is still paid (not refunded) can be marked paid. */
 const PAYABLE = `s.status='due' AND s.commission > 0
+        AND NOT EXISTS (SELECT 1 FROM india_orders i WHERE s.source='order' AND i.order_ref=s.reference AND i.status IN ('cancelled','refunded'))
         AND (s.order_id IS NULL OR EXISTS (SELECT 1 FROM orders o WHERE o.id=s.order_id AND o.status IN ('paid','fulfilment_pending','forwarded','shipped','delivered')))`;
 const IST_TODAY = `(now() AT TIME ZONE 'Asia/Kolkata')::date`;
 /** Visits per day (IST) for the last 30 days, newest first; days without visits are left out. */
@@ -40,10 +41,11 @@ export class AffiliateController {
   async signUp(@Body() body: unknown) {
     const p = z.object({
       name: z.string().trim().min(2).max(120).regex(/^[^<>\[\]|*\r\n]+$/).refine((s) => !/https?:|www\./i.test(s)), // the name goes into an email
-      email: z.string().trim().toLowerCase().email().max(254), country: z.string().trim().toUpperCase().refine(isCountryCode).optional(),
+      email: z.string().trim().toLowerCase().email().max(254), country: z.string().trim().toUpperCase().refine(isServedCountry).optional(),
       channel: z.string().trim().max(300).optional(), acceptTerms: z.literal(true), termsVersion: z.literal(AFFILIATE_TERMS.version),
       hp: z.string().max(0).optional(), // honeypot
     }).safeParse(body);
+    if (p.error?.issues.some((i) => i.path[0] === 'country')) throw new BadRequestException('Please choose your country from the list, or leave it empty.');
     if (!p.success) throw new BadRequestException('Please give your name and a valid email, and accept the affiliate terms.');
     const d = p.data;
     const j = await joinAffiliate(this.db, d);

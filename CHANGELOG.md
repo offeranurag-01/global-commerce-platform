@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased — 28 Dec 2026 — The purchasing assistant takes services too (S12.7, R110)
+- A business that needs a service (cleaning, freight, maintenance, a website) can now ask for it: the assistant recognises it, no longer asks "how many", and /assistant and the shop search send it to the right place.
+- New unit "service" on the request form. A service request is never matched to shop products or product makers. No migration.
+
+## Unreleased — 27 Dec 2026 — Distinct plant names (S18.1a, no migration)
+- Eight plants that shared a name, or nearly did, now have names taken from what their photo shows (shape, pot colour). Page addresses, prices and GST groups are unchanged. No size is given, because none is known.
+
+## Unreleased — 27 Dec 2026 — Sign-up from every country, affiliate codes on Indian orders
+Migration 0119 (india_orders.affiliate_code).
+- The account sign-up and profile listed only the 24 shop countries, with the United States already chosen. They now list every country we work with and ask the person to choose.
+- Countries we don't work with are left out of the affiliate, consultant and supplier forms, and the API refuses them with a clear message.
+- An online order in India (Cashfree) now keeps the affiliate link that brought the buyer, and the sale is credited once the payment is confirmed; a credit lost to a restart is recovered by the daily run. Test orders, unpaid orders and the affiliate's own orders never count. The price does not change.
+- The business directory shows full country names for every country.
+
 ## 27 Dec 2026 — Purchasing assistant: right visitors, easier to find (S12.7, R110)
 - Fix: /assistant sent some shoppers ("200 watt speaker", "1000 piece puzzle", "2026 calendar") to the business assistant. A size, pack or year is no longer read as a quantity.
 - Trade words without a number ("need supplier for packaging boxes", "import tiles from India") now open it.

@@ -1,11 +1,10 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { COUNTRIES } from '@gacp/core';
+import { countryName as country } from '@gacp/core';
 import { api, SITE_URL } from '@/lib/api';
 
 export const dynamic = 'force-dynamic';
 type Company = { slug: string; company: string; kind: string; country_code: string; website: string | null; categories: string[]; buys: string[]; ships_to: string[]; description: string | null; verified_at: string | null; items: string[] };
-const country = (c: string) => COUNTRIES.find((x) => x.code === c)?.name ?? c;
 const get = async (slug: string) => (/^[a-z0-9-]{3,80}$/.test(slug) ? api<Company>(`/companies/${slug}`, { revalidate: 300 }) : null);
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {

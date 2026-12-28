@@ -10,7 +10,7 @@ import type pg from 'pg';
 import { z } from 'zod';
 import { randomBytes } from 'node:crypto';
 import { sendMail, smtpConfig } from '@gacp/db';
-import { CONSULTANT_TERMS, consultantTermsText, CONSULTANT_CODE, isCountryCode } from '@gacp/core';
+import { CONSULTANT_TERMS, consultantTermsText, CONSULTANT_CODE, isServedCountry } from '@gacp/core';
 import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
 import { utmTag } from './utm.js';
@@ -32,11 +32,12 @@ export class ConsultantController {
   async signUp(@Body() body: unknown) {
     const p = z.object({
       name: z.string().trim().min(2).max(120), company: z.string().trim().max(200).optional(), email: z.string().trim().toLowerCase().email().max(254),
-      country: z.string().trim().toUpperCase().refine(isCountryCode).optional(), website: z.string().trim().url().max(300).refine((u) => /^https?:\/\//.test(u)).optional(),
+      country: z.string().trim().toUpperCase().refine(isServedCountry).optional(), website: z.string().trim().url().max(300).refine((u) => /^https?:\/\//.test(u)).optional(),
       speciality: z.string().trim().max(500).optional(), acceptTerms: z.literal(true), termsVersion: z.literal(CONSULTANT_TERMS.version),
       utmSource: z.string().max(200).optional(), utmCampaign: z.string().max(200).optional(), // link tags only
       hp: z.string().max(0).optional(), // honeypot
     }).safeParse(body);
+    if (p.error?.issues.some((i) => i.path[0] === 'country')) throw new BadRequestException('Please choose your country from the list, or leave it empty.');
     if (!p.success) throw new BadRequestException('Please give your name and a valid email, and accept the consultant terms.');
     const d = p.data;
     const existing = (await this.db.query(`SELECT code, status FROM consultant_accounts WHERE email=$1`, [d.email])).rows[0];
@@ -64,8 +65,9 @@ export class ConsultantController {
   async requirement(@Body() body: unknown) {
     const p = z.object({
       code: z.string().trim().toUpperCase().regex(CONSULTANT_CODE), requirement: z.string().trim().min(10).max(5000),
-      client: z.string().trim().max(200).optional(), country: z.string().trim().toUpperCase().refine(isCountryCode).optional(), hp: z.string().max(0).optional(),
+      client: z.string().trim().max(200).optional(), country: z.string().trim().toUpperCase().refine(isServedCountry).optional(), hp: z.string().max(0).optional(),
     }).safeParse(body);
+    if (p.error?.issues.some((i) => i.path[0] === 'country')) throw new BadRequestException('Please choose the delivery country from the list, or leave it empty.');
     if (!p.success) throw new BadRequestException('Please give your consultant code and describe the requirement (at least a sentence).');
     const c = (await this.db.query(`SELECT id, name, email, code FROM consultant_accounts WHERE code=$1 AND status IN ('pending','verified')`, [p.data.code])).rows[0];
     if (!c) throw new BadRequestException('That consultant code was not found. Check the code in your welcome email.');

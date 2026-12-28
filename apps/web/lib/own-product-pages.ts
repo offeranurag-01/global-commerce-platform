@@ -132,8 +132,8 @@ export function ownProductPages(): OwnProductPage[] {
     };
   });
   const plants: OwnProductPage[] = STUDIO_PRODUCTS.map((p) => { const online = onlinePrice(p.id); return {
-    // Several plants share a name, so the slug carries a short piece of the id to stay unique and stable.
-    slug: `${slugify(p.name)}-${p.id.slice(0, 6)}`, name: p.name, titleName: designName(p), group: 'plant', kind: p.kind === 'succulent' ? 'Succulent' : p.kind === 'bonsai' ? 'Bonsai' : 'Terrarium',
+    // Several plants shared a name, so the slug carries a short piece of the id to stay unique and stable.
+    slug: `${slugify(p.baseName ?? p.name)}-${p.id.slice(0, 6)}`, name: p.name, titleName: designName(p), group: 'plant', kind: p.kind === 'succulent' ? 'Succulent' : p.kind === 'bonsai' ? 'Bonsai' : 'Terrarium',
     priceLines: online ? [`${inr(online.priceInr)} each, GST included`, online.deliveryText] : [`${inr(studioPrice(p.priceInr))} each`, 'Delivery extra'],
     minOrder: 'One piece',
     photo: studioPhoto(p.photo),
@@ -159,5 +159,5 @@ export function ownProductHref(id: string): string | null {
   const bulk = BULK_POWDERS.find((p) => p.id === id);
   if (bulk) return `/our-products/${slugify(bulk.name)}`;
   const plant = STUDIO_PRODUCTS.find((p) => p.id === id);
-  return plant ? `/our-products/${slugify(plant.name)}-${plant.id.slice(0, 6)}` : null;
+  return plant ? `/our-products/${slugify(plant.baseName ?? plant.name)}-${plant.id.slice(0, 6)}` : null;
 }

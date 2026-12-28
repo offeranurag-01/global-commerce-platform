@@ -1,5 +1,17 @@
 # Test results
 
+## 28 Dec 2026 — the purchasing assistant takes services too
+- core 155/155, web 64/64, server 22/22, api 162/162, worker 364/364. Build clean. Local copy at 1280 and 390 px: "Daily cleaning services for our office in Mumbai, from 1 February" opens the assistant, nothing is reported missing, the request goes out as 1 service, IN, 1 Feb 2027; no page errors, no sideways scroll. The number stays required for goods.
+- Not yet verified live.
+
+## 27 Dec 2026 — distinct plant names (no migration)
+- core india-shop 5/5 (GST groups unchanged) and web 64/64 (names unique, page addresses unchanged). Build clean. The full api, core and worker suites were not run here. Not yet verified live.
+
+## 27 Dec 2026 — sign-up from every country, affiliate codes on Indian orders (migration 0119)
+- core 154/154, web 64/64, api 162/162, worker 363/363, server 22/22. Typecheck and full build clean (exit codes checked).
+- Read live before the fix, 27 Dec: the sign-up form offered 24 countries with the United States chosen; the affiliate form offered countries we don't work with. In the code, the India checkout never kept an affiliate code.
+- Not yet verified live. The India affiliate credit is proven only against the local stand-in for Cashfree.
+
 ## 27 Dec 2026 — purchasing assistant: right visitors, easier to find
 - core 153/153, web 64/64, server 22/22, api 159/159, worker 361/361. Build clean. Local copy at 1280 and 390 px: shoppers stay on /assistant, trade wording redirects, the three new links open the assistant, no page errors, no sideways scroll.
 - Before, checked 27 Dec with the live version of the rule: "200 watt speaker", "1000 piece puzzle", "32gb usb drive", "24 pack pens", "100 led string lights" and "2026 calendar" were all taken for business purchases. Requests posted by businesses 25-27 Dec: 0. Live, 27 Dec 1:23 PM IST (PR 195): "200 watt speaker", "1000 piece puzzle", "32gb usb drive" and "2026 calendar" stay on /assistant (200); "500 LED bulbs for a hotel", "5 tonnes basmati rice" and "need supplier for packaging boxes" redirect (307).

@@ -20,7 +20,7 @@ import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import { ipHash, recordSecurityEvent, sendMail, smtpConfig } from '@gacp/db';
 import { InjectPool } from './db.js';
 import { audit } from './auth.js';
-import { AFFILIATE_TERMS } from '@gacp/core';
+import { AFFILIATE_TERMS, isServedCountry } from '@gacp/core';
 import { joinAffiliate, plainName, sendWelcome } from './affiliate-accounts.js';
 import { decrypt, encrypt, hashPassword, newToken, sha256, verifyPassword } from './security.js';
 
@@ -52,6 +52,7 @@ const Password = z.string().min(MIN_PASSWORD, `Use at least ${MIN_PASSWORD} char
 const Name = z.string().trim().min(1).max(120);
 const Phone = z.string().trim().regex(/^\+?[0-9 ()-]{6,20}$/, 'Enter a valid phone number.').optional().or(z.literal(''));
 const Country = z.string().regex(/^[A-Z]{2}$/);
+const CHOOSE_COUNTRY = 'Please choose your country from the list.';
 const Challenge = z.object({ challengeId: z.string().uuid(), code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code.') });
 const Address = z.object({
   label: z.string().trim().min(1).max(40).default('Home'),
@@ -164,7 +165,8 @@ export class AccountController {
     if (!p.success) bad(p.error);
     const d = p.data;
     if (d.registeringAs === 'affiliate' && !(d.acceptAffiliateTerms && d.affiliateTermsVersion === AFFILIATE_TERMS.version)) throw new BadRequestException('Please accept the affiliate terms.');
-    if (!(await this.db.query(`SELECT 1 FROM countries WHERE code=$1`, [d.country])).rowCount) throw new BadRequestException('Please choose your country.');
+    // Any country we work with, not only those the shop has prices for (27 Dec 2026).
+    if (!isServedCountry(d.country)) throw new BadRequestException(CHOOSE_COUNTRY);
     const existing = (await this.db.query(`SELECT id, is_admin FROM users WHERE lower(email)=$1 AND deleted_at IS NULL`, [d.email])).rows[0];
     if (existing) {
       // Same answer as a new sign-up; the owner of the address gets a note instead of a code.
@@ -290,10 +292,10 @@ export class AccountController {
   async updateProfile(@Body() body: unknown, @Req() req: Request) {
     const u = await this.me(req);
     const p = z.object({ name: Name, phone: Phone, country: Country, marketing: z.boolean().optional() }).safeParse(body); if (!p.success) bad(p.error);
-    const cur = (await this.db.query(`SELECT currency_code FROM countries WHERE code=$1`, [p.data.country])).rows[0];
-    if (!cur) throw new BadRequestException('Please choose your country.');
+    if (!isServedCountry(p.data.country)) throw new BadRequestException(CHOOSE_COUNTRY);
+    const currency = (await this.db.query(`SELECT currency_code FROM countries WHERE code=$1`, [p.data.country])).rows[0]?.currency_code ?? null;
     await this.db.query(`UPDATE users SET display_name=$2, phone=$3, country_code=$4, currency_code=$5, updated_at=now() WHERE id=$1`,
-      [u.id, p.data.name, p.data.phone || null, p.data.country, cur.currency_code]);
+      [u.id, p.data.name, p.data.phone || null, p.data.country, currency]);
     if (p.data.marketing !== undefined) await this.db.query(`INSERT INTO marketing_consent (email, user_id, channel, status, source, ip) VALUES ($1,$2,'email',$3,'account_settings',$4)
       ON CONFLICT (email, channel) DO UPDATE SET status=EXCLUDED.status, user_id=EXCLUDED.user_id, source=EXCLUDED.source, changed_at=now()`,
       [u.email, u.id, p.data.marketing ? 'opted_in' : 'opted_out', req.ip ?? null]);

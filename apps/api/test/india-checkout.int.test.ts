@@ -163,6 +163,47 @@ describe('India checkout (Cashfree)', () => {
     expect(stale.body.ignored).toBe('signature not verified');
   });
 
+  it('credits the affiliate once when the order is paid: a share of the item price without GST or delivery', async () => {
+    const CODE = 'ABCD2345';
+    await db.query(`INSERT INTO affiliate_accounts (name, email, code, stats_token, terms_version) VALUES ('Test Affiliate','aff@example.test',$1,$2,'t')`, [CODE, randomBytes(24).toString('hex')]);
+    const { matureAffiliateSales } = await import('@gacp/db');
+    const pay = async (over: Record<string, unknown>) => {
+      const r = await request(srv).post('/india-checkout/orders').send(buyer(over)).expect(201);
+      orders.get(r.body.orderRef)!.order_status = 'PAID';
+      for (let i = 0; i < 2; i++) expect((await request(srv).get(`/india-checkout/orders/${r.body.orderRef}`).expect(200)).body.status).toBe('paid');
+      return { ref: r.body.orderRef as string, total: r.body.totalInr as number, sales: (await db.query(`SELECT source, sale_amount::float sale, commission::float commission, trim(currency_code) currency, status, note FROM affiliate_sales WHERE reference=$1`, [r.body.orderRef])).rows };
+    };
+    const plant = core.indiaShopItems(core.INDIA_SHOP).find((i: any) => i.kind === 'plant');
+    const net = Math.round((plant.priceInr / 1.18) * 100) / 100;
+    const a = await pay({ affiliateCode: CODE.toLowerCase(), items: [{ id: plant.id, quantity: 1 }] });
+    expect(a.sales).toHaveLength(1);
+    expect(a.sales[0]).toMatchObject({ source: 'order', currency: 'INR', status: 'waiting', note: null });
+    expect(a.sales[0].sale).toBeCloseTo(net, 1);
+    expect(a.sales[0].commission).toBeCloseTo(core.studioCommission(net), 1);
+    // The link never changes the price.
+    expect(a.total).toBe((await pay({ items: [{ id: plant.id, quantity: 1 }] })).total);
+    // Jars: without the owner's rates the amount waits for the owner; with them it is worked out.
+    expect((await pay({ affiliateCode: CODE })).sales[0]).toMatchObject({ commission: null, note: expect.stringContaining('Powder rates are not set') });
+    await db.query(`INSERT INTO system_settings (key, value) VALUES ($1,'{"jar":0.1,"bulk":0.01}') ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value`, [core.AFFILIATE_POWDER_KEY]);
+    const j = await pay({ affiliateCode: CODE });
+    expect(j.sales[0].commission).toBeCloseTo(j.sales[0].sale * 0.1, 1);
+    // No link, an unknown code or the affiliate's own order: nothing recorded, and the order still goes through.
+    expect((await pay({})).sales).toHaveLength(0);
+    expect((await pay({ affiliateCode: 'ZZZZ9999' })).sales).toHaveLength(0);
+    expect((await pay({ affiliateCode: CODE, email: 'aff@example.test' })).sales).toHaveLength(0);
+    // A credit lost to a restart is recovered by the daily run, once, with the same amount.
+    const own = (await db.query(`SELECT count(*)::int n FROM affiliate_sales`)).rows[0].n;
+    await db.query(`DELETE FROM affiliate_sales WHERE reference=$1`, [j.ref]);
+    for (let i = 0; i < 2; i++) await matureAffiliateSales(db, new Date());
+    expect((await db.query(`SELECT count(*)::int n FROM affiliate_sales`)).rows[0].n).toBe(own);
+    expect((await db.query(`SELECT commission::float c FROM affiliate_sales WHERE reference=$1`, [j.ref])).rows[0].c).toBe(j.sales[0].commission);
+    // A refunded order loses its commission; the others become due after the wait.
+    await db.query(`UPDATE india_orders SET status='refunded' WHERE order_ref=$1`, [a.ref]);
+    await matureAffiliateSales(db, new Date(Date.now() + 40 * 86_400_000));
+    const st = async (ref: string) => (await db.query(`SELECT status FROM affiliate_sales WHERE reference=$1`, [ref])).rows[0].status;
+    expect(await st(a.ref)).toBe('void'); expect(await st(j.ref)).toBe('due');
+  });
+
   it('owner-test mode: shoppers are refused, and the switch keeps availability closed', async () => {
     process.env.CASHFREE_CHECKOUT = 'admin';
     await request(srv).post('/india-checkout/orders').send(buyer()).expect(403);

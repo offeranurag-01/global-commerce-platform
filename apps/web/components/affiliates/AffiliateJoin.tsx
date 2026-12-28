@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { AFFILIATE_TERMS, WORLD_COUNTRIES } from '@gacp/core';
+import { AFFILIATE_TERMS, SERVED_COUNTRIES } from '@gacp/core';
 import { Icon } from '@/components/ui/Icon';
 import { formFetch } from '@/lib/form-errors';
 import { rememberOwnCode, sendProgress } from './AffiliateSteps';
@@ -38,7 +38,7 @@ export function AffiliateJoin({ products, country }: { products: AffiliateProduc
           <div className="grid gap-4 sm:grid-cols-2">
             <div><label className="label" htmlFor="a-name">Your name</label><input id="a-name" name="name" autoComplete="name" required minLength={2} maxLength={120} className="input" /></div>
             <div><label className="label" htmlFor="a-email">Email</label><input id="a-email" name="email" type="email" autoComplete="email" required className="input" /></div>
-            <div><label className="label" htmlFor="a-country">Country (optional)</label><select id="a-country" name="country" className="input" defaultValue=""><option value="">Choose…</option>{WORLD_COUNTRIES.map(([c, n]) => <option key={c} value={c}>{n}</option>)}</select></div>
+            <div><label className="label" htmlFor="a-country">Country (optional)</label><select id="a-country" name="country" className="input" defaultValue=""><option value="">Choose…</option>{SERVED_COUNTRIES.map(([c, n]) => <option key={c} value={c}>{n}</option>)}</select></div>
             <div><label className="label" htmlFor="a-channel">Where will you share? (optional)</label><input id="a-channel" name="channel" maxLength={300} placeholder="Instagram page, blog, WhatsApp…" className="input" /></div>
           </div>
           <input name="hp" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden="true" />

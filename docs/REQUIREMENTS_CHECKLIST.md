@@ -198,7 +198,7 @@ Update the mark **only** when the evidence column can point at a test or file.
 | S12.3 | Search actual DB (retrieval: Postgres FTS + pgvector) | ☐ |
 | S12.4 | Compare verified specs; ask clarifying questions; explain; show live offers; cheaper alternatives; recurring charges; total cost of ownership; purchase links; limitations | ☐ |
 | S12.5 | Never invent prices/products/reviews/availability/offers (answers cite product IDs; post-check rejects unknown IDs/prices) | ☐ |
-| S12.7 | Free AI purchasing assistant for every business (owner 25 Dec 2026): own words to a checked request, asks for missing details, never prices, orders or promises | ◐ live since 26 Dec 2026 (PR 187), one live AI reading right; 27 Dec visitor fix live (PR 195) |
+| S12.7 | Free AI purchasing assistant for every business (owner 25 Dec 2026): own words to a checked request, asks for missing details, never prices, orders or promises | ◐ live since 26 Dec 2026 (PR 187), one live AI reading right; 27 Dec visitor fix live (PR 195); 28 Dec services built and tested, not live yet |
 | S12.6 | Works without an LLM key in degraded deterministic mode; full mode ⏳ needs model API key | ⏳ |
 
 ## S13 — Free customer acquisition tools (40)
@@ -640,6 +640,7 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 - [x] D19f RFQ first answer within 20 min (indicative, labelled unverified) + buyer email ramp 75 +5/day to 400 with deliverability hold — 0.9.15, apps/worker/test/rfq-first-answer.int.test.ts, apps/worker/test/buyer-outreach.int.test.ts
 - [x] D19f2 Request units, first answer needs most product words to fit, business confirmation text — 25 Dec, apps/api/test/divisions.int.test.ts, apps/worker/test/rfq-first-answer.int.test.ts, packages/core/test/request-units.test.ts
 - [x] D16c A request made on a company page reaches that company; TEST requests hidden from suppliers — 26 Dec, migration 0117, apps/api/test/business-pages.int.test.ts, apps/worker/test/rfq-alerts.int.test.ts
+- [x] R93/R103 Accounts from every country we work with; affiliate code kept and credited on India online orders — 27 Dec, migration 0119, apps/api/test/account.int.test.ts, affiliate.int.test.ts, india-checkout.int.test.ts, packages/core/test/world-countries.test.ts
 - [x] D19g Free company finder (Wikidata + own-site crawler, robots.txt, role emails, MX, no-harvest notices, no EU), 250/250/250 mailbox split, supplier input sourcing — 0.9.16, apps/worker/test/company-crawler.int.test.ts, apps/worker/test/outreach.int.test.ts
 - [x] D19h Supplier terms version 2027-01-01 (RFQ 1.5%, Business 2%, India desk 3%, savings 15%, floor 1.5%; suppliers keep their accepted version) — 0.9.17, packages/core/test/supplier-terms.test.ts, apps/api/test/supplier.int.test.ts
 - [x] D19i Buyer email campaigns for daily tactics (tagged sends, per-campaign replies/opt-outs/RFQs, admin setter) — 0.9.18, apps/worker/test/buyer-outreach.int.test.ts, apps/api/test/supplier.int.test.ts

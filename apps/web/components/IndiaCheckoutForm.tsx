@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
 import { loadIndiaConfig, rupees, type IndiaConfig } from './IndiaBuyNow';
+import { storedAffiliate } from './ReferralCapture';
 
 declare global { interface Window { Cashfree?: (o: { mode: 'sandbox' | 'production' }) => { checkout: (o: { paymentSessionId: string; redirectTarget: '_self' }) => Promise<unknown> } } }
 
@@ -35,7 +36,7 @@ export function IndiaCheckoutForm({ itemId, quantity }: { itemId: string; quanti
     e.preventDefault(); setBusy(true); setError(null);
     try {
       const res = await fetch('/api/india-checkout/orders', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
-        idempotencyKey: idem, items: [{ id: itemId, quantity }], name: f.name, email: f.email, phone: f.phone,
+        idempotencyKey: idem, items: [{ id: itemId, quantity }], affiliateCode: storedAffiliate() ?? undefined, name: f.name, email: f.email, phone: f.phone,
         address: { line1: f.line1, line2: f.line2 || undefined, city: f.city, state: f.state, pincode: f.pincode } }) });
       const j = await res.json().catch(() => ({}));
       if (!res.ok || !j.paymentSessionId) throw new Error(typeof j.message === 'string' ? j.message : 'The payment page could not be opened. Please try again.');

@@ -79,6 +79,17 @@ describe('buyer sign-up (email code required)', () => {
     }
   });
 
+  it('takes sign-ups from every country we work with, not only the shop countries, and refuses the excluded ones', async () => {
+    for (const country of ['PK', 'KP', 'ZZ']) {
+      const r = await request(http).post('/account/signup').send({ name: 'No Country', email: `no-${country.toLowerCase()}@country.test`, password: PW, country }).expect(400);
+      expect(r.body.message).toBe('Please choose your country from the list.');
+    }
+    const email = 'dhaka@country.test';
+    const r = await request(http).post('/account/signup').send({ name: 'Dhaka Buyer', email, password: PW, country: 'BD' }).expect(200);
+    await request(http).post('/account/signup/verify').send({ challengeId: r.body.challengeId, code: lastCode(email) }).expect(200);
+    expect((await db.query(`SELECT country_code, currency_code FROM users WHERE email=$1`, [email])).rows[0]).toEqual({ country_code: 'BD', currency_code: null });
+  });
+
   it('a second sign-up with the same email sends a notice, never a working code', async () => {
     const before = sent.length;
     const r = await request(http).post('/account/signup').send({ name: 'Mallory', email: BUYER, password: 'another password', country: 'US' }).expect(200);
