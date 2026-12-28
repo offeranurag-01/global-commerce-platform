@@ -56,6 +56,19 @@ describe('A06 product discovery', () => {
     expect(s.status).toBe('stale');
   });
 
+  it('an item already on sale comes off when its row can no longer be used: price-only title, Japanese title for the UK (28 Dec)', async () => {
+    const G = '4,Garden chair,29.00,GBP,https://www.awin1.com/pclick.php?p=4&a=123,Acme,,1,Garden,chair';
+    const T = '5,Turntable,59.00,GBP,https://www.awin1.com/pclick.php?p=5&a=123,Acme,,1,Tools,turntable';
+    feedBody = CSV([ROW1, ROW3, G, T]);
+    await run('A06');
+    await db.query(`UPDATE offers SET status='active' WHERE source_product_id IN ('4','5')`);
+    feedBody = CSV([ROW1, ROW3, G.replace('Garden chair', 'Lifetime $20'), T.replace('Turntable', '電動ターンテーブル')]);
+    const r = await run('A06') as any;
+    expect(r.results[0]).toMatchObject({ rows: 2, rejected: 2, staleMarked: 2 });
+    expect((await db.query(`SELECT count(*)::int n FROM offers WHERE source_product_id IN ('4','5') AND status='stale'`)).rows[0].n).toBe(2);
+    expect((await db.query(`SELECT count(*)::int n FROM offers WHERE source_product_id IN ('1','3') AND status<>'stale'`)).rows[0].n).toBe(2);
+  });
+
   it('a second merchant selling the same GTIN attaches to the same product (AC4)', async () => {
     await db.query(`UPDATE product_feeds SET enabled=false`);
     await db.query(`INSERT INTO product_feeds (name, merchant_name, model, format, url, country_code, default_currency, links_are_tracked, usage_authorisation)

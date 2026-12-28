@@ -150,9 +150,27 @@ function availability(raw: string | undefined): FeedItem['availability'] {
   return 'unknown';
 }
 
+/** Links that open a web page (an album, a shared-file viewer), not a picture. Shown as a product photo they are always broken. */
+export function isPicturePageLink(url: string): boolean {
+  let u: URL; try { u = new URL(url.trim()); } catch { return true; }
+  const h = u.hostname.toLowerCase().replace(/^www\./, '');
+  if (/^(m\.)?imgur\.com$/.test(h)) return !/\.(jpe?g|png|webp|gif|avif)$/i.test(u.pathname);
+  return h === 'photos.app.goo.gl' || h === 'photos.google.com' || (h === 'drive.google.com' && u.pathname.startsWith('/file/')) || /\.html?$/i.test(u.pathname);
+}
+
+const PLAN_WORDS = /\b(?:lifetime|life\s*time|monthly|yearly|annual(?:ly)?|weekly|months?|years?|weeks?|days?|plans?|subscriptions?|offers?|deals?|price|only|usd|eur|gbp|inr|jpy|cad|aud)\b/gi;
+/** "Lifetime $20", "1 Year Plan": a price or a term that never says what is being sold. */
+export function titleNamesNothing(title: string): boolean {
+  return !/\p{L}/u.test(title.replace(PLAN_WORDS, ' '));
+}
+
+/** Countries where shoppers read titles in Chinese, Japanese or Korean characters. */
+const CJK_COUNTRIES = new Set(['JP', 'CN', 'TW', 'HK', 'MO', 'KR', 'SG']);
+const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+
 export interface NormaliseResult { items: FeedItem[]; rejected: { index: number; reason: string }[] }
 
-export function normaliseFeed(records: Record<string, unknown>[], opts: { mapping?: FieldMapping; defaultCurrency: string }): NormaliseResult {
+export function normaliseFeed(records: Record<string, unknown>[], opts: { mapping?: FieldMapping; defaultCurrency: string; country?: string }): NormaliseResult {
   const map = { ...DEFAULT_MAPPING, ...(opts.mapping ?? {}) } as Required<Record<keyof FeedItem, string[]>>;
   const items: FeedItem[] = [];
   const rejected: NormaliseResult['rejected'] = [];
@@ -164,13 +182,15 @@ export function normaliseFeed(records: Record<string, unknown>[], opts: { mappin
     const url = pick(rec, map.url);
     const currency = (pick(rec, map.currency) ?? price?.currency ?? opts.defaultCurrency).toUpperCase();
     const reason =
-      !id ? 'missing product id' : !title ? 'missing title' : !price || price.value <= 0 ? 'missing or invalid price'
+      !id ? 'missing product id' : !title ? 'missing title' : titleNamesNothing(title) ? 'title does not say what the product is'
+      : opts.country && !CJK_COUNTRIES.has(opts.country) && CJK.test(title) ? `title is in a language shoppers in ${opts.country} do not read`
+      : !price || price.value <= 0 ? 'missing or invalid price'
       : !url || !/^https:\/\//i.test(url) ? 'missing or non-https product link' : !/^[A-Z]{3}$/.test(currency) ? 'invalid currency'
       : seen.has(id) ? 'duplicate id in feed' : null;
     if (reason) { rejected.push({ index, reason }); return; }
     seen.add(id!);
     // First https image among the candidate columns (Awin's merchant_image_url is often http; aw_image_url is https).
-    const img = map.imageUrl.map((k) => rec[k]).find((v): v is string => typeof v === 'string' && /^https:\/\//i.test(v.trim()))?.trim();
+    const img = map.imageUrl.map((k) => rec[k]).find((v): v is string => typeof v === 'string' && /^https:\/\//i.test(v.trim()) && !isPicturePageLink(v))?.trim();
     const ship = parsePrice(pick(rec, map.shipping));
     items.push({
       sourceProductId: id!, title: title!.slice(0, 300), url: url!, price: price!.value, currency,
@@ -186,7 +206,7 @@ export function normaliseFeed(records: Record<string, unknown>[], opts: { mappin
   return { items, rejected };
 }
 
-export function parseFeed(format: FeedFormat, text: string, opts: { mapping?: FieldMapping; defaultCurrency: string; jsonPath?: string; delimiter?: string }): NormaliseResult {
+export function parseFeed(format: FeedFormat, text: string, opts: { mapping?: FieldMapping; defaultCurrency: string; country?: string; jsonPath?: string; delimiter?: string }): NormaliseResult {
   const records = format === 'csv' ? parseCsv(text, opts.delimiter) : format === 'xml' ? parseXmlItems(text) : parseJsonItems(text, opts.jsonPath);
   return normaliseFeed(records, opts);
 }

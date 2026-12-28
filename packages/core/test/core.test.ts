@@ -265,3 +265,31 @@ describe('feed images', () => {
     expect(r.items[0]?.imageUrl).toBe('https://images2.productserve.com/a.jpg');
   });
 });
+
+describe('feed rows a shopper cannot use (S8, 28 Dec)', () => {
+  const row = (o: Record<string, string> = {}) => ({ id: '1', title: 'Steel water bottle 750 ml', price: '12.00', link: 'https://shop.example.com/p/1', image_link: 'https://img.example.com/1.jpg', ...o });
+  it('refuses a title that is only a price or a term', async () => {
+    const { normaliseFeed } = await import('../src/feeds.js');
+    for (const title of ['Lifetime $20', '1 Year Plan', '$20', 'Monthly subscription 9.99 USD']) {
+      const r = normaliseFeed([row({ title })], { defaultCurrency: 'USD' });
+      expect(r.items, title).toHaveLength(0);
+      expect(r.rejected[0]!.reason).toBe('title does not say what the product is');
+    }
+    for (const title of ['Backpack', 'LED MASK 1.0', 'EXModel Personal - 1 Year License', 'Trak Warranty Plan - 1 Year', '電動ターンテーブル'])
+      expect(normaliseFeed([row({ title })], { defaultCurrency: 'USD' }).items, title).toHaveLength(1);
+  });
+  it('never uses a link to an album page as the photo', async () => {
+    const { normaliseFeed } = await import('../src/feeds.js');
+    const img = (image_link: string) => normaliseFeed([row({ image_link })], { defaultCurrency: 'USD' }).items[0]!.imageUrl;
+    expect(img('https://imgur.com/a/abc123')).toBeUndefined();
+    expect(img('https://drive.google.com/file/d/abc/view')).toBeUndefined();
+    expect(img('https://i.imgur.com/abc123.png')).toBe('https://i.imgur.com/abc123.png');
+    expect(img('https://cdn.example.com/image?id=5')).toBe('https://cdn.example.com/image?id=5');
+  });
+  it('keeps Japanese titles out of the US shop and in the Japanese one', async () => {
+    const { normaliseFeed } = await import('../src/feeds.js');
+    const rec = [row({ title: '電動ターンテーブル' })];
+    expect(normaliseFeed(rec, { defaultCurrency: 'JPY', country: 'US' }).items).toHaveLength(0);
+    expect(normaliseFeed(rec, { defaultCurrency: 'JPY', country: 'JP' }).items).toHaveLength(1);
+  });
+});
