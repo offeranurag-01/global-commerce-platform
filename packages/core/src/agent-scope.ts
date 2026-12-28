@@ -16,7 +16,12 @@ export const isServedCountry = (code: string): boolean => isCountryCode(code) &&
 export const AGENT_SCOPE_RULE = `Owner's standing rule: work across ALL countries of the world, never just 2-3 (excluded: ${SCOPE_EXCLUDED_COUNTRIES.join(', ')}: `
   + `Pakistan by the owner's decision, the rest under trade sanctions), and ALL legal products, services and trades, never only the items mentioned so far `
   + `(excluded: hazardous and dangerous goods such as ${TRADE_SECTORS_EXCLUDED.join(', ')}). Examples the owner gives are never limits. `
-  + 'Email rules by country (consent laws, EU until a lawyer confirms) still apply to outreach.';
+  + 'Email rules by country (consent laws, EU until a lawyer confirms) still apply to outreach. '
+  // Owner 28 Dec 2026, 6:33 AM IST (permanent): "Tenders and linkedin facebook instagram are options not our target / Our target is
+  // whole world whole trades whole product line whole service line / Everything we have to do".
+  + 'THE TARGET: buyers and suppliers in every allowed country, every trade, every product line and every service line. '
+  + 'Tenders, LinkedIn, Facebook, Instagram and every other channel are only ways to reach people, never the target; '
+  + 'no one country, trade, product, service or channel is ever the main thing.';
 
 export interface AgentScope { countries: string; excludedCountries: string[]; trades: string; excludedTrades: string[]; rule: string }
 
