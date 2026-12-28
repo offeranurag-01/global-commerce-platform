@@ -32,7 +32,9 @@ const LIST = '\uFEFFNo.,Group,Buyer,Country,Item asked for,Spec known so far,Qua
 const BOOK = '#,Company,Products / grades,City,Country,Email (own site),Website / source,Status,Trade,Product group\n'
   + '1,TEST Valves Pvt,"Ball valves, gate valves, SS316",Pune,IN,sales@example.test,https://valves.example.test,found,,Ball valves\n'
   + '2,TEST Karachi Valves,Ball valves,Karachi,PK,,,found,,\n'
-  + '3,TEST Pipes,HDPE pipes and fittings,Leeds,GB,,,found,,\n';
+  + '3,TEST Pipes,HDPE pipes and fittings,Leeds,GB,,,found,,\n'
+  + '4,TEST Bounced Valves,Ball valves SS316,Pune,IN,,,bounced 27 Dec,,\n'
+  + '5,TEST Held Valves,Ball valves SS316,Pune,IN,,https://www.held-valves.example.test/about,found,,\n';
 
 describe('Admin needs (28 Dec 2026)', () => {
   it('is Admin only', async () => {
@@ -43,16 +45,17 @@ describe('Admin needs (28 Dec 2026)', () => {
     const r = (await request(http).post('/admin/needs/import/requirements').set(auth).set('Content-Type', 'text/csv').send(LIST).expect(200)).body;
     expect(r).toMatchObject({ added: 3, updated: 0 }); expect(r.skipped).toEqual([{ row: 5, reason: 'no item' }]);
     const b = (await request(http).post('/admin/needs/import/suppliers').set(auth).set('Content-Type', 'text/csv').send(BOOK).expect(200)).body;
-    expect(b).toMatchObject({ added: 3 }); expect(b.match).toMatchObject({ needs: 2, matched: 1, unmatched: 1 });
+    await db.query(`INSERT INTO outreach_holds (target, reason) VALUES ('held-valves.example.test','TEST hold')`); await request(http).post('/admin/needs/rematch').set(auth).expect(200);
+    expect(b).toMatchObject({ added: 5 }); expect(b.match).toMatchObject({ needs: 2, matched: 1, unmatched: 1 });
     const cols = (await db.query(`SELECT column_name FROM information_schema.columns WHERE table_name IN ('site_needs','book_suppliers')`)).rows.map((x) => x.column_name);
     expect(cols.some((c: string) => /email|phone|contact/.test(c))).toBe(false);
     const list = (await request(http).get('/admin/needs').set(auth).expect(200)).body;
     expect(list.needs.map((n: any) => n.record)).toEqual(['TST0001', 'TST0002']);
     const valve = list.needs[0];
     expect(valve).toMatchObject({ state: 'complete', country_code: 'IN', missing: [] });
-    expect(valve.suppliers.map((s: any) => s.company)).toEqual(['TEST Valves Pvt']); // never the PK maker
+    expect(valve.suppliers.map((s: any) => s.company)).toEqual(['TEST Valves Pvt']); // never the PK maker, a bounced one or a held domain
     expect(list.needs[1]).toMatchObject({ state: 'open', missing: ['spec', 'quantity', 'date'], suppliers: [] });
-    expect(list.summary).toMatchObject({ open_or_complete: 2, complete: 1, with_supplier: 1, suppliers: 3 });
+    expect(list.summary).toMatchObject({ open_or_complete: 2, complete: 1, with_supplier: 1, suppliers: 5 });
     expect((await request(http).get('/admin/needs?missing=quantity').set(auth).expect(200)).body.needs.map((n: any) => n.record)).toEqual(['TST0002']);
     expect((await request(http).get('/admin/needs?state=closed').set(auth).expect(200)).body.needs.map((n: any) => n.record)).toEqual(['TST0003']);
     // a second import updates, never duplicates

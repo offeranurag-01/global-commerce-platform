@@ -84,7 +84,12 @@ export async function syncTenderNeeds(db: Q): Promise<{ upserted: number; closed
 /** Recomputes every open or complete need's top 3 suppliers. Deterministic; safe to run at any time. */
 export async function rematchNeeds(db: pg.Pool): Promise<{ needs: number; matched: number; unmatched: number }> {
   const needs = (await db.query(`SELECT id, item, spec, trade, country_code FROM site_needs WHERE state <> 'closed'`)).rows;
-  const suppliers: MatchSupplier[] = (await db.query(`SELECT id, products, trade, product_group, country_code FROM book_suppliers`)).rows
+  // DIV 28 Dec: never pick a supplier that bounced, asked for phone only or is closed, nor one whose website is on the outreach
+  // hold list (Admin → Procurement → holds: the taken list, MATEST and campaign domains go there).
+  const suppliers: MatchSupplier[] = (await db.query(`SELECT b.id, b.products, b.trade, b.product_group, b.country_code FROM book_suppliers b
+      WHERE coalesce(b.status, '') !~* '(bounc|phone only|closed|do not|stop|declin)'
+        AND NOT EXISTS (SELECT 1 FROM outreach_holds h WHERE position('@' in h.target) = 0 AND b.website IS NOT NULL
+          AND (lower(substring(b.website from '^(?:https?://)?(?:www\\.)?([^/:?#]+)')) = h.target OR lower(substring(b.website from '^(?:https?://)?(?:www\\.)?([^/:?#]+)')) LIKE '%.' || h.target))`)).rows
     .map((s) => ({ id: s.id, products: s.products, trade: s.trade, productGroup: s.product_group, country: s.country_code }));
   const c = await db.connect();
   let matched = 0;
