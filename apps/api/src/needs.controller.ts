@@ -1,0 +1,73 @@
+/**
+ * Admin: buyer needs and our own supplier book on the site (owner 28 Dec 2026: "First put all agents at website and hold
+ * project agents"). The threads' requirement list and supplier book are uploaded here as CSV (Content-Type text/csv), never
+ * kept in git. Matching is rule-based (packages/core needs-match.ts): no AI, nothing is emailed from here.
+ */
+import { BadRequestException, Controller, Get, HttpCode, Post, Query, Req, UseGuards } from '@nestjs/common';
+import type pg from 'pg';
+import type { Request } from 'express';
+import { importRequirementList, importSupplierBook, syncTenderNeeds, rematchNeeds, needsSummary } from '@gacp/db';
+import { InjectPool } from './db.js';
+import { AdminGuard, audit, type SessionUser } from './auth.js';
+
+const MAX_CSV_BYTES = 5 * 1024 * 1024;
+/** The request body as text, read from the stream like the commission report import (text/csv has no body parser). */
+async function csvText(req: Request): Promise<string> {
+  if (!String(req.headers['content-type'] ?? '').startsWith('text/csv')) throw new BadRequestException('Send the CSV file itself, with Content-Type text/csv.');
+  const chunks: Buffer[] = []; let n = 0;
+  for await (const c of req as unknown as AsyncIterable<Buffer>) { n += c.length; if (n > MAX_CSV_BYTES) throw new BadRequestException('CSV larger than 5 MB'); chunks.push(c); }
+  const t = Buffer.concat(chunks).toString('utf8');
+  if (!t.trim() || !t.includes('\n')) throw new BadRequestException('The CSV needs a header row and at least one row.');
+  return t;
+}
+type AReq = Request & { user: SessionUser };
+
+@Controller('admin/needs')
+@UseGuards(AdminGuard)
+export class NeedsAdminController {
+  constructor(@InjectPool() private db: pg.Pool) {}
+
+  @Get()
+  async list(@Query('country') country?: string, @Query('trade') trade?: string, @Query('missing') missing?: string,
+    @Query('state') state?: string, @Query('matched') matched?: string, @Query('limit') limit?: string) {
+    const where = [`n.state = ANY($1)`]; const args: unknown[] = [state === 'closed' ? ['closed'] : state === 'complete' ? ['complete'] : ['open', 'complete']];
+    if (country && /^[A-Za-z]{2}$/.test(country)) { args.push(country.toUpperCase()); where.push(`n.country_code = $${args.length}`); }
+    if (trade) { args.push(trade.slice(0, 200)); where.push(`n.trade = $${args.length}`); }
+    if (missing && ['item', 'spec', 'quantity', 'place', 'date'].includes(missing)) { args.push(missing); where.push(`$${args.length} = ANY(n.missing)`); }
+    if (matched === 'yes') where.push(`EXISTS (SELECT 1 FROM site_need_matches m WHERE m.need_id=n.id)`);
+    if (matched === 'no') where.push(`NOT EXISTS (SELECT 1 FROM site_need_matches m WHERE m.need_id=n.id)`);
+    args.push(Math.min(Math.max(Number(limit) || 100, 1), 500));
+    const needs = (await this.db.query(`SELECT n.id, n.source, n.record, n.buyer_name, n.country_code, n.item, n.spec, n.quantity, n.place, n.needed_by, n.closes_at,
+        n.trade, n.owner_thread, n.notice_url, n.state, n.missing, n.updated_at,
+        coalesce((SELECT json_agg(json_build_object('company', s.company, 'country', s.country_code, 'bookNo', s.book_no, 'status', s.status, 'score', m.score, 'reason', m.reason) ORDER BY m.score DESC)
+          FROM site_need_matches m JOIN book_suppliers s ON s.id=m.supplier_id WHERE m.need_id=n.id), '[]') suppliers
+      FROM site_needs n WHERE ${where.join(' AND ')}
+      ORDER BY (n.state='complete') DESC, n.closes_at NULLS LAST, n.updated_at DESC LIMIT $${args.length}`, args)).rows;
+    return { summary: await needsSummary(this.db), needs };
+  }
+
+  @Post('import/requirements') @HttpCode(200)
+  async importRequirements(@Req() req: AReq) {
+    const r = await importRequirementList(this.db, await csvText(req));
+    const m = await rematchNeeds(this.db);
+    await audit(this.db, req.user.id, 'needs_import', 'site_needs', undefined, { added: r.added, updated: r.updated, skipped: r.skipped.length }, req.ip);
+    return { ...r, match: m };
+  }
+
+  @Post('import/suppliers') @HttpCode(200)
+  async importSuppliers(@Req() req: AReq) {
+    const r = await importSupplierBook(this.db, await csvText(req));
+    const m = await rematchNeeds(this.db);
+    await audit(this.db, req.user.id, 'supplier_book_import', 'book_suppliers', undefined, { added: r.added, updated: r.updated, skipped: r.skipped.length }, req.ip);
+    return { ...r, match: m };
+  }
+
+  /** Re-reads open tenders into needs and matches everything again (the A37 run does the same every hour). */
+  @Post('rematch') @HttpCode(200)
+  async rematch(@Req() req: { user: SessionUser; ip?: string }) {
+    const t = await syncTenderNeeds(this.db);
+    const m = await rematchNeeds(this.db);
+    await audit(this.db, req.user.id, 'needs_rematch', 'site_needs', undefined, { ...t, ...m }, req.ip);
+    return { tenders: t, match: m };
+  }
+}
