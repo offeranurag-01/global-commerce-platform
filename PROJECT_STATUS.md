@@ -1,5 +1,9 @@
 # Project status
 
+## 28 Dec 2026 — phone view and clearer shop items (S8, no migration)
+- Built and tested, not live until merged. After the deploy: /rfq/new on a phone shows the first field clear of the analytics question; /p/lifetime-20-41ab9ab5 and the items titled in Japanese leave the US shop after each feed's next complete import.
+- Left: some US items from partner feeds are priced in euros, yen or Canadian dollars, because one partner supplies a feed per region.
+
 ## 27 Dec 2026 — distinct plant names (S18.1a, no migration)
 - Built and tested, not live until merged. After the deploy: /our-products shows no two plants with one name, and /our-products/dwarf-jade-bonsai-a148ae still opens.
 - The product finder and import fixes of 25 and 26 Dec are proven live: 26 Dec 10:40 PM IST the import log had 7 clean runs, 170 items updated and 3 withdrawn; 27 Dec 9:37 AM the US feed had 10 new items.

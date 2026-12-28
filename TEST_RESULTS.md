@@ -1,5 +1,11 @@
 # Test results
 
+## 28 Dec 2026 — phone view and clearer shop items (no migration)
+- core 157/157, web 64/64, api 162/162, worker 364/364, server 22/22. Typecheck and full build clean (exit codes checked).
+- Read live before the fix, 28 Dec, 360 x 740 phone: dropdowns and text boxes 14px; the analytics question was 132 px tall and covered the first field of /rfq/new, which started at 610 px. Local copy after: no field under 16px on 4 pages, question 94 px tall, first field at 511 to 561 px and clear of it, no sideways scroll.
+- Speed read live on 10 pages with a slowed phone connection: main text in 0.7 to 2.0 s. The weight of supplier photos was not checked.
+- Not yet verified live.
+
 ## 27 Dec 2026 — distinct plant names (no migration)
 - core india-shop 5/5 (GST groups unchanged) and web 64/64 (names unique, page addresses unchanged). Build clean. The full api, core and worker suites were not run here. Not yet verified live.
 

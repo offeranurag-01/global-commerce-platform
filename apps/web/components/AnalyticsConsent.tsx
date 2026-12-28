@@ -43,9 +43,9 @@ export function AnalyticsConsent() {
   const decide = (v: 'granted' | 'denied') => { try { localStorage.setItem(KEY, v); } catch { /* storage off */ } setChoice(v); };
   if (choice !== null) return null;
   return (
-    <div role="dialog" aria-label="Analytics choice" className="fixed inset-x-3 bottom-3 z-50 mx-auto max-w-xl rounded-lg border border-ink-200 bg-white p-3 text-sm shadow-lg">
+    <div role="dialog" aria-label="Analytics choice" className="fixed inset-x-3 bottom-3 z-50 mx-auto max-w-xl rounded-lg border border-ink-200 bg-white p-2 text-xs shadow-lg sm:p-3 sm:text-sm">
       <p>May we count how you use BuySense to improve it? No advertising cookies, nothing sold. <a className="underline" href="/legal/privacy">Privacy</a></p>
-      <div className="mt-2 flex gap-2">
+      <div className="mt-1.5 flex gap-2 sm:mt-2">
         <button className="btn-primary text-xs" onClick={() => decide('granted')}>Allow</button>
         <button className="btn-ghost text-xs" onClick={() => decide('denied')}>No thanks</button>
       </div>

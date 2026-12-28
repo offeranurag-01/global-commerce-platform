@@ -90,7 +90,7 @@ export const productDiscovery: AgentHandler = async (ctx) => {
       } else {
         const text = await fetchFeed(resolveFeedUrl(f.url, ctx.env), f.auth_header_env ? ctx.env[f.auth_header_env] : undefined, lim);
         await new Promise((r) => setImmediate(r));
-        const parsed = parseFeed(f.format as FeedFormat, text, { mapping: f.field_mapping as FieldMapping, defaultCurrency: f.default_currency, jsonPath: f.json_path ?? undefined });
+        const parsed = parseFeed(f.format as FeedFormat, text, { mapping: f.field_mapping as FieldMapping, defaultCurrency: f.default_currency, country: f.country_code, jsonPath: f.json_path ?? undefined });
         stats.rejected = parsed.rejected.length;
         stats.errors.push(...parsed.rejected.slice(0, 50).map((r) => ({ reason: `row ${r.index}: ${r.reason}` })));
         // Large feeds take days at max_rows_per_run per run: import the items shoppers can use first (photo, in stock,

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — 28 Dec 2026 — Phone view and clearer shop items (S8, no migration)
+- On phones, dropdowns and text boxes use 16px text, so iPhones no longer zoom in when one is tapped.
+- On phones, the page heading and the analytics question take less room, so the first field of a form shows without scrolling. Both answers stay equally available.
+- The feed import refuses items whose title is only a price or a term ("Lifetime $20") and items titled in Chinese, Japanese or Korean for countries that don't read them. A link to a photo album page is no longer used as a product photo. Such items already on sale come off at the feed's next complete import.
+
 ## Unreleased — 27 Dec 2026 — Distinct plant names (S18.1a, no migration)
 - Eight plants that shared a name, or nearly did, now have names taken from what their photo shows (shape, pot colour). Page addresses, prices and GST groups are unchanged. No size is given, because none is known.
 
