@@ -1082,6 +1082,24 @@ export class AdminController {
       FROM product_feeds f LEFT JOIN import_batches b ON b.id=f.last_batch_id ORDER BY f.created_at`)).rows;
   }
 
+  /** 28 Dec (UK shop count): read-only. Offers of one country by feed and status, and why active offers are not shown
+   *  (product off sale or merged). Stale offers carry no change time, so last_seen is their last verification. */
+  @Get('feeds/offers')
+  async feedOffers(@Query('country') country?: string) {
+    const c = z.string().regex(/^[A-Za-z]{2}$/).safeParse(country);
+    if (!c.success) throw new BadRequestException('country must be a two-letter code');
+    return (await this.db.query(`SELECT coalesce(f.name, '(no feed)') feed, o.status,
+        count(*)::int offers,
+        count(*) FILTER (WHERE o.status='active' AND p.status='active' AND p.merged_into IS NULL)::int shown,
+        count(*) FILTER (WHERE p.status <> 'active')::int product_not_active,
+        count(*) FILTER (WHERE p.merged_into IS NOT NULL)::int product_merged,
+        min(o.last_verified_at) first_seen_last, max(o.last_verified_at) last_seen, max(o.imported_at) last_imported
+      FROM offers o JOIN products p ON p.id=o.product_id
+      LEFT JOIN import_batches b ON b.id=o.import_batch_id LEFT JOIN product_feeds f ON f.id=b.feed_id
+      WHERE o.country_code=$1 AND NOT o.is_synthetic
+      GROUP BY 1, 2 ORDER BY 1, 2`, [c.data.toUpperCase()])).rows;
+  }
+
   @Post('feeds')
   async addFeed(@Body() body: unknown, @Req() req: AReq) {
     const p = z.object({
