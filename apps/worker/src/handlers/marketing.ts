@@ -29,6 +29,15 @@ export function instagramLinkText(link: string | undefined, home: string): strin
     if (u.hostname !== h.hostname) return home.replace(/^https?:\/\//, '');
     return `${u.hostname}${u.pathname === '/' ? '' : u.pathname}${u.search}`; } catch { return home.replace(/^https?:\/\//, ''); }
 }
+/** 29 Dec 2026 (traffic thread: 0 of 42 form openings came from FB or IG): Instagram points to the bio, where the owner keeps
+ * the request and supplier links, and still shows the post's tagged page as text. */
+export function instagramCaption(text: string, link: string | undefined, home: string): string {
+  return `${link ? text.replace(link, '') : text}\nLink in bio 👆 (${instagramLinkText(link, home)})`;
+}
+/** 29 Dec 2026: a Facebook video (reel) has no link field, so its tagged link goes into the description, where it is clickable. */
+export function facebookVideoText(text: string, link: string | undefined): string {
+  return link && /^https:\/\//.test(link) && !text.includes(link) ? `${text}\n${link}` : text;
+}
 const day = (d: Date) => d.toISOString().slice(0, 10);
 /**
  * Meta blocks API access when Facebook puts the developer account through a checkpoint ("Account confirmation needed",
@@ -425,15 +434,15 @@ async function publishApproved(ctx: AgentContext, platforms: string[]) {
       const c = r.content as { text: string; link: string; title: string; imageUrl?: string; videoUrl?: string; igContainer?: string };
       try {
         let id: string | null;
-        if (c.videoUrl && platform === 'facebook') id = await publishFacebookVideo(ctx.env, { description: c.text, videoUrl: c.videoUrl });
+        if (c.videoUrl && platform === 'facebook') id = await publishFacebookVideo(ctx.env, { description: facebookVideoText(c.text, c.link), videoUrl: c.videoUrl });
         else if (c.videoUrl && platform === 'instagram') {
           // Reels are processed by Meta first: start once, then publish on a later run when ready.
-          const container = c.igContainer ?? await startInstagramReel(ctx.env, { caption: `${c.text.replace(c.link, '')}\nLink: ${instagramLinkText(c.link, site(ctx))}`, videoUrl: c.videoUrl });
+          const container = c.igContainer ?? await startInstagramReel(ctx.env, { caption: instagramCaption(c.text, c.link, site(ctx)), videoUrl: c.videoUrl });
           if (!c.igContainer) await ctx.db.query(`UPDATE social_posts SET content = content || $2::jsonb WHERE id=$1`, [r.id, JSON.stringify({ igContainer: container })]);
           id = await finishInstagramReel(ctx.env, container);
           if (!id) { out.skipped!++; await ctx.enqueueTask('A33', 'run_now', {}, `a33-reel-${container}-${Math.floor(ctx.now.getTime() / 600_000)}`); continue; }
         } else id = platform === 'facebook' ? await publishFacebook(ctx.env, { message: c.text, link: c.link })
-          : platform === 'instagram' ? await publishInstagram(ctx.env, { caption: `${c.text.replace(c.link, '')}\nLink: ${instagramLinkText(c.link, site(ctx))}`, imageUrl: c.imageUrl! })
+          : platform === 'instagram' ? await publishInstagram(ctx.env, { caption: instagramCaption(c.text, c.link, site(ctx)), imageUrl: c.imageUrl! })
           : await publishPinterest(ctx.env, { title: c.title, description: c.text, link: c.link, imageUrl: c.imageUrl! });
         await ctx.db.query(`UPDATE social_posts SET status='published', published_at=now(), platform_post_id=$2, error=NULL WHERE id=$1`, [r.id, id]);
         if (platform === 'pinterest') await ctx.db.query(`DELETE FROM system_settings WHERE key='pinterest_blocked'`);

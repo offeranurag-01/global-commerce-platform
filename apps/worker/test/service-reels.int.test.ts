@@ -71,5 +71,7 @@ describe('service reels', () => {
     expect(fb?.body.get('file_url')).toBe('https://buysense.online/reels/2026-12-24-creators-1-january.mp4');
     expect(ig?.body.get('media_type')).toBe('REELS');
     expect(ig?.body.get('caption')).toContain('28 December');
+    expect(ig?.body.get('caption')).toContain('Link in bio');
+    expect(fb?.body.get('description')).toMatch(/\nhttps:\/\/buysense\.online\/.*utm_source=facebook/);
   });
 });
