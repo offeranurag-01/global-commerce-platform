@@ -243,6 +243,17 @@ describe('public catalogue and affiliate redirect', () => {
     // Read-only audit evidence (23 Dec).
     expect((await request(http).get('/admin/evidence?days=7').set(auth).expect(200)).body).toMatchObject({ days: 7 });
     expect((await request(http).get('/admin/owner-outbox/rows?hours=24').set(auth).expect(200)).body.rows).toEqual([]);
+    // 29 Dec: a queued outbox email can be withdrawn; a sent one never changes, and A36 skips the withdrawn one.
+    const ob = (await db.query(`INSERT INTO owner_outbox (to_email, subject, body, requested_by, status) VALUES ('press@example.test','TEST pitch','TEST body text long enough','test','queued'), ('done@example.test','TEST sent','TEST body text long enough','test','sent') RETURNING id`)).rows.map((r) => r.id);
+    await request(http).post('/admin/owner-outbox/withdraw').send({ ids: ob }).expect(401);
+    await request(http).post('/admin/owner-outbox/withdraw').set(auth).send({ ids: ['nope'] }).expect(400);
+    expect((await request(http).post('/admin/owner-outbox/withdraw').set(auth).send({ ids: ob }).expect(200)).body).toEqual({ withdrawn: 1, notQueued: 1 });
+    expect((await db.query(`SELECT status FROM owner_outbox WHERE id = ANY($1) ORDER BY to_email`, [ob])).rows.map((r) => r.status)).toEqual(['sent', 'withdrawn']);
+    expect((await request(http).get('/admin/owner-outbox/rows?hours=24').set(auth).expect(200)).body.rows.find((r: any) => r.id === ob[0])).toMatchObject({ status: 'withdrawn' });
+    const { sendOwnerOutbox } = await import('@gacp/db');
+    expect(await sendOwnerOutbox(db, {})).toMatchObject({ sent: 0 });
+    expect((await db.query(`SELECT status FROM owner_outbox WHERE id=$1`, [ob[0]])).rows[0].status).toBe('withdrawn');
+    await db.query(`DELETE FROM owner_outbox WHERE id = ANY($1)`, [ob]);
     // 24 Dec (agents as one team): the market list A20 and A37 search after real asks.
     await request(http).patch('/admin/settings/demand_focus').send({ topics: ['rice'] }).expect(401);
     await request(http).patch('/admin/settings/demand_focus').set(auth).send({ topics: ['<script>'] }).expect(400);

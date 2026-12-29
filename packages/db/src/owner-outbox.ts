@@ -27,11 +27,11 @@ export async function ownerOutboxStatus(db: pg.Pool, perRun = 20) {
  */
 export async function ownerOutboxRows(db: pg.Pool, hours = 48) {
   const h = Math.min(Math.max(Math.round(hours) || 48, 1), 24 * 14);
-  return (await db.query(`SELECT o.created_at, o.to_email, o.subject, o.requested_by, o.priority, o.status, o.sent_at, o.error,
+  return (await db.query(`SELECT o.id, o.created_at, o.to_email, o.subject, o.requested_by, o.priority, o.status, o.sent_at, o.error,
         s.reason suppressed_reason, s.created_at suppressed_at
       FROM owner_outbox o LEFT JOIN outreach_suppressions s ON s.email = lower(o.to_email)
       WHERE o.created_at > now() - make_interval(hours => $1) ORDER BY o.created_at DESC LIMIT 500`, [h])).rows.map((r) => ({
-    createdAt: r.created_at, to: r.to_email, subject: r.subject, requestedBy: r.requested_by, priority: r.priority, status: r.status,
+    id: r.id, createdAt: r.created_at, to: r.to_email, subject: r.subject, requestedBy: r.requested_by, priority: r.priority, status: r.status,
     sentAt: r.sent_at, error: r.error, bounced: r.suppressed_reason === 'bounce', optedOut: ['opt_out', 'replied_stop', 'complaint'].includes(r.suppressed_reason),
     suppressedAt: r.suppressed_at }));
 }
@@ -92,4 +92,10 @@ export async function auditEvidence(db: pg.Pool, days = 7, path = '/rfq/new') {
   ];
   return { days: d, pages, requests, optOuts, pageDetail, rfqForm, realViews,
     note: 'Page views: cookie-free server counts, known bots removed, our own visits included. realViews.engaged counts only views where a person scrolled, tapped or stayed 5 s (since 24 Dec). Opt-outs within 2 minutes of our email are most likely link scanners.' };
+}
+
+/** 29 Dec 2026: withdraw queued outbox emails before A36 sends them. Only rows still queued change; returns the rows withdrawn. */
+export async function withdrawOwnerOutbox(db: pg.Pool, ids: string[]): Promise<{ id: string; to: string }[]> {
+  return (await db.query(`UPDATE owner_outbox SET status='withdrawn', error='withdrawn in Admin' WHERE id = ANY($1::uuid[]) AND status='queued' RETURNING id, to_email`, [ids]))
+    .rows.map((r) => ({ id: r.id, to: r.to_email }));
 }
