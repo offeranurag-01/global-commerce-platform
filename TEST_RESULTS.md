@@ -2,7 +2,14 @@
 
 ## 29 Dec 2026 — consultant terms version 2026-12-29
 - `pnpm build` clean; core 157/157, web 64/64, api consultant + affiliate files 22/22 on a local Postgres. The other API and worker tests run in CI.
+- CI on the first push failed one server test (copy guard, missing build-info.json). Cause: the test picked a random port that can already be in use as an outgoing port, and the server then exits (reproduced locally with a port taken that way). The test now picks a free port below that range.
 - Local pages: /partners/consultants shows version 2026-12-29 and no "72 hours"; /affiliates shows the business buyer box at 1280 and 390 px, no sideways scroll. The box in the signed-in affiliate panel was not opened in a browser.
+
+## 29 Dec 2026 — service reels for 1 to 7 January (migration 0120)
+- apps/worker: service-reels, post-priority, video and growth-marketing 23/23 on a local Postgres. The full suites were not run locally.
+- All 14 files are 1080x1920 H.264 with AAC sound, 16 to 22 seconds, about -15 LUFS. The 9 linked pages answer 200.
+- Not yet verified live.
+
 
 ## 28 Dec 2026 — one price list per store in each country
 - `pnpm build` clean; worker type check clean; `apps/worker/test/discovery.int.test.ts` 8/8 on a local Postgres, including the new case (foreign feed kept while it is the store's only price list, taken off sale once local prices are active). The full suites were not run locally.
