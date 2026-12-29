@@ -1,5 +1,14 @@
 # Test results
 
+## 29 Dec 2026 — service reels for 1 to 7 January (migration 0120)
+- apps/worker: service-reels, post-priority, video and growth-marketing 23/23 on a local Postgres. The full suites were not run locally.
+- All 14 files are 1080x1920 H.264 with AAC sound, 16 to 22 seconds, about -15 LUFS. The 9 linked pages answer 200.
+- Not yet verified live.
+
+## 28 Dec 2026 — one price list per store in each country
+- `pnpm build` clean; worker type check clean; `apps/worker/test/discovery.int.test.ts` 8/8 on a local Postgres, including the new case (foreign feed kept while it is the store's only price list, taken off sale once local prices are active). The full suites were not run locally.
+- Live read before the change, 28 Dec 6:22 PM IST: the scanner store has 30 USD, 26 EUR and 4 CAD offers in the US shop (items matched by title). The UK shop's EUR/USD store has no GBP offer, so it is unaffected.
+
 ## 28 Dec 2026 — phone view and clearer shop items (no migration)
 - core 157/157, web 64/64, api 162/162, worker 364/364, server 22/22. Typecheck and full build clean (exit codes checked).
 - Read live before the fix, 28 Dec, 360 x 740 phone: dropdowns and text boxes 14px; the analytics question was 132 px tall and covered the first field of /rfq/new, which started at 610 px. Local copy after: no field under 16px on 4 pages, question 94 px tall, first field at 511 to 561 px and clear of it, no sideways scroll.

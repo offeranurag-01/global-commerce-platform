@@ -5,7 +5,8 @@
  * so it fits the shared-hosting tick budget; when a full pass ends, offers the feed no
  * longer lists are marked stale (AC11).
  */
-import { parseFeed, type FeedFormat, type FieldMapping } from '@gacp/core';
+import type pg from 'pg';
+import { parseFeed, type FeedFormat, type FeedItem, type FieldMapping } from '@gacp/core';
 import { importFeedItems, markUnseenOffersStale, startBatch, finishBatch, supplierItems, type FeedRow, type ImportStats, type SupplierCode } from '@gacp/db';
 import type { AgentHandler } from '../context.js';
 
@@ -53,6 +54,20 @@ async function fetchFeed(url: string, headerValue: string | undefined, lim: { do
   return text;
 }
 
+/**
+ * One store can send several feeds for the same country record: its dollar list and its euro, yen and Canadian lists (28 Dec 2026).
+ * Once the store has active offers in the country's own currency from another feed, rows in a foreign currency are left out, and the
+ * end of the pass takes the old ones off sale. A store that only has foreign prices keeps them.
+ */
+async function localPricesOnly(db: pg.Pool, feed: FeedRow, items: FeedItem[]): Promise<FeedItem[]> {
+  const currency = (await db.query(`SELECT trim(currency_code) c FROM countries WHERE code=$1`, [feed.country_code])).rows[0]?.c as string | undefined;
+  if (!currency || items.every((i) => i.currency === currency)) return items;
+  const hasLocal = (await db.query(`SELECT 1 FROM offers o JOIN import_batches b ON b.id=o.import_batch_id
+      WHERE o.source_merchant=$1 AND o.country_code=$2 AND o.currency_code=$3 AND o.status='active' AND b.feed_id <> $4 LIMIT 1`,
+    [feed.merchant_name, feed.country_code, currency, feed.id])).rowCount;
+  return hasLocal ? items.filter((i) => i.currency === currency) : items;
+}
+
 export const productDiscovery: AgentHandler = async (ctx) => {
   if (ctx.env.FEEDS_PAUSED === 'true') return { feeds: 0, note: 'FEEDS_PAUSED=true' };
   const lim = limits(ctx.env);
@@ -73,7 +88,7 @@ export const productDiscovery: AgentHandler = async (ctx) => {
     const stats: ImportStats = { seen: 0, created: 0, updated: 0, rejected: 0, capped: 0, priceChanges: 0, errors: [] };
     const batchId = await startBatch(ctx.db, f as FeedRow, `feed_${f.format}` as 'feed_csv');
     try {
-      let slice: import('@gacp/core').FeedItem[]; let total: number; let startAt: number; let withdrawn = 0;
+      let slice: FeedItem[]; let total: number; let startAt: number; let withdrawn = 0;
       if (typeof f.source === 'string' && f.source.startsWith('api:')) {
         // Supplier API: the client returns just this run's slice (each product needs detail + shipping calls).
         startAt = f.resume_offset;
@@ -93,10 +108,15 @@ export const productDiscovery: AgentHandler = async (ctx) => {
         const parsed = parseFeed(f.format as FeedFormat, text, { mapping: f.field_mapping as FieldMapping, defaultCurrency: f.default_currency, country: f.country_code, jsonPath: f.json_path ?? undefined });
         stats.rejected = parsed.rejected.length;
         stats.errors.push(...parsed.rejected.slice(0, 50).map((r) => ({ reason: `row ${r.index}: ${r.reason}` })));
+        const local = await localPricesOnly(ctx.db, f as FeedRow, parsed.items);
+        if (local.length < parsed.items.length) {
+          stats.rejected += parsed.items.length - local.length;
+          stats.errors.push({ reason: `${parsed.items.length - local.length} rows priced for another country; ${f.merchant_name} has its own prices for ${f.country_code}` });
+        }
         // Large feeds take days at max_rows_per_run per run: import the items shoppers can use first (photo, in stock,
         // under $100), then the rest. A stable sort keeps the same order on every run, so resume offsets stay valid.
-        const rank = (it: import('@gacp/core').FeedItem) => (it.imageUrl ? 0 : 2) + (it.availability === 'out_of_stock' ? 2 : 0) + (it.price > 0 && it.price <= 100 ? 0 : 1);
-        const items = parsed.items.map((it, i) => ({ it, i, r: rank(it) })).sort((a, b) => a.r - b.r || a.i - b.i).map((x) => x.it);
+        const rank = (it: FeedItem) => (it.imageUrl ? 0 : 2) + (it.availability === 'out_of_stock' ? 2 : 0) + (it.price > 0 && it.price <= 100 ? 0 : 1);
+        const items = local.map((it, i) => ({ it, i, r: rank(it) })).sort((a, b) => a.r - b.r || a.i - b.i).map((x) => x.it);
         startAt = f.resume_offset >= items.length ? 0 : f.resume_offset;
         slice = items.slice(startAt, startAt + f.max_rows_per_run); total = items.length;
       }

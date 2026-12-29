@@ -31,10 +31,11 @@ describe('service reels', () => {
     const rows = (await db.query(`SELECT platform, status, approved_at = scheduled_for same, to_char(scheduled_for AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD HH24:MI') ist, content
       FROM social_posts WHERE created_by='service-reels' ORDER BY scheduled_for, platform`)).rows;
     expect(rows.slice(0, 4).map((r) => `${r.platform} ${r.ist}`)).toEqual(['facebook 2026-12-24 19:00', 'instagram 2026-12-24 19:00', 'facebook 2026-12-24 21:00', 'instagram 2026-12-24 21:00']);
-    // 25 to 31 Dec: two different services a day, 5 PM and 9 PM.
+    // 25 Dec to 7 Jan: two different services a day, 5 PM and 9 PM.
     const fb = rows.filter((r) => r.platform === 'facebook' && r.ist >= '2026-12-25');
-    expect(fb.map((r) => r.ist)).toEqual([25, 26, 27, 28, 29, 30, 31].flatMap((d) => [`2026-12-${d} 17:00`, `2026-12-${d} 21:00`]));
-    expect(new Set(fb.map((r) => r.content.videoUrl)).size).toBe(14);
+    expect(fb.map((r) => r.ist)).toEqual([...[25, 26, 27, 28, 29, 30, 31].map((d) => `2026-12-${d}`), ...[1, 2, 3, 4, 5, 6, 7].map((d) => `2027-01-0${d}`)].flatMap((d) => [`${d} 17:00`, `${d} 21:00`]));
+    expect(new Set(fb.map((r) => r.content.videoUrl)).size).toBe(28);
+    expect(new Set(fb.map((r) => r.content.campaign)).size).toBe(28);
     for (const r of rows) {
       expect(r.status).toBe('approved'); expect(r.same).toBe(true);
       expect(r.content.link).toBe(`https://buysense.online${r.content.page}?utm_source=${r.platform}&utm_medium=social&utm_campaign=${r.content.campaign}`);
@@ -45,10 +46,10 @@ describe('service reels', () => {
     }
   });
 
-  it('counts all 16 reels on both platforms as reels, whatever their campaign name', async () => {
+  it('counts all 30 reels on both platforms as reels, whatever their campaign name', async () => {
     const plain = (await db.query(`SELECT count(*)::int n FROM social_posts WHERE created_by='service-reels' AND content->>'campaign' NOT LIKE 'reel-%'`)).rows[0].n;
-    expect(plain).toBe(16);
-    expect((await db.query(`SELECT count(*)::int n FROM social_posts WHERE created_by='service-reels' AND ${IS_REEL_SQL}`)).rows[0].n).toBe(32);
+    expect(plain).toBe(30);
+    expect((await db.query(`SELECT count(*)::int n FROM social_posts WHERE created_by='service-reels' AND ${IS_REEL_SQL}`)).rows[0].n).toBe(60);
   });
 
   it('the 27 Dec last call carries the creator terms in force since 25 Dec (0115)', async () => {
