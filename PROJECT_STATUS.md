@@ -1,5 +1,8 @@
 # Project status
 
+## 29 Dec 2026 — partner items stay on sale between slices (S8.3, S26.3, no migration)
+- Built and tested, not live until merged. After the deploy: the UK shop count (200 on 29 Dec, 7 AM IST; it swung between 68 and 347) should stay steady for two days, and A06's run result shows "refreshed".
+
 ## 28 Dec 2026 — one price list per store in each country (S8.3, no migration)
 - Built and tested, not live until merged. After the deploy, once each of the store's feeds has finished a full pass: the US shop search for "3d scanner" shows no item in EUR or CAD.
 - Open: the UK shop fell from 347 items (27 Dec) to 68 (28 Dec). An item not refreshed for 24 hours is hidden, and A06 reads 2 feeds a run. Cause not proven yet: needs the A06 log in Admin.

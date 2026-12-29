@@ -172,6 +172,40 @@ export async function importFeedItems(db: pg.Pool, feed: FeedRow, items: FeedIte
   return stats;
 }
 
+/**
+ * 29 Dec: a feed is read whole on every run, but only one slice of it is imported. Offers outside the slice kept yesterday's
+ * price date and went off sale after 24 hours (UK shop: 68 to 347 items on sale, depending on the hour). Every partner offer
+ * this feed already supplied now gets the price, stock and link just read. Nothing new is created here, and our own
+ * (supplier) prices are never touched.
+ */
+export async function refreshKnownOffers(db: pg.Pool, feed: FeedRow, items: FeedItem[]): Promise<{ refreshed: number; priceChanges: number }> {
+  const out = { refreshed: 0, priceChanges: 0 };
+  if (DIRECT.includes(feed.model)) return out;
+  for (let i = 0; i < items.length; i += 1000) {
+    if (i > 0) await new Promise((r) => setImmediate(r));
+    const part = items.slice(i, i + 1000);
+    const r = (await db.query(`WITH read AS (
+        SELECT * FROM unnest($4::text[], $5::numeric[], $6::numeric[], $7::text[], $8::text[], $9::text[]) AS t(source_id, price, shipping, availability, url, currency)
+      ), known AS (
+        SELECT o.id, o.price AS old_price, round(read.price, 2) AS price, read.shipping, read.availability, read.url, read.currency
+          FROM read JOIN offers o ON o.source_merchant=$1 AND o.source_product_id=read.source_id AND o.country_code=$2
+         WHERE NOT o.is_synthetic AND o.import_batch_id IN (SELECT id FROM import_batches WHERE feed_id=$3)
+      ), updated AS (
+        UPDATE offers o SET price=k.price, shipping_price=k.shipping, availability=k.availability, destination_url=k.url,
+               tracked_url=CASE WHEN $10 THEN k.url ELSE o.tracked_url END, currency_code=k.currency,
+               last_verified_at=now(), price_observed_at=now(), status=CASE WHEN o.status='stale' THEN 'pending' ELSE o.status END
+          FROM known k WHERE o.id=k.id RETURNING o.id
+      ), history AS (
+        INSERT INTO price_history (offer_id, price, currency_code, source)
+        SELECT id, price, currency, $11 FROM known WHERE price <> old_price RETURNING 1
+      ) SELECT (SELECT count(*)::int FROM updated) refreshed, (SELECT count(*)::int FROM history) changes`,
+      [feed.merchant_name, feed.country_code, feed.id, part.map((x) => x.sourceProductId), part.map((x) => x.price), part.map((x) => x.shipping ?? null),
+       part.map((x) => x.availability), part.map((x) => x.url), part.map((x) => x.currency), feed.links_are_tracked, `feed:${feed.name}`])).rows[0];
+    out.refreshed += r.refreshed; out.priceChanges += r.changes;
+  }
+  return out;
+}
+
 /** After a complete pass: offers this feed did not mention since the pass began are no longer offered. */
 export async function markUnseenOffersStale(db: pg.Pool, feed: FeedRow, passStartedAt: Date): Promise<number> {
   // Only offers this feed imported: several feeds can share a merchant name (e.g. one Awin advertiser with two feeds).

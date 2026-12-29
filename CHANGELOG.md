@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased — 29 Dec 2026 — Partner items stay on sale between slices (S8.3, S26.3, no migration)
+- A large partner feed is read whole on every run but imported in slices, so most of its items passed the 24-hour price limit and left the shop until their slice came round again. Every run now also updates price, stock and link of all items that feed already supplied. It creates nothing new and never touches our own prices.
+
 ## Unreleased — 28 Dec 2026 — One price list per store in each country (S8.3, no migration)
 - When a store sends both local and foreign price feeds for a country, only its local prices are listed there. In the US shop this removes the euro and Canadian copies of one scanner store's items. A store that has only foreign prices in a country stays listed.
 

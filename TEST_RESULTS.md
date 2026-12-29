@@ -1,5 +1,11 @@
 # Test results
 
+## 29 Dec 2026 — partner items stay on sale between slices (no migration)
+- core 157/157, web 64/64, api 162/162, worker 366/366, server 22/22. Typecheck and full build clean (exit codes checked).
+- New test: a feed of 6 rows read 2 at a time; the items outside the slice get the new price, stock and date, a disabled item stays disabled, and no item is created.
+- Local timing with 18,393 offers: 0.6 s, longest pause of the shared process 2 ms.
+- Not yet verified live.
+
 ## 28 Dec 2026 — one price list per store in each country
 - `pnpm build` clean; worker type check clean; `apps/worker/test/discovery.int.test.ts` 8/8 on a local Postgres, including the new case (foreign feed kept while it is the store's only price list, taken off sale once local prices are active). The full suites were not run locally.
 - Live read before the change, 28 Dec 6:22 PM IST: the scanner store has 30 USD, 26 EUR and 4 CAD offers in the US shop (items matched by title). The UK shop's EUR/USD store has no GBP offer, so it is unaffected.
