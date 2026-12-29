@@ -1,7 +1,7 @@
 # Project status
 
 ## 28 Dec 2026 — the purchasing assistant takes services too (no migration)
-- Built and tested, not live until merged. After the deploy: /assistant?q=daily+cleaning+services+for+our+office opens /business/assistant, the request form has the unit "service", and /assistant?q=car+service+near+me stays in the shop. The AI reading of a service is tested with rules and a stand-in only.
+- LIVE since 29 Dec, 12:55 PM IST (PR 205), page checks right, no request sent on the live site. Checked: /assistant?q=daily+cleaning+services+for+our+office opens /business/assistant, the request form has the unit "service", and /assistant?q=car+service+near+me stays in the shop. The AI reading of a service is tested with rules and a stand-in only.
 
 ## 29 Dec 2026 — consultant terms version 2026-12-29 (D21g, no migration)
 - Wording approved by the owner on a card, 29 Dec. Built, not live until merged. After the deploy: /partners/consultants shows version 2026-12-29 and no "72 hours".
