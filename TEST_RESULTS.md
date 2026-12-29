@@ -1,5 +1,11 @@
 # Test results
 
+## 29 Dec 2026 — shorter quote request form, honest visitor counts (no migration)
+- core 157/157, web 67/67, api 162/162, worker 366/366, server 22/22. Typecheck and full build clean.
+- New tests: country from the time zone (7 countries, and none for UTC); a browser signed in to Admin is not counted by the form steps or the page counter; form steps by country in the Admin evidence.
+- Local browser at 360, 390 and 1280 px: no sideways scroll, no "Ask AI" over the form, one main button, the same payload sent, a restored draft opens "More details" and is not counted as a new start, a Lagos device counted as NG.
+- Not yet verified live.
+
 ## 29 Dec 2026 — partner items stay on sale between slices (no migration)
 - core 157/157, web 64/64, api 162/162, worker 366/366, server 22/22. Typecheck and full build clean (exit codes checked).
 - New test: a feed of 6 rows read 2 at a time; the items outside the slice get the new price, stock and date, a disabled item stays disabled, and no item is created.

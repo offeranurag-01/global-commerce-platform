@@ -1,7 +1,13 @@
 # Changelog
 
+## Unreleased — 29 Dec 2026 — Shorter quote request form, honest visitor counts (S12.7, S26, no migration)
+- /rfq/new shows four things first: what you need, quantity, delivery country and email. Price limit, date, specifications, company and WhatsApp are under "More details", which opens by itself when it already holds a value. What is sent to us is unchanged.
+- The button says "Send my request (free)". Below it: no sign-in, no payment, and which company runs BuySense. The floating "Ask AI" button no longer covers the form on phones, and the page has one main button.
+- A browser that has signed in to Admin is no longer counted as a visitor (a request it sends still counts). Page and form counts now show the visitor's country, read from the device's time zone as a daily total; no IP address or identifier is stored. The privacy page says so.
+
 ## Unreleased — 29 Dec 2026 — Partner items stay on sale between slices (S8.3, S26.3, no migration)
 - A large partner feed is read whole on every run but imported in slices, so most of its items passed the 24-hour price limit and left the shop until their slice came round again. Every run now also updates price, stock and link of all items that feed already supplied. It creates nothing new and never touches our own prices.
+
 ## Unreleased — 29 Dec 2026 — Service reels for 1 to 7 January 2027 (S17.4)
 Migration 0120 queues 14 reels for Facebook and Instagram, 5 PM and 9 PM IST, each on a different service, for buyers, sellers and service firms in any country. Approved by the owner on 29 Dec. The captions make no price, delivery or match promise.
 

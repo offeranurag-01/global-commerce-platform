@@ -1,5 +1,9 @@
 # Project status
 
+## 29 Dec 2026 — shorter quote request form, honest visitor counts (S12.7, S26, no migration)
+- Built and tested, not live until merged. Why: 25-29 Dec, /rfq/new had 42 page opens, only 6 surely from outside, 1 form start and 0 requests sent.
+- After the deploy: sign in to Admin once on each of our browsers, so its visits are left out. Then read /api/admin/evidence?path=/rfq/new (rfqFormByCountry). Older counts still include our own visits.
+
 ## 29 Dec 2026 — partner items stay on sale between slices (S8.3, S26.3, no migration)
 - Built and tested, not live until merged. After the deploy: the UK shop count (200 on 29 Dec, 7 AM IST; it swung between 68 and 347) should stay steady for two days, and A06's run result shows "refreshed".
 
