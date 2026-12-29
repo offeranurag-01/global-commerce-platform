@@ -3,7 +3,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { MISSING_LABEL, type MissingField, type PurchaseBrief } from '@gacp/core';
 import { Icon } from '@/components/ui/Icon';
 import { formFetch, formErrorMessage } from '@/lib/form-errors';
-import { countStep, marketCountry } from '@/lib/funnel';
 import { RfqForm } from './RfqForm';
 
 type Reading = PurchaseBrief & { missing: MissingField[]; readBy: 'ai' | 'rules' };
@@ -25,7 +24,7 @@ export function PurchasingAssistant({ initial = '' }: { initial?: string }) {
     try {
       const res = await formFetch('/api/rfq/assist', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: t.trim() }) });
       const d = await res.json().catch(() => null);
-      if (res.ok) { setSaid(t); setR(d as Reading); countStep('assist_read', (d as Reading).country ?? marketCountry()); } else setErr(formErrorMessage(res.status, d));
+      if (res.ok) { setSaid(t); setR(d as Reading); } else setErr(formErrorMessage(res.status, d));
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   }, []);
   const ran = useRef(false);

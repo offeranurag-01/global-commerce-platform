@@ -1,7 +1,7 @@
 # Project status
 
-## 28 Dec 2026 — the purchasing assistant takes services too (migration 0122)
-- Built and tested, not live until merged. After the deploy: /assistant?q=daily+cleaning+services+for+our+office opens /business/assistant, the request form has the unit "service", and /assistant?q=car+service+near+me stays in the shop. The AI reading of a service is tested with rules and a stand-in only. Read GET /api/admin/evidence, realViews: /business/assistant has engaged and read. 26 to 29 Dec, read in Admin: 10 page visits (7 from Facebook), 1 AI reading (our own check, $0.005), 0 requests.
+## 28 Dec 2026 — the purchasing assistant takes services too (no migration)
+- Built and tested, not live until merged. After the deploy: /assistant?q=daily+cleaning+services+for+our+office opens /business/assistant, the request form has the unit "service", and /assistant?q=car+service+near+me stays in the shop. The AI reading of a service is tested with rules and a stand-in only.
 
 ## 28 Dec 2026 — one price list per store in each country (S8.3, no migration)
 - Built and tested, not live until merged. After the deploy, once each of the store's feeds has finished a full pass: the US shop search for "3d scanner" shows no item in EUR or CAD.

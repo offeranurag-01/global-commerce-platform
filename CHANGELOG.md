@@ -2,8 +2,7 @@
 
 ## Unreleased — 28 Dec 2026 — The purchasing assistant takes services too (S12.7, R110)
 - A business that needs a service (cleaning, freight, maintenance, a website) can now ask for it: the assistant recognises it, no longer asks "how many", and /assistant and the shop search send it to the right place.
-- New unit "service" on the request form. A service request is never matched to shop products or product makers.
-- Admin's evidence figures count real views of the assistant and the requests it wrote (no cookie, no text kept). Migration 0122.
+- New unit "service" on the request form. A service request is never matched to shop products or product makers. No migration.
 
 ## Unreleased — 29 Dec 2026 — Service reels for 1 to 7 January 2027 (S17.4)
 Migration 0120 queues 14 reels for Facebook and Instagram, 5 PM and 9 PM IST, each on a different service, for buyers, sellers and service firms in any country. Approved by the owner on 29 Dec. The captions make no price, delivery or match promise.
