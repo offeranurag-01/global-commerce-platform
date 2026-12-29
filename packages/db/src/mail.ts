@@ -56,7 +56,7 @@ export async function sendMail(db: pg.Pool, env: Record<string, string | undefin
   }
   if (SUBJECT_KINDS.has(m.kind) && SPAMMY_SUBJECT.test(m.subject)) {
     const why = 'subject starts with "Buy" (spam rule 29 Dec): start with the item or the request';
-    await log('skipped', null, why); return { status: 'blocked', error: why };
+    await log('skipped', null, why); return { status: 'failed', error: why }; // 'failed', not 'blocked': A37 reads 'blocked' as a dead domain
   }
   if (!c) { await log('skipped', null, 'SMTP not configured'); return { status: 'skipped', error: 'SMTP not configured' }; }
   const today = Number((await db.query(`SELECT count(*) n FROM email_log WHERE status='sent' AND sent_at > now() - interval '24 hours'`)).rows[0].n);
