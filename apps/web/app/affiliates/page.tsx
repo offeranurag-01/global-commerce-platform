@@ -2,6 +2,7 @@ import { AFFILIATE_TERMS } from '@gacp/core';
 import { EngagedView } from '@/components/EngagedView';
 import { PageHero } from '@/components/ui/PageHero';
 import { Icon } from '@/components/ui/Icon';
+import { BusinessBuyers } from '@/components/affiliates/BusinessBuyers';
 import { AffiliateJoin } from '@/components/affiliates/AffiliateJoin';
 import type { AffiliateProduct } from '@/components/affiliates/AffiliateLinks';
 import { api, market } from '@/lib/api';
@@ -26,6 +27,7 @@ export default async function AffiliatesPage() {
           {[...(list?.firstPlacesOpen ? [['Better terms for the first 100', 'The first 100 people to join get better terms for their first 90 days. You see them as soon as you join.']] : []), ['Free, no targets', 'You earn only when someone buys. We promise no earnings.'], ['30 days', 'Your link is remembered in the visitor’s browser for 30 days.'], ['Paid from real sales', 'A commission becomes due 30 days after the customer paid, if the order was not refunded. Our founder approves each payout.'], ['Only our own items', 'Products sold by other stores, such as Amazon, do not earn. We cannot share commission from those stores.'], ['Be open about it', 'Say next to your link that it is an affiliate link or an ad.']].map(([h, x]) => (
             <div key={h} className="panel flex gap-3"><Icon name="check" size={18} className="mt-0.5 text-teal-700" /><span><strong className="block text-ink-900">{h}</strong>{x}</span></div>
           ))}
+          <BusinessBuyers />
         </aside>
         <section id="terms" className="card scroll-mt-40 lg:col-span-2">
           <h2 className="text-lg">{AFFILIATE_TERMS.title}</h2>

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — 29 Dec 2026 — Consultant terms 2026-12-29 (D21g, no migration)
+- The consultant terms promise a search update within 24 to 48 hours instead of quotes within 72 hours. A registered client stays recorded for 12 months (no share is set by this), and the first dated registration counts.
+- Affiliates may introduce business buyers under the same terms. The affiliate page and the affiliate panel link to that programme.
+
 ## Unreleased — 29 Dec 2026 — Service reels for 1 to 7 January 2027 (S17.4)
 Migration 0120 queues 14 reels for Facebook and Instagram, 5 PM and 9 PM IST, each on a different service, for buyers, sellers and service firms in any country. Approved by the owner on 29 Dec. The captions make no price, delivery or match promise.
 
@@ -37,7 +41,6 @@ Migration 0117 (shopping_requests.supplier_id).
 
 ## Unreleased — 25 Dec 2026 — Service reels keep their own places in the daily limit (S17.4)
 On 25 Dec, four other posts and the day before's reels filled the 6 places, so the 5 PM reel reached Instagram at 7:15 PM. On Facebook and Instagram, other posts now stop at 4 in 24 hours, and reels have their own limit of 3. Reels are now recognised by their series marker, because half of them have a campaign name without "reel-" and missed the priority order. No migration. Test: worker post-priority.int (+1).
-
 
 ## Unreleased — 26 Dec 2026 — One withdrawn supplier product no longer stops the import (S8.1)
 When CJ answers that a product "has been removed from shelves", A06 skips it, takes its offers off sale in every country and imports the rest. Before, that one answer failed every run from 26 Dec 07:15 UTC, so prices, stock and new products stood still. Any other supplier error still fails the run and changes nothing. The run summary shows `withdrawn`. Test: worker suppliers.int.
