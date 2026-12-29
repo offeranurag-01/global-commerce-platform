@@ -32,6 +32,9 @@
 ## 25 Dec 2026 — Product Finder adds new items again (no migration)
 - Read live in Admin, 25 Dec: A62 added 68 items on 17 Dec, 2, 17 and 18 on 20-22 Dec, then 0. Cause: always the first items of each search. Fixed and tested against a stand-in for the supplier; not proven live. After the deploy, A62's run summary shows trendAddedToday above 0, and /api/affiliates/products?country=US (260 before) grows.
 
+## 29 Dec 2026 — service reels for 1 to 7 January (migration 0120)
+- 14 reels queued, created_by 'service-reels', published by A33. Not live until merged; merge before the launch freeze (31 Dec, 6 PM IST). After the deploy: all 14 /reels/2027-01-0*.mp4 open.
+
 ## 25 Dec 2026 — 27 December creators reel, new terms (migration 0115)
 - Tested, not live until merged; must be live before 27 Dec, 5 PM IST. After the deploy: /reels/2026-12-27-lastcall-v2.mp4 opens and the queue row points to it.
 
