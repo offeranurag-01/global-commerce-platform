@@ -62,6 +62,13 @@ describe('service reels', () => {
     }
   });
 
+  it('0124 adds the purchasing assistant line to one waiting Facebook post a day, before the hashtags, and nothing else', async () => {
+    const fb = (await db.query(`SELECT content->>'campaign' c, content->>'text' t FROM social_posts WHERE platform='facebook' AND content->>'text' LIKE '%utm_campaign=assistant-fb%' ORDER BY scheduled_for`)).rows;
+    expect(fb.map((r) => r.c)).toEqual(['reel-digital', 'jan-requirements', 'c19-find-my-manufacturer', 'reel-service-providers', 'c16-name-your-price', 'c48-emergency-supplier']);
+    for (const r of fb) { expect(r.t).toMatch(/assistant-fb\n\n#[^\n]+$/); expect(r.t.match(/assistant-fb/g)).toHaveLength(1); }
+    expect((await db.query(`SELECT count(*)::int n FROM social_posts WHERE platform<>'facebook' AND content->>'text' LIKE '%assistant-fb%'`)).rows[0].n).toBe(0);
+  });
+
   it('A33 sends a due reel as a Facebook video and an Instagram Reel', async () => {
     await db.query(`UPDATE social_posts SET status='cancelled' WHERE created_by <> 'service-reels' OR content->>'videoUrl' NOT LIKE '%2026-12-24-creators%'`);
     await db.query(`UPDATE social_posts SET scheduled_for=now() - interval '1 minute', approved_at=now() WHERE status='approved'`);
