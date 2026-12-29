@@ -1,5 +1,8 @@
 # Project status
 
+## 29 Dec 2026 — purchasing opportunity newsletter by email (migration 0125)
+- Built and tested, not live until merged. After the deploy: /opportunities opens, one own address signs up and confirms, and /api/admin/opportunities shows confirmed 1. The sending needs EMAIL_MARKETING_ENABLED (A36) as today.
+
 ## 28 Dec 2026 — the purchasing assistant takes services too (no migration)
 - Built and tested, not live until merged. After the deploy: /assistant?q=daily+cleaning+services+for+our+office opens /business/assistant, the request form has the unit "service", and /assistant?q=car+service+near+me stays in the shop. The AI reading of a service is tested with rules and a stand-in only.
 

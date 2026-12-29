@@ -1,5 +1,9 @@
 # Test results
 
+## 29 Dec 2026 — purchasing opportunity newsletter
+- Build clean; web 64/64, server 22/22, api 165/165 (3 new in opportunities.int.test.ts, against a stand-in mailbox), worker 366/366 (orchestrator file re-run after starting Redis). Local copy at 1280 and 390 px: page opens, no sideways scroll; without a mailbox the form says "Email sign-up is not available yet."
+- Not verified: a real confirmation email and a real issue. Not yet live.
+
 ## 28 Dec 2026 — the purchasing assistant takes services too
 - core 155/155, web 64/64, server 22/22, api 162/162, worker 364/364. Build clean. Local copy at 1280 and 390 px: "Daily cleaning services for our office in Mumbai, from 1 February" opens the assistant, nothing is reported missing, the request goes out as 1 service, IN, 1 Feb 2027; no page errors, no sideways scroll. The number stays required for goods.
 - 29 Dec, after merging main (final version): core 158/158, web 64/64, server 22/22, api 162/162, worker 366/366, build clean.

@@ -12,6 +12,7 @@ import { IndiaCheckoutController, IndiaOrdersAdminController } from './india-che
 import { AccountController } from './account.controller.js';
 import { GscController } from './gsc.controller.js';
 import { DivisionsController, DivisionsAdminController } from './divisions.controller.js';
+import { OpportunitiesController, OpportunitiesAdminController } from './opportunities.controller.js';
 import { DirectoryAdminController } from './directory.controller.js';
 import { ConsultantController, ConsultantAdminController } from './consultant.controller.js';
 import { AffiliateController, AffiliateAdminController } from './affiliate.controller.js';
@@ -37,7 +38,7 @@ export class SiteThrottlerGuard extends ThrottlerGuard {
 
 @Module({
   imports: [ThrottlerModule.forRoot([{ ttl: 60_000, limit: Number(process.env.RATE_LIMIT_PER_MINUTE ?? 120) }])],
-  controllers: [AuthController, AdminController, PublicController, CheckoutController, IndiaCheckoutController, IndiaOrdersAdminController, AccountController, GscController, DivisionsController, DivisionsAdminController, SupplierController, SupplierAdminController, OutreachController, ApiV1Controller, McpController, DeveloperKeysController, DeveloperAdminController, DirectoryAdminController, ConsultantController, ConsultantAdminController, AffiliateController, AffiliateAdminController],
+  controllers: [AuthController, OpportunitiesController, OpportunitiesAdminController, AdminController, PublicController, CheckoutController, IndiaCheckoutController, IndiaOrdersAdminController, AccountController, GscController, DivisionsController, DivisionsAdminController, SupplierController, SupplierAdminController, OutreachController, ApiV1Controller, McpController, DeveloperKeysController, DeveloperAdminController, DirectoryAdminController, ConsultantController, ConsultantAdminController, AffiliateController, AffiliateAdminController],
   providers: [
     { provide: POOL, useFactory: () => createPool() },
     AdminGuard, ApiKeyGuard,
