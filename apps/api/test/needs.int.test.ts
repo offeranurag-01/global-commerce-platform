@@ -77,4 +77,21 @@ describe('Admin needs (28 Dec 2026)', () => {
   it('refuses an empty upload', async () => {
     await request(http).post('/admin/needs/import/suppliers').set(auth).set('Content-Type', 'text/csv').send('nothing').expect(400);
   });
+  it('private buyer pages: imports the list, queues a quality test, exports the found needs as CSV', async () => {
+    await request(http).post('/admin/needs/pages/import').set('Content-Type', 'text/csv').send('URL\nhttps://a.example/buy\n').expect(401);
+    const r = await request(http).post('/admin/needs/pages/import').set(auth).set('Content-Type', 'text/csv')
+      .send('URL,Company,Country,Trade,Source,Thread\nhttps://a.example/procurement,TEST A,IN,building,S15,BUILDING\nftp://x.example,TEST X,IN,,,\n').expect(200);
+    expect(r.body).toMatchObject({ added: 1, updated: 0 }); expect(r.body.skipped).toHaveLength(1);
+    await request(http).post('/admin/needs/pages/compare').set(auth).send({ urls: ['javascript:alert(1)'] }).expect(400);
+    expect((await request(http).post('/admin/needs/pages/compare').set(auth).send({ urls: ['https://a.example/procurement'] }).expect(200)).body.queued).toBe(1);
+    const pages = (await request(http).get('/admin/needs/pages').set(auth).expect(200)).body;
+    expect(pages.byState).toEqual([expect.objectContaining({ state: 'active', n: 1 })]);
+    expect(pages.compareWaiting.urls).toEqual(['https://a.example/procurement']);
+    const page = (await db.query(`SELECT id, url, company, country_code, trade, added_by FROM purchase_pages`)).rows[0];
+    await dbm.savePageReading(db, page, { status: '1 needs', hash: 'h', needs: [{ item: 'TEST cement, OPC 53', spec: null, quantity: '500 t', place: null, date: null, evidence: 'We buy 500 t of "TEST cement", OPC 53.' }] });
+    const csv = await request(http).get('/admin/needs/pages/new.csv').set(auth).expect(200);
+    expect(csv.headers['content-type']).toMatch(/text\/csv/);
+    expect(csv.text.split('\n')[0]).toBe('Company,Country,Item,Spec,Quantity,Place,Date,State,Page,Words on the page,Thread,Found (UTC)');
+    expect(csv.text).toContain('TEST A,IN,"TEST cement, OPC 53",,500 t,,,open,https://a.example/procurement,"We buy 500 t of ""TEST cement"", OPC 53.",BUILDING,');
+  });
 });

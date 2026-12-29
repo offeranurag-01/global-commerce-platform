@@ -3,9 +3,9 @@
  * project agents"). The threads' requirement list and supplier book are uploaded here as CSV (Content-Type text/csv), never
  * kept in git. Matching is rule-based (packages/core needs-match.ts): no AI, nothing is emailed from here.
  */
-import { BadRequestException, Body, Controller, Get, HttpCode, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
 import type pg from 'pg';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import { importRequirementList, importSupplierBook, syncTenderNeeds, rematchNeeds, needsSummary, importPurchasePages, purchasePagesSummary } from '@gacp/db';
 import { z } from 'zod';
 import { InjectPool } from './db.js';
@@ -79,6 +79,20 @@ export class NeedsAdminController {
     const r = await importPurchasePages(this.db, await csvText(req));
     await audit(this.db, req.user.id, 'purchase_pages_import', 'purchase_pages', undefined, { added: r.added, updated: r.updated, skipped: r.skipped.length }, req.ip);
     return r;
+  }
+
+  /** 29 Dec 2026 (BUYERTEAM): the needs A64 found since `hours` ago (default 24) as CSV, for the morning hand-over to one team each. */
+  @Get('pages/new.csv')
+  async newPageNeeds(@Query('hours') hours: string | undefined, @Res() res: Response) {
+    const h = Math.min(Math.max(Number(hours) || 24, 1), 24 * 14);
+    const rows = (await this.db.query(`SELECT n.buyer_name, n.country_code, n.item, n.spec, n.quantity, n.place, n.needed_by, n.state, n.notice_url, n.evidence, n.owner_thread, n.created_at
+        FROM site_needs n WHERE n.source='page' AND n.created_at > now() - make_interval(hours => $1) ORDER BY n.created_at`, [h])).rows;
+    const q = (v: unknown) => { const t = v == null ? '' : v instanceof Date ? v.toISOString() : String(v); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+    const head = ['Company', 'Country', 'Item', 'Spec', 'Quantity', 'Place', 'Date', 'State', 'Page', 'Words on the page', 'Thread', 'Found (UTC)'];
+    const body = rows.map((r) => [r.buyer_name, r.country_code, r.item, r.spec, r.quantity, r.place, r.needed_by, r.state, r.notice_url, r.evidence, r.owner_thread, r.created_at].map(q).join(','));
+    res.setHeader('content-type', 'text/csv; charset=utf-8');
+    res.setHeader('content-disposition', `attachment; filename="needs-from-website-${new Date().toISOString().slice(0, 10)}.csv"`);
+    res.send([head.join(','), ...body].join('\n') + '\n');
   }
 
   @Get('pages')
