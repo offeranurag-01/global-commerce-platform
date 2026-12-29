@@ -4,7 +4,8 @@
  * and writes our own database. No contact details are imported (they stay in the threads' files).
  */
 import type pg from 'pg';
-import { parseCsv, parseCountry, tradeOfText, needMissingFields, matchSuppliers, type MatchSupplier } from '@gacp/core';
+import { parseCsv, parseCountry, tradeOfText, needMissingFields, matchSuppliers, type MatchSupplier, type PageNeed } from '@gacp/core';
+import { createHash } from 'node:crypto';
 
 type Q = pg.Pool | pg.PoolClient;
 export const MAX_NEEDS_IMPORT = 2000;
@@ -119,10 +120,74 @@ export async function needsSummary(db: Q) {
   const totals = (await db.query(`SELECT count(*) FILTER (WHERE state<>'closed')::int open_or_complete, count(*) FILTER (WHERE state='complete')::int complete,
       count(*) FILTER (WHERE state<>'closed' AND EXISTS (SELECT 1 FROM site_need_matches m WHERE m.need_id=n.id AND m.taken_by IS NULL))::int with_supplier,
       count(*) FILTER (WHERE state<>'closed' AND EXISTS (SELECT 1 FROM site_need_matches m WHERE m.need_id=n.id AND m.taken_by IS NOT NULL))::int with_taken_supplier,
-      count(*) FILTER (WHERE state<>'closed' AND source='tender')::int from_tenders, count(*) FILTER (WHERE state<>'closed' AND source='list')::int from_list
+      count(*) FILTER (WHERE state<>'closed' AND source='tender')::int from_tenders, count(*) FILTER (WHERE state<>'closed' AND source='list')::int from_list,
+      count(*) FILTER (WHERE state<>'closed' AND source='page')::int from_pages
     FROM site_needs n`)).rows[0];
   const byCountry = (await db.query(`SELECT coalesce(country_code, '??') country, count(*)::int n FROM site_needs WHERE state<>'closed' GROUP BY 1 ORDER BY 2 DESC LIMIT 30`)).rows;
   const byTrade = (await db.query(`SELECT coalesce(trade, 'not known') trade, count(*)::int n FROM site_needs WHERE state<>'closed' GROUP BY 1 ORDER BY 2 DESC LIMIT 30`)).rows;
   const suppliers = (await db.query(`SELECT count(*)::int n FROM book_suppliers`)).rows[0].n as number;
   return { ...totals, suppliers, byCountry, byTrade };
+}
+
+// ---------- private buyer pages (B2, 29 Dec 2026) ----------
+export const MAX_PAGES_IMPORT = 1000;
+
+/** The teams' list of company purchasing / vendor pages (CSV: URL, Company, Country, Trade, Source, Thread). Upserts by URL. */
+export async function importPurchasePages(db: Q, csv: string): Promise<ImportResult> {
+  const rows = parseCsv(csv);
+  const out: ImportResult = { added: 0, updated: 0, skipped: [] };
+  if (rows.length > MAX_PAGES_IMPORT) { out.skipped.push({ row: 0, reason: `more than ${MAX_PAGES_IMPORT} rows` }); return out; }
+  for (const [i, r] of rows.entries()) {
+    const raw = String(pick(r, 'URL', 'Page', 'Link') ?? '').trim();
+    let url: string | null = null;
+    try { const u = new URL(raw); if (/^https?:$/.test(u.protocol) && raw.length <= 600) url = u.toString(); } catch { /* bad url */ }
+    if (!url) { out.skipped.push({ row: i + 2, reason: 'no valid http(s) URL' }); continue; }
+    const cc = country(pick(r, 'Country'));
+    if (cc === 'PK') { out.skipped.push({ row: i + 2, reason: 'country not served' }); continue; }
+    const res = await db.query(`INSERT INTO purchase_pages (url, company, country_code, trade, source_code, added_by) VALUES ($1,$2,$3,$4,$5,$6)
+      ON CONFLICT (url) DO UPDATE SET company=coalesce(EXCLUDED.company, purchase_pages.company), country_code=coalesce(EXCLUDED.country_code, purchase_pages.country_code),
+        trade=coalesce(EXCLUDED.trade, purchase_pages.trade), source_code=coalesce(EXCLUDED.source_code, purchase_pages.source_code),
+        added_by=coalesce(EXCLUDED.added_by, purchase_pages.added_by), updated_at=now()
+      RETURNING (xmax = 0) AS inserted`,
+      [url, cut(pick(r, 'Company', 'Buyer'), 300), cc, cut(pick(r, 'Trade'), 80), cut(pick(r, 'Source', 'Source code'), 20), cut(pick(r, 'Thread', 'Added by', 'Owner thread'), 60)]);
+    if (res.rows[0]?.inserted) out.added++; else out.updated++;
+  }
+  return out;
+}
+
+/** Active pages not read in the last 7 days, never-read first. */
+export async function duePurchasePages(db: Q, limit: number) {
+  return (await db.query(`SELECT id, url, company, country_code, trade, added_by, last_hash FROM purchase_pages
+      WHERE state='active' AND (last_read_at IS NULL OR last_read_at < now() - interval '7 days')
+      ORDER BY last_read_at NULLS FIRST, created_at LIMIT $1`, [Math.max(0, Math.min(500, limit))])).rows as
+    { id: string; url: string; company: string | null; country_code: string | null; trade: string | null; added_by: string | null; last_hash: string | null }[];
+}
+
+/** Records one read of a page; with needs, upserts them as site needs (source 'page'). Returns the needs added. */
+export async function savePageReading(db: Q, page: { id: string; company: string | null; country_code: string | null; trade: string | null; added_by: string | null; url: string },
+  r: { status: string; hash?: string | null; state?: 'active' | 'blocked' | 'gone'; needs?: PageNeed[] }): Promise<number> {
+  let added = 0;
+  for (const n of r.needs ?? []) {
+    const record = 'P-' + createHash('sha256').update(page.url + '|' + n.item.toLowerCase()).digest('hex').slice(0, 16);
+    const missing = needMissingFields({ item: n.item, spec: n.spec, quantity: n.quantity, place: n.place, date: n.date });
+    const res = await db.query(`INSERT INTO site_needs (source, record, buyer_name, country_code, item, spec, quantity, place, needed_by, trade, owner_thread, notice_url, state, missing, evidence, page_id)
+        VALUES ('page',$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+      ON CONFLICT (source, record) DO UPDATE SET spec=EXCLUDED.spec, quantity=EXCLUDED.quantity, place=EXCLUDED.place, needed_by=EXCLUDED.needed_by,
+        evidence=EXCLUDED.evidence, missing=EXCLUDED.missing, state=CASE WHEN site_needs.state='closed' THEN 'closed' ELSE EXCLUDED.state END, updated_at=now()
+      RETURNING (xmax = 0) AS inserted`,
+      [record, page.company, page.country_code, n.item, n.spec, n.quantity, n.place, n.date, page.trade ?? tradeOfText(n.item) ?? tradeOfText(n.spec),
+        page.added_by, page.url, missing.length ? 'open' : 'complete', missing, n.evidence, page.id]);
+    if (res.rows[0]?.inserted) added++;
+  }
+  await db.query(`UPDATE purchase_pages SET last_read_at=now(), last_status=$2, last_hash=coalesce($3, last_hash), state=coalesce($4, state),
+      needs_found=needs_found + $5, updated_at=now() WHERE id=$1`, [page.id, r.status.slice(0, 200), r.hash ?? null, r.state ?? null, added]);
+  return added;
+}
+
+export async function purchasePagesSummary(db: Q) {
+  const byState = (await db.query(`SELECT state, count(*)::int n, sum(needs_found)::int needs, count(*) FILTER (WHERE last_read_at > now() - interval '24 hours')::int read_24h
+      FROM purchase_pages GROUP BY 1 ORDER BY 1`)).rows;
+  const recent = (await db.query(`SELECT url, company, country_code, state, last_status, last_read_at, needs_found FROM purchase_pages
+      ORDER BY last_read_at DESC NULLS LAST LIMIT 30`)).rows;
+  return { byState, recent };
 }

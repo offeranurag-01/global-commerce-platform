@@ -107,9 +107,9 @@ describe('flags & gates (S29, S7.6, S17)', () => {
 
 describe('agents (S19)', () => {
   it('has exactly 63 unique agents A01..A63 (A61 Growth 14 Dec, A62 Product Finder 17 Dec, A63 Growth Research 21 Dec 2026, all owner requests) with full definitions', () => {
-    expect(AGENTS).toHaveLength(63);
-    expect(new Set(AGENTS.map((a) => a.code)).size).toBe(63);
-    expect(new Set(AGENTS.map((a) => a.slug)).size).toBe(63);
+    expect(AGENTS).toHaveLength(64);
+    expect(new Set(AGENTS.map((a) => a.code)).size).toBe(64);
+    expect(new Set(AGENTS.map((a) => a.slug)).size).toBe(64);
     AGENTS.forEach((a, i) => {
       expect(a.code).toBe(`A${String(i + 1).padStart(2, '0')}`);
       expect(a.purpose.length).toBeGreaterThan(10);
@@ -291,5 +291,23 @@ describe('feed rows a shopper cannot use (S8, 28 Dec)', () => {
     const rec = [row({ title: '電動ターンテーブル' })];
     expect(normaliseFeed(rec, { defaultCurrency: 'JPY', country: 'US' }).items).toHaveLength(0);
     expect(normaliseFeed(rec, { defaultCurrency: 'JPY', country: 'JP' }).items).toHaveLength(1);
+  });
+});
+
+describe('private buyer pages (B2, 29 Dec 2026)', async () => {
+  const { pageText, checkPageNeeds, compareReadings } = await import('../src/private-pages.js');
+  it('turns HTML into plain text without scripts or tags', () => {
+    expect(pageText('<script>x()</script><h1>Buy</h1><p>We need 10&nbsp;pumps</p>')).toBe('Buy\nWe need 10 pumps');
+  });
+  it('keeps a need only when its sentence and item are on the page', () => {
+    const text = 'Tender: We need 10 pumps, 5 kW, for Nairobi.';
+    const r = checkPageNeeds({ needs: [{ item: 'pumps', quantity: '10', evidence: 'We need 10 pumps, 5 kW' }, { item: 'cables', evidence: 'We need 500 m of cable' }, { item: 'pumps', evidence: 'We need 10 pumps' }, 'junk'] }, text);
+    expect(r.needs.map((n) => n.item)).toEqual(['pumps']);
+    expect(r.dropped).toBe(2);
+    expect(checkPageNeeds('not json', text)).toEqual({ needs: [], dropped: 0 });
+  });
+  it('compares two readings by item words and quantity', () => {
+    const n = (item: string, quantity: string | null) => ({ item, quantity, spec: null, place: null, date: null, evidence: '' });
+    expect(compareReadings([n('Water pumps', '10 units'), n('Desks', null)], [n('pumps', '10 units'), n('Chairs', '5')])).toMatchObject({ items: 2, agreeItem: 1, agreeQuantity: 1, onlyA: ['Desks'], onlyB: ['Chairs'] });
   });
 });

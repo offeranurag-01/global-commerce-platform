@@ -3,10 +3,11 @@
  * project agents"). The threads' requirement list and supplier book are uploaded here as CSV (Content-Type text/csv), never
  * kept in git. Matching is rule-based (packages/core needs-match.ts): no AI, nothing is emailed from here.
  */
-import { BadRequestException, Controller, Get, HttpCode, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, Post, Query, Req, UseGuards } from '@nestjs/common';
 import type pg from 'pg';
 import type { Request } from 'express';
-import { importRequirementList, importSupplierBook, syncTenderNeeds, rematchNeeds, needsSummary } from '@gacp/db';
+import { importRequirementList, importSupplierBook, syncTenderNeeds, rematchNeeds, needsSummary, importPurchasePages, purchasePagesSummary } from '@gacp/db';
+import { z } from 'zod';
 import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
 
@@ -38,7 +39,7 @@ export class NeedsAdminController {
     if (matched === 'no') where.push(`NOT EXISTS (SELECT 1 FROM site_need_matches m WHERE m.need_id=n.id AND m.taken_by IS NULL)`);
     args.push(Math.min(Math.max(Number(limit) || 100, 1), 500));
     const needs = (await this.db.query(`SELECT n.id, n.source, n.record, n.buyer_name, n.country_code, n.item, n.spec, n.quantity, n.place, n.needed_by, n.closes_at,
-        n.trade, n.owner_thread, n.notice_url, n.state, n.missing, n.updated_at,
+        n.trade, n.owner_thread, n.notice_url, n.state, n.missing, n.evidence, n.updated_at,
         coalesce((SELECT json_agg(json_build_object('company', s.company, 'country', s.country_code, 'bookNo', s.book_no, 'status', s.status, 'score', m.score, 'reason', m.reason, 'takenBy', m.taken_by) ORDER BY (m.taken_by IS NULL) DESC, m.score DESC)
           FROM site_need_matches m JOIN book_suppliers s ON s.id=m.supplier_id WHERE m.need_id=n.id), '[]') suppliers
       FROM site_needs n WHERE ${where.join(' AND ')}
@@ -69,5 +70,32 @@ export class NeedsAdminController {
     const m = await rematchNeeds(this.db);
     await audit(this.db, req.user.id, 'needs_rematch', 'site_needs', undefined, { ...t, ...m }, req.ip);
     return { tenders: t, match: m };
+  }
+
+  // ---------- private buyer pages (B2, 29 Dec 2026), read by A64 ----------
+  /** The teams' page list (CSV: URL, Company, Country, Trade, Source, Thread). Nothing is read until A64's next run. */
+  @Post('pages/import') @HttpCode(200)
+  async importPages(@Req() req: AReq) {
+    const r = await importPurchasePages(this.db, await csvText(req));
+    await audit(this.db, req.user.id, 'purchase_pages_import', 'purchase_pages', undefined, { added: r.added, updated: r.updated, skipped: r.skipped.length }, req.ip);
+    return r;
+  }
+
+  @Get('pages')
+  async pages() {
+    const compare = (await this.db.query(`SELECT key, value FROM system_settings WHERE key IN ('private_pages_compare','private_pages_compare_result')`)).rows;
+    return { ...(await purchasePagesSummary(this.db)), compareWaiting: compare.find((r) => r.key === 'private_pages_compare')?.value ?? null,
+      compareResult: compare.find((r) => r.key === 'private_pages_compare_result')?.value ?? null };
+  }
+
+  /** Quality test: up to 20 page URLs, read by Haiku and by Opus on A64's next run (Run now), nothing saved. Costs about USD 0.45. */
+  @Post('pages/compare') @HttpCode(200)
+  async compare(@Body() body: unknown, @Req() req: AReq) {
+    const p = z.object({ urls: z.array(z.string().url().regex(/^https?:\/\//).max(600)).min(1).max(20) }).safeParse(body);
+    if (!p.success) throw new BadRequestException('urls must be 1-20 http(s) page links');
+    await this.db.query(`INSERT INTO system_settings (key, value) VALUES ('private_pages_compare', $1::jsonb)
+      ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now()`, [JSON.stringify({ urls: p.data.urls, requestedAt: new Date().toISOString() })]);
+    await audit(this.db, req.user.id, 'purchase_pages_compare', 'purchase_pages', undefined, { urls: p.data.urls.length }, req.ip);
+    return { queued: p.data.urls.length, next: 'Run A64 now (Admin → Agents) or wait for its daily run' };
   }
 }

@@ -42,6 +42,8 @@ export const routinePaidSearch = (env: Env) => paidSearchMode(env) === 'on';
 export class PaidSearchOffError extends LlmUnavailableError {}
 export const PAID_SEARCH_OFF = 'routine paid AI search is off (owner 22 Dec): free sources first, paid only as a fallback within the daily cap';
 
+/** Models a caller may name (prices above). */
+export type LlmModelChoice = 'claude-haiku-5-5' | 'claude-sonnet-5-5' | 'claude-opus-5-5';
 export const llmModel = (env: Env) => env.LLM_MODEL ?? 'claude-opus-5-5';
 
 let clientFactory: (env: Env) => Anthropic = (env) => new Anthropic({ apiKey: env.LLM_API_KEY, maxRetries: 2, timeout: 120_000 });
@@ -56,8 +58,8 @@ export const hardCap = (env: Env = process.env) => Math.min(AI_HARD_CAP_USD, Num
 /** Input tokens a web search can add (its results are read as input), for the worst-case reservation. */
 const SEARCH_INPUT_TOKENS = 20_000;
 /** Worst-case USD of one call, before it is made. Exported for tests. */
-export function worstCaseCostUsd(env: Env, req: { system: string; prompt: string; maxTokens?: number; webSearch?: { maxUses: number } }): number {
-  const [pin, pout] = PRICES[llmModel(env)] ?? PRICES['claude-opus-5-5']!;
+export function worstCaseCostUsd(env: Env, req: { system: string; prompt: string; maxTokens?: number; webSearch?: { maxUses: number }; model?: LlmModelChoice }): number {
+  const [pin, pout] = PRICES[req.model ?? llmModel(env)] ?? PRICES['claude-opus-5-5']!;
   const searches = req.webSearch?.maxUses ?? 0;
   const inTok = Math.ceil((req.system.length + req.prompt.length) / 3) + 500 + searches * SEARCH_INPUT_TOKENS;
   const outTok = (req.maxTokens ?? 8000) * (searches ? 2 : 1); // a search call answers in several turns
@@ -82,6 +84,8 @@ export async function llmComplete(db: pg.Pool, env: Env, agentCode: string, req:
   system: string; prompt: string; maxTokens?: number; effort?: 'low' | 'medium' | 'high'; webSearch?: { maxUses: number }; runId?: string | null;
   /** A buyer is waiting (buyer-driven supplier search): may use the reserve kept free inside the cap. Never raises the cap. */
   priority?: boolean;
+  /** 29 Dec 2026: a caller may name a cheaper model for plain reading work (private buyer pages use Haiku); default llmModel(env). */
+  model?: LlmModelChoice;
 }): Promise<LlmResult> {
   if (!llmConfigured(env)) throw new LlmUnavailableError('LLM_API_KEY (Anthropic) is not set');
   // Deterministic stop for every caller, whatever it forgot to check: no web search is billed while the owner's rule stands.
@@ -108,16 +112,16 @@ export async function llmComplete(db: pg.Pool, env: Env, agentCode: string, req:
   let res: Anthropic.Beta.BetaMessage;
   try {
   res = await client.beta.messages.create({
-    model: llmModel(env),
+    model: req.model ?? llmModel(env),
     max_tokens: req.maxTokens ?? 8000,
-    betas: ['server-side-fallback-2026-07-01'],
-    fallbacks: 'default',
+    // Haiku 5.5 has no server-side refusal fallback: send the fallback only for the larger models.
+    ...((req.model ?? llmModel(env)).startsWith('claude-haiku') ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }),
     output_config: { effort: req.effort ?? 'medium' },
     system: req.system,
     messages: [{ role: 'user', content: req.prompt }],
     ...(req.webSearch ? { tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: req.webSearch.maxUses }] } : {}),
   } as never) as unknown as Anthropic.Beta.BetaMessage;
-  } catch (e) { await settle(llmModel(env), 0, 0, 0).catch(() => {}); throw e; }
+  } catch (e) { await settle(req.model ?? llmModel(env), 0, 0, 0).catch(() => {}); throw e; }
   const [pin, pout] = PRICES[res.model] ?? PRICES['claude-opus-5-5']!;
   const searches = res.usage.server_tool_use?.web_search_requests ?? 0;
   const inTok = res.usage.input_tokens + (res.usage.cache_creation_input_tokens ?? 0) + (res.usage.cache_read_input_tokens ?? 0);

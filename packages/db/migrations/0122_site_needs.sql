@@ -5,7 +5,7 @@
 -- No contact details are stored here: emails and phones stay in the threads' files and in buyer_prospects.
 CREATE TABLE IF NOT EXISTS site_needs (
   id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  source       text NOT NULL CHECK (source IN ('list','tender')),
+  source       text NOT NULL CHECK (source IN ('list','tender','page')),
   record       text NOT NULL CHECK (length(record) BETWEEN 1 AND 120),
   buyer_name   text,
   country_code char(2),
@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS site_needs (
   state        text NOT NULL DEFAULT 'open' CHECK (state IN ('open','complete','closed')),
   missing      text[] NOT NULL DEFAULT '{}',
   tender_id    uuid REFERENCES open_tenders(id) ON DELETE SET NULL,
+  evidence     text,                 -- 'page' rows: the page's own sentence the need was read from (checked to be on the page)
   created_at   timestamptz NOT NULL DEFAULT now(),
   updated_at   timestamptz NOT NULL DEFAULT now(),
   UNIQUE (source, record)
@@ -50,3 +51,25 @@ CREATE TABLE IF NOT EXISTS site_need_matches (
   created_at  timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (need_id, supplier_id)
 );
+
+-- 29 Dec 2026 (owner 10:39 AM: "lets start private buyers and sellers search"; coordinator: B2 is the main work): company
+-- purchasing, vendor and "what we buy" pages that the teams found, read once a week by A64 within robots.txt. A need is
+-- saved only with a sentence that is really on the page. Page text is untrusted data; nobody is emailed from here.
+CREATE TABLE IF NOT EXISTS purchase_pages (
+  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  url           text NOT NULL UNIQUE CHECK (url ~ '^https?://' AND length(url) <= 600),
+  company       text CHECK (length(company) <= 300),
+  country_code  char(2),
+  trade         text,
+  source_code   text CHECK (length(source_code) <= 20),
+  added_by      text CHECK (length(added_by) <= 60),
+  state         text NOT NULL DEFAULT 'active' CHECK (state IN ('active','blocked','gone','off')),
+  last_read_at  timestamptz,
+  last_status   text,
+  last_hash     text,
+  needs_found   int NOT NULL DEFAULT 0,
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  updated_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS purchase_pages_due ON purchase_pages (state, last_read_at NULLS FIRST);
+ALTER TABLE site_needs ADD COLUMN IF NOT EXISTS page_id uuid REFERENCES purchase_pages(id) ON DELETE SET NULL;
