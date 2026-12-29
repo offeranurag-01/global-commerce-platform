@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased — 29 Dec 2026 — Service reels for 1 to 7 January 2027 (S17.4)
+Migration 0120 queues 14 reels for Facebook and Instagram, 5 PM and 9 PM IST, each on a different service, for buyers, sellers and service firms in any country. Approved by the owner on 29 Dec. The captions make no price, delivery or match promise.
+
 ## Unreleased — 28 Dec 2026 — One price list per store in each country (S8.3, no migration)
 - When a store sends both local and foreign price feeds for a country, only its local prices are listed there. In the US shop this removes the euro and Canadian copies of one scanner store's items. A store that has only foreign prices in a country stays listed.
 
