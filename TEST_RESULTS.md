@@ -4,6 +4,9 @@
 - core 157/157, web 64/64, api 162/162, worker 366/366, server 22/22. Typecheck and full build clean (exit codes checked).
 - New test: a feed of 6 rows read 2 at a time; the items outside the slice get the new price, stock and date, a disabled item stays disabled, and no item is created.
 - Local timing with 18,393 offers: 0.6 s, longest pause of the shared process 2 ms.
+## 29 Dec 2026 — service reels for 1 to 7 January (migration 0120)
+- apps/worker: service-reels, post-priority, video and growth-marketing 23/23 on a local Postgres. The full suites were not run locally.
+- All 14 files are 1080x1920 H.264 with AAC sound, 16 to 22 seconds, about -15 LUFS. The 9 linked pages answer 200.
 - Not yet verified live.
 
 ## 28 Dec 2026 — one price list per store in each country
