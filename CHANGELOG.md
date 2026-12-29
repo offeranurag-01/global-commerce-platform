@@ -4,6 +4,17 @@
 - A business that needs a service (cleaning, freight, maintenance, a website) can now ask for it: the assistant recognises it, no longer asks "how many", and /assistant and the shop search send it to the right place.
 - New unit "service" on the request form. A service request is never matched to shop products or product makers. No migration.
 
+## Unreleased — 29 Dec 2026 — Service reels for 1 to 7 January 2027 (S17.4)
+Migration 0120 queues 14 reels for Facebook and Instagram, 5 PM and 9 PM IST, each on a different service, for buyers, sellers and service firms in any country. Approved by the owner on 29 Dec. The captions make no price, delivery or match promise.
+
+## Unreleased — 28 Dec 2026 — One price list per store in each country (S8.3, no migration)
+- When a store sends both local and foreign price feeds for a country, only its local prices are listed there. In the US shop this removes the euro and Canadian copies of one scanner store's items. A store that has only foreign prices in a country stays listed.
+
+## Unreleased — 28 Dec 2026 — Phone view and clearer shop items (S8, no migration)
+- On phones, dropdowns and text boxes use 16px text, so iPhones no longer zoom in when one is tapped.
+- On phones, the page heading and the analytics question take less room, so the first field of a form shows without scrolling. Both answers stay equally available.
+- The feed import refuses items whose title is only a price or a term ("Lifetime $20") and items titled in Chinese, Japanese or Korean for countries that don't read them. A link to a photo album page is no longer used as a product photo. Such items already on sale come off at the feed's next complete import.
+
 ## Unreleased — 27 Dec 2026 — Distinct plant names (S18.1a, no migration)
 - Eight plants that shared a name, or nearly did, now have names taken from what their photo shows (shape, pot colour). Page addresses, prices and GST groups are unchanged. No size is given, because none is known.
 

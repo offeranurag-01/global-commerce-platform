@@ -147,7 +147,7 @@ Update the mark **only** when the evidence column can point at a test or file.
 |---|---|---|
 | S8.1 | Daily operation | ☐ |
 | S8.2 | Discover new/trending/demand/seasonal products; bestseller feeds; new software; new AI; profitable digital; competitor (permitted); higher-commission merchants; low-return-risk | ☐ |
-| S8.3 | Detect discontinued, unavailable, price changes, duplicates, broken links, underperforming categories | ☐ |
+| S8.3 | Detect discontinued, unavailable, price changes, duplicates, broken links, underperforming categories | ☐ (28 Dec: feed rows with a price-only or unreadable title are refused and come off sale; tests in core.test.ts and discovery.int.test.ts) |
 | S8.4 | Authorised sources only: official APIs, merchant/network feeds, supplier APIs, sitemaps where permitted, licensed DBs, CSV/XML, partner catalogues, permitted public research | ☐ importer framework with CSV/XML/JSON-feed adapters |
 | S8.5 | Never scrape restricted content / bypass auth / contracts | HR.5 |
 | S8.6 | Capacity: research ≤5,000/day, validate ≤1,000/day, publish 500–1,000/day (configurable caps) | ☐ |

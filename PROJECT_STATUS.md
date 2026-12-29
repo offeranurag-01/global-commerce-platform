@@ -3,6 +3,14 @@
 ## 28 Dec 2026 — the purchasing assistant takes services too (no migration)
 - Built and tested, not live until merged. After the deploy: /assistant?q=daily+cleaning+services+for+our+office opens /business/assistant, the request form has the unit "service", and /assistant?q=car+service+near+me stays in the shop. The AI reading of a service is tested with rules and a stand-in only.
 
+## 28 Dec 2026 — one price list per store in each country (S8.3, no migration)
+- Built and tested, not live until merged. After the deploy, once each of the store's feeds has finished a full pass: the US shop search for "3d scanner" shows no item in EUR or CAD.
+- Open: the UK shop fell from 347 items (27 Dec) to 68 (28 Dec). An item not refreshed for 24 hours is hidden, and A06 reads 2 feeds a run. Cause not proven yet: needs the A06 log in Admin.
+
+## 28 Dec 2026 — phone view and clearer shop items (S8, no migration)
+- Built and tested, not live until merged. After the deploy: /rfq/new on a phone shows the first field clear of the analytics question; /p/lifetime-20-41ab9ab5 and the items titled in Japanese leave the US shop after each feed's next complete import.
+- Left: some US items from partner feeds are priced in euros, yen or Canadian dollars, because one partner supplies a feed per region.
+
 ## 27 Dec 2026 — distinct plant names (S18.1a, no migration)
 - Built and tested, not live until merged. After the deploy: /our-products shows no two plants with one name, and /our-products/dwarf-jade-bonsai-a148ae still opens.
 - The product finder and import fixes of 25 and 26 Dec are proven live: 26 Dec 10:40 PM IST the import log had 7 clean runs, 170 items updated and 3 withdrawn; 27 Dec 9:37 AM the US feed had 10 new items.
@@ -26,6 +34,9 @@
 
 ## 25 Dec 2026 — Product Finder adds new items again (no migration)
 - Read live in Admin, 25 Dec: A62 added 68 items on 17 Dec, 2, 17 and 18 on 20-22 Dec, then 0. Cause: always the first items of each search. Fixed and tested against a stand-in for the supplier; not proven live. After the deploy, A62's run summary shows trendAddedToday above 0, and /api/affiliates/products?country=US (260 before) grows.
+
+## 29 Dec 2026 — service reels for 1 to 7 January (migration 0120)
+- 14 reels queued, created_by 'service-reels', published by A33. Not live until merged; merge before the launch freeze (31 Dec, 6 PM IST). After the deploy: all 14 /reels/2027-01-0*.mp4 open.
 
 ## 25 Dec 2026 — 27 December creators reel, new terms (migration 0115)
 - Tested, not live until merged; must be live before 27 Dec, 5 PM IST. After the deploy: /reels/2026-12-27-lastcall-v2.mp4 opens and the queue row points to it.
