@@ -50,6 +50,13 @@ describe('phone call webhook', () => {
     expect(sent[0].text).toContain('Status: balance-low');
     expect(sent[0].html).not.toContain('<script>x');
   });
+  it('never turns a web address in the call text into a link or a button', async () => {
+    const bad = '[[Pay here|https://evil.test/pay]]';
+    await post(call({ transcript: `${bad}\nsee https://evil.test/a`, summary: `Go to http://evil.test/b\n\n${bad}`, extracted_data: { Enquiry: { Site: { subjective: 'https://evil.test/c' } } } })).expect(200);
+    expect(sent[0].html).not.toMatch(/href="[^"]*evil/);
+    expect(sent[0].text).not.toMatch(/https?:\/\/evil/);
+    expect(sent[0].html).toContain('href="https://platform.bolna.ai/agent-executions"');
+  });
   it('tries a failed email again, and answers with an error if it still fails', async () => {
     failNext = 1; await post(call()).expect(200); expect(sent).toHaveLength(1);
     failNext = 2; const c = call(); await post(c).expect(503);

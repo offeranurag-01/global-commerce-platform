@@ -38,6 +38,9 @@ export function answerLines(v: unknown, path: string[] = [], out: string[] = [])
   return out;
 }
 
+/** The call text comes from outside, so a web address in it must not become a link or a button in the email. */
+const noLinks = (s: string) => s.replace(/:\/\//g, ': //').replace(/\[\[/g, '[ [').replace(/\bwww\./gi, 'www .');
+
 export function callEmail(e: Json): { subject: string; text: string } {
   const tel = obj(e.telephony_data);
   const outbound = tel.call_type === 'outbound';
@@ -47,9 +50,9 @@ export function callEmail(e: Json): { subject: string; text: string } {
   const status = str(e.status, 30);
   const at = new Date(str(e.initiated_at, 40) || str(e.created_at, 40));
   const when = Number.isNaN(at.getTime()) ? '' : new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' }).format(at);
-  const transcript = str(e.transcript, 12_000);
-  const summary = str(e.summary, 2_000);
-  const answers = answerLines(e.extracted_data);
+  const transcript = noLinks(str(e.transcript, 12_000));
+  const summary = noLinks(str(e.summary, 2_000));
+  const answers = answerLines(e.extracted_data).map(noLinks);
   const digits = number.replace(/\D/g, '');
   return {
     subject: `${status === 'completed' ? 'Phone call' : 'Phone call not completed'}${digits ? ` from number ending ${digits.slice(-4)}` : ''}, ${length}`,

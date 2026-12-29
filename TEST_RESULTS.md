@@ -1,7 +1,7 @@
 # Test results
 
 ## 29 Dec 2026 — AI phone calls reach the owner by email (no migration)
-- apps/api 167/167 on a local Postgres, 5 of them new (phone-call.int.test.ts); api type check clean. The core, web, worker and server suites were not run locally.
+- apps/api 167/167 on a local Postgres; after that one more case and a small change (web addresses in the call text never become links): phone-call.int.test.ts 6/6; api type check clean. The core, web, worker and server suites were not run locally.
 - Tested with synthetic calls shaped after Bolna's documentation. Not yet tested with a real message from Bolna, and not yet verified live.
 
 ## 29 Dec 2026 — service reels for 1 to 7 January (migration 0120)
