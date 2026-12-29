@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — 28 Dec 2026 — The purchasing assistant takes services too (S12.7, R110)
+- A business that needs a service (cleaning, freight, maintenance, a website) can now ask for it: the assistant recognises it, no longer asks "how many", and /assistant and the shop search send it to the right place.
+- New unit "service" on the request form. A service request is never matched to shop products or product makers. No migration.
+
 ## Unreleased — 29 Dec 2026 — Consultant terms 2026-12-29 (D21g, no migration)
 - The consultant terms promise a search update within 24 to 48 hours instead of quotes within 72 hours. A registered client stays recorded for 12 months (no share is set by this), and the first dated registration counts.
 - Affiliates may introduce business buyers under the same terms. The affiliate page and the affiliate panel link to that programme.
@@ -25,7 +29,7 @@ Migration 0119 (india_orders.affiliate_code).
 - An online order in India (Cashfree) now keeps the affiliate link that brought the buyer, and the sale is credited once the payment is confirmed; a credit lost to a restart is recovered by the daily run. Test orders, unpaid orders and the affiliate's own orders never count. The price does not change.
 - The business directory shows full country names for every country.
 
-## Unreleased — 27 Dec 2026 — Purchasing assistant: right visitors, easier to find (S12.7, R110)
+## 27 Dec 2026 — Purchasing assistant: right visitors, easier to find (S12.7, R110)
 - Fix: /assistant sent some shoppers ("200 watt speaker", "1000 piece puzzle", "2026 calendar") to the business assistant. A size, pack or year is no longer read as a quantity.
 - Trade words without a number ("need supplier for packaging boxes", "import tiles from India") now open it.
 - Links from the homepage business band, /rfq/new and trade-size shop searches; the assistant page links back to the shop. Admin agents list shows 7-day AI cost and calls. No migration.

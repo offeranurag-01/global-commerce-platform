@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { readBrief, normaliseBrief, missingFields, isBusinessNeed } from '../src/index.js';
+import { readBrief, normaliseBrief, missingFields, isBusinessNeed, isServiceNeed } from '../src/index.js';
 
 const today = new Date('2026-12-25T12:00:00Z');
 const read = (t: string) => readBrief(t, today);
@@ -31,6 +31,15 @@ describe('purchasing assistant: reading a need without AI', () => {
     for (const t of ['200 watt speaker', '1000 piece puzzle', '32gb usb drive', '24 pack pens', '100 led string lights', '2026 calendar', '20000 mah power bank', 'laptop under 50000']) expect(isBusinessNeed(t), t).toBe(false);
     for (const t of ['need supplier for packaging boxes', 'looking for a manufacturer of steel pipes', 'I want to import tiles from India', 'two containers of ceramic tiles', '1000 pieces of steel bolts', '500 LED bulbs for a hotel']) expect(isBusinessNeed(t), t).toBe(true);
     expect(read('We need 1000 pieces of steel bolts')).toMatchObject({ quantity: 1000, unit: 'pieces' });
+  });
+  it('hears a service, and does not mistake goods or a shopper for one (28 Dec)', () => {
+    for (const t of ['Daily cleaning services for our office in Mumbai', 'need freight forwarding from India to Kenya', 'website development for our clinic', '5 security guards for our warehouse in Dubai', 'looking for a catering contract', 'annual maintenance of lifts in our hotel']) { expect(isServiceNeed(t), t).toBe(true); expect(isBusinessNeed(t), t).toBe(true); expect(read(t).unit, t).toBe('service'); }
+    for (const t of ['cleaning products for our hotel', '200 chairs with installation for our office', '12 piece dinner service set', 'watch repair kit', 'car service near me', 'website design book', '500 kg cleaning powder for our hotel', 'wireless earbuds']) expect(isServiceNeed(t), t).toBe(false);
+    for (const t of ['cleaning products for our hotel', 'car service near me', 'phone repair', 'seo book for my business']) expect(isBusinessNeed(t), t).toBe(false);
+    const b = read('Daily cleaning services for our office in Mumbai, from 1 February');
+    expect(b).toMatchObject({ product: 'Daily cleaning services', quantity: null, unit: 'service', country: 'IN', city: 'Mumbai', neededBy: '2027-02-01' });
+    expect(missingFields(b)).toEqual([]);
+    expect(normaliseBrief({ product: 'Office cleaning', quantity: null, unit: 'service', country: 'IN' }, 'Someone to clean the office daily in Mumbai', today)).toMatchObject({ product: 'Office cleaning', unit: 'service', quantity: null });
   });
   it('tells a business purchase from a shopping search', () => {
     for (const t of ['We need 600 kg neem leaf powder', '200 office chairs for our office', 'bulk steel bottles', '1 container of tiles', '2 tonnes rice']) expect(isBusinessNeed(t), t).toBe(true);

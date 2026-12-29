@@ -1,5 +1,8 @@
 # Project status
 
+## 28 Dec 2026 — the purchasing assistant takes services too (no migration)
+- Built and tested, not live until merged. After the deploy: /assistant?q=daily+cleaning+services+for+our+office opens /business/assistant, the request form has the unit "service", and /assistant?q=car+service+near+me stays in the shop. The AI reading of a service is tested with rules and a stand-in only.
+
 ## 29 Dec 2026 — consultant terms version 2026-12-29 (D21g, no migration)
 - Wording approved by the owner on a card, 29 Dec. Built, not live until merged. After the deploy: /partners/consultants shows version 2026-12-29 and no "72 hours".
 - Admin showed 0 consultants on 29 Dec, 11:18 AM IST, so nobody needs the 30 days' notice; anyone who joins before the deploy does. No lawyer has checked the wording.
@@ -23,7 +26,7 @@
 - Not provable live yet: the affiliate credit on an Indian online order, because Cashfree is still in the owner's test.
 
 ## 27 Dec 2026 — purchasing assistant: right visitors, easier to find (no migration)
-- Built and tested, not live until merged. After the deploy: /assistant?q=200+watt+speaker stays on the shop assistant, /assistant?q=need+supplier+for+packaging+boxes opens /business/assistant, and the homepage, /rfq/new and trade-size searches link to it. Admin's agents list then has cost_7d_usd (A41's cost of 26 Dec could not be read).
+- LIVE since 27 Dec 1:23 PM IST (PR 195), checked live. Checks: /assistant?q=200+watt+speaker stays on the shop assistant, /assistant?q=need+supplier+for+packaging+boxes opens /business/assistant, and the homepage, /rfq/new and trade-size searches link to it. Admin's agents list then has cost_7d_usd (A41's cost of 26 Dec could not be read).
 
 ## 26 Dec 2026 — supplier sign-up and company pages (migration 0117)
 - Built and tested, not live until merged. After the deploy: /supplier/register leads to /supplier, and "Request a quote" on a company page carries to=<page>.
