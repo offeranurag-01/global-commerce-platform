@@ -1,5 +1,8 @@
 # Project status
 
+## 29 Dec 2026 — affiliate recruiting posts (D21, migration 0127)
+- Built and tested, not live until merged; merge before 31 Dec, 1:30 PM IST. After the deploy: Admin -> Marketing lists 8 approved posts by affiliate-recruit, and /ads/affiliate-01-where-did-you-get-it.jpg opens. A33 publishes them; the first real post is not proven yet.
+
 ## 28 Dec 2026 — the purchasing assistant takes services too (no migration)
 - Built and tested, not live until merged. After the deploy: /assistant?q=daily+cleaning+services+for+our+office opens /business/assistant, the request form has the unit "service", and /assistant?q=car+service+near+me stays in the shop. The AI reading of a service is tested with rules and a stand-in only.
 

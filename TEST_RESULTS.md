@@ -1,5 +1,8 @@
 # Test results
 
+## 29 Dec 2026 — affiliate recruiting posts (migration 0127, D21)
+- `affiliate-recruit-posts.int.test.ts` 2/2, `service-reels` and `post-priority` still pass (8/8 in 3 files); `pnpm build` clean. Meta is a stand-in in these tests: no real Facebook or Instagram post is claimed.
+
 ## 28 Dec 2026 — the purchasing assistant takes services too
 - core 155/155, web 64/64, server 22/22, api 162/162, worker 364/364. Build clean. Local copy at 1280 and 390 px: "Daily cleaning services for our office in Mumbai, from 1 February" opens the assistant, nothing is reported missing, the request goes out as 1 service, IN, 1 Feb 2027; no page errors, no sideways scroll. The number stays required for goods.
 - 29 Dec, after merging main (final version): core 158/158, web 64/64, server 22/22, api 162/162, worker 366/366, build clean.

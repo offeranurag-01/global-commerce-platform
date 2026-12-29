@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased — 29 Dec 2026 — Affiliate recruiting posts (D21)
+Migration 0127 queues four photo posts for Facebook and Instagram, 31 December to 5 January, none on 1 January. Owner's "start" of 29 Dec, 6:29 PM IST. No commission rate and no earnings promise.
+
 ## Unreleased — 28 Dec 2026 — The purchasing assistant takes services too (S12.7, R110)
 - A business that needs a service (cleaning, freight, maintenance, a website) can now ask for it: the assistant recognises it, no longer asks "how many", and /assistant and the shop search send it to the right place.
 - New unit "service" on the request form. A service request is never matched to shop products or product makers. No migration.
