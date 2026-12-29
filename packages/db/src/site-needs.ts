@@ -82,34 +82,43 @@ export async function syncTenderNeeds(db: Q): Promise<{ upserted: number; closed
 }
 
 /** Recomputes every open or complete need's top 3 suppliers. Deterministic; safe to run at any time. */
-export async function rematchNeeds(db: pg.Pool): Promise<{ needs: number; matched: number; unmatched: number }> {
+export async function rematchNeeds(db: pg.Pool): Promise<{ needs: number; matched: number; unmatched: number; takenOnly: number }> {
   const needs = (await db.query(`SELECT id, item, spec, trade, country_code FROM site_needs WHERE state <> 'closed'`)).rows;
-  // DIV 28 Dec: never pick a supplier that bounced, asked for phone only or is closed, nor one whose website is on the outreach
-  // hold list (Admin → Procurement → holds: the taken list, MATEST and campaign domains go there).
-  const suppliers: MatchSupplier[] = (await db.query(`SELECT b.id, b.products, b.trade, b.product_group, b.country_code FROM book_suppliers b
-      WHERE coalesce(b.status, '') !~* '(bounc|phone only|closed|do not|stop|declin)'
-        AND NOT EXISTS (SELECT 1 FROM outreach_holds h WHERE position('@' in h.target) = 0 AND b.website IS NOT NULL
-          AND (lower(substring(b.website from '^(?:https?://)?(?:www\\.)?([^/:?#]+)')) = h.target OR lower(substring(b.website from '^(?:https?://)?(?:www\\.)?([^/:?#]+)')) LIKE '%.' || h.target))`)).rows
-    .map((s) => ({ id: s.id, products: s.products, trade: s.trade, productGroup: s.product_group, country: s.country_code }));
+  // DIV 28 Dec: never pick a supplier that bounced, asked for phone only or is closed. DIV 29 Dec: a supplier whose website is on
+  // the outreach hold list (a team already holds it) is still shown, marked "taken" with the hold's reason, but it is never a
+  // free match and never counts as matched, so nobody emails it twice.
+  const rows = (await db.query(`SELECT b.id, b.products, b.trade, b.product_group, b.country_code, h.reason AS taken_by FROM book_suppliers b
+      LEFT JOIN LATERAL (SELECT h.reason FROM outreach_holds h WHERE position('@' in h.target) = 0 AND b.website IS NOT NULL
+          AND (lower(substring(b.website from '^(?:https?://)?(?:www\\.)?([^/:?#]+)')) = h.target OR lower(substring(b.website from '^(?:https?://)?(?:www\\.)?([^/:?#]+)')) LIKE '%.' || h.target)
+          AND (h.held_until IS NULL OR h.held_until >= current_date) LIMIT 1) h ON true
+      WHERE coalesce(b.status, '') !~* '(bounc|phone only|closed|do not|stop|declin)'`)).rows;
+  const toSupplier = (s: any): MatchSupplier => ({ id: s.id, products: s.products, trade: s.trade, productGroup: s.product_group, country: s.country_code });
+  const free = rows.filter((s) => s.taken_by == null).map(toSupplier);
+  const taken = rows.filter((s) => s.taken_by != null);
+  const takenSuppliers = taken.map(toSupplier); const takenBy = new Map(taken.map((s) => [s.id, String(s.taken_by)]));
   const c = await db.connect();
-  let matched = 0;
+  let matched = 0, takenOnly = 0;
   try {
     await c.query('BEGIN');
     await c.query(`DELETE FROM site_need_matches`);
     for (const n of needs) {
-      const m = matchSuppliers({ item: n.item, spec: n.spec, trade: n.trade, country: n.country_code }, suppliers);
-      if (m.length) matched++;
+      const need = { item: n.item, spec: n.spec, trade: n.trade, country: n.country_code };
+      const m = matchSuppliers(need, free);
+      const t = matchSuppliers(need, takenSuppliers);
+      if (m.length) matched++; else if (t.length) takenOnly++;
       for (const x of m) await c.query(`INSERT INTO site_need_matches (need_id, supplier_id, score, reason) VALUES ($1,$2,$3,$4)`, [n.id, x.id, x.score, x.reason]);
+      for (const x of t) await c.query(`INSERT INTO site_need_matches (need_id, supplier_id, score, reason, taken_by) VALUES ($1,$2,$3,$4,$5)`, [n.id, x.id, x.score, x.reason, takenBy.get(x.id)!.slice(0, 300)]);
     }
     await c.query('COMMIT');
   } catch (e) { await c.query('ROLLBACK'); throw e; } finally { c.release(); }
-  return { needs: needs.length, matched, unmatched: needs.length - matched };
+  return { needs: needs.length, matched, unmatched: needs.length - matched, takenOnly };
 }
 
 /** Counts for Admin and the morning email: by state, by country and by trade, and how many have a supplier. */
 export async function needsSummary(db: Q) {
   const totals = (await db.query(`SELECT count(*) FILTER (WHERE state<>'closed')::int open_or_complete, count(*) FILTER (WHERE state='complete')::int complete,
-      count(*) FILTER (WHERE state<>'closed' AND EXISTS (SELECT 1 FROM site_need_matches m WHERE m.need_id=n.id))::int with_supplier,
+      count(*) FILTER (WHERE state<>'closed' AND EXISTS (SELECT 1 FROM site_need_matches m WHERE m.need_id=n.id AND m.taken_by IS NULL))::int with_supplier,
+      count(*) FILTER (WHERE state<>'closed' AND EXISTS (SELECT 1 FROM site_need_matches m WHERE m.need_id=n.id AND m.taken_by IS NOT NULL))::int with_taken_supplier,
       count(*) FILTER (WHERE state<>'closed' AND source='tender')::int from_tenders, count(*) FILTER (WHERE state<>'closed' AND source='list')::int from_list
     FROM site_needs n`)).rows[0];
   const byCountry = (await db.query(`SELECT coalesce(country_code, '??') country, count(*)::int n FROM site_needs WHERE state<>'closed' GROUP BY 1 ORDER BY 2 DESC LIMIT 30`)).rows;

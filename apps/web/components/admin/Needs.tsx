@@ -21,20 +21,20 @@ export function Needs() {
     if (!file) return; setBusy(true); setMsg('');
     const r = await fetch(`/api/admin/needs/import/${kind}`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'text/csv' }, body: await file.text() }).catch(() => null);
     const j = r ? await r.json().catch(() => null) : null; setBusy(false);
-    setMsg(r?.ok ? `${file.name}: ${j.added} added, ${j.updated} updated, ${j.skipped.length} skipped${j.skipped.length ? ` (${j.skipped.slice(0, 5).map((s: Json) => `row ${s.row}: ${s.reason}`).join('; ')})` : ''}. Matched: ${j.match.matched} of ${j.match.needs} needs.` : `Import failed (${r?.status ?? 'offline'}): ${j?.message ?? ''}`);
+    setMsg(r?.ok ? `${file.name}: ${j.added} added, ${j.updated} updated, ${j.skipped.length} skipped${j.skipped.length ? ` (${j.skipped.slice(0, 5).map((s: Json) => `row ${s.row}: ${s.reason}`).join('; ')})` : ''}. Matched: ${j.match.matched} of ${j.match.needs} needs (${j.match.takenOnly ?? 0} more only with a taken supplier).` : `Import failed (${r?.status ?? 'offline'}): ${j?.message ?? ''}`);
     void load();
   };
   const rematch = async () => {
     setBusy(true); const r = await fetch('/api/admin/needs/rematch', { method: 'POST', credentials: 'same-origin' }).catch(() => null); setBusy(false);
     const j = r ? await r.json().catch(() => null) : null;
-    setMsg(r?.ok ? `Tenders read: ${j.tenders.upserted}, closed: ${j.tenders.closed}. Matched: ${j.match.matched} of ${j.match.needs} needs.` : `Rematch failed (${r?.status ?? 'offline'}).`); void load();
+    setMsg(r?.ok ? `Tenders read: ${j.tenders.upserted}, closed: ${j.tenders.closed}. Matched: ${j.match.matched} of ${j.match.needs} needs (${j.match.takenOnly ?? 0} more only with a taken supplier).` : `Rematch failed (${r?.status ?? 'offline'}).`); void load();
   };
   const s = d?.summary;
   return (
     <section className="space-y-4">
       <p className="text-sm text-ink-600">Buyer needs from the requirement list and open tenders, each with up to 3 suppliers from our own book (matched by trade, country rules and item words; no AI). Nothing is emailed from this page.</p>
       {s && <div className="flex flex-wrap gap-3 text-sm">
-        {[['Open needs', s.open_or_complete], ['Complete (all 5 fields)', s.complete], ['With a supplier', s.with_supplier], ['From the list', s.from_list], ['From tenders', s.from_tenders], ['Suppliers in book', s.suppliers]].map(([k, v]) =>
+        {[['Open needs', s.open_or_complete], ['Complete (all 5 fields)', s.complete], ['With a free supplier', s.with_supplier], ['Only a taken supplier', s.with_taken_supplier], ['From the list', s.from_list], ['From tenders', s.from_tenders], ['Suppliers in book', s.suppliers]].map(([k, v]) =>
           <div key={k} className="rounded-lg bg-ink-50 px-3 py-2"><div className="text-xs text-ink-500">{k}</div><div className="text-lg font-semibold">{v}</div></div>)}
       </div>}
       {s && <p className="text-xs text-ink-500">By country: {s.byCountry.map((c: Json) => `${c.country} ${c.n}`).join(', ') || 'none'}. By trade: {s.byTrade.slice(0, 10).map((t: Json) => `${t.trade} ${t.n}`).join('; ') || 'none'}.</p>}
@@ -57,7 +57,7 @@ export function Needs() {
           <td>{n.notice_url ? <a className="text-teal-700 underline" href={n.notice_url} target="_blank" rel="noreferrer noopener nofollow">{n.record}</a> : n.record}</td>
           <td>{n.country_code ?? '—'}</td><td>{n.item}</td><td>{n.spec ?? '—'}</td><td>{n.quantity ?? '—'}</td><td>{n.place ?? '—'}</td><td>{n.needed_by ?? '—'}</td>
           <td>{n.missing.length ? n.missing.join(', ') : 'complete'}</td><td>{n.owner_thread ?? n.source}</td>
-          <td>{n.suppliers.length ? n.suppliers.map((x: Json) => <div key={x.bookNo}>{x.company} ({x.country ?? '?'}, #{x.bookNo}): {x.reason}</div>) : <span className="text-ink-400">none yet</span>}</td>
+          <td>{n.suppliers.length ? n.suppliers.map((x: Json) => <div key={x.bookNo} className={x.takenBy ? 'text-ink-500' : ''}>{x.company} ({x.country ?? '?'}, #{x.bookNo}): {x.reason}{x.takenBy ? <strong> · taken by a team, don't email ({x.takenBy})</strong> : null}</div>) : <span className="text-ink-400">none yet</span>}</td>
         </tr>)}</tbody>
       </table></div>
       {d && !d.needs.length && <p className="text-sm text-ink-500">No needs match these filters. Upload the requirement list CSV to start.</p>}

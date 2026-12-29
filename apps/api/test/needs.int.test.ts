@@ -53,9 +53,11 @@ describe('Admin needs (28 Dec 2026)', () => {
     expect(list.needs.map((n: any) => n.record)).toEqual(['TST0001', 'TST0002']);
     const valve = list.needs[0];
     expect(valve).toMatchObject({ state: 'complete', country_code: 'IN', missing: [] });
-    expect(valve.suppliers.map((s: any) => s.company)).toEqual(['TEST Valves Pvt']); // never the PK maker, a bounced one or a held domain
+    // Never the PK maker or a bounced one. DIV 29 Dec: a held domain is shown after the free match, marked taken, and not counted.
+    expect(valve.suppliers.map((s: any) => [s.company, s.takenBy])).toEqual([['TEST Valves Pvt', null], ['TEST Held Valves', 'TEST hold']]);
+    expect((await request(http).get('/admin/needs?matched=yes').set(auth).expect(200)).body.needs.map((n: any) => n.record)).toEqual(['TST0001']);
     expect(list.needs[1]).toMatchObject({ state: 'open', missing: ['spec', 'quantity', 'date'], suppliers: [] });
-    expect(list.summary).toMatchObject({ open_or_complete: 2, complete: 1, with_supplier: 1, suppliers: 5 });
+    expect(list.summary).toMatchObject({ open_or_complete: 2, complete: 1, with_supplier: 1, with_taken_supplier: 1, suppliers: 5 });
     expect((await request(http).get('/admin/needs?missing=quantity').set(auth).expect(200)).body.needs.map((n: any) => n.record)).toEqual(['TST0002']);
     expect((await request(http).get('/admin/needs?state=closed').set(auth).expect(200)).body.needs.map((n: any) => n.record)).toEqual(['TST0003']);
     // a second import updates, never duplicates

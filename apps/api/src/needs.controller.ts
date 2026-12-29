@@ -34,12 +34,12 @@ export class NeedsAdminController {
     if (country && /^[A-Za-z]{2}$/.test(country)) { args.push(country.toUpperCase()); where.push(`n.country_code = $${args.length}`); }
     if (trade) { args.push(trade.slice(0, 200)); where.push(`n.trade = $${args.length}`); }
     if (missing && ['item', 'spec', 'quantity', 'place', 'date'].includes(missing)) { args.push(missing); where.push(`$${args.length} = ANY(n.missing)`); }
-    if (matched === 'yes') where.push(`EXISTS (SELECT 1 FROM site_need_matches m WHERE m.need_id=n.id)`);
-    if (matched === 'no') where.push(`NOT EXISTS (SELECT 1 FROM site_need_matches m WHERE m.need_id=n.id)`);
+    if (matched === 'yes') where.push(`EXISTS (SELECT 1 FROM site_need_matches m WHERE m.need_id=n.id AND m.taken_by IS NULL)`);
+    if (matched === 'no') where.push(`NOT EXISTS (SELECT 1 FROM site_need_matches m WHERE m.need_id=n.id AND m.taken_by IS NULL)`);
     args.push(Math.min(Math.max(Number(limit) || 100, 1), 500));
     const needs = (await this.db.query(`SELECT n.id, n.source, n.record, n.buyer_name, n.country_code, n.item, n.spec, n.quantity, n.place, n.needed_by, n.closes_at,
         n.trade, n.owner_thread, n.notice_url, n.state, n.missing, n.updated_at,
-        coalesce((SELECT json_agg(json_build_object('company', s.company, 'country', s.country_code, 'bookNo', s.book_no, 'status', s.status, 'score', m.score, 'reason', m.reason) ORDER BY m.score DESC)
+        coalesce((SELECT json_agg(json_build_object('company', s.company, 'country', s.country_code, 'bookNo', s.book_no, 'status', s.status, 'score', m.score, 'reason', m.reason, 'takenBy', m.taken_by) ORDER BY (m.taken_by IS NULL) DESC, m.score DESC)
           FROM site_need_matches m JOIN book_suppliers s ON s.id=m.supplier_id WHERE m.need_id=n.id), '[]') suppliers
       FROM site_needs n WHERE ${where.join(' AND ')}
       ORDER BY (n.state='complete') DESC, n.closes_at NULLS LAST, n.updated_at DESC LIMIT $${args.length}`, args)).rows;

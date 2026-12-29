@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS site_need_matches (
   supplier_id uuid NOT NULL REFERENCES book_suppliers(id) ON DELETE CASCADE,
   score       int NOT NULL,
   reason      text NOT NULL,
+  taken_by    text,                 -- supplier is on the outreach hold list (a team holds it): shown, never emailed, not counted as matched
   created_at  timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (need_id, supplier_id)
 );
