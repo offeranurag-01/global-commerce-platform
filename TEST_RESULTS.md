@@ -1,5 +1,9 @@
 # Test results
 
+## 29 Dec 2026 — AI phone calls reach the owner by email (no migration)
+- apps/api 167/167 on a local Postgres, 5 of them new (phone-call.int.test.ts); api type check clean. The core, web, worker and server suites were not run locally.
+- Tested with synthetic calls shaped after Bolna's documentation. Not yet tested with a real message from Bolna, and not yet verified live.
+
 ## 29 Dec 2026 — service reels for 1 to 7 January (migration 0120)
 - apps/worker: service-reels, post-priority, video and growth-marketing 23/23 on a local Postgres. The full suites were not run locally.
 - All 14 files are 1080x1920 H.264 with AAC sound, 16 to 22 seconds, about -15 LUFS. The 9 linked pages answer 200.

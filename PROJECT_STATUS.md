@@ -335,6 +335,9 @@ Phase 1 (foundation) is built and tested. Parts of phases 2, 3, 5 and 6 are in p
 - Storefront (BuySense brand): home, categories, search, product page with offers/price history/alerts/structured data, AI assistant (deterministic mode), 23 calculators + 15 catalogue tools incl. product comparison (38 of 40; T12 review summariser and T16 coupons await external sources), 14 policy drafts, sitemap (eligible pages only), robots
 - Docker Compose (Postgres+pgvector, Redis AOF, migrate, api, worker, web, Caddy auto-TLS for buysense.online)
 
+## AI phone line (29 Dec 2026)
+The assistant and the number run at Bolna, outside this repo (incoming calls only). `apps/api/src/phone-call.controller.ts` emails each finished call to the owner. Next: enter the webhook address in Bolna after the deploy and check it with one real call.
+
 ## Checkout
 PayPal checkout built and tested against a local stand-in; closed until the owner adds sandbox keys and confirms the direct-sale readiness items (OWNER_ACTIONS 4.2, 4.3a). BillDesk routing ready, adapter after approval.
 

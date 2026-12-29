@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — 29 Dec 2026 — AI phone calls reach the owner by email (no migration)
+- New address POST /api/webhooks/phone-call. Bolna, which runs our AI phone number, posts each finished call there; the owner's alert address gets the caller's number, time, summary, details noted and the conversation, with a copy to the business mailbox.
+- One email per call, at most 60 in 24 hours. Only calls of our own assistant count. Nothing is sent to the caller and nothing is counted as a request or a sale.
+- After the deploy, the address still has to be entered in Bolna (Extractions, Webhook URL).
+
 ## Unreleased — 29 Dec 2026 — Service reels for 1 to 7 January 2027 (S17.4)
 Migration 0120 queues 14 reels for Facebook and Instagram, 5 PM and 9 PM IST, each on a different service, for buyers, sellers and service firms in any country. Approved by the owner on 29 Dec. The captions make no price, delivery or match promise.
 
