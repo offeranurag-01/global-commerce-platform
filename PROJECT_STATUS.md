@@ -1,5 +1,9 @@
 # Project status
 
+## 29 Dec 2026 — WhatsApp messages in Admin (migration 0128, OFF)
+- Built on a branch, not live. Waits for: Meta's business verification, a WhatsApp app and number at Meta, and the owner's yes to the merge (OWNER_ACTIONS).
+- Left: the page that links the number kept in the phone app (Meta's Embedded Signup, needs the app first), approved message templates, a look at the Admin tab in a browser.
+
 ## 28 Dec 2026 — the purchasing assistant takes services too (no migration)
 - Built and tested, not live until merged. After the deploy: /assistant?q=daily+cleaning+services+for+our+office opens /business/assistant, the request form has the unit "service", and /assistant?q=car+service+near+me stays in the shop. The AI reading of a service is tested with rules and a stand-in only.
 

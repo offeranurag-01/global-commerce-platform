@@ -1,0 +1,94 @@
+/** WhatsApp through Meta's Cloud API (S17.6), against a local stand-in for Meta. All people and messages are synthetic. */
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import request from 'supertest';
+import pg from 'pg';
+import http from 'node:http';
+import { createHmac, randomBytes, randomUUID } from 'node:crypto';
+
+const SECRET = 'app-secret-test'; const TOKEN = 'token-test'; const NUM = '1000001'; const A = '919000000001'; const B = '919000000002';
+const sent: any[] = []; let mode: 'ok' | 'refuse' | 'hang' = 'ok';
+const meta = http.createServer((req, res) => { let b = ''; req.on('data', (c) => (b += c)); req.on('end', () => {
+  if (mode === 'hang') return void req.socket.destroy();
+  const send = (o: unknown, code = 200) => { res.statusCode = code; res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(o)); };
+  if (req.headers.authorization !== `Bearer ${TOKEN}` || req.url !== `/v26.0/${NUM}/messages`) return send({ error: { code: 190 } }, 401);
+  if (mode === 'refuse') return send({ error: { code: 131047, message: `secret ${TOKEN}` } }, 400);
+  sent.push(JSON.parse(b)); send({ messages: [{ id: `wamid.out${sent.length}` }] });
+}); });
+let db: pg.Pool; let app: any; let srv: any; const mails: any[] = [];
+const now = () => String(Math.floor(Date.now() / 1000));
+const hook = (value: any, o: { field?: string; secret?: string; num?: string } = {}) => {
+  const raw = JSON.stringify({ object: 'whatsapp_business_account', entry: [{ id: '1', changes: [{ field: o.field ?? 'messages', value: { metadata: { phone_number_id: o.num ?? NUM }, ...value } }] }] });
+  return request(srv).post('/webhooks/whatsapp').set('content-type', 'application/json').set('x-hub-signature-256', 'sha256=' + createHmac('sha256', o.secret ?? SECRET).update(raw).digest('hex')).send(raw);
+};
+const inbound = (from: string, body: string, id = randomUUID(), timestamp = now()) => ({ contacts: [{ wa_id: from, profile: { name: 'Synthetic Person' } }], messages: [{ from, id, timestamp, type: 'text', text: { body } }] });
+let ctl: any;
+const reply = (contact: string, text: string, extra: any = {}) => ctl.reply(contact, { text, requestId: randomUUID(), ...extra }, { user: { id: adminId }, ip: '127.0.0.1' });
+let adminId: string;
+
+beforeAll(async () => {
+  await new Promise<void>((r) => meta.listen(0, '127.0.0.1', () => r()));
+  Object.assign(process.env, { NODE_ENV: 'test', DATABASE_URL: process.env.TEST_DATABASE_URL, APP_ENCRYPTION_KEY: randomBytes(32).toString('base64'), RATE_LIMIT_PER_MINUTE: '10000',
+    META_GRAPH_BASE: `http://127.0.0.1:${(meta.address() as any).port}`, META_GRAPH_VERSION: 'v26.0', OWNER_REPORT_EMAIL: 'owner@example.test', SMTP_USER: 'box@example.test', SMTP_PASSWORD: 'x' });
+  delete process.env.WHATSAPP_API;
+  const { migrate, seed, setMailTransportForTests } = await import('@gacp/db');
+  setMailTransportForTests(() => ({ sendMail: async (m: any) => { mails.push(m); return { messageId: `<${mails.length}>` }; }, verify: async () => true }));
+  const { createApp } = await import('../dist/main.js'); const mod = await import('../dist/whatsapp.controller.js');
+  db = new pg.Pool({ connectionString: process.env.TEST_DATABASE_URL });
+  await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;'); await migrate(db); await seed(db);
+  adminId = (await db.query(`INSERT INTO users (email, password_hash) VALUES ('admin@example.test','x') RETURNING id`)).rows[0].id;
+  app = await createApp(); await app.init(); srv = app.getHttpServer(); ctl = app.get(mod.WhatsappAdminController);
+});
+afterAll(async () => { await app?.close(); await db?.end(); meta.close(); });
+
+describe('WhatsApp messages (Meta Cloud API)', () => {
+  it('is off by default, and its admin pages need a signed-in admin', async () => {
+    await hook(inbound(A, 'hello')).expect(503);
+    await request(srv).get('/admin/whatsapp/chats').expect(401);
+    await request(srv).post(`/admin/whatsapp/chats/${A}/reply`).send({ text: 'x' }).expect(401);
+    Object.assign(process.env, { WHATSAPP_API: 'on', WHATSAPP_PHONE_NUMBER_ID: NUM, WHATSAPP_ACCESS_TOKEN: TOKEN, WHATSAPP_APP_SECRET: SECRET, WHATSAPP_VERIFY_TOKEN: 'our-word' });
+  });
+  it('answers Meta\u2019s address check only with our word', async () => {
+    const q = (t: string) => request(srv).get('/webhooks/whatsapp').query({ 'hub.mode': 'subscribe', 'hub.verify_token': t, 'hub.challenge': '12345' });
+    expect((await q('our-word').expect(200)).text).toBe('12345'); await q('wrong').expect(403);
+  });
+  it('refuses unsigned messages and ignores other numbers', async () => {
+    await hook(inbound(A, 'hi'), { secret: 'wrong' }).expect(403);
+    expect((await hook(inbound(A, 'hi'), { num: '999' }).expect(200)).body.stored).toBe(0);
+  });
+  it('stores a message once, encrypted, and emails the owner without a live link', async () => {
+    const v = inbound(A, 'Need 500 bags, see https://bad.example', 'wamid.in1');
+    expect((await hook(v).expect(200)).body.stored).toBe(1); expect((await hook(v).expect(200)).body.stored).toBe(0);
+    const r = (await db.query(`SELECT body_enc FROM whatsapp_messages`)).rows; expect(r).toHaveLength(1); expect(r[0].body_enc).not.toContain('bags');
+    await expect.poll(() => mails.length).toBe(1);
+    expect(mails[0].subject).toBe('New WhatsApp message from number ending 0001'); expect(mails[0].text).not.toContain('https://bad.example');
+    expect((await ctl.chats()).chats[0]).toMatchObject({ contact: A, name: 'Synthetic Person', waiting: true, last: 'Need 500 bags, see https://bad.example' });
+  });
+  it('sends a reply once, and follows its status without stepping back', async () => {
+    const requestId = randomUUID();
+    await reply(A, 'Thank you. Which size do you need?', { requestId }); expect((await reply(A, 'again', { requestId })).duplicate).toBe(true);
+    expect(sent).toHaveLength(1); expect(sent[0]).toMatchObject({ to: A, type: 'text', text: { body: 'Thank you. Which size do you need?' } });
+    for (const status of ['read', 'delivered']) await hook({ statuses: [{ id: 'wamid.out1', status }] }).expect(200);
+    expect((await ctl.chat(A)).messages.at(-1)).toMatchObject({ status: 'read', origin: 'site' }); expect((await ctl.chats()).chats[0].waiting).toBe(false);
+  });
+  it('holds money and promises until the owner\u2019s yes is confirmed', async () => {
+    await expect(reply(A, 'We can offer USD 5 per bag')).rejects.toMatchObject({ status: 409 }); expect(sent).toHaveLength(1);
+    await reply(A, 'We can offer USD 5 per bag', { ownerApproved: true }); expect(sent).toHaveLength(2);
+  });
+  it('never writes first, after 24 hours, or after STOP', async () => {
+    await expect(reply(B, 'Hello')).rejects.toMatchObject({ status: 403 });
+    await hook(inbound(B, 'old question', randomUUID(), String(Math.floor(Date.now() / 1000) - 25 * 3600))).expect(200);
+    await expect(reply(B, 'Hello')).rejects.toMatchObject({ status: 403 });
+    await db.query(`INSERT INTO whatsapp_consents (phone, source, wording, wording_version) VALUES ($1,'rfq','w','v')`, [A]);
+    await hook(inbound(A, 'STOP.')).expect(200);
+    await expect(reply(A, 'Hello')).rejects.toMatchObject({ status: 403 }); expect(sent).toHaveLength(2);
+    expect((await db.query(`SELECT 1 FROM whatsapp_consents WHERE phone=$1 AND withdrawn_at IS NULL`, [A])).rowCount).toBe(0);
+  });
+  it('shows replies typed on the phone, and says so when a send fails or is unknown', async () => {
+    await hook({ message_echoes: [{ to: B, id: 'wamid.echo', timestamp: now(), type: 'text', text: { body: 'typed on phone' } }] }, { field: 'smb_message_echoes' }).expect(200);
+    expect((await ctl.chat(B)).messages.at(-1)).toMatchObject({ origin: 'phone_app', text: 'typed on phone' });
+    await hook(inbound(B, 'new question')).expect(200);
+    mode = 'refuse'; const e = await reply(B, 'one').catch((x: any) => x); expect(e.message).toContain('131047'); expect(e.message).not.toContain(TOKEN);
+    mode = 'hang'; await expect(reply(B, 'two')).rejects.toMatchObject({ status: 503 }); mode = 'ok';
+    expect((await ctl.chat(B)).messages.filter((m: any) => m.origin === 'site').map((m: any) => m.status)).toEqual(['failed', 'unknown']);
+  });
+});

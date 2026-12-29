@@ -26,3 +26,22 @@ export const WHATSAPP_SUPPLY_TEXT = 'Hi BuySense, I want to supply: ';
 /** Exact wording of the opt-in tick; stored with each consent. Change the version when the wording changes. */
 export const WHATSAPP_CONSENT_VERSION = '2026-12-23';
 export const WHATSAPP_CONSENT_TEXT = 'BuySense may contact me on WhatsApp at this number about my requests, matching buyers or suppliers, and quotes. I can stop this at any time by replying STOP on WhatsApp or emailing info@buysense.online.';
+
+/** The whole message is a request to stop (English or Hindi). "Please stop by our office" is not one. */
+export function isWhatsappStop(text: string | null | undefined): boolean {
+  const t = String(text ?? '').trim().toLowerCase().replace(/[.!,\s]+/g, ' ').trim();
+  return /^(please |pls )?(stop|unsubscribe|opt out|opt-out|stop messaging( me)?|stop (sending )?(me )?messages|do not (message|contact) me|don'?t (message|contact) me|remove me|remove my number|band karo|message mat karo|मैसेज बंद करो|बंद करो)( please)?$/.test(t);
+}
+
+/**
+ * Owner's standing rule: a price we offer, a payment, a contract or a promise goes to the owner before we reply. True when a
+ * reply names money or such a commitment, so it can be sent only once the owner's yes is confirmed. Asking for a price is fine.
+ */
+export function replyNeedsOwnerYes(text: string): boolean {
+  const cur = '(?:₹|\\$|€|£|rs\\.?|inr|usd|eur|gbp|aed|sar|dirhams?|dollars?|rupees?|euros?|pounds?)';
+  return new RegExp(`${cur}\\s*\\d|\\d[\\d,.]*\\s*(?:k|lakh|crore|million)?\\s*(?:/-|${cur}(?![a-z]))|\\d\\s*(?:%|percent)`, 'i').test(text)
+    || /\b(payments?|pay|paid|advance|deposit|invoice|contracts?|agreements?|guarantee[ds]?|refunds?|discounts?|upi|ifsc|bank (account|details)|we (promise|commit))\b/i.test(text);
+}
+
+/** WhatsApp lets a business answer freely for 24 hours after the person's last message. */
+export const WHATSAPP_WINDOW_MS = 24 * 60 * 60 * 1000;

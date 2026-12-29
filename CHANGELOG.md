@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — 29 Dec 2026 — WhatsApp messages in Admin, through Meta's own connection (S17.2, S17.6, migration 0128, OFF by default)
+- Messages sent to our connected WhatsApp number are stored (text encrypted, deleted after 12 months) and shown in Admin → WhatsApp; the owner and info@ get an email.
+- An admin can answer for 24 hours after the person's last message. It never writes first, never after STOP, and never by itself. A reply that names money, payment or a promise needs the owner's yes ticked.
+- Off until WHATSAPP_API=on and four values from the Meta app are set. Not tested against Meta itself yet.
+
 ## Unreleased — 28 Dec 2026 — The purchasing assistant takes services too (S12.7, R110)
 - A business that needs a service (cleaning, freight, maintenance, a website) can now ask for it: the assistant recognises it, no longer asks "how many", and /assistant and the shop search send it to the right place.
 - New unit "service" on the request form. A service request is never matched to shop products or product makers. No migration.

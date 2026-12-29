@@ -1,5 +1,9 @@
 # Test results
 
+## 29 Dec 2026 — WhatsApp messages in Admin (migration 0128, off by default)
+- Build clean; core 160/160, web 64/64; api: whatsapp 8/8, india-checkout 8/8, api 33/33 on a local Postgres. The other api tests and the worker tests were not run.
+- Meta was a local stand-in. Nothing was sent to or received from the real WhatsApp. The Admin tab was compiled, not opened in a browser.
+
 ## 28 Dec 2026 — the purchasing assistant takes services too
 - core 155/155, web 64/64, server 22/22, api 162/162, worker 364/364. Build clean. Local copy at 1280 and 390 px: "Daily cleaning services for our office in Mumbai, from 1 February" opens the assistant, nothing is reported missing, the request goes out as 1 service, IN, 1 Feb 2027; no page errors, no sideways scroll. The number stays required for goods.
 - 29 Dec, after merging main (final version): core 158/158, web 64/64, server 22/22, api 162/162, worker 366/366, build clean.

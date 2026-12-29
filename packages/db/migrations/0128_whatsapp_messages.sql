@@ -1,0 +1,22 @@
+-- 29 Dec 2026 (owner: read and answer WhatsApp messages through Meta's official connection). One row per message, in or out.
+-- The text is stored encrypted (body_enc). Rows are deleted after 12 months. Nothing is written here until WHATSAPP_API=on.
+CREATE TABLE IF NOT EXISTS whatsapp_messages (
+  id bigserial PRIMARY KEY,
+  wa_message_id text UNIQUE,
+  request_id text UNIQUE,
+  contact text NOT NULL CHECK (contact ~ '^[1-9][0-9]{7,14}$'),
+  contact_name text,
+  direction text NOT NULL CHECK (direction IN ('in','out')),
+  origin text NOT NULL CHECK (origin IN ('customer','site','phone_app')),
+  type text NOT NULL DEFAULT 'text',
+  body_enc text,
+  is_stop boolean NOT NULL DEFAULT false,
+  status text NOT NULL CHECK (status IN ('received','sending','sent','delivered','read','failed','unknown')),
+  error text,
+  sent_by uuid,
+  is_synthetic boolean NOT NULL DEFAULT false,
+  at timestamptz NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS whatsapp_messages_contact ON whatsapp_messages (contact, at DESC);
+CREATE INDEX IF NOT EXISTS whatsapp_messages_at ON whatsapp_messages (at);

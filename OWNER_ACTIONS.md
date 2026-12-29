@@ -88,6 +88,7 @@ Social posts publish automatically (your decision, 14 Dec; switch in **Admin →
 | A33 Facebook + Instagram | needs Meta | Facebook Page for BuySense; Meta app (developers.facebook.com) with Page token: `META_PAGE_ID`, `META_PAGE_ACCESS_TOKEN`; for Instagram a Business account linked to the Page: `META_IG_USER_ID`; plus `SOCIAL_PUBLISHING_ENABLED=true` |
 | A34 Pinterest | needs Pinterest | Pinterest business account + app with pins:write: `PINTEREST_ACCESS_TOKEN`, `PINTEREST_BOARD_ID`; plus `SOCIAL_PUBLISHING_ENABLED=true` |
 | A39 Meta ads | needs Meta Ads | Ad account in **INR** with a payment method (Business Manager); system-user token with ads_management + ads_read: `META_AD_ACCOUNT_ID`, `META_ADS_ACCESS_TOKEN`, `META_PAGE_ID`; plus `PAID_ADVERTISING_ENABLED=true`. Also set an account spending limit in Ads Manager as a second guard. Cap = budget `paid_ads_daily_inr` (Rs 100). |
+| WhatsApp messages (Admin → WhatsApp) | needs Meta | Meta business verification of BuySense; a WhatsApp app in the owner's Meta developer account; for the number that stays in the phone app also Meta's app review; payment method at Meta in INR. Then `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_API=on` |
 | Google Ads | not built | Google Ads API needs a developer token approval (takes weeks); Rs 100/day is best spent on one platform first. |
 | A31 video, A32 YouTube, A35 LinkedIn | not yet | later (YouTube OAuth, LinkedIn org app approval, video provider key) |
 
