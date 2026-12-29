@@ -9,16 +9,24 @@ export interface ConsultantTerms { version: string; title: string; sections: { h
 
 // Owner card 21 Dec 2026 11:42 UTC: "Agreed per deal, no %". No fixed share on the site; each consultant's share is agreed
 // with the founder in writing, deal by deal, like the supplier terms (version 2026-12-21).
+// Owner card 29 Dec 2026 "Yes, use all the new wording" (version 2026-12-29): 24-48 hour search update instead of quotes in
+// 72 hours, a registered client stays with the consultant for 12 months, the first dated registration counts, affiliates may
+// introduce business buyers. People who joined under 2026-12-21 get the 30 days' notice those terms promise.
 export const CONSULTANT_TERMS: ConsultantTerms = {
-  version: '2026-12-21',
+  version: '2026-12-29',
   title: 'BuySense sales and import consultant terms',
   sections: [
     { heading: 'What you do', body: [
       'Send your clients\' purchase or import needs (any product or service, any country) with your own BuySense RFQ link, or email them to info@buysense.online naming your consultant code.',
       'Introduce only clients who asked you to source for them. Never send spam on our behalf, and never present yourself as BuySense staff.'] },
     { heading: 'What we do', body: [
-      'We look for suppliers and aim to send quotes within 72 hours, compared by landed cost. Your client decides; we never buy or accept a quote for them.',
+      'We start looking at once and send what we have found within 24 to 48 hours. This is a search update, not a quote. Quotes follow as suppliers reply, compared by landed cost.',
+      'Your client decides; we never buy or accept a quote for them.',
       'Requests sent with your code are recorded as yours, and we tell you when a deal from your client moves forward.'] },
+    { heading: 'Your clients', body: [
+      'A client you register stays recorded as yours for 12 months. This sets no share: your share is still agreed in writing for each deal.',
+      'If two people name the same client, the first dated registration counts. Clients we already deal with are not included.',
+      'BuySense affiliates can also introduce business buyers under these same terms.'] },
     { heading: 'Your share', body: [
       'Your share is agreed with you in writing, deal by deal or client by client, before the deal closes. There is no fixed percentage.',
       'It comes out of the fee BuySense receives; the client never pays more because of you.',

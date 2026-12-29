@@ -1,5 +1,9 @@
 # Test results
 
+## 29 Dec 2026 — consultant terms version 2026-12-29
+- `pnpm build` clean; core 157/157, web 64/64, api consultant + affiliate files 22/22 on a local Postgres. The other API and worker tests run in CI.
+- Local pages: /partners/consultants shows version 2026-12-29 and no "72 hours"; /affiliates shows the business buyer box at 1280 and 390 px, no sideways scroll. The box in the signed-in affiliate panel was not opened in a browser.
+
 ## 28 Dec 2026 — one price list per store in each country
 - `pnpm build` clean; worker type check clean; `apps/worker/test/discovery.int.test.ts` 8/8 on a local Postgres, including the new case (foreign feed kept while it is the store's only price list, taken off sale once local prices are active). The full suites were not run locally.
 - Live read before the change, 28 Dec 6:22 PM IST: the scanner store has 30 USD, 26 EUR and 4 CAD offers in the US shop (items matched by title). The UK shop's EUR/USD store has no GBP offer, so it is unaffected.

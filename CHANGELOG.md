@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — 29 Dec 2026 — Consultant terms 2026-12-29 (D21g, no migration)
+- The consultant terms promise a search update within 24 to 48 hours instead of quotes within 72 hours. A registered client stays recorded for 12 months (no share is set by this), and the first dated registration counts.
+- Affiliates may introduce business buyers under the same terms. The affiliate page and the affiliate panel link to that programme.
+
 ## Unreleased — 28 Dec 2026 — One price list per store in each country (S8.3, no migration)
 - When a store sends both local and foreign price feeds for a country, only its local prices are listed there. In the US shop this removes the euro and Canadian copies of one scanner store's items. A store that has only foreign prices in a country stays listed.
 
