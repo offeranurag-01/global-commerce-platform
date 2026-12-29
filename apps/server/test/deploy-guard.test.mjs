@@ -1,6 +1,7 @@
 // Copy guard (25 Dec 2026): a copy built from another branch stays inert; anything unreadable starts the app as before.
 import { describe, it, expect, afterEach } from 'vitest';
 import { mkdtempSync, writeFileSync, existsSync, readFileSync, rmSync, renameSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -62,13 +63,22 @@ describe('build-info script', () => {
   });
 });
 
+// Below 32768: Linux hands the ports above that to outgoing connections, and a taken one made the server exit (CI, 29 Dec 2026).
+const freePort = async () => {
+  for (let i = 0; i < 50; i++) {
+    const port = 20000 + Math.floor(Math.random() * 12000);
+    if (await new Promise((ok) => { const s = createServer().once('error', () => ok(false)).listen(port, '0.0.0.0', () => s.close(() => ok(true))); })) return port;
+  }
+  throw new Error('no free port between 20000 and 31999');
+};
+
 describe('server.mjs with the guard', () => {
   let child; let saved = null;
   afterEach(() => { child?.kill('SIGTERM'); child = null; if (saved !== null) { writeFileSync(infoFile, saved); saved = null; } else rmSync(infoFile, { force: true }); });
   const start = async (info) => {
     saved = existsSync(infoFile) ? readFileSync(infoFile, 'utf8') : null;
     if (info === undefined) rmSync(infoFile, { force: true }); else writeFileSync(infoFile, info);
-    const port = 20000 + Math.floor(Math.random() * 20000);
+    const port = await freePort();
     let out = '';
     // A database address that refuses connections: a copy must never try it; a normal start fails at migrations and keeps retrying.
     child = spawn('node', [path.join(serverDir, 'server.mjs')], { env: { ...process.env, PORT: String(port), DATABASE_URL: 'postgres://nobody:x@127.0.0.1:1/none', SITE_URL: 'http://127.0.0.1:9', KEEPALIVE: 'false', SELF_TICK: 'false', API_INTERNAL_URL: 'http://127.0.0.1:9/api' }, stdio: ['ignore', 'pipe', 'pipe'] });
