@@ -107,7 +107,7 @@ export function composeOutreach(p: { name: string; host: string; kind: string; c
   // Owner 21 Dec 16:36 UTC: demand first. A seller matched to a real, confirmed buyer RFQ hears about that order, not "register with us".
   if (p.discovered_by === 'A37-rfq-match' && p.categories.length) {
     const item = p.categories[0]!;
-    const subject = `Buyer enquiry: quote needed for ${item}`;
+    const subject = /^buy/i.test(item) ? `Quote request: ${item}` : `${item.charAt(0).toUpperCase()}${item.slice(1)}: a business buyer asks for your quote`; // 29 Dec: no subject starts with "Buy" (spam score)
     if (step === 0) return { stop, subject,
       text: `Hello ${p.name} team,\n\n**A business buyer has asked us for quotes for ${item}**, and your company makes or sells it.\n\n**Can you quote?** Reply with your price, minimum order, delivery time and the countries you ship to.\n\n- **No fee to quote.** The buyer compares offers by landed cost.\n- We pass your quote to the buyer as soon as it arrives.\n\n${join}\n\nOr simply **reply to this email** with your quote.\n\n${early}${footer}` };
     return { stop, subject: `Re: ${subject}`,

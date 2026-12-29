@@ -3,7 +3,7 @@
  * payments, budgets or order decisions (those stay deterministic code).
  * - Key only from env LLM_API_KEY; never logged.
  * - Hard daily cap: budgets.ai_daily_usd (default USD 1.50), never above AI_HARD_CAP_USD (owner 22 Dec 2026: all spending at most
- *   USD 2 a day until the first order). Each call first reserves its worst-case cost (prompt, full output, every allowed web
+ *   USD 2 a day until the first order; USD 3 for AI from 29 Dec 2026). Each call first reserves its worst-case cost (prompt, full output, every allowed web
  *   search) under a database lock, so no call starts that could take the day past the cap, even with agents running at once.
  *   The reservation is replaced by the real cost when the call ends (0 if it failed before an answer).
  * - Inputs from feeds, merchants and the web are untrusted: callers wrap them in <data> tags and the system prompt says so.
@@ -49,9 +49,11 @@ export function setLlmClientForTests(f: ((env: Env) => Anthropic) | null) { clie
 
 /** USD kept free inside the cap for each buyer-driven supplier search that is waiting (22 Dec 2026, migration 0076). */
 export const PRIORITY_RESERVE_PER_SEARCH_USD = 0.45; // 22 Dec: the worst case of one reply search (4,000 tokens, 3 web searches), so the hard stop never blocks it
-/** Owner 22 Dec 2026 16:26 UTC: "all spending not more than 2 dollar every day ... until we get first order". The budget row can
- * only lower it. AI_HARD_CAP_USD in the environment can lower it further, never raise it. */
-export const AI_HARD_CAP_USD = 2;
+/** Owner 22 Dec 2026 16:26 UTC: "all spending not more than 2 dollar every day ... until we get first order". Raised to USD 3
+ * on 29 Dec 2026 (owner 12:08 PM IST: "your budget problem is also resolved", "now expand fast"; paid from the API credit; the
+ * extra dollar is for finding and matching private buyers and sellers). The budget row can only lower it. AI_HARD_CAP_USD in
+ * the environment can lower it further, never raise it. */
+export const AI_HARD_CAP_USD = 3;
 export const hardCap = (env: Env = process.env) => Math.min(AI_HARD_CAP_USD, Number(env.AI_HARD_CAP_USD ?? AI_HARD_CAP_USD) || AI_HARD_CAP_USD);
 /** Input tokens a web search can add (its results are read as input), for the worst-case reservation. */
 const SEARCH_INPUT_TOKENS = 20_000;

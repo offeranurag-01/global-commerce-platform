@@ -35,6 +35,15 @@ describe('mail sender', () => {
     expect((await db.query(`SELECT status, count(*)::int n FROM email_log GROUP BY 1 ORDER BY 1`)).rows).toEqual([{ status: 'failed', n: 1 }, { status: 'sent', n: 3 }, { status: 'skipped', n: 2 }]);
     await db.query(`DELETE FROM email_log`);
   });
+  it('29 Dec: outreach and hand emails whose subject starts with "Buy" are not sent (spam score)', async () => {
+    for (const subject of ['BuySense: suppliers for you', 'Re: Buyer enquiry', 'Fwd: Buying office', '  buy now'])
+      expect((await sendMail(db, SMTP, { kind: 'owner_message', to: 'a@example.test', subject, text: 't' })).status).toBe('blocked');
+    expect((await sendMail(db, SMTP, { kind: 'buyer_outreach', to: 'a@example.test', subject: 'Buyers for your valves', text: 't' })).status).toBe('blocked');
+    expect((await sendMail(db, SMTP, { kind: 'owner_message', to: 'a@example.test', subject: '534 aluminium plates: two questions (from BuySense)', text: 't' })).status).toBe('sent');
+    expect((await sendMail(db, SMTP, { kind: 'owner_report', to: 'a@example.test', subject: 'BuySense test', text: 't' })).status).toBe('sent'); // only the owner gets it
+    expect((await db.query(`SELECT count(*)::int n FROM email_log WHERE status='skipped' AND error LIKE 'subject starts with%'`)).rows[0].n).toBe(5);
+    await db.query(`DELETE FROM email_log`);
+  });
   it('checks SPF, DKIM and DMARC records', async () => {
     const r = { resolveTxt: async (n: string) => n === 'example.test' ? [['v=spf1 include:_spf.mail.hostinger.com ~all']] : n === '_dmarc.example.test' ? [['v=DMARC1; p=none']] : [],
       resolveCname: async (n: string) => n.startsWith('hostingermail-a.') ? ['hostingermail-a.dkim.mail.hostinger.com'] : [], resolveMx: async () => [{ exchange: 'mx1.hostinger.com', priority: 5 }] };
