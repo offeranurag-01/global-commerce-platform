@@ -1,5 +1,10 @@
 # Test results
 
+## 29 Dec 2026 — real use of the purchasing assistant is counted (migration 0122)
+- After merging main: core 158/158, web 64/64, server 22/22, api 162/162, worker 366/366, build clean. api run again after renumbering the migration: 162/162.
+- Local copy at 390 px: one visit and one written request gave assist_page_engaged 1 and assist_read 1 (KE); no page errors.
+- Not yet verified live.
+
 ## 28 Dec 2026 — the purchasing assistant takes services too
 - core 155/155, web 64/64, server 22/22, api 162/162, worker 364/364. Build clean. Local copy at 1280 and 390 px: "Daily cleaning services for our office in Mumbai, from 1 February" opens the assistant, nothing is reported missing, the request goes out as 1 service, IN, 1 Feb 2027; no page errors, no sideways scroll. The number stays required for goods.
 - Not yet verified live.

@@ -89,6 +89,8 @@ export async function auditEvidence(db: pg.Pool, days = 7, path = '/rfq/new') {
     { path: '/rfq/new', raw: await raw('/rfq/new'), engaged: await engaged('rfq_page_engaged') },
     { path: '/supplier', raw: await raw('/supplier'), engaged: await engaged('supplier_page_engaged') },
     { path: '/affiliates', raw: await raw('/affiliates'), engaged: await engaged('affiliate_page_engaged') },
+    // 29 Dec: the purchasing assistant; `read` = requests it wrote for a visitor (not yet sent).
+    { path: '/business/assistant', raw: await raw('/business/assistant'), engaged: await engaged('assist_page_engaged'), read: await engaged('assist_read') },
   ];
   return { days: d, pages, requests, optOuts, pageDetail, rfqForm, realViews,
     note: 'Page views: cookie-free server counts, known bots removed, our own visits included. realViews.engaged counts only views where a person scrolled, tapped or stayed 5 s (since 24 Dec). Opt-outs within 2 minutes of our email are most likely link scanners.' };

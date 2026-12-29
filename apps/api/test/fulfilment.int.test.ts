@@ -256,7 +256,11 @@ describe('shop funnel counts (23 Dec)', () => {
     await request(srv).post('/funnel/supplier_page_engaged').set('user-agent', 'HeadlessChrome/120').send({}).expect(204);
     await db.query(`INSERT INTO page_views_daily (day, path, source, country_code, views) VALUES (current_date, '/rfq/new', 'direct', '', 9)
       ON CONFLICT (day, path, source, country_code) DO UPDATE SET views = page_views_daily.views + 9`);
+    // 29 Dec: the purchasing assistant's real views and written requests.
+    await request(srv).post('/funnel/assist_page_engaged').send({}).expect(204);
+    await request(srv).post('/funnel/assist_read').send({ country: 'KE' }).expect(204);
     const ev = await admin('get', '/admin/evidence?days=1').expect(200);
+    expect(ev.body.realViews.find((r: { path: string }) => r.path === '/business/assistant')).toMatchObject({ engaged: 1, read: 1 });
     expect(ev.body.realViews.find((r: { path: string }) => r.path === '/rfq/new')).toMatchObject({ engaged: 1 });
     expect(ev.body.realViews.find((r: { path: string }) => r.path === '/rfq/new').raw).toBeGreaterThanOrEqual(9);
     expect(ev.body.realViews.find((r: { path: string }) => r.path === '/supplier')).toMatchObject({ engaged: 0 });
