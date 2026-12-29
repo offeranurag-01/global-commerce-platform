@@ -3,6 +3,11 @@
 ## 28 Dec 2026 — the purchasing assistant takes services too (no migration)
 - Built and tested, not live until merged. After the deploy: /assistant?q=daily+cleaning+services+for+our+office opens /business/assistant, the request form has the unit "service", and /assistant?q=car+service+near+me stays in the shop. The AI reading of a service is tested with rules and a stand-in only.
 
+## 29 Dec 2026 — consultant terms version 2026-12-29 (D21g, no migration)
+- Wording approved by the owner on a card, 29 Dec. Built, not live until merged. After the deploy: /partners/consultants shows version 2026-12-29 and no "72 hours".
+- Admin showed 0 consultants on 29 Dec, 11:18 AM IST, so nobody needs the 30 days' notice; anyone who joins before the deploy does. No lawyer has checked the wording.
+- The 12 months and "first registration" are applied by a person from the dated requests in Admin; no code enforces them.
+
 ## 28 Dec 2026 — one price list per store in each country (S8.3, no migration)
 - Built and tested, not live until merged. After the deploy, once each of the store's feeds has finished a full pass: the US shop search for "3d scanner" shows no item in EUR or CAD.
 - Open: the UK shop fell from 347 items (27 Dec) to 68 (28 Dec). An item not refreshed for 24 hours is hidden, and A06 reads 2 feeds a run. Cause not proven yet: needs the A06 log in Admin.

@@ -8,7 +8,11 @@ describe('consultant programme terms (owner card 21 Dec 2026: "Agreed per deal, 
     expect(all).toMatch(/agreed with you in writing, deal by deal/);
     expect(all).toMatch(/client never pays more/);
     expect(all).toMatch(/no exclusivity/);
-    expect(all).toContain('72 hours');
+    expect(all).not.toContain('72 hours'); // owner card 29 Dec 2026
+    expect(all).toContain('within 24 to 48 hours. This is a search update, not a quote.');
+    expect(all).toContain('stays recorded as yours for 12 months. This sets no share');
+    expect(all).toContain('the first dated registration counts');
+    expect(all).toContain('affiliates can also introduce business buyers');
     expect(all).toMatch(/Indian law/);
     expect(CONSULTANT_TERMS).not.toHaveProperty('share');
   });
