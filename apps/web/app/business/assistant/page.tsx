@@ -9,7 +9,7 @@ export default async function BusinessAssistant({ searchParams }: { searchParams
   const q = String((await searchParams).q ?? '').slice(0, 500);
   return (
     <>
-      <PageHero parent={{ href: '/business', label: 'BuySense Business' }} status="beta" title="Your free purchasing assistant" lead="Tell it what your business needs, as you would tell a colleague. It writes the request, shows what is missing, and you send it. Any product, no account, no charge." />
+      <PageHero parent={{ href: '/business', label: 'BuySense Business' }} status="beta" title="Your free purchasing assistant" lead="Tell it what your business needs, as you would tell a colleague. It writes the request, shows what is missing, and you send it. Any product or service, no account, no charge." />
       <div className="container-page grid gap-8 py-10 lg:grid-cols-[1fr_340px]">
         <PurchasingAssistant initial={q} />
         <aside className="space-y-4">

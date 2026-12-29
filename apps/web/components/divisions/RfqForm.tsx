@@ -44,6 +44,8 @@ export function RfqForm({ defaultProduct, defaultDetails, brief }: { defaultProd
   const [pre, setPre] = useState<{ product?: string; qty?: string; max?: string; cur?: string }>({});
   // Cookie-free counts (23 Dec): did a visitor start the form, and did posting work? Shows where people stop.
   const [started, setStarted] = useState(false);
+  // 28 Dec: a service has no count of its own, so the quantity is optional and counts as one.
+  const [unit, setUnit] = useState(brief?.unit && brief.unit !== 'pieces' ? brief.unit as string : ''); const service = unit === 'service';
   // Values kept from an earlier visit must be seen before they are sent: open the folded part when it holds any.
   const more = useRef<HTMLDetailsElement>(null);
   useEffect(() => { const d = more.current; if (d && ['details', 'maxUnitPrice', 'neededBy', 'company', 'whatsapp'].some((n) => d.querySelector<HTMLInputElement>(`[name="${n}"]`)?.value)) d.open = true; }, []);
@@ -70,7 +72,7 @@ export function RfqForm({ defaultProduct, defaultDetails, brief }: { defaultProd
       const f = new FormData(e.currentTarget); const s = (k: string) => String(f.get(k) ?? '').trim() || undefined;
       const q = new URLSearchParams(window.location.search); // source tags from the link the buyer clicked
       const res = await formFetch('/api/rfq', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
-        email: s('email'), company: s('company'), product: s('product'), details: [s('details'), ...(brief?.questions ?? []).map((x, i) => (s(`answer${i}`) ? `${x} ${s(`answer${i}`)}` : null))].filter(Boolean).join('\n').slice(0, 3000) || undefined, quantity: Number(f.get('quantity')), unit: s('unit'),
+        email: s('email'), company: s('company'), product: s('product'), details: [s('details'), ...(brief?.questions ?? []).map((x, i) => (s(`answer${i}`) ? `${x} ${s(`answer${i}`)}` : null))].filter(Boolean).join('\n').slice(0, 3000) || undefined, quantity: Number(f.get('quantity')) || (service ? 1 : 0), unit: s('unit'),
         maxUnitPrice: Number(f.get('maxUnitPrice')) > 0 ? Number(f.get('maxUnitPrice')) : undefined, currency: s('currency'), neededBy: s('neededBy'), country: s('country')?.toUpperCase(), website: s('website'), ref, supplier: q.get('to') ?? undefined,
         whatsapp: s('whatsapp'), whatsappConsent: f.get('whatsappConsent') === 'on',
         utmSource: q.get('utm_source') ?? undefined, utmCampaign: q.get('utm_campaign') ?? undefined }) })
@@ -86,11 +88,11 @@ export function RfqForm({ defaultProduct, defaultDetails, brief }: { defaultProd
       </div>
       <div className="grid gap-5 sm:grid-cols-2">
         <div>
-          <label className="label" htmlFor="rfq-qty">Quantity</label>
+          <label className="label" htmlFor="rfq-qty">Quantity{service && <span className="font-normal text-ink-500"> (optional)</span>}</label>
           <div className="flex">
-            <input id="rfq-qty" name="quantity" key={pre.qty ?? 'q'} defaultValue={pre.qty} type="number" inputMode="numeric" min={1} step={1} required className="input min-w-0 rounded-r-none" placeholder="100" />
+            <input id="rfq-qty" name="quantity" key={pre.qty ?? 'q'} defaultValue={pre.qty} type="number" inputMode="numeric" min={1} step={1} required={!service} className="input min-w-0 rounded-r-none" placeholder={service ? '1' : '100'} />
             <label htmlFor="rfq-unit" className="sr-only">Unit</label>
-            <select id="rfq-unit" name="unit" defaultValue={brief?.unit && brief.unit !== 'pieces' ? brief.unit : ''} className="input w-40 rounded-l-none border-l-0">{REQUEST_UNITS.map((u) => <option key={u} value={u === 'pieces' ? '' : u}>{u}</option>)}</select>
+            <select id="rfq-unit" name="unit" value={unit} onChange={(e) => setUnit(e.target.value)} className="input w-40 rounded-l-none border-l-0">{REQUEST_UNITS.map((u) => <option key={u} value={u === 'pieces' ? '' : u}>{u}</option>)}</select>
           </div>
         </div>
         <div><label className="label" htmlFor="rfq-country">Deliver to (any country)</label><select id="rfq-country" name="country" key={country} defaultValue={country} className="input"><option value="">Not decided</option>{DELIVERY_COUNTRIES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select></div>
@@ -111,7 +113,7 @@ export function RfqForm({ defaultProduct, defaultDetails, brief }: { defaultProd
             <div><label className="label" htmlFor="rfq-company">Company</label><input id="rfq-company" name="company" maxLength={200} autoComplete="organization" className="input" /></div>
           </div>
           <div>
-            <label className="label" htmlFor="rfq-max">Most you would pay per unit <span className="font-normal text-ink-500">(optional)</span></label>
+            <label className="label" htmlFor="rfq-max">{service ? 'Most you would pay' : 'Most you would pay per unit'} <span className="font-normal text-ink-500">(optional)</span></label>
             <div className="flex">
               <input id="rfq-max" name="maxUnitPrice" key={pre.max ?? 'm'} defaultValue={pre.max} type="number" inputMode="decimal" min={0.01} step="any" className="input rounded-r-none" placeholder="Leave empty if unsure" />
               <label htmlFor="rfq-cur" className="sr-only">Currency</label>
