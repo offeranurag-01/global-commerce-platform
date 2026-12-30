@@ -534,3 +534,5 @@ _Run: 13 Dec 2026, build session 1, Node 22, PostgreSQL 16 + pgvector, Redis 7. 
 ## 24 Dec 2026 — affiliate first steps (S18.1a)
 - apps/api: affiliate.int.test.ts 16/16. apps/web: 46/46, typecheck clean, next build succeeded.
 - Local browser run with test data: join, copy a caption, refused and accepted post link, own click not counted as a real visitor, another browser counted once, Admin check of the post; no page errors, no sideways scroll at 390 px.
+
+- 30 Dec 2026 (DIV, point 5 combined bounce stop): apps/worker interest-only.int.test.ts 7/7 pass; outreach, buyer-outreach, outreach-holds/safety/volume 65/65 pass; `pnpm -s build` OK.

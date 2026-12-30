@@ -10,6 +10,8 @@
 
 ## Unreleased — 29 Dec 2026 — Partner items stay on sale between slices (S8.3, S26.3, no migration)
 - A large partner feed is read whole on every run but imported in slices, so most of its items passed the 24-hour price limit and left the shop until their slice came round again. Every run now also updates price, stock and link of all items that feed already supplied. It creates nothing new and never touches our own prices.
+## Unreleased (30 Dec 2026, DIV)
+- A37 buyer and supplier first emails also stop while ALL emails of the last 7 days (every stream and source in outreach_log) bounced above `interest_only.bounceStop` (3%), owner's approach change 30 Dec, point 5. Result field `interestOnly.allBounceRate`. Test: interest-only.int.test.ts.
 
 ## Unreleased — 28 Dec 2026 — The purchasing assistant takes services too (S12.7, R110)
 - A business that needs a service (cleaning, freight, maintenance, a website) can now ask for it: the assistant recognises it, no longer asks "how many", and /assistant and the shop search send it to the right place.
