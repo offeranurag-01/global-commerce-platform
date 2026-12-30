@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased — 30 Dec 2026 — The assistant is offered before the quote form on phones (S12.7, no migration)
+- On a phone the link to the free purchasing assistant came after the whole form on /rfq/new. One line above the form now offers it.
+
 ## Unreleased (30 Dec 2026, DIV)
 - A37 buyer and supplier first emails also stop while ALL emails of the last 7 days (every stream and source in outreach_log) bounced above `interest_only.bounceStop` (3%), owner's approach change 30 Dec, point 5. Result field `interestOnly.allBounceRate`. Test: interest-only.int.test.ts.
 

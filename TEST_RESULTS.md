@@ -1,5 +1,9 @@
 # Test results
 
+## 30 Dec 2026 — the assistant is offered before the quote form on phones
+- Build clean, web 64/64. Local copy: at 390 px the link shows above the form (463 px from the top; the old button was at 1,548 px) and opens /business/assistant; at 1280 px it is hidden and the side button stays. No page errors, no sideways scroll.
+- Not yet verified live.
+
 ## 28 Dec 2026 — the purchasing assistant takes services too
 - core 155/155, web 64/64, server 22/22, api 162/162, worker 364/364. Build clean. Local copy at 1280 and 390 px: "Daily cleaning services for our office in Mumbai, from 1 February" opens the assistant, nothing is reported missing, the request goes out as 1 service, IN, 1 Feb 2027; no page errors, no sideways scroll. The number stays required for goods.
 - 29 Dec, after merging main (final version): core 158/158, web 64/64, server 22/22, api 162/162, worker 366/366, build clean.

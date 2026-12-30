@@ -1,5 +1,9 @@
 # Project status
 
+## 30 Dec 2026 — the assistant is offered before the quote form on phones (no migration)
+- Built and tested on claude/project-thread-nl6cgh, not live until merged. Fits with the two waiting branches that change /rfq/new.
+- Read in Admin, 30 Dec: the assistant had 18 page visits since launch, 0 real requests (the one request of 30 Dec is our own marked test), AI $0 today.
+
 ## 28 Dec 2026 — the purchasing assistant takes services too (no migration)
 - LIVE since 29 Dec, 12:55 PM IST (PR 205), page checks right, no request sent on the live site. Checked: /assistant?q=daily+cleaning+services+for+our+office opens /business/assistant, the request form has the unit "service", and /assistant?q=car+service+near+me stays in the shop. The AI reading of a service is tested with rules and a stand-in only.
 
