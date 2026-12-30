@@ -15,12 +15,19 @@ export function Whatsapp() {
   const pick = (c: string) => { setOpen(c); setLog([]); setText(''); setOk(false); setMsg(''); setRid(crypto.randomUUID()); void show(c); };
   const send = async () => {
     if (!open) return; setBusy(true);
-    const r = await fetch(`/api/admin/whatsapp/chats/${open}/reply`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, requestId: rid, ownerApproved: ok }) }).catch(() => null);
+    const r = await fetch(`/api/admin/whatsapp/chats/${encodeURIComponent(open)}/reply`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, requestId: rid, ownerApproved: ok }) }).catch(() => null);
     const x = await r?.json().catch(() => null); setBusy(false);
     if (r?.ok) { setText(''); setOk(false); setMsg('Sent.'); setRid(crypto.randomUUID()); }
     else { setMsg(x?.message ?? 'No connection. Check below whether it was sent before trying again.'); if (r && r.status !== 409) setRid(crypto.randomUUID()); }
     void show(open); void load();
   };
+  const finish = async () => {
+    setBusy(true); setMsg('');
+    const r = await fetch('/api/admin/whatsapp/chats/finish-linking', { method: 'POST', credentials: 'same-origin' }).catch(() => null);
+    const x = await r?.json().catch(() => null); setBusy(false);
+    setMsg(r?.ok ? `New messages will now arrive here. Older chats: ${x.oldChats === 'asked' ? 'asked for, they can take a few minutes' : x.oldChats}.` : x?.message ?? 'No connection. Please try again.');
+  };
+  const label = (c: string) => (/^\d/.test(c) ? `+${c}` : 'number hidden by WhatsApp');
   if (!d) return <section className="card"><h3 className="text-base">WhatsApp</h3><p className="mt-1 text-ink-600">{msg || 'Loading…'}</p></section>;
   const chat = d.chats.find((c: Json) => c.contact === open); const inTime = chat?.canReplyUntil && new Date(chat.canReplyUntil) > new Date();
   return (
@@ -30,11 +37,12 @@ export function Whatsapp() {
       {d.problem && <p className="mt-2">{d.problem}.</p>}
       {msg && <p role="status" className="mt-2">{msg}</p>}
       <button className="btn-ghost mt-2" onClick={() => { void load(); if (open) void show(open); }}>Refresh</button>
+      {!d.problem && <button className="btn-ghost ml-2 mt-2" disabled={busy} onClick={() => void finish()}>Finish linking (once, right after the number is linked)</button>}
       {!d.chats.length ? <p className="mt-3 text-ink-600">No messages yet.</p> : <div className="mt-3 grid gap-4 md:grid-cols-[18rem_1fr]">
         <ul className="space-y-1">{d.chats.map((c: Json) => <li key={c.contact}><button aria-pressed={open === c.contact} onClick={() => pick(c.contact)} className={`w-full rounded-lg border p-2 text-left ${open === c.contact ? 'border-ink-900' : 'border-ink-100'}`}>
-          <b>{c.name || `+${c.contact}`}</b>{c.waiting && <span className="ml-2 rounded-full bg-amber-100 px-2 text-xs text-amber-900">waiting</span>}<span className="block truncate text-ink-600">{c.last}</span><span className="block text-xs text-ink-600">{when(c.at)}</span></button></li>)}</ul>
+          <b>{c.name || label(c.contact)}</b>{c.waiting && <span className="ml-2 rounded-full bg-amber-100 px-2 text-xs text-amber-900">waiting</span>}<span className="block truncate text-ink-600">{c.last}</span><span className="block text-xs text-ink-600">{when(c.at)}</span></button></li>)}</ul>
         {open && <div>
-          <p className="font-semibold">{chat?.name ? `${chat.name}, ` : ''}+{open}</p>
+          <p className="font-semibold">{chat?.name ? `${chat.name}, ` : ''}{label(open)}</p>
           <ol className="mt-2 max-h-96 space-y-2 overflow-y-auto">{log.map((m) => <li key={m.id} className={`max-w-[85%] rounded-lg p-2 ${m.direction === 'in' ? 'bg-ink-50' : 'ml-auto border border-ink-100'}`}>
             <span className="whitespace-pre-wrap break-words">{m.text}</span><span className="block text-xs text-ink-600">{when(m.at)}{m.direction === 'out' ? ` · ${m.origin === 'phone_app' ? 'from the phone' : STATUS[m.status] ?? m.status}${m.error ? ` (${m.error})` : ''}` : ''}</span></li>)}</ol>
           {inTime ? <form className="mt-3 space-y-2" onSubmit={(e) => { e.preventDefault(); void send(); }}>

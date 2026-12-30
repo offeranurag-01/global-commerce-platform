@@ -1,10 +1,11 @@
 -- 29 Dec 2026 (owner: read and answer WhatsApp messages through Meta's official connection). One row per message, in or out.
+-- contact = phone number, or the id WhatsApp gives us for a person who hides the number behind a username.
 -- The text is stored encrypted (body_enc). Rows are deleted after 12 months. Nothing is written here until WHATSAPP_API=on.
 CREATE TABLE IF NOT EXISTS whatsapp_messages (
   id bigserial PRIMARY KEY,
   wa_message_id text UNIQUE,
   request_id text UNIQUE,
-  contact text NOT NULL CHECK (contact ~ '^[1-9][0-9]{7,14}$'),
+  contact text NOT NULL CHECK (contact ~ '^([1-9][0-9]{7,14}|[A-Z]{2}[.](ENT[.])?[A-Za-z0-9]{1,128})$'),
   contact_name text,
   direction text NOT NULL CHECK (direction IN ('in','out')),
   origin text NOT NULL CHECK (origin IN ('customer','site','phone_app')),

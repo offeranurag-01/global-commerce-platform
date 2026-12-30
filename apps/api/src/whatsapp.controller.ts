@@ -13,7 +13,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { Request, Response } from 'express';
 import type pg from 'pg';
 import { z } from 'zod';
-import { isWhatsappStop, replyNeedsOwnerYes, whatsappDigits, WHATSAPP_WINDOW_MS } from '@gacp/core';
+import { isWhatsappStop, replyNeedsOwnerYes, whatsappContact, whatsappDigits, WHATSAPP_WINDOW_MS } from '@gacp/core';
 import { sendMail, smtpConfig, withdrawWhatsappConsent } from '@gacp/db';
 import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
@@ -22,12 +22,12 @@ import { decrypt, encrypt } from './security.js';
 type Env = Record<string, string | undefined>;
 type Json = Record<string, unknown>;
 const obj = (v: unknown): Json => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Json) : {});
-const arr = (v: unknown): Json[] => (Array.isArray(v) ? v.slice(0, 1000).map(obj) : []);
+const arr = (v: unknown): Json[] => (Array.isArray(v) ? v.slice(0, 10_000).map(obj) : []);
 const str = (v: unknown, max: number): string => (typeof v === 'string' || typeof v === 'number' ? String(v).trim().slice(0, max) : '');
 const same = (a: string, b: string) => { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && timingSafeEqual(x, y); };
 
 export function whatsappApiConfig(env: Env) {
-  const c = { phoneNumberId: env.WHATSAPP_PHONE_NUMBER_ID?.trim() ?? '', token: env.WHATSAPP_ACCESS_TOKEN?.trim() ?? '', appSecret: env.WHATSAPP_APP_SECRET?.trim() ?? '', verifyToken: env.WHATSAPP_VERIFY_TOKEN?.trim() ?? '',
+  const c = { accountId: env.WHATSAPP_ACCOUNT_ID?.trim() ?? '', phoneNumberId: env.WHATSAPP_PHONE_NUMBER_ID?.trim() ?? '', token: env.WHATSAPP_ACCESS_TOKEN?.trim() ?? '', appSecret: env.WHATSAPP_APP_SECRET?.trim() ?? '', verifyToken: env.WHATSAPP_VERIFY_TOKEN?.trim() ?? '',
     base: `${env.META_GRAPH_BASE ?? 'https://graph.facebook.com'}/${env.META_GRAPH_VERSION ?? 'v26.0'}` };
   const missing = ([['WHATSAPP_PHONE_NUMBER_ID', c.phoneNumberId], ['WHATSAPP_ACCESS_TOKEN', c.token], ['WHATSAPP_APP_SECRET', c.appSecret], ['WHATSAPP_VERIFY_TOKEN', c.verifyToken]] as const).filter(([, v]) => !v).map(([k]) => k);
   const problem = env.WHATSAPP_API?.trim().toLowerCase() !== 'on' ? 'WhatsApp is not connected yet (WHATSAPP_API is off)' : missing.length ? `Not set: ${missing.join(', ')}` : null;
@@ -77,21 +77,22 @@ export class WhatsappWebhookController {
     for (const change of arr(obj(body).entry).flatMap((e) => arr(e.changes))) {
       const v = obj(change.value);
       if (str(obj(v.metadata).phone_number_id, 40) !== c.phoneNumberId) continue;
-      const names = new Map(arr(v.contacts).map((x) => [str(x.wa_id, 20), str(obj(x.profile).name, 120)]));
-      const save = async (m: Json, direction: 'in' | 'out') => {
-        const contact = whatsappDigits(str(direction === 'in' ? m.from : m.to, 20)); const id = str(m.id, 300);
-        // Someone who hides their number behind a username has no number to store; the owner sees that chat in the phone app.
+      const names = new Map(arr(v.contacts).flatMap((x) => { const n = str(obj(x.profile).name, 120) || str(obj(x.profile).username, 120); return [[str(x.wa_id, 20), n], [str(x.user_id, 140), n]] as [string, string][]; }));
+      const save = async (m: Json, direction: 'in' | 'out', old?: { thread: string }) => {
+        // Someone who uses a WhatsApp username may have no number here; Meta then gives an id of theirs that is valid for our business only.
+        const contact = whatsappContact(str(direction === 'in' ? m.from : m.to, 20)) ?? whatsappContact(str(direction === 'in' ? m.from_user_id : m.to_user_id, 140)) ?? (old ? whatsappContact(old.thread) : null);
+        const id = str(m.id, 300);
         if (!contact || !id) return;
         const text = messageText(m); const stop = direction === 'in' && isWhatsappStop(text); const ts = Number(m.timestamp);
         const at = Number.isFinite(ts) && ts > 0 ? new Date(Math.min(ts * 1000, Date.now())) : new Date();
         const r = await this.db.query(`INSERT INTO whatsapp_messages (wa_message_id, contact, contact_name, direction, origin, type, body_enc, is_stop, status, at)
           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT (wa_message_id) DO NOTHING`,
-        [id, contact, names.get(contact) || null, direction, direction === 'in' ? 'customer' : 'phone_app', str(m.type, 30) || 'unknown', encrypt(text), stop, direction === 'in' ? 'received' : 'sent', at]);
+        [id, contact, names.get(contact) || null, direction, direction === 'in' ? 'customer' : 'phone_app', str(m.type, 30) || 'unknown', encrypt(text), stop, direction === 'in' ? 'received' : { DELIVERED: 'delivered', READ: 'read', PLAYED: 'read', ERROR: 'failed' }[str(obj(m.history_context).status, 20).toUpperCase()] ?? 'sent', at]);
         // Before the duplicate check, so a delivery that failed halfway still withdraws the consent when Meta repeats it.
         if (stop) await withdrawWhatsappConsent(this.db, contact);
         if (!r.rowCount) return;
         stored++;
-        if (direction === 'in') fresh.push({ contact, name: names.get(contact) ?? '', text });
+        if (direction === 'in' && !old) fresh.push({ contact, name: names.get(contact) ?? '', text });
       };
       if (change.field === 'messages') {
         for (const m of arr(v.messages)) await save(m, 'in');
@@ -103,6 +104,15 @@ export class WhatsappWebhookController {
             [str(s.id, 300), status, err, { sent: 1, delivered: 2, read: 3, failed: 2 }[status]]);
         }
       } else if (change.field === 'smb_message_echoes') for (const m of arr(v.message_echoes)) await save(m, 'out');
+      else if (change.field === 'history') {
+        // Chats from before the linking, sent once by Meta if the owner agreed on the phone. Stored without an email per message.
+        const own = whatsappDigits(str(obj(v.metadata).display_phone_number, 30));
+        for (const t of arr(v.history).flatMap((h) => arr(h.threads))) {
+          const ctx = obj(t.context); const thread = str(ctx.wa_id, 20) || str(t.id, 140) || str(ctx.user_id, 140);
+          if (ctx.username) names.set(thread, str(ctx.username, 120));
+          for (const m of arr(t.messages)) { const from = whatsappDigits(str(m.from, 20)); await save(m, own && from === own ? 'out' : 'in', { thread }); }
+        }
+      }
     }
     if (stored) await this.db.query(`DELETE FROM whatsapp_messages WHERE at < now() - interval '12 months'`);
     if (fresh.length) void this.alert(fresh).catch((e) => console.error('[whatsapp] alert email failed', String((e as Error)?.name ?? 'error')));
@@ -120,15 +130,15 @@ export class WhatsappWebhookController {
         WHERE kind='owner_alert' AND status='sent' AND related_id LIKE 'wa:%' AND sent_at > now() - interval '24 hours'`, [key])).rows[0];
       if (n.recent || n.today >= ALERTS_PER_DAY) continue;
       await sendMail(this.db, process.env, { kind: 'owner_alert', to: owner, ...(box && box.toLowerCase() !== owner.toLowerCase() ? { cc: [box] } : {}), relatedId: key,
-        subject: `New WhatsApp message from number ending ${contact.slice(-4)}`,
-        text: [`From: ${noLinks(mine[0].name) || 'no name given'}, +${contact}`, '', ...mine.map((i) => noLinks(i.text)), '',
+        subject: /^\d/.test(contact) ? `New WhatsApp message from number ending ${contact.slice(-4)}` : 'New WhatsApp message from a person with a username',
+        text: [`From: ${noLinks(mine[0].name) || 'no name given'}, ${/^\d/.test(contact) ? `+${contact}` : 'number hidden by WhatsApp'}`, '', ...mine.map((i) => noLinks(i.text)), '',
           'We can answer freely for 24 hours after their last message: Admin, then WhatsApp.'].join('\n') });
     }
   }
 }
 
 const Reply = z.object({ text: z.string().trim().min(1).max(4096), requestId: z.string().regex(/^[\w-]{16,64}$/), ownerApproved: z.boolean().default(false) });
-const contactOf = (v: string) => { const d = whatsappDigits(v); if (!d) throw new BadRequestException('not a phone number'); return d; };
+const contactOf = (v: string) => { const d = whatsappContact(v); if (!d) throw new BadRequestException('not a phone number'); return d; };
 const read = (enc: string | null) => { try { return enc ? decrypt(enc) : ''; } catch { return '[cannot be read]'; } };
 
 @Controller('admin/whatsapp/chats')
@@ -144,6 +154,30 @@ export class WhatsappAdminController {
         (SELECT max(at) FROM whatsapp_messages i WHERE i.contact=m.contact AND i.direction='in') last_in
       FROM whatsapp_messages m ORDER BY contact, at DESC, id DESC) x ORDER BY at DESC LIMIT 200`)).rows;
     return { problem: whatsappApiConfig(process.env).problem, chats: rows.map((r) => ({ contact: r.contact, name: r.name, last: read(r.body_enc).slice(0, 160), at: r.at, waiting: r.direction === 'in' && !r.is_stop, canReplyUntil: r.last_in ? new Date(+r.last_in + WHATSAPP_WINDOW_MS) : null })) };
+  }
+
+  /**
+   * Once, right after the owner linked the number: makes Meta send its messages to us and asks for the older chats (Meta allows that only
+   * within 24 hours). Refuses unless Meta says the number still works in the WhatsApp Business app. It registers nothing.
+   */
+  @Post('finish-linking') @HttpCode(200)
+  async finishLinking(@Req() req: Request & { user: SessionUser }) {
+    const c = whatsappApiConfig(process.env); if (c.problem) throw new ServiceUnavailableException(c.problem);
+    if (!/^\d{5,30}$/.test(c.accountId)) throw new ServiceUnavailableException('Not set: WHATSAPP_ACCOUNT_ID');
+    const call = async (path: string, body?: Json) => {
+      const res = await fetch(`${c.base}/${path}`, { method: body ? 'POST' : 'GET', signal: AbortSignal.timeout(20_000), headers: { Authorization: `Bearer ${c.token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) }).catch(() => null);
+      const j = obj(await res?.json().catch(() => ({})));
+      return { ok: !!res?.ok, j, why: res ? `HTTP ${res.status}${j.error ? `, code ${str(obj(j.error).code, 12)}` : ''}` : 'no answer' };
+    };
+    const phone = encodeURIComponent(c.phoneNumberId);
+    const n = await call(`${phone}?fields=is_on_biz_app,platform_type`);
+    if (!n.ok) throw new ServiceUnavailableException(`WhatsApp could not read our number (${n.why}).`);
+    if (n.j.is_on_biz_app !== true || n.j.platform_type !== 'CLOUD_API') throw new ConflictException('Meta does not show this number as linked together with the WhatsApp Business app, so nothing was changed.');
+    const sub = await call(`${c.accountId}/subscribed_apps`, {});
+    if (!sub.ok) throw new ServiceUnavailableException(`Meta did not switch on message delivery (${sub.why}).`);
+    const old = await call(`${phone}/smb_app_data`, { messaging_product: 'whatsapp', sync_type: 'history' });
+    await audit(this.db, req.user.id, 'whatsapp_finish_linking', 'whatsapp_messages', c.phoneNumberId, { history: old.ok ? 'asked' : old.why }, req.ip);
+    return { ok: true, messages: 'on', oldChats: old.ok ? 'asked' : `not started (${old.why})` };
   }
 
   @Get(':contact')
@@ -170,7 +204,7 @@ export class WhatsappAdminController {
     let res: globalThis.Response;
     try {
       res = await fetch(`${c.base}/${encodeURIComponent(c.phoneNumberId)}/messages`, { method: 'POST', signal: AbortSignal.timeout(20_000), headers: { Authorization: `Bearer ${c.token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', to: contact, type: 'text', text: { preview_url: false, body: text } }) });
+        body: JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', ...(/^\d/.test(contact) ? { to: contact } : { recipient: contact }), type: 'text', text: { preview_url: false, body: text } }) });
     } catch {
       await this.db.query(`UPDATE whatsapp_messages SET status='unknown', error='no answer from WhatsApp' WHERE id=$1`, [row.id]);
       throw new ServiceUnavailableException('WhatsApp did not answer, so it is not known whether this was sent. Check the phone before sending it again.');

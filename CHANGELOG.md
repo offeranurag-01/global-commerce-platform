@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased — 29 Dec 2026 — WhatsApp messages in Admin, through Meta's own connection (S17.2, S17.6, migration 0128, OFF by default)
+  30 Dec addition: older chats sent once after linking, people with a WhatsApp username, and an Admin button to finish the linking (refuses unless the number is still in the phone app).
 - Messages sent to our connected WhatsApp number are stored (text encrypted, deleted after 12 months) and shown in Admin → WhatsApp; the owner and info@ get an email.
 - An admin can answer for 24 hours after the person's last message. It never writes first, never after STOP, and never by itself. A reply that names money, payment or a promise needs the owner's yes ticked.
 - Off until WHATSAPP_API=on and four values from the Meta app are set. Not tested against Meta itself yet.

@@ -6,10 +6,11 @@ import http from 'node:http';
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 
 const SECRET = 'app-secret-test'; const TOKEN = 'token-test'; const NUM = '1000001'; const A = '919000000001'; const B = '919000000002';
-const sent: any[] = []; let mode: 'ok' | 'refuse' | 'hang' = 'ok';
+const calls: string[] = []; let onApp = false; const sent: any[] = []; let mode: 'ok' | 'refuse' | 'hang' = 'ok';
 const meta = http.createServer((req, res) => { let b = ''; req.on('data', (c) => (b += c)); req.on('end', () => {
   if (mode === 'hang') return void req.socket.destroy();
   const send = (o: unknown, code = 200) => { res.statusCode = code; res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(o)); };
+  if (req.headers.authorization === `Bearer ${TOKEN}` && req.url !== `/v26.0/${NUM}/messages`) { calls.push(`${req.method} ${req.url} ${b}`); return send(req.method === 'GET' ? { is_on_biz_app: onApp, platform_type: 'CLOUD_API' } : { success: true }); }
   if (req.headers.authorization !== `Bearer ${TOKEN}` || req.url !== `/v26.0/${NUM}/messages`) return send({ error: { code: 190 } }, 401);
   if (mode === 'refuse') return send({ error: { code: 131047, message: `secret ${TOKEN}` } }, 400);
   sent.push(JSON.parse(b)); send({ messages: [{ id: `wamid.out${sent.length}` }] });
@@ -90,5 +91,33 @@ describe('WhatsApp messages (Meta Cloud API)', () => {
     mode = 'refuse'; const e = await reply(B, 'one').catch((x: any) => x); expect(e.message).toContain('131047'); expect(e.message).not.toContain(TOKEN);
     mode = 'hang'; await expect(reply(B, 'two')).rejects.toMatchObject({ status: 503 }); mode = 'ok';
     expect((await ctl.chat(B)).messages.filter((m: any) => m.origin === 'site').map((m: any) => m.status)).toEqual(['failed', 'unknown']);
+  });
+  it('answers a person who hides their number behind a username', async () => {
+    const U = 'IN.13491208655302741918';
+    await hook({ contacts: [{ user_id: U, profile: { name: 'Synthetic', username: 'synthetic' } }], messages: [{ from_user_id: U, id: 'wamid.u1', timestamp: now(), type: 'text', text: { body: 'hello' } }] }).expect(200);
+    await reply(U, 'Which item do you need?'); expect(sent.at(-1)).toMatchObject({ recipient: U }); expect(sent.at(-1).to).toBeUndefined();
+  });
+  it('stores older chats once, on the right side, without emails', async () => {
+    const n = mails.length; const C = '919000000003'; const OWN = '919000000009'; const ts = String(Math.floor(Date.now() / 1000) - 5 * 86400);
+    const v = { metadata: { phone_number_id: NUM, display_phone_number: OWN }, history: [{ metadata: { phase: 1 }, threads: [{ id: C, messages: [
+      { from: C, id: 'wamid.h1', timestamp: ts, type: 'text', text: { body: 'old question' }, history_context: { status: 'read' } },
+      { from: OWN, id: 'wamid.h2', timestamp: String(+ts + 60), type: 'text', text: { body: 'old answer' }, history_context: { status: 'delivered' } }] }] }] };
+    expect((await hook(v, { field: 'history' }).expect(200)).body.stored).toBe(2); expect((await hook(v, { field: 'history' }).expect(200)).body.stored).toBe(0);
+    expect((await ctl.chat(C)).messages.map((m: any) => [m.direction, m.text, m.status])).toEqual([['in', 'old question', 'received'], ['out', 'old answer', 'delivered']]);
+    const big = Array.from({ length: 1500 }, (_, i) => ({ from: C, id: `wamid.big${i}`, timestamp: ts, type: 'text', text: { body: 'x'.repeat(100) } }));
+    expect((await hook({ history: [{ threads: [{ id: C, messages: big }] }] }, { field: 'history' }).expect(200)).body.stored).toBe(1500);
+    await db.query(`DELETE FROM whatsapp_messages WHERE wa_message_id LIKE 'wamid.big%'`);
+    await request(srv).post('/webhooks/phone').set('content-type', 'application/json').send(JSON.stringify({ x: 'y'.repeat(200_000) })).expect(413);
+    expect((await hook({ history: [{ errors: [{ code: 2593109 }] }] }, { field: 'history' }).expect(200)).body.stored).toBe(0);
+    await new Promise((r) => setTimeout(r, 100)); expect(mails.filter((m) => m.subject.endsWith('0003'))).toHaveLength(0); expect(mails.length).toBeGreaterThanOrEqual(n);
+    await expect(reply(C, 'Hello')).rejects.toMatchObject({ status: 403 });
+  });
+  it('finishes the linking only for a number that is still in the phone app, and never registers it', async () => {
+    const go = () => ctl.finishLinking({ user: { id: adminId }, ip: '127.0.0.1' });
+    await request(srv).post('/admin/whatsapp/chats/finish-linking').expect(401);
+    await expect(go()).rejects.toMatchObject({ status: 503 }); process.env.WHATSAPP_ACCOUNT_ID = '2000002';
+    await expect(go()).rejects.toMatchObject({ status: 409 }); expect(calls.filter((x) => x.startsWith('POST'))).toHaveLength(0);
+    onApp = true; expect(await go()).toMatchObject({ messages: 'on', oldChats: 'asked' });
+    expect(calls.filter((x) => x.startsWith('POST')).map((x) => x.split(' ')[1])).toEqual(['/v26.0/2000002/subscribed_apps', `/v26.0/${NUM}/smb_app_data`]); expect(calls.join()).not.toContain('register');
   });
 });

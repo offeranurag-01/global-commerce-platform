@@ -11,6 +11,12 @@ export function whatsappDigits(value: string | null | undefined): string | null 
   return /^[1-9]\d{7,14}$/.test(d) ? d : null;
 }
 
+/** A phone number, or the id WhatsApp gives us for a person who uses a username (e.g. "IN.1349120865530274"); null for anything else. */
+export function whatsappContact(value: string | null | undefined): string | null {
+  const v = String(value ?? '').trim();
+  return /^[A-Z]{2}\.(ENT\.)?[A-Za-z0-9]{1,128}$/.test(v) ? v : whatsappDigits(v);
+}
+
 /** https://wa.me/<number>?text=..., or null when the number is missing or invalid. */
 export function whatsappLink(text?: string, number?: string): string | null {
   // An empty setting means "use the default". Next inlines an unset env var as '' (23 Dec: '' ?? default hid every button).
