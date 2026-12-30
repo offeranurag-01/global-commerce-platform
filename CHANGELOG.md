@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — 30 Dec 2026 — Social post wording covers every trade (S17.4, no migration)
+- Automatic posts named only food as examples. They now name one entry of the Admin market list plus a product and a service from other trades, different each day.
+- The developer post no longer says "In development; join the waitlist": the API, the MCP server and self-serve keys are open. Only agent checkout is still in development.
+- On Instagram, "Register here:" is followed by "Link in bio" and the page, instead of nothing.
+
 ## Unreleased — 29 Dec 2026 — AI phone calls reach the owner by email (no migration)
 - New address POST /api/webhooks/phone-call. Bolna, which runs our AI phone number, posts each finished call there; the owner's alert address gets the caller's number, time, summary, details noted and the conversation, with a copy to the business mailbox.
 - One email per call, at most 60 in 24 hours. Only calls of our own assistant count. Nothing is sent to the caller and nothing is counted as a request or a sale.

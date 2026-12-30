@@ -34,7 +34,12 @@ export function instagramLinkText(link: string | undefined, home: string): strin
 /** 29 Dec 2026 (traffic thread: 0 of 42 form openings came from FB or IG): Instagram points to the bio, where the owner keeps
  * the request and supplier links, and still shows the post's tagged page as text. */
 export function instagramCaption(text: string, link: string | undefined, home: string): string {
-  return `${link ? text.replace(link, '') : text}\nLink in bio 👆 (${instagramLinkText(link, home)})`;
+  const bio = `Link in bio 👆 (${instagramLinkText(link, home)})`;
+  if (!link || !text.includes(link)) return `${text}\n${bio}`;
+  // 30 Dec 2026 (gap check): "Manufacturers register here: <link>" went out as "register here: " with nothing after it.
+  const at = text.indexOf(link);
+  if (/:[ \t]*$/.test(text.slice(0, at))) return text.replace(link, () => bio);
+  return `${text.replace(link, '')}\n${bio}`;
 }
 /** 29 Dec 2026: a Facebook video (reel) has no link field, so its tagged link goes into the description, where it is clickable. */
 export function facebookVideoText(text: string, link: string | undefined): string {
@@ -157,6 +162,17 @@ async function christmasPicks(ctx: AgentContext, limit: number, maxPrice = 50, s
  * (traffic thread, 15 Dec: "posts should also link to new guide pages"). Pages come from our own sitemap and articles table;
  * the title and image come from the page's own <title> and og:image, falling back to the brand image.
  */
+/**
+ * 30 Dec 2026 (gap check, row 39; owner 28 Dec: whole world, all trades, products and services). The market list starts with food, so
+ * every post named only food ("rice, spices, fresh vegetables and fruit") and a buyer took us for a food company. One market-list
+ * entry is now followed by one product and one service from other trades, different each day. They are examples, never "buyers want".
+ */
+const EXAMPLE_PRODUCTS = ['pumps and motors', 'packaging material', 'office furniture', 'steel and aluminium', 'uniforms and workwear', 'laboratory equipment', 'solar panels and cables', 'spare parts', 'printing paper'];
+const EXAMPLE_SERVICES = ['product testing', 'freight forwarding', 'website design', 'machine repair', 'warehousing', 'printing', 'software development'];
+export function tradeExamples(first: string, now: Date): string {
+  const d = Math.floor(now.getTime() / 86400_000);
+  return [first, EXAMPLE_PRODUCTS[d % EXAMPLE_PRODUCTS.length], EXAMPLE_SERVICES[d % EXAMPLE_SERVICES.length]].join(', ');
+}
 /** Business pages A30 rotates through (owner's divisions plan, 17 Dec). Copy states only what the pages offer. */
 const B2B_PAGES = [
   // Owner 23 Dec: "we can find buyers or sellers within 24-48 hours". Buyers only for now; every request reaches the owner at once via A18.
@@ -171,7 +187,7 @@ const B2B_PAGES = [
   { path: '/business', everyHours: 46, campaign: 'a30-b2b-business', image: '/ads/buyer-1080.png', title: 'Post what you need. Compare quotes.',
     text: 'Need anything for your business? Machinery, raw materials, industrial parts, software, AI tools, services or consumer goods: post the requirement, quantity, deadline and max price, then compare supplier quotes side by side on total cost, delivery, warranty and payment terms.\nFree to use.' },
   { path: '/developers', everyHours: 94, campaign: 'a30-b2b-developers', image: '/og-image-1200x630.png', title: 'Product and quote data for apps and AI agents',
-    text: 'Building an app or AI agent that shops or buys? BuySense is building purchasing infrastructure for it: product search, price comparison and quotation analysis by API and MCP.\nIn development; join the waitlist.' },
+    text: 'Building an app or AI agent that shops or buys? Use the BuySense API and MCP server: product search, price comparison and quotation analysis.\nCreate your own key and start free. Agent checkout is still in development.' },
   { path: '/ai', everyHours: 94, campaign: 'a30-b2b-ai', image: '/og-image-1200x630.png', title: 'Your personal purchasing assistant',
     text: 'An AI assistant that finds, compares and plans purchases within your budget. You always decide and pay.\nFree tier live now.' },
   // Traffic thread 18 Dec 2026: new live pages join the rotation.
@@ -208,8 +224,9 @@ async function pagePost(ctx: AgentContext, auto: boolean, maxPerDay = 1): Promis
   // 24 Dec (agents as one team; traffic thread): the buyer posts name product groups the team is sourcing. 27 Dec: only the
   // Admin market list (demand_focus, set by the owner and coordinator), never what a buyer typed: buyer requests are private, and
   // on 25-27 Dec our own test request ("test - internal form check, ignore") reached Facebook and Instagram this way.
-  const examples = due ? (await demandFocus(ctx.db)).filter((t) => t.length <= 40 && /^[\p{L} &,'-]+$/u.test(t) && !NOT_A_PRODUCT.test(t) && !screenProduct(t).flagged)
-    .slice(0, 3).map((t) => t.toLowerCase()).join(', ') : '';
+  const market = due ? (await demandFocus(ctx.db)).filter((t) => t.length <= 40 && /^[\p{L} &,'-]+$/u.test(t) && !NOT_A_PRODUCT.test(t) && !screenProduct(t).flagged)
+    .map((t) => t.toLowerCase()) : [];
+  const examples = market.length ? tradeExamples(market[0]!, ctx.now) : '';
   if (due) {
     let n = 0;
     for (const platform of await draftPlatforms(ctx)) {

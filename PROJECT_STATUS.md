@@ -1,5 +1,8 @@
 # Project status
 
+## 30 Dec 2026 — social post wording covers every trade (S17.4, no migration)
+- Built and tested, not live until merged. After the deploy: the next /rfq/new or /business post names a product and a service besides the market-list entry.
+
 ## 29 Dec 2026 — clean product texts in search results (S14, S16, no migration)
 - Built and tested, not live until merged. After the deploy, once A12 has run: no /p/ page has a meta description with "&nbsp;" or "Overview:".
 - Search Console, 13-27 Dec: 0 clicks, 70 impressions, 58 pages indexed, 1,515 found but not read by Google yet.

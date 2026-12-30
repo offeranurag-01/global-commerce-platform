@@ -1,5 +1,9 @@
 # Test results
 
+## 30 Dec 2026 — social post wording covers every trade (no migration)
+- worker 377/377 on a local Postgres and Redis, worker type check and full build clean. The core, web, api and server suites were not run locally; no file of theirs changed.
+- Not yet verified live: the wording shows in the first automatic posts after the deploy.
+
 ## 29 Dec 2026 — AI phone calls reach the owner by email (no migration)
 - apps/api 167/167 on a local Postgres; after that one more case and a small change (web addresses in the call text never become links): phone-call.int.test.ts 6/6; api type check clean. The core, web, worker and server suites were not run locally.
 - Tested with synthetic calls shaped after Bolna's documentation. Not yet tested with a real message from Bolna, and not yet verified live.

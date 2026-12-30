@@ -301,7 +301,7 @@ describe('A30 page posts', () => {
       await db.query(`UPDATE social_posts SET created_at = now() - interval '1 day'`);
       await run('A30');
       const rfq2 = (await db.query(`SELECT content FROM social_posts WHERE content->>'page'='/rfq/new' AND platform='facebook'`)).rows[0].content;
-      expect(rfq2.text).toContain('For example: basmati rice, spices, fresh vegetables, or anything else your business buys.');
+      expect(rfq2.text).toMatch(/For example: basmati rice, [^,\n]+, [^,\n]+, or anything else your business buys\./); expect(rfq2.text).not.toMatch(/spices|vegetables/);
       // 27 Dec: a buyer's own request text never reaches a public post, only the Admin market list.
       await db.query(`INSERT INTO shopping_requests (email, request_text, terms, max_price, currency_code, confirm_token, stop_token, kind, confirmed_at) VALUES
         ('buyer@example.test', 'Private widget order for Acme', 'widget', 2, 'USD', 'ct-post', 'st-post', 'business', now())`);
@@ -309,7 +309,7 @@ describe('A30 page posts', () => {
       await db.query(`UPDATE social_posts SET created_at = now() - interval '1 day'`);
       await run('A30');
       const rfq3 = (await db.query(`SELECT content FROM social_posts WHERE content->>'page'='/rfq/new' AND platform='facebook'`)).rows[0].content;
-      expect(rfq3.text).not.toMatch(/widget|acme/i); expect(rfq3.text).toContain('For example: basmati rice, spices, fresh vegetables,'); // the market list only
+      expect(rfq3.text).not.toMatch(/widget|acme/i); expect(rfq3.text).toContain('For example: basmati rice, '); // the market list only
       await db.query(`DELETE FROM shopping_requests WHERE email='buyer@example.test'`);
       // 30 Dec: a market-list entry that reads like a test or note is never an example (the 27 Dec post).
       for (const t of ['test - internal form check, ignore', 'Dummy item', 'TODO']) expect(NOT_A_PRODUCT.test(t)).toBe(true);
