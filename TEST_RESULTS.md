@@ -2,6 +2,24 @@
 
 ## 29 Dec 2026 — affiliate recruiting posts (migration 0127, D21)
 - `affiliate-recruit-posts.int.test.ts` 2/2, `service-reels` and `post-priority` still pass (8/8 in 3 files); `pnpm build` clean. Meta is a stand-in in these tests: no real Facebook or Instagram post is claimed.
+## 29 Dec 2026 — AI phone calls reach the owner by email (no migration)
+- apps/api 167/167 on a local Postgres; after that one more case and a small change (web addresses in the call text never become links): phone-call.int.test.ts 6/6; api type check clean. The core, web, worker and server suites were not run locally.
+- Tested with synthetic calls shaped after Bolna's documentation. Not yet tested with a real message from Bolna, and not yet verified live.
+## 29 Dec 2026 — clean product texts in search results (no migration)
+- After merging main (PRs 202, 205): core 161/161, web 67/67, api 162/162, worker 367/367, server 22/22. Typecheck and full build clean. One new worker test failed at first on its own clock setup and was corrected.
+- Checked against the 140 live product descriptions: 120 stored texts were raw, 0 after the change; texts shared by several products fell from 29 products to 2.
+- The shorter request form was tried again after the merge at 360, 390 and 1280 px; a service request without a number is sent as 1 service. Not yet verified live.
+
+## 29 Dec 2026 — shorter quote request form, honest visitor counts (no migration)
+- core 157/157, web 67/67, api 162/162, worker 366/366, server 22/22. Typecheck and full build clean.
+- New tests: country from the time zone (7 countries, and none for UTC); a browser signed in to Admin is not counted by the form steps or the page counter; form steps by country in the Admin evidence.
+- Local browser at 360, 390 and 1280 px: no sideways scroll, no "Ask AI" over the form, one main button, the same payload sent, a restored draft opens "More details" and is not counted as a new start, a Lagos device counted as NG.
+- Not yet verified live.
+
+## 29 Dec 2026 — partner items stay on sale between slices (no migration)
+- core 157/157, web 64/64, api 162/162, worker 366/366, server 22/22. Typecheck and full build clean (exit codes checked).
+- New test: a feed of 6 rows read 2 at a time; the items outside the slice get the new price, stock and date, a disabled item stays disabled, and no item is created.
+- Local timing with 18,393 offers: 0.6 s, longest pause of the shared process 2 ms.
 
 ## 28 Dec 2026 — the purchasing assistant takes services too
 - core 155/155, web 64/64, server 22/22, api 162/162, worker 364/364. Build clean. Local copy at 1280 and 390 px: "Daily cleaning services for our office in Mumbai, from 1 February" opens the assistant, nothing is reported missing, the request goes out as 1 service, IN, 1 Feb 2027; no page errors, no sideways scroll. The number stays required for goods.
@@ -17,7 +35,6 @@
 - apps/worker: service-reels, post-priority, video and growth-marketing 23/23 on a local Postgres. The full suites were not run locally.
 - All 14 files are 1080x1920 H.264 with AAC sound, 16 to 22 seconds, about -15 LUFS. The 9 linked pages answer 200.
 - Not yet verified live.
-
 
 ## 28 Dec 2026 — one price list per store in each country
 - `pnpm build` clean; worker type check clean; `apps/worker/test/discovery.int.test.ts` 8/8 on a local Postgres, including the new case (foreign feed kept while it is the store's only price list, taken off sale once local prices are active). The full suites were not run locally.
@@ -340,7 +357,6 @@ Clean build (`rm -rf */dist && pnpm -s build`) pass.
 | `@gacp/api` integration | **92 / 92 pass** | PUT /supplier/alerts on/off |
 | `@gacp/web` | **20 / 20 pass**; root build pass | |
 
-
 ## 17 Dec 2026 — 0.9.9 pricing plan step 1
 | Suite | Result | Covers |
 |---|---|---|
@@ -348,7 +364,6 @@ Clean build (`rm -rf */dist && pnpm -s build`) pass.
 | `@gacp/api` divisions | **8 / 8 pass** | GET /pricing statuses before and after pricing_live |
 | `@gacp/worker` procurement | **4 / 4 pass** | A61 pricing review once per 30 days, real numbers, no price change |
 | `@gacp/web` | **20 / 20 pass**; root build pass | /pricing renders per request |
-
 
 ## 17 Dec 2026 — 0.9.8 US supplier items in the shop (owner item 10)
 | Suite | Result | Covers |
@@ -474,7 +489,6 @@ _Run: 13 Dec 2026, build session 1, Node 22, PostgreSQL 16 + pgvector, Redis 7. 
 - apps/worker 100 passed, 10 skipped; new security.int.test.ts 3/3 (A55 hourly, burst clicks marked bot, shopper untouched, one owner action, lockout critical). orchestrator.int.test.ts needs Redis (not available here; unchanged code).
 - `pnpm audit --prod`: no known vulnerabilities. Git history scanned for API keys, DB URLs, tokens and private keys: none found.
 
-
 ## 17 Dec 2026 — 0.9.0 divisions Phase 1
 - packages/core/test/divisions.test.ts: 8 passed (division config, 15 capabilities mapped, gated features never live, quote maths, deadline, currency, budget planner).
 - apps/api/test/divisions.int.test.ts against Postgres 16 + pgvector: 5 passed (early access, alternatives, budget plan, quote analysis refusal without AI, RFQ double opt-in + A41 inbox + admin guard).
@@ -525,3 +539,5 @@ _Run: 13 Dec 2026, build session 1, Node 22, PostgreSQL 16 + pgvector, Redis 7. 
 ## 24 Dec 2026 — affiliate first steps (S18.1a)
 - apps/api: affiliate.int.test.ts 16/16. apps/web: 46/46, typecheck clean, next build succeeded.
 - Local browser run with test data: join, copy a caption, refused and accepted post link, own click not counted as a real visitor, another browser counted once, Admin check of the post; no page errors, no sideways scroll at 390 px.
+
+- 30 Dec 2026 (DIV, point 5 combined bounce stop): apps/worker interest-only.int.test.ts 7/7 pass; outreach, buyer-outreach, outreach-holds/safety/volume 65/65 pass; `pnpm -s build` OK.
