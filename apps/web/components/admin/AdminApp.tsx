@@ -3,6 +3,7 @@ import { Fragment, useCallback, useEffect, useState } from 'react';
 import { Procurement } from './Procurement';
 import { Affiliates } from './Affiliates';
 import { Directory } from './Directory';
+import { Needs } from './Needs';
 import { markOurTeam } from '@/lib/funnel';
 
 /* Admin control centre (S21). Every figure is read from the API, which reads the DB.
@@ -615,7 +616,7 @@ function Marketing() {
   </div>);
 }
 
-const TABS = ['Overview', 'Directory', 'Orders', 'Procurement', 'Affiliates', 'Growth', 'Marketing', 'Agents', 'Programmes', 'Feeds', 'Support', 'Owner actions', 'Failed tasks', 'Reports', 'Settings'] as const;
+const TABS = ['Overview', 'Needs', 'Directory', 'Orders', 'Procurement', 'Affiliates', 'Growth', 'Marketing', 'Agents', 'Programmes', 'Feeds', 'Support', 'Owner actions', 'Failed tasks', 'Reports', 'Settings'] as const;
 
 export function AdminApp() {
   const [authed, setAuthed] = useState<boolean | null>(null); const [tab, setTab] = useState<(typeof TABS)[number]>('Overview'); const [ov, setOv] = useState<Json>(null);
@@ -638,6 +639,7 @@ export function AdminApp() {
       <nav className="mt-6 flex flex-wrap gap-2" aria-label="Sections">{TABS.map((t) => <button key={t} onClick={() => setTab(t)} className={`rounded-full px-3 py-1 text-sm ${tab === t ? 'bg-ink-900 text-white' : 'bg-ink-50'}`}>{t}{t === 'Owner actions' && ov ? ` (${ov.ownerActions.outstanding})` : t === 'Affiliates' && ov?.affiliates ? ` (${ov.affiliates.joined})` : ''}</button>)}</nav>
       <div className="mt-6">
         {tab === 'Overview' && ov && <Overview d={ov} />}
+        {tab === 'Needs' && <Needs />}
         {tab === 'Directory' && <Directory />}
         {tab === 'Orders' && <Orders />}
         {tab === 'Procurement' && <Procurement />}
