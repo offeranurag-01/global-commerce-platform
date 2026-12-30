@@ -8,6 +8,24 @@ export const ai4hLink = (path: string, item: string) =>
   `${AI4H}${path}?utm_source=buysense&utm_medium=referral&utm_campaign=developers-ai-tools&utm_content=${item}`;
 
 export type Ai4hTool = { slug: string; name: string; text: string; top?: boolean };
+
+/** Owner 30 Dec (point D): after a tool, the BuySense step that fits it. Every target is a working BuySense page. */
+export type NextStep = { label: string; href: string };
+const ours = (path: string, item: string) => `${path}?utm_source=ai-tools&utm_campaign=${item}`;
+export const NEXT_STEP: Record<string, NextStep> = {
+  'quotation-generation': { label: 'Find buyers for your products', href: ours('/supplier', 'quotation-builder') },
+  'spreadsheet-data-cleanup': { label: 'Post your purchase requirements', href: ours('/rfq/new', 'spreadsheet-cleaner') },
+  'invoice-pdf-to-spreadsheet': { label: 'Compare supplier prices', href: ours('/rfq/analyse', 'invoice-extractor') },
+  'document-translation-workflow': { label: 'Find international suppliers', href: ours('/business/assistant', 'document-translator') },
+  'product-image-background-workflow': { label: 'List your products on BuySense', href: ours('/supplier', 'background-remover') },
+  'procurement-tenders-and-suppliers': { label: 'Request supplier quotations', href: ours('/rfq/new', 'procurement-automation') },
+};
+/** Point B: the three main BuySense actions under the introduction. */
+export const MAIN_ACTIONS: NextStep[] = [
+  { label: 'Find Suppliers', href: ours('/business/assistant', 'find-suppliers') },
+  { label: 'Get Quotations', href: ours('/rfq/new', 'get-quotations') },
+  { label: 'Become a Supplier', href: ours('/supplier', 'become-supplier') },
+];
 const a = (slug: string) => `/automations/${slug}`;
 
 /** "Try it with your own text": the five tools on its free tools page. */

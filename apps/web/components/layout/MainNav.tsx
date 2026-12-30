@@ -9,6 +9,7 @@ export const NAV: { href: string; label: string; icon: IconName; match: string[]
   { href: '/business', label: 'Business', icon: 'building', match: ['/business'] },
   { href: '/assistant', label: 'AI assistant', icon: 'sparkle', match: ['/assistant', '/ai'] },
   { href: '/rfq', label: 'Get quotes', icon: 'quote', match: ['/rfq'] },
+  { href: '/ai-tools', label: 'Free AI tools', icon: 'cpu', match: ['/ai-tools'] },
   { href: '/developers', label: 'Developers', icon: 'code', match: ['/developers'] },
 ];
 
