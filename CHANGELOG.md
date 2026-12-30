@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased (30 Dec 2026, DIV)
+- A37 buyer and supplier first emails also stop while ALL emails of the last 7 days (every stream and source in outreach_log) bounced above `interest_only.bounceStop` (3%), owner's approach change 30 Dec, point 5. Result field `interestOnly.allBounceRate`. Test: interest-only.int.test.ts.
+
 ## Unreleased — 28 Dec 2026 — The purchasing assistant takes services too (S12.7, R110)
 - A business that needs a service (cleaning, freight, maintenance, a website) can now ask for it: the assistant recognises it, no longer asks "how many", and /assistant and the shop search send it to the right place.
 - New unit "service" on the request form. A service request is never matched to shop products or product makers. No migration.

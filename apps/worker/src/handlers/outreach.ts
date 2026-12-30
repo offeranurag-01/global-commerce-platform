@@ -20,7 +20,7 @@ import type { AgentContext } from '../context.js';
 import { reconcileOutreachDrafts, takeSendLease, renewSendLease, releaseSendLease } from './outreach-safety.js';
 import { crawlCompany } from './company-crawler.js';
 import { demandFor, isRequest, openDemand, type Demand } from './supplier-demand.js';
-import { interestOnly, interestBounceStopped, supplierInterestHealth, totalDailyRoom, SUPPLIER_REQUEST_CAMPAIGN } from './interest-only.js';
+import { interestOnly, interestBounceStopped, supplierInterestHealth, totalDailyRoom, allOutreachHealth, SUPPLIER_REQUEST_CAMPAIGN } from './interest-only.js';
 
 /** Owner 24 Dec 2026: a real, named sender. Name and phone are those already public on /legal/contact. No job title. */
 export const SENDER_NAME = 'Anurag Srivastava';
@@ -223,13 +223,15 @@ export async function supplierOutreach(ctx: AgentContext, opts: { lookUp?: boole
   // Owner 25 Dec 6:09 PM IST: suppliers only for a real buyer request, with their own daily limit and bounce stop (interest-only.ts).
   const io = await interestOnly(ctx.db);
   const interestStop = io.on ? interestBounceStopped(await supplierInterestHealth(ctx.db), io) : null;
-  if (io.on) cap = interestStop?.stop ? 0 : Math.min(cap, io.supplierDaily);
+  // Owner 30 Dec (point 5): also stop while all emails of the last 7 days bounced above the stop level.
+  const allStop = io.on ? interestBounceStopped(await allOutreachHealth(ctx.db), io) : null;
+  if (io.on) cap = interestStop?.stop || allStop?.stop ? 0 : Math.min(cap, io.supplierDaily);
   // 25 Dec: settle emails an interrupted run sent but never marked, before counting today's emails or picking follow-ups.
   const reconciled = await reconcileOutreachDrafts(ctx, 'supplier');
   const sentToday = Number((await ctx.db.query(`SELECT count(*) n FROM outreach_log WHERE direction='out' AND status='sent' AND buyer_prospect_id IS NULL AND sent_at >= date_trunc('day', now())`)).rows[0].n);
   // Owner 25 Dec: 100-150 emails a day in all, hand-written and automatic together.
   if (io.on) cap = Math.min(cap, sentToday + await totalDailyRoom(ctx.db, io.totalDaily));
-  const interest = io.on ? { cap: io.supplierDaily, bounceRate: interestStop?.rate ?? null, stopped: Boolean(interestStop?.stop) } : null;
+  const interest = io.on ? { cap: io.supplierDaily, bounceRate: interestStop?.rate ?? null, allBounceRate: allStop?.rate ?? null, stopped: Boolean(interestStop?.stop || allStop?.stop) } : null;
   const runsLeft = sendRunsLeft(ctx.now); // every A37 run 06:00-22:59 UTC: Asia, Europe and US business hours
   const quota = Math.max(0, Math.min(cap - sentToday, Math.ceil((cap - sentToday) / runsLeft)));
   if (quota <= 0) return { cap, sentToday, sent: 0, reconciled, ...(interest ? { interestOnly: interest } : {}) };
