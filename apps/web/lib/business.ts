@@ -22,4 +22,4 @@ export const BUSINESS_ADDRESS = `${BUSINESS.address.street}, ${BUSINESS.address.
 
 /** 29 Dec 2026 (owner: "put that number also on website"): our AI phone assistant, Hindi or English. Always called an AI
  * assistant on the page; the owner's own number and WhatsApp stay as they are. */
-export const AI_PHONE = { display: '+91 79 6586 5401', tel: '+917965865401', line: 'Call our AI assistant, Hindi or English' } as const;
+export const AI_PHONE = { display: '+91 79 6586 5401', tel: '+917965865401', line: 'Call our AI phone assistant (Hindi or English, calls are recorded)' } as const;
