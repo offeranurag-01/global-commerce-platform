@@ -1,5 +1,7 @@
 # Project status
 
+## 29 Dec 2026 — affiliate recruiting posts (D21, migration 0127)
+- Built and tested, not live until merged; merge before 31 Dec, 1:30 PM IST. After the deploy: Admin -> Marketing lists 8 approved posts by affiliate-recruit, and /ads/affiliate-01-where-did-you-get-it.jpg opens. A33 publishes them; the first real post is not proven yet.
 ## 29 Dec 2026 — clean product texts in search results (S14, S16, no migration)
 - Built and tested, not live until merged. After the deploy, once A12 has run: no /p/ page has a meta description with "&nbsp;" or "Overview:".
 - Search Console, 13-27 Dec: 0 clicks, 70 impressions, 58 pages indexed, 1,515 found but not read by Google yet.
