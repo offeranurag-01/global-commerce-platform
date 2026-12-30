@@ -1,4 +1,4 @@
-import { listingMeta, verifyArticle, categoriseEnquiry, replyDraft } from '@gacp/core';
+import { listingMeta, verifyArticle, categoriseEnquiry, replyDraft, RAW_META_PATTERN } from '@gacp/core';
 import { smtpConfig } from '@gacp/db';
 import { computeSignals, saveSignals } from './signals.js';
 import { demandTopics } from './demand-topics.js';
@@ -13,8 +13,8 @@ export const productListing: AgentHandler = async (ctx) => {
            coalesce((SELECT json_agg(json_build_object('key', s.key, 'value', s.value, 'unit', s.unit) ORDER BY s.key) FROM product_specs s WHERE s.product_id=p.id), '[]') specs
       FROM products p LEFT JOIN brands b ON b.id=p.brand_id LEFT JOIN categories c ON c.id=p.category_id
       LEFT JOIN seo_metadata m ON m.entity_type='product' AND m.entity_id=p.id::text AND m.locale='en'
-     WHERE p.status IN ('active','pending','out_of_stock') AND p.merged_into IS NULL AND (m.id IS NULL OR m.updated_at < p.updated_at)
-     ORDER BY p.updated_at DESC LIMIT $1`, [BATCH])).rows;
+     WHERE p.status IN ('active','pending','out_of_stock') AND p.merged_into IS NULL AND (m.id IS NULL OR m.updated_at < p.updated_at OR m.description ~ $2)
+     ORDER BY p.updated_at DESC LIMIT $1`, [BATCH, RAW_META_PATTERN])).rows;
   const missing: Record<string, number> = {};
   for (const p of rows) {
     const m = listingMeta({ title: p.title, brand: p.brand, category: p.category, description: p.description, specs: p.specs }, ctx.env.BRAND_NAME ?? 'BuySense');
