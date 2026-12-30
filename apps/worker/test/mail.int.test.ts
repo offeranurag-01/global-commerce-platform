@@ -35,7 +35,7 @@ describe('mail sender', () => {
     expect((await db.query(`SELECT status, count(*)::int n FROM email_log GROUP BY 1 ORDER BY 1`)).rows).toEqual([{ status: 'failed', n: 1 }, { status: 'sent', n: 3 }, { status: 'skipped', n: 2 }]);
     await db.query(`DELETE FROM email_log`);
   });
-  it('29 Dec: outreach and hand emails whose subject starts with "Buy" are not sent (spam score); 'failed' so A37 never marks the buyer unsuitable', async () => {
+  it('29 Dec: outreach and hand emails whose subject starts with "Buy" are not sent (spam score), marked failed so A37 never marks the buyer unsuitable', async () => {
     for (const subject of ['BuySense: suppliers for you', 'Re: Buyer enquiry', 'Fwd: Buying office', '  buy now'])
       expect((await sendMail(db, SMTP, { kind: 'owner_message', to: 'a@example.test', subject, text: 't' })).status).toBe('failed');
     expect((await sendMail(db, SMTP, { kind: 'buyer_outreach', to: 'a@example.test', subject: 'Buyers for your valves', text: 't' })).status).toBe('failed');
