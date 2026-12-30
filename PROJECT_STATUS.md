@@ -1,5 +1,9 @@
 # Project status
 
+## 30 Dec 2026 — combined 3% bounce stop for the automatic first emails (owner's point 5, no migration)
+- Merged as PR 206 (507acab), 30 Dec 11:33 AM IST, on the owner's card. Both automatic streams also stop while all emails of the last 7 days (buyers, suppliers, every source) bounced above 3%. The result shows interestOnly.allBounceRate.
+- Live at the merge: buyers 6.6% over 7 days, suppliers 4.1%, so both streams should show stopped=true at the next full A37 run. The 05:20 UTC run, before the merge, showed interestOnly cap 50, stopped false, bounceRate 1.3 (asked only).
+
 ## 28 Dec 2026 — the purchasing assistant takes services too (no migration)
 - Built and tested, not live until merged. After the deploy: /assistant?q=daily+cleaning+services+for+our+office opens /business/assistant, the request form has the unit "service", and /assistant?q=car+service+near+me stays in the shop. The AI reading of a service is tested with rules and a stand-in only.
 
