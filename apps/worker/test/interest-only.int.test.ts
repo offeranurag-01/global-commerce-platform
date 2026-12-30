@@ -102,6 +102,29 @@ describe('real interest only (owner 25 Dec)', () => {
     expect(sent.map((m) => m.to)).toEqual(['info@fresh.example']);
   });
 
+  it('point 5 (owner, 30 Dec): both streams stop while ALL emails of the last 7 days bounced above the stop level', async () => {
+    // 20 clean emails to buyers that asked, plus 10 to general companies of which 2 bounced: the asked stream alone is at 0%,
+    // all emails together at 2 / 30 = 6.7%, above 3%.
+    for (let i = 0; i < 30; i++) {
+      const id = (await buyer(`old${i}.example`, i < 20 ? 'asked' : 'general')).rows[0].id;
+      await db.query(`UPDATE buyer_prospects SET status='contacted' WHERE id=$1`, [id]);
+      await db.query(`INSERT INTO outreach_log (buyer_prospect_id, direction, created_by, status, step, subject, body, to_email, sent_at, campaign) VALUES ($1,'out','A37','sent',1,'s','b',$2, now() - interval '2 days', $3)`, [id, `info@old${i}.example`, i < 20 ? 'asked' : 'general']);
+      if (i >= 28) await db.query(`INSERT INTO outreach_suppressions (email, reason) VALUES ($1,'bounce')`, [`info@old${i}.example`]);
+    }
+    await buyer('fresh.example', 'asked');
+    await setRule({ bounceStop: 0.03 });
+    const b = await buyerOutreach(ctx(NOW), { discover: false }) as any;
+    expect(sent).toHaveLength(0);
+    expect(b.interestOnly).toMatchObject({ stopped: true, bounceRate: 0, allBounceRate: 6.7 });
+    const s = await supplierOutreach(ctx(NOW), { lookUp: false }) as any;
+    expect(sent).toHaveLength(0);
+    expect(s.interestOnly).toMatchObject({ stopped: true, allBounceRate: 6.7 });
+    // Under a 7% stop the same history lets the asked buyer through.
+    await setRule({ bounceStop: 0.07 });
+    await buyerOutreach(ctx(NOW), { discover: false });
+    expect(sent.map((m) => m.to)).toEqual(['info@fresh.example']);
+  });
+
   it('suppliers: only for a real buyer request; general invitations wait; request emails are logged as such', async () => {
     await db.query(`INSERT INTO buyer_prospects (name, website, host, country_code, segment, contact_email, contact_source, discovered_by, need_level, need_product, need_quantity, need_seen_on, status)
       VALUES ('Resort','https://resort.example','resort.example','MV','hotels','info@resort.example','https://resort.example','test','asked','resort linen','2,000 sets', now()::date, 'contacted')`);

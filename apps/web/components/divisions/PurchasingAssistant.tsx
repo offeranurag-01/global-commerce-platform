@@ -6,7 +6,7 @@ import { formFetch, formErrorMessage } from '@/lib/form-errors';
 import { RfqForm } from './RfqForm';
 
 type Reading = PurchaseBrief & { missing: MissingField[]; readBy: 'ai' | 'rules' };
-const EXAMPLES = ['200 stackable chairs for a school in Nairobi, delivered by 15 March', '5,000 printed cotton bags with our logo, to the United Kingdom', '2 tonnes of basmati rice every month, delivered to Dubai'];
+const EXAMPLES = ['200 stackable chairs for a school in Nairobi, delivered by 15 March', '5,000 printed cotton bags with our logo, to the United Kingdom', '2 tonnes of basmati rice every month, delivered to Dubai', 'Daily cleaning services for our office in Mumbai, from 1 February'];
 const listText = (x: string[]) => (x.length < 2 ? x.join('') : `${x.slice(0, -1).join(', ')} and ${x[x.length - 1]}`);
 
 /** The buyer's own words always travel with the request, so nothing is lost when a detail has no field of its own. */
@@ -45,8 +45,8 @@ export function PurchasingAssistant({ initial = '' }: { initial?: string }) {
   );
   return (
     <form className="card space-y-4 p-6" onSubmit={(e) => { e.preventDefault(); void read(text); }}>
-      <label className="label text-base" htmlFor="pa-text">What does your business need to buy?</label>
-      <textarea id="pa-text" value={text} onChange={(e) => setText(e.target.value)} maxLength={3000} rows={5} required className="input text-base" placeholder="Product, how many, where to deliver, by when, and anything a supplier should know" />
+      <label className="label text-base" htmlFor="pa-text">What does your business need?</label>
+      <textarea id="pa-text" value={text} onChange={(e) => setText(e.target.value)} maxLength={3000} rows={5} required className="input text-base" placeholder="Product or service, how many, where to deliver, by when, and anything a supplier should know" />
       <ul className="flex flex-wrap gap-2">{EXAMPLES.map((x) => <li key={x}><button type="button" className="chip text-left" onClick={() => setText(x)}>{x}</button></li>)}</ul>
       <button className="btn-primary btn-lg w-full" disabled={busy}>{busy ? 'Reading your request…' : 'Write my request'}</button>
       {err && <p className="text-sm text-danger" role="alert">{err}</p>}

@@ -3,11 +3,18 @@
  * Nothing here invents facts: text is assembled only from stored product data and policy text.
  */
 
-import { dropResellerNotes } from './listing-text.js';
+import { cleanDescription, dropResellerNotes, hasUnprovenClaim, stripHtml } from './listing-text.js';
 
 export interface ListingInput { title: string; brand: string | null; category: string | null; description: string | null; specs: { key: string; value: string; unit: string | null }[] }
 
 const clip = (s: string, n: number) => (s.length <= n ? s : `${s.slice(0, n - 1).replace(/\s+\S*$/, '')}…`);
+
+const META_LABEL = /^(overview|introductions?|features?|product (information|description)|description|specifications?|fabric|style)\b\s*:?\s*/i;
+/** A sentence fit for a search result: long enough, not a size table, not a buying or care note. */
+function saysWhatItIs(s: string): boolean {
+  return s.length >= 40 && /^[A-Z]/.test(s) && (s.match(/\d/g) ?? []).length / s.length < 0.12 && (s.match(/,/g) ?? []).length <= 5
+    && !/size chart|larger size|as you know|vary slightly|display colou?rs|pain|relie[fv]|sizes? (are|is|may)|customer service|may differ|please|before you buy|detergent|wash|first time of use|actual product|\?$/i.test(s);
+}
 
 export function listingMeta(p: ListingInput, brandName = 'BuySense'): { title: string; description: string; missing: string[] } {
   const missing: string[] = [];
@@ -17,12 +24,22 @@ export function listingMeta(p: ListingInput, brandName = 'BuySense'): { title: s
   const name = dropResellerNotes(p.title); // 25 Dec: "Banned From Amazon" and the like are notes to resellers, never page text
   const titleCore = p.brand && !name.toLowerCase().includes(p.brand.toLowerCase()) ? `${p.brand} ${name}` : name;
   const title = clip(`${titleCore} | ${brandName}`.length <= 60 ? `${titleCore} | ${brandName}` : titleCore, 60);
-  const firstSentence = p.description?.split(/(?<=[.!?])\s/)[0]?.trim();
-  const specText = p.specs.slice(0, 3).map((s) => `${s.key}: ${s.value}${s.unit ? ` ${s.unit}` : ''}`).join(', ');
-  const base = firstSentence && firstSentence.length >= 40 ? firstSentence : [firstSentence, specText].filter(Boolean).join('. ');
-  const description = clip(`${base || titleCore}${base.endsWith('.') ? '' : '.'} Compare current offers and price history.`, 155);
+  // 29 Dec: from the cleaned text, never the raw supplier text. Google was shown "Overview: Unique&nbsp;design..." on 107 of 140 product pages.
+  const c = cleanDescription(p.description);
+  const text = [...c.paragraphs.join(' ').split(/(?<=[.!?])\s/), ...c.bullets.map((x) => x.replace(/^[^:]{2,30}:\s+/, ''))]
+    .map((x) => x.replace(META_LABEL, '').trim()).find(saysWhatItIs);
+  const facts = (p.specs.length ? p.specs.map((x) => ({ key: x.key, value: `${x.value}${x.unit ? ` ${x.unit}` : ''}` })) : c.facts)
+    .filter((x) => x.value.length <= 60 && !/[:：]/.test(x.value) && !/size|in the box|note/i.test(x.key) && !hasUnprovenClaim(x.value)).slice(0, 3).map((x) => `${x.key}: ${x.value}`).join(', ');
+  // No sentence that describes the item: the product's own name and stated facts.
+  const base = text ?? stripHtml([titleCore, facts].filter(Boolean).map((x) => x.replace(/[.\s]+$/, '')).join('. '));
+  const tail = ' Compare current offers and price history.';
+  const full = `${base}${/[.!?]$/.test(base) ? '' : '.'}`;
+  const description = full.length + tail.length <= 155 ? full + tail : clip(full, 155);
   return { title, description, missing };
 }
+
+/** Postgres pattern for search descriptions stored from raw supplier text before 29 Dec: A12 writes those once more. */
+export const RAW_META_PATTERN = '&[a-zA-Z#0-9]+;|<[a-z]|^(Overview|Introductions?|Features?|Product information|Product description|Description|Specifications?)\\s*:';
 
 /** Phrases we never publish (S26 truthful claims). */
 export const PROHIBITED_CLAIMS: [RegExp, string][] = [

@@ -6,6 +6,7 @@
  * - reviewExperiments(): A61 measures running weekly experiments from real rows and asks the owner to keep or kill them.
  * - procurementReport(): the 10 items the owner asked for in the 8:30 AM email. Real rows only; 0 means none recorded.
  */
+import { serviceRequestSql } from '@gacp/core';
 import type pg from 'pg';
 import type { AgentContext } from '../context.js';
 import { acceptableContactEmail } from './outreach.js';
@@ -59,7 +60,7 @@ export async function saveProspects(db: pg.Pool, by: string, items: ProspectInpu
  */
 export async function draftBusinessQuotes(ctx: AgentContext): Promise<{ drafted: number; rfqsChecked: number }> {
   const rfqs = (await ctx.db.query(`SELECT id, email, request_text, terms, max_price::float max_price, currency_code, country_code, quantity, company
-      FROM shopping_requests WHERE kind='business' AND active AND confirmed_at IS NOT NULL AND expires_at > now() ORDER BY created_at LIMIT 50`)).rows;
+      FROM shopping_requests WHERE kind='business' AND active AND confirmed_at IS NOT NULL AND expires_at > now() AND NOT (${serviceRequestSql()}) ORDER BY created_at LIMIT 50`)).rows;
   let drafted = 0;
   for (const r of rfqs) {
     const offers = (await ctx.db.query(`

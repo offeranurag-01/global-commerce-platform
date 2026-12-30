@@ -25,6 +25,12 @@ describe('content and support agents', () => {
     expect((await run('A12')).listingsWritten).toBe(0);
     await db.query(`UPDATE products SET title='LED desk lamp v2', updated_at=now() + interval '1 second' WHERE id=$1`, [id]);
     expect((await run('A12')).listingsWritten).toBe(1);
+    // A text stored from raw supplier copy before 29 Dec is written once more, without a change to the product.
+    await db.query(`UPDATE products SET updated_at=now() - interval '1 hour' WHERE id=$1`, [id]);
+    await db.query(`UPDATE seo_metadata SET description='Overview: Unique&nbsp;design.', updated_at=now() WHERE entity_id=$1`, [id]);
+    expect((await run('A12')).listingsWritten).toBe(1);
+    expect((await db.query(`SELECT description FROM seo_metadata WHERE entity_id=$1`, [id])).rows[0].description).toMatch(/^A dimmable LED lamp/);
+    expect((await run('A12')).listingsWritten).toBe(0);
   });
 
   it('A26 approves clean drafts and rejects failing ones with reasons', async () => {
