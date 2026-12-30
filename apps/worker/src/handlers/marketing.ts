@@ -16,6 +16,8 @@ import type { AgentContext, AgentHandler } from '../context.js';
 import { readSignals, marketOfTheDay } from './signals.js';
 import { demandFocus } from './demand-topics.js';
 export { marketOfTheDay } from './signals.js';
+/** Words that mark a test, note or placeholder rather than a product group (30 Dec 2026). */
+export const NOT_A_PRODUCT = /\b(?:test|ignore|internal|dummy|placeholder|todo|xxx|asdf)\b/i;
 
 const site = (ctx: AgentContext) => (ctx.env.SITE_URL ?? 'https://buysense.online').replace(/\/$/, '');
 /**
@@ -202,10 +204,11 @@ async function pagePost(ctx: AgentContext, auto: boolean, maxPerDay = 1): Promis
     [B2B_PAGES.map((b) => b.path)])).rows.map((r) => [r.p, new Date(r.t).getTime()]));
   const due = B2B_PAGES.filter((b) => (recent.get(b.path) ?? 0) < ctx.now.getTime() - b.everyHours * (productsOn ? 1 : 0.5) * 3600_000)
     .sort((a, b) => (recent.get(a.path) ?? 0) - (recent.get(b.path) ?? 0))[0];
+  // 30 Dec (plants thread found the 27 Dec post): even a market-list entry that reads like a test or a note never becomes an example.
   // 24 Dec (agents as one team; traffic thread): the buyer posts name product groups the team is sourcing. 27 Dec: only the
   // Admin market list (demand_focus, set by the owner and coordinator), never what a buyer typed: buyer requests are private, and
   // on 25-27 Dec our own test request ("test - internal form check, ignore") reached Facebook and Instagram this way.
-  const examples = due ? (await demandFocus(ctx.db)).filter((t) => t.length <= 40 && /^[\p{L} &,'-]+$/u.test(t) && !screenProduct(t).flagged)
+  const examples = due ? (await demandFocus(ctx.db)).filter((t) => t.length <= 40 && /^[\p{L} &,'-]+$/u.test(t) && !NOT_A_PRODUCT.test(t) && !screenProduct(t).flagged)
     .slice(0, 3).map((t) => t.toLowerCase()).join(', ') : '';
   if (due) {
     let n = 0;

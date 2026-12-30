@@ -1,4 +1,5 @@
 /** A61 Growth + marketing agents (A30, A33, A34, A36, A39) on real rows, platforms replaced by a local stand-in. Requires TEST_DATABASE_URL. */
+import { NOT_A_PRODUCT } from '../src/handlers/marketing.js';
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import pg from 'pg';
 import { migrate, seed, setMarketingFetchForTests, setMailTransportForTests } from '@gacp/db';
@@ -310,6 +311,9 @@ describe('A30 page posts', () => {
       const rfq3 = (await db.query(`SELECT content FROM social_posts WHERE content->>'page'='/rfq/new' AND platform='facebook'`)).rows[0].content;
       expect(rfq3.text).not.toMatch(/widget|acme/i); expect(rfq3.text).toContain('For example: basmati rice, spices, fresh vegetables,'); // the market list only
       await db.query(`DELETE FROM shopping_requests WHERE email='buyer@example.test'`);
+      // 30 Dec: a market-list entry that reads like a test or note is never an example (the 27 Dec post).
+      for (const t of ['test - internal form check, ignore', 'Dummy item', 'TODO']) expect(NOT_A_PRODUCT.test(t)).toBe(true);
+      for (const t of ['Basmati rice', 'Lab testing services', 'Sample bags', 'Spices']) expect(NOT_A_PRODUCT.test(t)).toBe(false);
       await db.query(`DELETE FROM system_settings WHERE key='demand_focus'`);
       // Next day the next business page in the rotation, with the worldwide supplier copy and its own image.
       await db.query(`UPDATE social_posts SET created_at = now() - interval '1 day'`);
