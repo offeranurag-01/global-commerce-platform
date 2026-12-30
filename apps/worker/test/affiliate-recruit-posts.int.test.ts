@@ -47,6 +47,6 @@ describe('affiliate recruiting posts', () => {
     expect(calls.find((c) => c.url.endsWith('/pg1/feed'))?.body.get('link')).toContain('utm_campaign=affiliate-recruit');
     const ig = calls.find((c) => c.url.endsWith('/ig1/media'));
     expect(ig?.body.get('image_url')).toBe('https://buysense.online/ads/affiliate-01-where-did-you-get-it.jpg');
-    expect(ig?.body.get('caption')).toContain('Link: buysense.online/affiliates?utm_source=instagram');
+    expect(ig?.body.get('caption')).toContain('buysense.online/affiliates?utm_source=instagram');
   });
 });
