@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — 29 Dec 2026 — AI phone calls reach the owner by email (no migration)
+- New address POST /api/webhooks/phone-call. Bolna, which runs our AI phone number, posts each finished call there; the owner's alert address gets the caller's number, time, summary, details noted and the conversation, with a copy to the business mailbox.
+- One email per call, at most 60 in 24 hours. Only calls of our own assistant count. Nothing is sent to the caller and nothing is counted as a request or a sale.
+- After the deploy, the address still has to be entered in Bolna (Extractions, Webhook URL).
 ## Unreleased — 29 Dec 2026 — Clean product texts in search results (S14, S16, no migration)
 - 120 of the 140 product pages given to Google carried raw supplier text as their search description ("Overview: Unique&nbsp;design"), and 29 shared the same words. A12 now builds it from the cleaned text: one sentence that says what the item is, else the product's name and stated facts. No size notes, headings, HTML codes or unproven claims. Old texts are rewritten at A12's next run.
 

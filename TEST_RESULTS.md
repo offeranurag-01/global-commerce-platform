@@ -1,5 +1,8 @@
 # Test results
 
+## 29 Dec 2026 — AI phone calls reach the owner by email (no migration)
+- apps/api 167/167 on a local Postgres; after that one more case and a small change (web addresses in the call text never become links): phone-call.int.test.ts 6/6; api type check clean. The core, web, worker and server suites were not run locally.
+- Tested with synthetic calls shaped after Bolna's documentation. Not yet tested with a real message from Bolna, and not yet verified live.
 ## 29 Dec 2026 — clean product texts in search results (no migration)
 - After merging main (PRs 202, 205): core 161/161, web 67/67, api 162/162, worker 367/367, server 22/22. Typecheck and full build clean. One new worker test failed at first on its own clock setup and was corrected.
 - Checked against the 140 live product descriptions: 120 stored texts were raw, 0 after the change; texts shared by several products fell from 29 products to 2.
