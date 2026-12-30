@@ -4,6 +4,7 @@ import { Procurement } from './Procurement';
 import { Affiliates } from './Affiliates';
 import { Directory } from './Directory';
 import { Needs } from './Needs';
+import { markOurTeam } from '@/lib/funnel';
 
 /* Admin control centre (S21). Every figure is read from the API, which reads the DB.
    Buttons call real endpoints; nothing here is decorative. */
@@ -621,6 +622,7 @@ export function AdminApp() {
   const [authed, setAuthed] = useState<boolean | null>(null); const [tab, setTab] = useState<(typeof TABS)[number]>('Overview'); const [ov, setOv] = useState<Json>(null);
   const refresh = useCallback(async () => { const r = await call('/admin/overview'); setAuthed(r.ok); if (r.ok) setOv(r.data); }, []);
   useEffect(() => { void refresh(); const t = setInterval(refresh, 30_000); return () => clearInterval(t); }, [refresh]);
+  useEffect(() => { if (authed) markOurTeam(); }, [authed]); // our own visits are not counted as visitors
   if (authed === null) return <p className="p-8">Loading…</p>;
   if (!authed) return <Login onDone={refresh} />;
   return (

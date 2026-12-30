@@ -12,6 +12,7 @@
  * Keywords with no supplier match after 3 tries are left for the owner's daily list (A07).
  */
 import { researchDemandKeywords } from './growth-research.js';
+import { serviceRequestSql } from '@gacp/core';
 import { cjAddToMyProducts, cjSearchProducts } from '@gacp/db';
 import type { AgentHandler } from '../context.js';
 
@@ -34,7 +35,7 @@ export const EVERYDAY_DEMAND = ['phone holder', 'phone case', 'charging cable', 
 export const productFinder: AgentHandler = async (ctx) => {
   // 1) Collect demand from the last 7 days.
   const searches = (await ctx.db.query(`SELECT query, count(*)::int n FROM search_history WHERE results = 0 AND searched_at > now() - interval '7 days' GROUP BY 1 ORDER BY 2 DESC LIMIT 200`)).rows;
-  const requests = (await ctx.db.query(`SELECT terms, count(*)::int n FROM shopping_requests WHERE active AND confirmed_at IS NOT NULL AND emails_sent = 0 GROUP BY 1`)).rows;
+  const requests = (await ctx.db.query(`SELECT terms, count(*)::int n FROM shopping_requests WHERE active AND confirmed_at IS NOT NULL AND emails_sent = 0 AND NOT (${serviceRequestSql()}) GROUP BY 1`)).rows;
   const wanted = new Map<string, { searches: number; requests: number }>();
   for (const s of searches) { const k = gapKeyword(s.query); if (k.length >= 3) { const w = wanted.get(k) ?? { searches: 0, requests: 0 }; w.searches += s.n; wanted.set(k, w); } }
   for (const r of requests) { const k = gapKeyword(r.terms); if (k.length >= 3) { const w = wanted.get(k) ?? { searches: 0, requests: 0 }; w.requests += r.n; wanted.set(k, w); } }

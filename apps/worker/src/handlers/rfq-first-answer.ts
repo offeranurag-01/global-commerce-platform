@@ -121,15 +121,17 @@ export async function rfqFirstAnswers(ctx: AgentContext): Promise<{ answered: nu
        AND NOT EXISTS (SELECT 1 FROM rfq_first_answers a WHERE a.request_id=r.id) ORDER BY r.confirmed_at LIMIT 5`)).rows as Rfq[];
   let answered = 0, withOptions = 0;
   for (const r of rfqs) {
-    const options = r.kind === 'personal' ? [] : await catalogueOptions(ctx, r);
+    // 28 Dec: a service is never answered with catalogue items or product makers.
+    const service = unitOf(r.request_text) === 'service';
+    const options = r.kind === 'personal' || service ? [] : await catalogueOptions(ctx, r);
     // Owner 22 Dec (free first, USD 2 a day in all): our verified catalogues and collected suppliers first; a paid web search
     // for priced options runs first only in 'on' mode, and in 'fallback' mode only when our own data has nothing for the buyer.
     const first = paidSearchMode(ctx.env) === 'on';
-    let known = r.kind === 'personal' || first ? [] : await prospectOptions(ctx, r, 3 - options.length);
+    let known = r.kind === 'personal' || service || first ? [] : await prospectOptions(ctx, r, 3 - options.length);
     const web = first || options.length + known.length === 0
       ? await webOptions(ctx, r, 3 - options.length - known.length).catch(async (e) => { await ctx.log('warn', 'RFQ first answer search failed', { request: r.id, error: (e as Error).message }); return { options: [], costUsd: 0 }; })
       : { options: [] as FirstAnswerOption[], costUsd: 0 };
-    if (first && r.kind !== 'personal') known = await prospectOptions(ctx, r, 3 - options.length - web.options.length);
+    if (first && !service && r.kind !== 'personal') known = await prospectOptions(ctx, r, 3 - options.length - web.options.length);
     const all = [...options, ...web.options, ...known].slice(0, 3);
     const m = composeFirstAnswer(r, all, ctx.env);
     const sent = await sendMail(ctx.db, ctx.env, { kind: 'rfq_first_answer', to: r.email, subject: m.subject, text: m.text, relatedId: r.id, replyTo: ctx.env.SMTP_USER });
