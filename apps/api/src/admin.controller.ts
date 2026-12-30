@@ -7,7 +7,7 @@ import { financeSummary, catalogueCounts, trafficSummary, agentSummary, ownerAct
   cuelinksConfig, cuelinksPing, cuelinksCampaigns, cuelinksConvert, cuelinksTransactionsSince, markCuelinksIntegrated, CUELINKS_LINK_HOSTS,
   awinConfig, awinJoinedProgrammes, syncAwinProgrammes, awinFeedList, syncAwinFeeds, awinRecentTransactions,
   admitadConfig, admitadToken, admitadWebsite, admitadGrantedScopes, admitadConnectedProgrammes, syncAdmitadProgrammes, admitadActions,
-  SUPPLIERS, supplierItems, ensureSupplierFeed, type SupplierCode, shippingDryRun, withdrawWhatsappConsent, ownerOutboxStatus, ownerOutboxRows, auditEvidence, agentEveningReport, campaignVisits } from '@gacp/db';
+  SUPPLIERS, supplierItems, ensureSupplierFeed, type SupplierCode, shippingDryRun, withdrawWhatsappConsent, ownerOutboxStatus, ownerOutboxRows, withdrawOwnerOutbox, auditEvidence, agentEveningReport, campaignVisits } from '@gacp/db';
 import { parseCommissionReport, flagsFromEnv, MODULE_FLAGS } from '@gacp/core';
 import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
@@ -461,6 +461,16 @@ export class AdminController {
   /** 23 Dec (owner's email audit): the outbox emails themselves, last `hours` (default 48), with bounce / opt-out flags. Read only. */
   @Get('owner-outbox/rows')
   async ownerOutboxList(@Query('hours') hours?: string) { return { rows: await ownerOutboxRows(this.db, Number(hours ?? 48)) }; }
+
+  /** 29 Dec 2026: withdraw queued outbox emails (by id) before they are sent. Sent or failed rows never change. Audited. */
+  @Post('owner-outbox/withdraw') @HttpCode(200)
+  async ownerOutboxWithdraw(@Body() body: unknown, @Req() req: AReq) {
+    const p = z.object({ ids: z.array(z.string().uuid()).min(1).max(50) }).safeParse(body);
+    if (!p.success) throw new BadRequestException('ids must be 1-50 outbox ids');
+    const withdrawn = await withdrawOwnerOutbox(this.db, p.data.ids);
+    await audit(this.db, req.user.id, 'owner_outbox_withdraw', 'owner_outbox', withdrawn.map((w) => w.id).join(',').slice(0, 300) || 'none', { asked: p.data.ids.length, withdrawn: withdrawn.length }, req.ip);
+    return { withdrawn: withdrawn.length, notQueued: p.data.ids.length - withdrawn.length };
+  }
 
   /** Evening agent report (owner 24 Dec 2026): what each site agent did in the last 24 hours and its result, no-result agents first. Numbers only. */
   @Get('agents/evening-report')

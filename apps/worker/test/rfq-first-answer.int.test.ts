@@ -74,6 +74,14 @@ describe('RFQ first answer (owner: first options within 20 minutes)', () => {
     expect(matchWords('custom kraft mailer boxes bulk')).toEqual(['kraft', 'mailer', 'box']);
   });
 
+  it('28 Dec: a service request is never answered with product makers', async () => {
+    await db.query(`INSERT INTO partner_prospects (kind, name, website, host, categories, discovered_by) VALUES ('manufacturer','Cleaning Powder Works','https://cleanpowder.test','cleanpowder.test',ARRAY['office cleaning powder'],'test')`);
+    await rfq('office cleaning', 'office cleaning', 'goods@co.test'); await rfq('office cleaning (service)', 'office cleaning', 'service@co.test');
+    await rfqFirstAnswers(ctx());
+    expect(sent.find((x) => x.to === 'goods@co.test').text).toContain('Cleaning Powder Works');
+    expect(sent.find((x) => x.to === 'service@co.test').text).not.toContain('Cleaning Powder Works');
+  });
+
   it('25 Dec: a request in kg gets no price x quantity estimate', () => {
     const o = { supplier: 'Herb Co', url: null, country: 'IN', verified: false, unitPrice: 4, currency: 'USD', moq: null, shippingEstimate: 100, note: null };
     const m = composeFirstAnswer({ request_text: 'neem powder (quantity in kg)', quantity: 600, max_price: null, currency_code: 'USD', stop_token: 't' }, [o], env);

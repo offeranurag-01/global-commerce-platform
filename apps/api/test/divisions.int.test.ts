@@ -159,6 +159,8 @@ describe('divisions Phase 1', () => {
       expect(kq).toMatchObject({ request_text: 'neem leaf powder (quantity in kg)', terms: 'neem leaf powder' });
       expect(sent.at(-1).text).toContain('600 × "neem leaf powder (quantity in kg)"');
       expect((await db.query(`SELECT body FROM customer_enquiries WHERE email='kg@biz.test'`)).rows[0].body).toContain('Quantity: 600 kg');
+      const svc = await request(http).post('/rfq').send({ ...body, email: 'svc@biz.test', product: 'office cleaning', quantity: 1, unit: 'service' }).expect(201);
+      expect((await db.query(`SELECT request_text FROM shopping_requests WHERE id=$1`, [svc.body.id])).rows[0].request_text).toBe('office cleaning (service)');
       await request(http).post('/rfq').send({ ...body, email: 'kg2@biz.test', unit: 'bags of' }).expect(400);
       // The confirmation page tells a business buyer what the form promised.
       const page = await request(http).get('/requests/confirm').query({ token: kq.confirm_token }).expect(200);

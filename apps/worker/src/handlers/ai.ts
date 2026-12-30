@@ -9,6 +9,7 @@
  * Model output is treated as untrusted text: it is checked (A26) or only shown to the owner with its sources.
  */
 import { refillCandidates, WIKIDATA_MIN_QUEUED, crawlCandidates, ensureCountryAgents, crawlPaused } from './company-crawler.js';
+import { serviceRequestSql } from '@gacp/core';
 import { runIsolated } from '../isolated.js';
 import { rfqFirstAnswers } from './rfq-first-answer.js';
 import { llmComplete, llmConfigured, paidSearchMode, routinePaidSearch, PAID_SEARCH_OFF, parseJsonFromText, sendMail, smtpConfig } from '@gacp/db';
@@ -376,7 +377,7 @@ export const shoppingAssistant: AgentHandler = async (ctx) => {
 async function workShoppingRequests(ctx: AgentContext) {
   const expired = (await ctx.db.query(`UPDATE shopping_requests SET active=false WHERE active AND expires_at < now() RETURNING id`)).rowCount ?? 0;
   const due = (await ctx.db.query(`SELECT id, email, request_text, terms, max_price::float max_price, currency_code, country_code, stop_token, sent_product_ids, brand, expires_at
-      FROM shopping_requests WHERE active AND confirmed_at IS NOT NULL AND (last_notified_at IS NULL OR last_notified_at < now() - interval '20 hours')
+      FROM shopping_requests WHERE active AND confirmed_at IS NOT NULL AND NOT (${serviceRequestSql()}) AND (last_notified_at IS NULL OR last_notified_at < now() - interval '20 hours')
      ORDER BY last_notified_at NULLS FIRST LIMIT 200`)).rows;
   const site = ctx.env.SITE_URL ?? 'https://buysense.online'; const brand = ctx.env.BRAND_NAME ?? 'BuySense';
   let emailed = 0, failed = 0, noMatch = 0;

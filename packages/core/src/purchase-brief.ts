@@ -107,15 +107,27 @@ function findProduct(text: string, qty: string | null): string {
   return t.replace(/^\s*of\s+/i, '').replace(/\s+/g, ' ').replace(/^[\s,:-]+|[\s,:-]+$/g, '').slice(0, 200);
 }
 
+/** Work, not goods. The first list is only ever bought by businesses; the second needs a business in the sentence. */
+const TRADE_SERVICE = /\b(?:freight forward(?:ing|er)s?|customs clearance|contract manufacturing|third[- ]party inspection|housekeeping (?:services?|staff|agency|contract)|security guards?|facility management|annual maintenance|maintenance contract|cleaning contract|catering contract|payroll services?|staffing agency|manpower (?:supply|agency)|warehousing|3pl|pest control (?:contract|services?))\b/i;
+const SERVICE_WORD = /\b(?:services?|contractors?|agency|agencies|consultants?|consultancy|cleaning|catering|maintenance|repairs?|installation|translation|training|audit|(?:website|web|app|logo|graphic|interior|software) (?:design|development|designer|developer)|digital marketing|seo)\b/i;
+const FOR_A_BUSINESS = /\b(?:our|my|a|an|the)\s+(?:\w+\s+){0,2}(?:office|factory|hotel|company|business|warehouse|school|college|clinic|hospital|shop|store|restaurant|cafe|gym|plant|building|site|startup|firm|agency|ngo|event)s?\b/i;
+const GOODS_WORD = /\b(?:products?|supplies|equipment|kits?|tools?|machines?|trolleys?|parts|manuals?|books?|uniforms?|powders?|liquids?|chemicals?|cloths?|sets?|kiosks?|mops?|chairs?|tables?|trays?|badges?|cabins?)\b/i;
+export function isServiceNeed(text: string): boolean {
+  if (GOODS_WORD.test(text)) return false; // "cleaning products for our hotel" are goods
+  if (TRADE_SERVICE.test(text)) return true;
+  return !findQuantity(text) && SERVICE_WORD.test(text) && FOR_A_BUSINESS.test(text);
+}
+
 export function readBrief(text: string, today = new Date()): PurchaseBrief {
   const t = text.slice(0, 3000); const q = findQuantity(t); const p = findUnitPrice(t); const place = findPlace(t);
-  const product = findProduct(t, q?.match ?? null);
-  return { product: place.country ? product.replace(/\s+(?:to|in|for)\s+(?:the\s+)?[A-Z][^a-z]*[\w' ,.-]*$/, '') : product, quantity: q?.quantity ?? null, unit: q?.unit ?? null, maxUnitPrice: p?.price ?? null, currency: p?.currency ?? null,
+  const product = findProduct(t, q?.match ?? null); const service = isServiceNeed(t) && (!q || q.unit === null);
+  return { product: place.country ? product.replace(/\s+(?:to|in|for)\s+(?:the\s+)?[A-Z][^a-z]*[\w' ,.-]*$/, '') : product, quantity: q?.quantity ?? null, unit: service ? 'service' : q?.unit ?? null, maxUnitPrice: p?.price ?? null, currency: p?.currency ?? null,
     ...place, neededBy: findDate(t, today), specs: [], questions: [] };
 }
 
-export function missingFields(b: Pick<PurchaseBrief, 'quantity' | 'country' | 'neededBy'>): MissingField[] {
-  return (['quantity', 'country', 'neededBy'] as const).filter((k) => b[k] == null);
+/** A service has no "how many". */
+export function missingFields(b: Pick<PurchaseBrief, 'quantity' | 'country' | 'neededBy'> & { unit?: RequestUnit | null }): MissingField[] {
+  return (['quantity', 'country', 'neededBy'] as const).filter((k) => b[k] == null && !(k === 'quantity' && b.unit === 'service'));
 }
 
 const line = (v: unknown, n: number) => String(v ?? '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -134,7 +146,7 @@ export function normaliseBrief(raw: Record<string, unknown>, text: string, today
   const by = typeof raw.neededBy === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.neededBy) && raw.neededBy >= today.toISOString().slice(0, 10) && nums.has(Number(raw.neededBy.slice(8))) ? raw.neededBy : null;
   const code = typeof raw.country === 'string' && isCountryCode(raw.country) ? raw.country.toUpperCase() : null;
   const specs = lines(raw.specs, 10).filter((s) => [...numbersIn(s)].every((n) => nums.has(n)));
-  return { product: line(raw.product, 200) || base.product, quantity: q?.quantity ?? base.quantity, unit: q ? q.unit : base.unit, maxUnitPrice: price ?? base.maxUnitPrice, currency: price ? cur : base.currency,
+  return { product: line(raw.product, 200) || base.product, quantity: q?.quantity ?? base.quantity, unit: raw.unit === 'service' ? 'service' : q ? q.unit : base.unit, maxUnitPrice: price ?? base.maxUnitPrice, currency: price ? cur : base.currency,
     country: code ?? base.country, city: line(raw.city, 80) || base.city, neededBy: by ?? base.neededBy, specs, questions: lines(raw.questions, 3) };
 }
 
@@ -144,6 +156,7 @@ export function isBusinessNeed(text: string): boolean {
   if (/\b(?:suppliers?|manufacturers?|exporters?|distributors?|factory|factories)\s+(?:for|of|to (?:make|supply))\b/i.test(text)) return true;
   if (/\b(?:want|need|looking|like|plan|we)\b.{0,30}\b(?:import|source)\b.{1,80}\bfrom\b/i.test(text)) return true;
   if (/\b(?:a|one|two|three|four|five|six|ten|full)\s+(?:(?:20|40)\s?(?:ft|feet)\s+)?(?:containers?|tonnes?|truckloads?)\s+(?:loads?\s+)?of\b/i.test(text)) return true;
+  if (isServiceNeed(text)) return true;
   const q = findQuantity(text); if (!q) return false;
   if (q.unit === null && /^\s*20[2-3]\d\b/.test(text)) return false; // "2026 calendar": a year
   return q.unit === 'tonnes' || q.unit === 'containers' || (q.unit === 'cartons' && q.quantity >= 5) || (q.unit === 'pieces' || q.unit === null || q.unit === 'pairs' || q.unit === 'sets' ? q.quantity >= 20 : q.quantity >= 50);

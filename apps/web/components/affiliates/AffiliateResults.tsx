@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { AFFILIATE_TERMS } from '@gacp/core';
 import { formFetch } from '@/lib/form-errors';
 import { AffiliateSteps, rememberOwnCode, sendProgress, type AffiliateProgress } from './AffiliateSteps';
+import { BusinessBuyers } from './BusinessBuyers';
 import { AffiliateLinks, type AffiliateEarnings } from './AffiliateLinks';
 
 interface Me extends AffiliateEarnings { name: string; code: string; status: string; joined: string; visits: number; progress: AffiliateProgress; visitDays: { day: string; visits: number }[];
@@ -92,6 +93,7 @@ function Panel({ me, onChange }: { me: Me; onChange: () => Promise<void> }) {
         <p className="text-xs text-ink-600">We count one click a day per browser, and leave out known bots. A real visitor is someone who scrolled, tapped or stayed on the page for 5 seconds; your own visits don&apos;t count.</p>
       </section>
       <AffiliateLinks code={me.code} products={me.products} country={me.country} mine={me} onShare={() => { if (!me.progress.copiedAt) void sendProgress({ copied: true }, panelToken()); }} />
+      <BusinessBuyers />
     </div>
   );
 }

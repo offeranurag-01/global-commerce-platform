@@ -1,5 +1,28 @@
 # Project status
 
+## 29 Dec 2026 — clean product texts in search results (S14, S16, no migration)
+- Built and tested, not live until merged. After the deploy, once A12 has run: no /p/ page has a meta description with "&nbsp;" or "Overview:".
+- Search Console, 13-27 Dec: 0 clicks, 70 impressions, 58 pages indexed, 1,515 found but not read by Google yet.
+
+## 29 Dec 2026 — shorter quote request form, honest visitor counts (S12.7, S26, no migration)
+- Built and tested, not live until merged. Why: 25-29 Dec, /rfq/new had 42 page opens, only 6 surely from outside, 1 form start and 0 requests sent.
+- After the deploy: sign in to Admin once on each of our browsers, so its visits are left out. Then read /api/admin/evidence?path=/rfq/new (rfqFormByCountry). Older counts still include our own visits.
+
+## 29 Dec 2026 — partner items stay on sale between slices (S8.3, S26.3, no migration)
+- Built and tested, not live until merged. After the deploy: the UK shop count (200 on 29 Dec, 7 AM IST; it swung between 68 and 347) should stay steady for two days, and A06's run result shows "refreshed".
+
+## 28 Dec 2026 — the purchasing assistant takes services too (no migration)
+- Built and tested, not live until merged. After the deploy: /assistant?q=daily+cleaning+services+for+our+office opens /business/assistant, the request form has the unit "service", and /assistant?q=car+service+near+me stays in the shop. The AI reading of a service is tested with rules and a stand-in only.
+
+## 29 Dec 2026 — consultant terms version 2026-12-29 (D21g, no migration)
+- Wording approved by the owner on a card, 29 Dec. Built, not live until merged. After the deploy: /partners/consultants shows version 2026-12-29 and no "72 hours".
+- Admin showed 0 consultants on 29 Dec, 11:18 AM IST, so nobody needs the 30 days' notice; anyone who joins before the deploy does. No lawyer has checked the wording.
+- The 12 months and "first registration" are applied by a person from the dated requests in Admin; no code enforces them.
+
+## 28 Dec 2026 — one price list per store in each country (S8.3, no migration)
+- Built and tested, not live until merged. After the deploy, once each of the store's feeds has finished a full pass: the US shop search for "3d scanner" shows no item in EUR or CAD.
+- Open: the UK shop fell from 347 items (27 Dec) to 68 (28 Dec). An item not refreshed for 24 hours is hidden, and A06 reads 2 feeds a run. Cause not proven yet: needs the A06 log in Admin.
+
 ## 28 Dec 2026 — phone view and clearer shop items (S8, no migration)
 - Built and tested, not live until merged. After the deploy: /rfq/new on a phone shows the first field clear of the analytics question; /p/lifetime-20-41ab9ab5 and the items titled in Japanese leave the US shop after each feed's next complete import.
 - Left: some US items from partner feeds are priced in euros, yen or Canadian dollars, because one partner supplies a feed per region.
@@ -14,7 +37,7 @@
 - Not provable live yet: the affiliate credit on an Indian online order, because Cashfree is still in the owner's test.
 
 ## 27 Dec 2026 — purchasing assistant: right visitors, easier to find (no migration)
-- Built and tested, not live until merged. After the deploy: /assistant?q=200+watt+speaker stays on the shop assistant, /assistant?q=need+supplier+for+packaging+boxes opens /business/assistant, and the homepage, /rfq/new and trade-size searches link to it. Admin's agents list then has cost_7d_usd (A41's cost of 26 Dec could not be read).
+- LIVE since 27 Dec 1:23 PM IST (PR 195), checked live. Checks: /assistant?q=200+watt+speaker stays on the shop assistant, /assistant?q=need+supplier+for+packaging+boxes opens /business/assistant, and the homepage, /rfq/new and trade-size searches link to it. Admin's agents list then has cost_7d_usd (A41's cost of 26 Dec could not be read).
 
 ## 26 Dec 2026 — supplier sign-up and company pages (migration 0117)
 - Built and tested, not live until merged. After the deploy: /supplier/register leads to /supplier, and "Request a quote" on a company page carries to=<page>.
@@ -27,6 +50,9 @@
 
 ## 25 Dec 2026 — Product Finder adds new items again (no migration)
 - Read live in Admin, 25 Dec: A62 added 68 items on 17 Dec, 2, 17 and 18 on 20-22 Dec, then 0. Cause: always the first items of each search. Fixed and tested against a stand-in for the supplier; not proven live. After the deploy, A62's run summary shows trendAddedToday above 0, and /api/affiliates/products?country=US (260 before) grows.
+
+## 29 Dec 2026 — service reels for 1 to 7 January (migration 0120)
+- 14 reels queued, created_by 'service-reels', published by A33. Not live until merged; merge before the launch freeze (31 Dec, 6 PM IST). After the deploy: all 14 /reels/2027-01-0*.mp4 open.
 
 ## 25 Dec 2026 — 27 December creators reel, new terms (migration 0115)
 - Tested, not live until merged; must be live before 27 Dec, 5 PM IST. After the deploy: /reels/2026-12-27-lastcall-v2.mp4 opens and the queue row points to it.
@@ -253,7 +279,6 @@ Owner item 9. The MCP server is now tested with the official MCP SDK client over
 ## 17 Dec 2026 — 0.9.4 supplier outreach
 A37 emails prospective suppliers (published business addresses on their own domain only) from info@buysense.online, weekdays in US hours, cap 25→50→75/day, opt-out + postal address, 2 follow-ups, stops on any reply. Pause/Resume in Admin → Procurement. Migration 0045. First live sends depend on prospects having a published email (A20 now records them; A37 looks up 8 per run).
 
-
 ## 17 Dec 2026 — 0.10.0 frontend redesign
 New look site-wide from the owner's concept (design system, homepage, nav, assistant, product pages, checkout, business/RFQ). Audit script: `node scripts/audit-site.mjs <base> [--submit-checkout] [--skip-images]`. Rollback point = main before the redesign merge (revert the squash commit). Next: real-photo staging preview check by the owner, then merge; re-run the audit against the live site after deploy (without --submit-checkout, since PayPal is live).
 ## 17 Dec 2026 — 0.9.3 BuySense API + MCP (free beta)
@@ -327,6 +352,9 @@ Phase 1 (foundation) is built and tested. Parts of phases 2, 3, 5 and 6 are in p
 - Admin API + dashboard: MFA login, real-time overview from DB, agent table with run/pause/resume/logs/schedule/budget/permissions, failed tasks + retry, owner action centre with automatic continuation, daily reports, settings
 - Storefront (BuySense brand): home, categories, search, product page with offers/price history/alerts/structured data, AI assistant (deterministic mode), 23 calculators + 15 catalogue tools incl. product comparison (38 of 40; T12 review summariser and T16 coupons await external sources), 14 policy drafts, sitemap (eligible pages only), robots
 - Docker Compose (Postgres+pgvector, Redis AOF, migrate, api, worker, web, Caddy auto-TLS for buysense.online)
+
+## AI phone line (29 Dec 2026)
+The assistant and the number run at Bolna, outside this repo (incoming calls only). `apps/api/src/phone-call.controller.ts` emails each finished call to the owner. Next: enter the webhook address in Bolna after the deploy and check it with one real call.
 
 ## Checkout
 PayPal checkout built and tested against a local stand-in; closed until the owner adds sandbox keys and confirms the direct-sale readiness items (OWNER_ACTIONS 4.2, 4.3a). BillDesk routing ready, adapter after approval.
