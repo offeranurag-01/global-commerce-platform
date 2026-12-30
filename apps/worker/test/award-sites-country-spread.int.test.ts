@@ -65,4 +65,20 @@ describe('buyer emails: no country over a quarter of the day (23 Dec)', () => {
     expect(us).toBe(5);                                   // 25% of 20
     expect(r.sent).toBe(13);                              // 5 US + all 8 others; the rest of the US waits for tomorrow
   });
+  it('29 Dec: with countryShare 0.4 no country passes 40% of the day once each has its floor of 2', async () => {
+    await db.query(`DELETE FROM outreach_log`); sent.length = 0;
+    await db.query(`UPDATE buyer_prospects SET status='prospect'`);
+    await db.query(`UPDATE system_settings SET value = value || '{"countryShare":0.4}'::jsonb WHERE key='buyer_outreach'`);
+    const r = await buyerOutreach(ctx(new Date('2026-12-24T22:50:00Z')), { discover: false }) as any;
+    const by = Object.fromEntries((await db.query(`SELECT p.country_code, count(*)::int n FROM outreach_log l JOIN buyer_prospects p ON p.id=l.buyer_prospect_id WHERE l.step=0 AND l.status='sent' GROUP BY 1`)).rows.map((x) => [x.country_code, x.n]));
+    const total = Object.values(by).reduce((a: number, b) => a + (b as number), 0) as number;
+    expect(total).toBe(r.sent);
+    for (const n of Object.values(by)) expect((n as number) <= Math.max(2, 0.4 * total)).toBe(true);
+    // Only one country has leads left: it stops at its floor, so no day is all one country.
+    await db.query(`DELETE FROM outreach_log`);
+    await db.query(`UPDATE buyer_prospects SET status = CASE WHEN country_code='US' THEN 'prospect' ELSE 'contacted' END`);
+    const r2 = await buyerOutreach(ctx(new Date('2026-12-25T22:50:00Z')), { discover: false }) as any;
+    expect(r2.sent).toBe(2);
+    await db.query(`UPDATE system_settings SET value = value - 'countryShare' WHERE key='buyer_outreach'`);
+  });
 });

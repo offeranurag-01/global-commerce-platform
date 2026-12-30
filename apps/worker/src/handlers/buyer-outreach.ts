@@ -32,6 +32,8 @@ import { interestOnly, interestBounceStopped, buyerInterestHealth, totalDailyRoo
 export interface BuyerOutreachSettings extends OutreachSettings {
   countries: string[];
   linear?: LinearRamp; health?: RampHealth; rampHeld?: RampHold | null;
+  /** 29 Dec 2026: most one country may take of the day's first emails (0.4 = 40%); off when not set (Admin write, owner's yes). */
+  countryShare?: number;
 }
 /** Owner ramp (17 Dec): 75 a day from the start date, +5 a day, up to 250 (owner split 17:54 UTC); before it, the flat cap. */
 export function buyerDailyCap(s: BuyerOutreachSettings, now: Date): number { return linearCap(s.linear, s.rampHeld, now, dailyCap(s, now)); }
@@ -218,6 +220,9 @@ export function provenShare(provenToday: number, generalToday: number, freshQuot
 }
 
 /** 23 Dec: the most first emails one country may get in a day: a quarter of the day's cap (at least 5). */
+/** 29 Dec 2026: with settings countryShare (GMV rule: no country above 40%), how many first emails a country may always have
+ * in a day before the share applies. */
+export const COUNTRY_SHARE_FLOOR = 2;
 export function countryDailyMax(cap: number): number { return Math.max(5, Math.ceil(cap * 0.25)); }
 
 /** D22k (24 Dec report: 328 "asked now" leads waiting, 50 sent, general 0 replies of 556): leads that posted a requirement or
@@ -428,10 +433,14 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean; d
   // 23 Dec live check: 85% of 22 Dec's buyer emails went to the US (3,740 of 4,385 leads are US SAM.gov companies, and the
   // partner and testing turns ran ahead of the country turns). No country gets more than a quarter of the day's first emails.
   const countryMax = countryDailyMax(cap);
+  const share = typeof s.countryShare === 'number' && s.countryShare > 0 && s.countryShare < 1 ? s.countryShare : null;
   const byCountry = new Map<string, number>((await ctx.db.query(`SELECT p.country_code, count(*)::int n FROM outreach_log l JOIN buyer_prospects p ON p.id=l.buyer_prospect_id
       WHERE l.direction='out' AND l.status='sent' AND l.step=0 AND l.sent_at >= date_trunc('day', now()) GROUP BY 1`)).rows.map((r) => [String(r.country_code), Number(r.n)]));
   const provenMax = provenCountryDailyMax(cap);
-  const spread = (rows: any[], n: number, max = countryMax) => { const out: any[] = []; for (const r of rows) { if (out.length >= n) break; const k = String(r.country_code); const c = byCountry.get(k) ?? 0; if (c >= max) continue; byCountry.set(k, c + 1); out.push(r); } return out; };
+  const spread = (rows: any[], n: number, max = countryMax) => { const out: any[] = []; for (const r of rows) { if (out.length >= n) break; const k = String(r.country_code); const c = byCountry.get(k) ?? 0; if (c >= max) continue;
+    // 29 Dec 2026 (coordinator; 28 Dec all 20 first emails went to GB): no country above 40% of the day's first emails, after a small floor.
+    const total = [...byCountry.values()].reduce((a, b) => a + b, 0); if (share && c >= COUNTRY_SHARE_FLOOR && c + 1 > share * (total + 1)) continue;
+    byCountry.set(k, c + 1); out.push(r); } return out; };
   const full = (max = countryMax) => [...byCountry].filter(([, n]) => n >= max).map(([k]) => k);
   let passLeft = askedGuard ? askedGuard.left : 0;
   const proven = provenRoom ? spread((await ctx.db.query(freshSql, [provenRoom * 4, s.countries, campaignKeys, partnerRoom, testingRoom, TESTING_SQL_RE, true, full(provenMax), askedPass, levelsOnly])).rows
