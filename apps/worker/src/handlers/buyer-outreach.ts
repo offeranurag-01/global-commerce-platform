@@ -27,7 +27,7 @@ import { localServiceTender } from './open-tenders.js';
 import { domainAcceptsMail, sendRunsLeft, holdRamp, linearCap, mailboxRoom, rampHealthProblem, sentYesterday, streamHealth, THROTTLE, type LinearRamp, type RampHealth, type RampHold } from './ramp.js';
 import { acceptableContactEmail, dailyCap, senderLines, type OutreachSettings } from './outreach.js';
 import { reconcileOutreachDrafts, takeSendLease, renewSendLease, releaseSendLease } from './outreach-safety.js';
-import { interestOnly, interestBounceStopped, buyerInterestHealth, totalDailyRoom } from './interest-only.js';
+import { interestOnly, interestBounceStopped, buyerInterestHealth, totalDailyRoom, allOutreachHealth } from './interest-only.js';
 
 export interface BuyerOutreachSettings extends OutreachSettings {
   countries: string[];
@@ -369,8 +369,10 @@ export async function buyerOutreach(ctx: AgentContext, opts: { send?: boolean; d
   // Owner 25 Dec 6:09 PM IST: real interest only. Its own daily limit and its own bounce stop (interest-only.ts).
   const io = await interestOnly(ctx.db);
   const interestStop = io.on ? interestBounceStopped(await buyerInterestHealth(ctx.db, io.levels), io) : null;
-  if (io.on) cap = interestStop?.stop ? 0 : Math.min(cap, io.buyerDaily);
-  const interest = io.on ? { cap: io.buyerDaily, levels: io.levels, bounceRate: interestStop?.rate ?? null, stopped: Boolean(interestStop?.stop) } : null;
+  // Owner 30 Dec (point 5): also stop while all emails of the last 7 days bounced above the stop level.
+  const allStop = io.on ? interestBounceStopped(await allOutreachHealth(ctx.db), io) : null;
+  if (io.on) cap = interestStop?.stop || allStop?.stop ? 0 : Math.min(cap, io.buyerDaily);
+  const interest = io.on ? { cap: io.buyerDaily, levels: io.levels, bounceRate: interestStop?.rate ?? null, allBounceRate: allStop?.rate ?? null, stopped: Boolean(interestStop?.stop || allStop?.stop) } : null;
   const levelsOnly = io.on ? io.levels : null;
   // 25 Dec: settle emails an interrupted run sent but never marked, before counting today's emails or picking follow-ups.
   const reconciled = send ? await reconcileOutreachDrafts(ctx, 'buyer') : null;

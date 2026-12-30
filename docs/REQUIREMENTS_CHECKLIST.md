@@ -198,7 +198,7 @@ Update the mark **only** when the evidence column can point at a test or file.
 | S12.3 | Search actual DB (retrieval: Postgres FTS + pgvector) | ☐ |
 | S12.4 | Compare verified specs; ask clarifying questions; explain; show live offers; cheaper alternatives; recurring charges; total cost of ownership; purchase links; limitations | ☐ |
 | S12.5 | Never invent prices/products/reviews/availability/offers (answers cite product IDs; post-check rejects unknown IDs/prices) | ☐ |
-| S12.7 | Free AI purchasing assistant for every business (owner 25 Dec 2026): own words to a checked request, asks for missing details, never prices, orders or promises | ◐ live since 26 Dec 2026 (PR 187), one live AI reading right; 27 Dec visitor fix built and tested, not live yet |
+| S12.7 | Free AI purchasing assistant for every business (owner 25 Dec 2026): own words to a checked request, asks for missing details, never prices, orders or promises | ◐ live since 26 Dec 2026 (PR 187), one live AI reading right; 27 Dec visitor fix live (PR 195); 28 Dec services merged 29 Dec (PR 205); 29 Dec shorter request form and visitor counts without our own browsers built and tested, not live yet |
 | S12.6 | Works without an LLM key in degraded deterministic mode; full mode ⏳ needs model API key | ⏳ |
 
 ## S13 — Free customer acquisition tools (40)
@@ -661,6 +661,7 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 - [x] D21e No fixed products/services: demand topics drive A37 buyer search + A20 supplier search; any-industry crawler sources — 0.12.17, apps/worker/test/buyer-outreach.int.test.ts, apps/worker/test/company-crawler.int.test.ts
 - [x] D21f Contact discovery: crawler follows own-site contact/procurement links; daily contact-pipeline numbers with STARVED flag — 0.12.18, apps/worker/test/company-crawler.int.test.ts, apps/worker/test/procurement.int.test.ts
 - [x] D21g Sales and import consultant programme: sign-up + code, RFQ ref linking, plain requirement without RFQ, share agreed per deal (no %), admin verify, partner outreach invite; payouts manual (founder) — 0.12.19, migration 0066, apps/api/test/consultant.int.test.ts, packages/core/test/consultants.test.ts, apps/worker/test/buyer-outreach.int.test.ts
+- [x] D21g terms 2026-12-29: 24-48 hour search update, client recorded for 12 months, first dated registration counts, affiliates may introduce business buyers (owner card 29 Dec 2026). Evidence: packages/core/test/consultants.test.ts; the 12 months is applied by hand.
 - [x] D21h Sign-up "registering as" dropdown (customer/business/supplier/consultant) with next step per kind — 0.12.20, migration 0067, apps/api/test/account.int.test.ts
 - [x] D21i Every trade and item: A37/A20 rotate over all trade sectors (TRADE_SECTORS), generic emails, report search breadth — 0.12.21, apps/worker/test/buyer-outreach.int.test.ts
 - [x] D21m-b A18 reads delivery-failure reports and suppresses bounced outreach addresses — 0.12.26, apps/worker/test/idle.int.test.ts
