@@ -34,7 +34,7 @@ Your BuySense affiliate page shows the visits from your link, the sales credited
 
 Free to join. You earn only on real sales, and we promise no earnings.
 
-#affiliatemarketing #creators #transparency$t$)
+#affiliatemarketing #transparency$t$)
 ) AS r(at, image, title, body)
 CROSS JOIN (VALUES ('facebook'), ('instagram')) AS p(platform)
 WHERE NOT EXISTS (SELECT 1 FROM social_posts s WHERE s.created_by = 'affiliate-recruit' AND s.platform = p.platform AND s.scheduled_for = r.at::timestamptz);
