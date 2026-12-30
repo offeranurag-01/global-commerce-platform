@@ -362,6 +362,7 @@ describe('audit evidence (23 Dec)', () => {
     expect(rf.pageDetail.bySource).toEqual(expect.arrayContaining([{ source: 'internal', views: 4 }, { source: 'facebook', views: 2 }]));
     expect(rf.pageDetail.byCountry).toContainEqual({ country: 'NG', views: 2 });
     expect(rf.rfqForm).toEqual([{ step: 'rfq_form_start', n: 2 }, { step: 'rfq_submit_error', n: 1 }]);
+    expect(rf.rfqFormByCountry).toEqual([{ step: 'rfq_form_start', country: 'NG', n: 2 }, { step: 'rfq_submit_error', country: 'NG', n: 1 }]);
     expect((await auditEvidence(db as never, 7, "x' OR 1=1")).pageDetail.path).toBe('/rfq/new'); // odd input falls back
   });
 });

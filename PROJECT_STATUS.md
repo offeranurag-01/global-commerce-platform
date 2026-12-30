@@ -1,5 +1,16 @@
 # Project status
 
+## 29 Dec 2026 — clean product texts in search results (S14, S16, no migration)
+- Built and tested, not live until merged. After the deploy, once A12 has run: no /p/ page has a meta description with "&nbsp;" or "Overview:".
+- Search Console, 13-27 Dec: 0 clicks, 70 impressions, 58 pages indexed, 1,515 found but not read by Google yet.
+
+## 29 Dec 2026 — shorter quote request form, honest visitor counts (S12.7, S26, no migration)
+- Built and tested, not live until merged. Why: 25-29 Dec, /rfq/new had 42 page opens, only 6 surely from outside, 1 form start and 0 requests sent.
+- After the deploy: sign in to Admin once on each of our browsers, so its visits are left out. Then read /api/admin/evidence?path=/rfq/new (rfqFormByCountry). Older counts still include our own visits.
+
+## 29 Dec 2026 — partner items stay on sale between slices (S8.3, S26.3, no migration)
+- Built and tested, not live until merged. After the deploy: the UK shop count (200 on 29 Dec, 7 AM IST; it swung between 68 and 347) should stay steady for two days, and A06's run result shows "refreshed".
+
 ## 28 Dec 2026 — the purchasing assistant takes services too (no migration)
 - Built and tested, not live until merged. After the deploy: /assistant?q=daily+cleaning+services+for+our+office opens /business/assistant, the request form has the unit "service", and /assistant?q=car+service+near+me stays in the shop. The AI reading of a service is tested with rules and a stand-in only.
 
@@ -267,7 +278,6 @@ Owner item 9. The MCP server is now tested with the official MCP SDK client over
 
 ## 17 Dec 2026 — 0.9.4 supplier outreach
 A37 emails prospective suppliers (published business addresses on their own domain only) from info@buysense.online, weekdays in US hours, cap 25→50→75/day, opt-out + postal address, 2 follow-ups, stops on any reply. Pause/Resume in Admin → Procurement. Migration 0045. First live sends depend on prospects having a published email (A20 now records them; A37 looks up 8 per run).
-
 
 ## 17 Dec 2026 — 0.10.0 frontend redesign
 New look site-wide from the owner's concept (design system, homepage, nav, assistant, product pages, checkout, business/RFQ). Audit script: `node scripts/audit-site.mjs <base> [--submit-checkout] [--skip-images]`. Rollback point = main before the redesign merge (revert the squash commit). Next: real-photo staging preview check by the owner, then merge; re-run the audit against the live site after deploy (without --submit-checkout, since PayPal is live).
