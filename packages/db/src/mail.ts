@@ -38,6 +38,10 @@ export function mailBodies(m: Pick<MailInput, 'text' | 'subject' | 'plainOnly'>)
 const oneLine = (s: string) => s.replace(/[\r\n]+/g, ' ').slice(0, 200);
 
 const COLD_KINDS = new Set(['buyer_outreach', 'supplier_outreach']);
+/** 29 Dec 2026 (mail-tester 4.4/10, SUBJ_BUY +1.5): a subject that starts with "Buy" ("BuySense", "Buyer", "Buying"), after any
+ * "Re:" or "Fwd:", scores as spam. Outreach and the threads' hand emails with such a subject are not sent. */
+export const SPAMMY_SUBJECT = /^\s*(?:(?:re|fwd?|aw)\s*:\s*)*buy/i;
+const SUBJECT_KINDS = new Set(['buyer_outreach', 'supplier_outreach', 'owner_message']);
 
 export async function sendMail(db: pg.Pool, env: Record<string, string | undefined>, m: MailInput): Promise<MailResult> {
   const c = smtpConfig(env);
@@ -49,6 +53,10 @@ export async function sendMail(db: pg.Pool, env: Record<string, string | undefin
   if (COLD_KINDS.has(m.kind)) {
     const blocked = coldEmailBlockedByDomain(m.to);
     if (blocked) { await log('skipped', null, blocked); return { status: 'blocked', error: blocked }; }
+  }
+  if (SUBJECT_KINDS.has(m.kind) && SPAMMY_SUBJECT.test(m.subject)) {
+    const why = 'subject starts with "Buy" (spam rule 29 Dec): start with the item or the request';
+    await log('skipped', null, why); return { status: 'failed', error: why }; // 'failed', not 'blocked': A37 reads 'blocked' as a dead domain
   }
   if (!c) { await log('skipped', null, 'SMTP not configured'); return { status: 'skipped', error: 'SMTP not configured' }; }
   const today = Number((await db.query(`SELECT count(*) n FROM email_log WHERE status='sent' AND sent_at > now() - interval '24 hours'`)).rows[0].n);

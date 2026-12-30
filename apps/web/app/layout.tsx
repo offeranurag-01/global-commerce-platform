@@ -148,7 +148,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <ChromeSwitch full={<><UtilityBar /><Header /></>} minimal={<CheckoutHeader />} />
         <main id="main" className="flex-1">{children}</main>
         {/* Ask the AI shopping agent from any page (owner 17 Dec 2026: "interact more users"). Not on checkout or the assistant itself. */}
-        <ChromeSwitch hideOn={['/checkout', '/assistant', '/admin']} full={
+        <ChromeSwitch hideOn={['/checkout', '/assistant', '/admin', '/rfq/new']} full={
           <Link href="/assistant" className="fixed bottom-4 right-4 z-40 flex items-center gap-2 rounded-full bg-ink-900 px-4 py-3 text-sm font-semibold text-white shadow-hero ring-1 ring-white/10 hover:bg-ink-800 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:ring-offset-2">
             <Icon name="sparkle" size={18} className="text-teal-400" />Ask AI
           </Link>} />

@@ -101,15 +101,16 @@ describe('buyer reply supplier search (demand first, 22 Dec)', () => {
     await expect(llmComplete(db, env, 'A18', { system: 's', prompt: 'p', priority: true })).rejects.toBeInstanceOf(LlmBudgetError);
   });
 
-  it('hard stop (owner 22 Dec: USD 2 a day): a call that could go over the cap never starts, even when the budget row is higher', async () => {
+  it('hard stop (owner 22 Dec: USD 2 a day; USD 3 from 29 Dec): a call that could go over the cap never starts, even when the budget row is higher', async () => {
     const { worstCaseCostUsd, hardCap } = await import('@gacp/db');
     await db.query(`UPDATE budgets SET amount = 50 WHERE key='ai_daily_usd'`);
     await db.query(`DELETE FROM agent_costs`);
-    expect((await llmSpentToday(db)).cap).toBe(2);
-    expect(hardCap({ AI_HARD_CAP_USD: '5' })).toBe(2); // the environment can only lower it
+    expect((await llmSpentToday(db)).cap).toBe(3);
+    expect(hardCap({ AI_HARD_CAP_USD: '5' })).toBe(3);
+    expect(hardCap({ AI_HARD_CAP_USD: '2' })).toBe(2); // the environment can only lower it
     const req = { system: 's', prompt: 'p', maxTokens: 6000, webSearch: { maxUses: 3 } };
     const worst = worstCaseCostUsd(env, req);
-    await db.query(`INSERT INTO agent_costs (agent_code, provider, model, cost_usd) VALUES ('A37','anthropic','claude-opus-5-5',$1)`, [2 - worst + 0.01]);
+    await db.query(`INSERT INTO agent_costs (agent_code, provider, model, cost_usd) VALUES ('A37','anthropic','claude-opus-5-5',$1)`, [3 - worst + 0.01]);
     await expect(llmComplete(db, env, 'A63', req)).rejects.toBeInstanceOf(LlmBudgetError);
     await expect(llmComplete(db, env, 'A18', { ...req, priority: true })).rejects.toBeInstanceOf(LlmBudgetError);
     // A call that fits reserves its worst case, then records only its real cost.
