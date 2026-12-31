@@ -4,6 +4,7 @@ import { SupplierPortal } from '@/components/procurement/SupplierPortal';
 import { WhatsAppButton } from '@/components/WhatsAppButton';
 import { EngagedView } from '@/components/EngagedView';
 import { api } from '@/lib/api';
+import { AiToolsBanner } from '@/components/ai-tools/AiTools';
 
 export const metadata: Metadata = {
   title: 'Register your business free: supplier portal and business page',
@@ -34,6 +35,7 @@ export default async function SupplierPage() {
       <p className="mt-4 text-sm">Not ready to register? <Link href="/opportunities?from=supplier" className="underline">Get open buying needs by email</Link>, at most one email a day.</p>
       <p className="mt-4 flex flex-wrap items-center gap-3 text-sm text-ink-600">Questions before you register? <WhatsAppButton kind="supply" /></p>
       <div className="mt-6"><SupplierPortal /></div>
+      <div className="mt-8"><AiToolsBanner from="supplier" /></div>
     </div>
   );
 }

@@ -38,7 +38,7 @@ export async function ownerOutboxRows(db: pg.Pool, hours = 48) {
 
 export async function sendOwnerOutbox(db: pg.Pool, env: Record<string, string | undefined>, limit = 20): Promise<{ sent: number; failed: number }> {
   const rows = (await db.query(`UPDATE owner_outbox SET status='failed', error='sending' WHERE id IN (
-      SELECT id FROM owner_outbox WHERE status='queued' ORDER BY ${OUTBOX_ORDER} LIMIT $1 FOR UPDATE SKIP LOCKED) RETURNING id, to_email, cc, subject, body, priority, created_at`, [limit])).rows
+      SELECT id FROM owner_outbox WHERE status='queued' ORDER BY ${OUTBOX_ORDER} LIMIT $1 FOR UPDATE SKIP LOCKED) RETURNING id, to_email, cc, subject, body, priority, created_at, from_name`, [limit])).rows
     // RETURNING has no order of its own, so send in priority order here too.
     .sort((a, b) => OUTBOX_PRIORITIES.indexOf(a.priority) - OUTBOX_PRIORITIES.indexOf(b.priority) || +new Date(a.created_at) - +new Date(b.created_at));
   let sent = 0, failed = 0;
@@ -46,7 +46,7 @@ export async function sendOwnerOutbox(db: pg.Pool, env: Record<string, string | 
     const all = [r.to_email, ...(r.cc as string[])].map((e: string) => e.toLowerCase());
     const blocked = (await db.query(`SELECT email FROM outreach_suppressions WHERE email = ANY($1::text[])`, [all])).rows.map((x) => x.email);
     if (blocked.includes(String(r.to_email).toLowerCase())) { await db.query(`UPDATE owner_outbox SET error='recipient opted out' WHERE id=$1`, [r.id]); failed++; continue; }
-    const res = await sendMail(db, env, { kind: 'owner_message', to: r.to_email, cc: (r.cc as string[]).filter((e) => !blocked.includes(e.toLowerCase())), subject: r.subject, text: r.body, relatedId: r.id });
+    const res = await sendMail(db, env, { kind: 'owner_message', to: r.to_email, cc: (r.cc as string[]).filter((e) => !blocked.includes(e.toLowerCase())), subject: r.subject, text: r.body, relatedId: r.id, fromName: r.from_name });
     if (res.status === 'sent') { await db.query(`UPDATE owner_outbox SET status='sent', error=NULL, sent_at=now() WHERE id=$1`, [r.id]); sent++; }
     else if (res.status === 'skipped' && /daily send limit/.test(res.error)) await db.query(`UPDATE owner_outbox SET status='queued', error=NULL WHERE id=$1`, [r.id]); // try next run
     else { await db.query(`UPDATE owner_outbox SET error=$2 WHERE id=$1`, [r.id, res.error.slice(0, 300)]); failed++; }

@@ -22,13 +22,14 @@ import { crawlCompany } from './company-crawler.js';
 import { demandFor, isRequest, openDemand, type Demand } from './supplier-demand.js';
 import { interestOnly, interestBounceStopped, supplierInterestHealth, totalDailyRoom, allOutreachHealth, SUPPLIER_REQUEST_CAMPAIGN } from './interest-only.js';
 
-/** Owner 24 Dec 2026: a real, named sender. Name and phone are those already public on /legal/contact. No job title. */
-export const SENDER_NAME = 'Anurag Srivastava';
+/** Owner 31 Dec 2026: "sender name - Team Buysense not Anurag" (replaces the named sender of 24 Dec). Phone as on /legal/contact. */
+export const SENDER_NAME = 'Team BuySense';
 export const SENDER_PHONE = '+91 91515 54418';
 /** Signature lines for automatic emails: the person, then the team line saved in settings, then the phone. */
 export function senderLines(teamSignature: string): string {
-  const team = (teamSignature || '').trim();
-  return [SENDER_NAME, team && team !== SENDER_NAME ? team : '', `Phone: ${SENDER_PHONE}`].filter(Boolean).join('\n');
+  const raw = (teamSignature || '').trim();
+  const team = /anurag|srivastava/i.test(raw) || raw.toLowerCase() === SENDER_NAME.toLowerCase() ? '' : raw;
+  return [SENDER_NAME, team, `Phone: ${SENDER_PHONE}`].filter(Boolean).join('\n');
 }
 
 export interface OutreachSettings { enabled: boolean; startDate: string; ramp: number[]; rampStepDays: number; followUpDays: number[]; postalAddress: string; signature: string; linear?: LinearRamp; health?: RampHealth; rampHeld?: RampHold | null }

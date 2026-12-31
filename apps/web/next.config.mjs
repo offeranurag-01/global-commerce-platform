@@ -17,6 +17,7 @@ const nextConfig = {
     return [
       { source: '/supplier/register', destination: '/supplier', permanent: false },
       { source: '/business/rfq', destination: '/rfq/new', permanent: false },
+      { source: '/developers/ai-tools', destination: '/ai-tools', permanent: false },
     ];
   },
   async rewrites() {

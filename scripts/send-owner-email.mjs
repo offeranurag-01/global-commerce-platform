@@ -22,7 +22,10 @@ export function ownerEmail(a) {
   if (body.length < 20 || body.length > 8000) return { error: 'body must be 20-8000 characters' };
   const priority = String(a.priority ?? 'normal').trim().toLowerCase();
   if (!['reply', 'deal', 'normal', 'bulk'].includes(priority)) return { error: 'priority must be reply, deal, normal or bulk' };
-  return { mail: { to, cc, subject, body, priority } };
+  // Owner 31 Dec 2026: emails show "Team BuySense"; press, talks and partner emails may give the owner's name here.
+  const sn = String(a.sender_name ?? '').replace(/\s+/g, ' ').trim();
+  if (sn && (sn.length > 60 || !/^[\p{L}\p{M} .,'&-]+$/u.test(sn))) return { error: 'sender_name: up to 60 letters, spaces and . , \' & - only' };
+  return { mail: { to, cc, subject, body, priority, sender_name: sn || null } };
 }
 
 export const BATCH_MAX = 25;
@@ -61,7 +64,7 @@ async function main() {
     let list;
     try { list = JSON.parse(a['batch-file'] ? readFileSync(String(a['batch-file']), 'utf8') : String(a.batch)); } catch { throw new Error('batch must be valid JSON'); }
     // An email without its own priority takes the run's priority (bulk for invitation batches).
-    const r = ownerEmailBatch(Array.isArray(list) ? list.map((m) => ({ priority: a.priority, ...m })) : list);
+    const r = ownerEmailBatch(Array.isArray(list) ? list.map((m) => ({ priority: a.priority, sender_name: a.sender_name, ...m })) : list);
     if (r.error) throw new Error(r.error);
     mails = r.mails;
   } else {
@@ -83,7 +86,7 @@ async function main() {
     const queued = []; let optedOut = 0;
     for (const mail of mails) {
       if ((await c.query(`SELECT 1 FROM outreach_suppressions WHERE email=$1`, [mail.to])).rowCount) { optedOut++; continue; }
-      const r = await c.query(`INSERT INTO owner_outbox (to_email, cc, subject, body, requested_by, priority) VALUES ($1,$2,$3,$4,'owner via workflow',$5) RETURNING id`, [mail.to, mail.cc, mail.subject, mail.body, mail.priority]);
+      const r = await c.query(`INSERT INTO owner_outbox (to_email, cc, subject, body, requested_by, priority, from_name) VALUES ($1,$2,$3,$4,'owner via workflow',$5,$6) RETURNING id`, [mail.to, mail.cc, mail.subject, mail.body, mail.priority, mail.sender_name]);
       await c.query(`INSERT INTO audit_logs (actor, action, subject_type, subject_id, data) VALUES ('workflow','owner_email_queued','owner_outbox',$1,$2)`,
         [r.rows[0].id, JSON.stringify({ to: mail.to, cc: mail.cc, subject: mail.subject, batch: mails.length > 1 })]);
       queued.push({ id: r.rows[0].id, cc: mail.cc.length });
