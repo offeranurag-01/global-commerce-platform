@@ -1,5 +1,11 @@
 # Test results
 
+## 31 Dec 2026 — WhatsApp against the real Meta service, and the alert email fix
+- LIVE, 3:58 to 3:59 PM IST: two test messages from two phones arrived in Admin, both answered from Admin, and the owner saw both replies on the phones.
+- LIVE: Meta refuses an answer to a message from before the linking ("Re-engagement message"), even within 24 hours. Writing first is not proven yet (texts in review at Meta).
+- LIVE, FAILED: no alert email arrived for the two test messages. Fix on a branch, not live; to be proven by an alert seen in info@ after the merge.
+- Local, with the fix: api 190/190, worker 381/381 (orchestrator run apart, it needs Redis), core 173/173, web 67/67, server 22/22, typecheck and build clean. The new Admin line was compiled, not opened in a browser.
+
 ## 29 Dec 2026 — WhatsApp messages in Admin (migration 0128, off by default)
   30 Dec: whatsapp 11 of 11 and India checkout 8 of 8 (api), core 161 of 161, build clean; stand-in for Meta, not the real service.
 - 31 Dec, after merging main (PR 218): core 173/173, web 67/67, api 189/189, server 22/22, worker 381/381, build clean. Admin tab opened in a local browser with synthetic people: a message in, a reply, "Finish linking", a first message refused without consent and sent with it. On a phone screen the list was too wide; fixed. Meta was a stand-in.

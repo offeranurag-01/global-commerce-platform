@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — 31 Dec 2026 — WhatsApp email alert: waited for, tried twice, shown in Admin (S17.6, no migration)
+- The site now sends the "New WhatsApp message" email before it answers Meta (at most 8 seconds), tries a failed one once more, and Admin → WhatsApp shows whether the last one went out and, if not, why.
+- Why: two live test messages on 31 Dec were stored, but no alert email arrived. The cause is not proven: the runtime log shows no crash, and a refused email was recorded only in the database.
+
 ## Unreleased — 29 Dec 2026 — WhatsApp messages in Admin, through Meta's own connection (S17.2, S17.6, migration 0128, OFF by default)
   30 Dec addition: older chats sent once after linking, people with a WhatsApp username, and an Admin button to finish the linking (refuses unless the number is still in the phone app).
 - Messages sent to our connected WhatsApp number are stored (text encrypted, deleted after 12 months) and shown in Admin → WhatsApp; the owner and info@ get an email.
