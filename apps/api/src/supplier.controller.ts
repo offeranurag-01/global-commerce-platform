@@ -273,12 +273,13 @@ export class SupplierController {
   }
 
   @Get('companies/:slug')
-  async company(@Param('slug') slug: string) {
+  async company(@Param('slug') slug: string, @Query('items') all?: string) {
     if (!/^[a-z0-9-]{3,80}$/.test(slug)) throw new NotFoundException();
     const c = (await this.db.query(`SELECT id, page_slug slug, company, kind, country_code, website, categories, buys, ships_to, description, decided_at verified_at, updated_at
         FROM supplier_accounts WHERE page_slug=$1 AND status='verified' AND public_page`, [slug])).rows[0];
     if (!c) throw new NotFoundException();
-    const items = (await this.db.query(`SELECT title FROM supplier_catalog_items WHERE supplier_id=$1 ORDER BY updated_at DESC LIMIT 30`, [c.id])).rows.map((r) => r.title as string);
+    // The printable catalogue (31 Dec) asks for ?items=all: names only, as the business agreed; never a price.
+    const items = (await this.db.query(`SELECT title FROM supplier_catalog_items WHERE supplier_id=$1 ORDER BY updated_at DESC, sku LIMIT $2`, [c.id, all === 'all' ? 1000 : 30])).rows.map((r) => r.title as string);
     const { id: _id, ...pub } = c;
     return { ...pub, items };
   }

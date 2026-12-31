@@ -75,5 +75,6 @@ export const WIDGETS = [
   { id: 'recommend', name: 'Product recommendations', needs: 'query', path: '/embed/recommend', about: 'Top matching products for a topic, ranked by relevance and price. Commission never changes the order.' },
   { id: 'budget', name: 'Shopping budget calculator', needs: null, path: '/embed/budget', about: 'Visitors enter a budget and a shopping list; BuySense picks the cheapest real offer for each item that fits.' },
   { id: 'quote', name: 'Supplier quotation calculator', needs: null, path: '/embed/quote', about: 'Landed cost per unit across supplier quotes: price, freight, duty, tax and fees.' },
+  { id: 'sourcing', name: 'Sourcing assistant', needs: null, path: '/embed/sourcing', about: 'Visitors write what their business needs to buy and continue in the free BuySense purchasing assistant. For associations, trade sites and suppliers.' },
 ] as const;
 export type WidgetId = (typeof WIDGETS)[number]['id'];

@@ -1,5 +1,10 @@
 # Test results
 
+## 31 Dec 2026 — open buying requirements and supplier sharing (S12.8, no migration)
+- Core 176/176, web 69/69, server 22/22, api 192/192, worker 381/381, build and web type check clean.
+- Local copy with synthetic tenders and one synthetic company: every new page opens at 390 and 1200 px; no buyer name, contact or notice link in the public pages; the notice opens only for a registered business; the catalogue prints on one page; the sourcing widget opens the assistant. A generated QR code was read back by a scanner program (zbar), not yet by a phone.
+- Not yet verified live.
+
 ## 29 Dec 2026 — WhatsApp messages in Admin (migration 0128, off by default)
   30 Dec: whatsapp 11 of 11 and India checkout 8 of 8 (api), core 161 of 161, build clean; stand-in for Meta, not the real service.
 - 31 Dec, after merging main (PR 218): core 173/173, web 67/67, api 189/189, server 22/22, worker 381/381, build clean. Admin tab opened in a local browser with synthetic people: a message in, a reply, "Finish linking", a first message refused without consent and sent with it. On a phone screen the list was too wide; fixed. Meta was a stand-in.

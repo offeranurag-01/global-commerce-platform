@@ -4,15 +4,15 @@ import { PageHero } from '@/components/ui/PageHero';
 import { WidgetBuilder } from '@/components/embed/WidgetBuilder';
 
 export const metadata = {
-  title: 'Free shopping widgets for your website',
-  description: 'Add free BuySense widgets to any website: price comparison, product comparison, product picks, a shopping budget calculator, a supplier quotation calculator and Price Watch sign-up.',
+  title: 'Free shopping and sourcing widgets for your website',
+  description: 'Add free BuySense widgets to any website: price comparison, product comparison, product picks, a shopping budget calculator, a supplier quotation calculator, a sourcing assistant and Price Watch sign-up.',
   alternates: { canonical: '/widgets' },
 };
 
 export default function WidgetsPage() {
   return (
     <>
-      <PageHero status="live" title="Free shopping widgets for your website"
+      <PageHero status="live" title="Free shopping and sourcing widgets for your website"
         lead="Give your readers live prices and honest comparisons. Two lines of HTML, no sign-up, no cost. Widgets show real offers we have checked and say when each price was last seen." />
       <div className="container-page py-10">
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

@@ -7,7 +7,7 @@ import { useEffect, useRef } from 'react';
  *  - opens every link in a new tab, so visitors never get stuck inside the iframe,
  *  - tags links back to BuySense with utm_source=widget so the channel can be measured.
  */
-export function EmbedFrame({ widget, children }: { widget: string; children: React.ReactNode }) {
+export function EmbedFrame({ widget, children, note = 'real offers from partner stores, prices can change' }: { widget: string; children: React.ReactNode; note?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current; if (!el) return;
@@ -28,7 +28,7 @@ export function EmbedFrame({ widget, children }: { widget: string; children: Rea
     <div ref={ref} className="bg-white p-3 text-sm">
       {children}
       <p className="mt-3 border-t border-line pt-2 text-[11px] text-ink-500">
-        Free widget by <a href="/" className="font-semibold text-teal-700">BuySense</a> · real offers from partner stores, prices can change · <a href="/widgets" className="underline">Add to your site</a>
+        Free widget by <a href="/" className="font-semibold text-teal-700">BuySense</a> · {note} · <a href="/widgets" className="underline">Add to your site</a>
       </p>
     </div>
   );

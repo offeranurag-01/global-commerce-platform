@@ -26,7 +26,7 @@ export default async function SupplierPage() {
         Sell to business buyers through BuySense RFQ. Register your company, we verify it, and then you can quote on open requests.
         Registering, quoting and <strong>your own business page</strong> (in the <Link href="/companies" className="underline">business directory</Link>) are free. Within 48 hours of registering we email you the buyer requests and likely buyers we find for what you sell, or tell you honestly that nothing matches yet. BuySense earns a commission only on completed orders it arranges, under our <Link href="/supplier/terms" className="underline">supplier terms</Link>.
       </p>
-      {counts.length > 0 && <p className="mt-3 text-sm"><strong>Open right now: {counts.join(', ')}.</strong> Tenders are bid for with the public buyer directly. Register free and tell us what you sell.</p>}
+      {counts.length > 0 && <p className="mt-3 text-sm"><strong>Open right now: {counts.join(', ')}.</strong> Tenders are bid for with the public buyer directly. <Link href="/requirements" className="underline">See the open tenders</Link>. Register free and tell us what you sell.</p>}
       <ol className="mt-4 grid gap-3 text-sm sm:grid-cols-3">
         <li className="card"><strong>1. Register</strong><p className="mt-1 text-ink-600">Sign in with a BuySense account and tell us about your business.</p></li>
         <li className="card"><strong>2. Get verified</strong><p className="mt-1 text-ink-600">Our team checks your website and business details before you can quote.</p></li>

@@ -14,7 +14,7 @@ export function WidgetBuilder({ site }: { site: string }) {
     if (w.needs === 'product') a.push(`data-product="${slug(product)}"`);
     if (w.needs === 'products') a.push(`data-products="${products.split(/[\s,]+/).map(slug).filter(Boolean).slice(0, 4).join(',')}"`);
     if (w.needs === 'query' || id === 'watch') a.push(`data-query="${query.replace(/["<>]/g, '').slice(0, 120)}"`);
-    if (id !== 'compare' && id !== 'price') a.push(`data-currency="${currency}"`, `data-country="${country}"`);
+    if (id !== 'compare' && id !== 'price' && id !== 'sourcing') a.push(`data-currency="${currency}"`, `data-country="${country}"`);
     return a;
   }, [id, w.needs, product, products, query, currency, country]);
   const code = `<div ${attrs.join(' ')}></div>\n<script async src="${site}/widget.js"></script>`;
@@ -37,7 +37,7 @@ export function WidgetBuilder({ site }: { site: string }) {
         {w.needs === 'product' && <><label className="label" htmlFor="wb-p">BuySense product link</label><input id="wb-p" className="input" value={product} onChange={(e) => setProduct(e.target.value)} placeholder={`${site}/p/…`} /></>}
         {w.needs === 'products' && <><label className="label" htmlFor="wb-ps">2 to 4 BuySense product links (one per line)</label><textarea id="wb-ps" className="input min-h-24" value={products} onChange={(e) => setProducts(e.target.value)} /></>}
         {(w.needs === 'query' || id === 'watch') && <><label className="label" htmlFor="wb-q">Topic or product</label><input id="wb-q" className="input" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="e.g. standing desk" maxLength={120} /></>}
-        {id !== 'compare' && id !== 'price' && <div className="grid grid-cols-2 gap-2">
+        {id !== 'compare' && id !== 'price' && id !== 'sourcing' && <div className="grid grid-cols-2 gap-2">
           <div><label className="label" htmlFor="wb-c">Currency</label><select id="wb-c" className="input" value={currency} onChange={(e) => setCurrency(e.target.value)}>{['USD', 'INR', 'GBP', 'EUR', 'CAD', 'AUD', 'SGD', 'AED'].map((c) => <option key={c}>{c}</option>)}</select></div>
           <div><label className="label" htmlFor="wb-co">Country</label><select id="wb-co" className="input" value={country} onChange={(e) => setCountry(e.target.value)}>{['US', 'IN', 'GB', 'CA', 'AU', 'SG', 'AE', 'DE', 'FR'].map((c) => <option key={c}>{c}</option>)}</select></div>
         </div>}

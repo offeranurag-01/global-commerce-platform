@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — 31 Dec 2026 — Open buying requirements, and things suppliers can share (S12, S17, no migration)
+- New public page /requirements: open public tenders from sources whose licence lets us show them, searchable by word, country and trade, with the closing date. The buying organisation and the notice link are shown only to a signed-in, registered business, which bids itself. Private requests are never shown.
+- Registered suppliers see open tenders that match what they sell, with the reason, in their portal.
+- Every approved company page gets a visiting card, a QR code, a catalogue that prints or saves as PDF, and a badge for its own site. The badge says "Verified" only with the date of a real check. No prices in the catalogue.
+- Share buttons on company and comparison pages; a sourcing assistant widget for other sites. Each shared piece has its own utm_source.
+- Admin can hide a notice: POST /api/admin/requirements/:id/hide {"hidden":true}, audited. No button for it yet.
+
 ## Unreleased — 29 Dec 2026 — WhatsApp messages in Admin, through Meta's own connection (S17.2, S17.6, migration 0128, OFF by default)
   30 Dec addition: older chats sent once after linking, people with a WhatsApp username, and an Admin button to finish the linking (refuses unless the number is still in the phone app).
 - Messages sent to our connected WhatsApp number are stored (text encrypted, deleted after 12 months) and shown in Admin → WhatsApp; the owner and info@ get an email.

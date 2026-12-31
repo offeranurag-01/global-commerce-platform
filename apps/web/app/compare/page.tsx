@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import { api, money, ago, type SearchResult } from '@/lib/api';
+import { api, money, ago, SITE_URL, type SearchResult } from '@/lib/api';
+import { ShareBar } from '@/components/share/ShareBar';
 import { parseCompareSlugs, compareRows, type CompareProduct } from '@/lib/compare';
 
 export const metadata = { title: 'Product comparison', description: 'Compare up to four products side by side on their listed specifications and current offers.', robots: { index: false, follow: true } };
@@ -66,6 +67,7 @@ export default async function Compare({ searchParams }: { searchParams: Promise<
               ))}
             </tbody>
           </table>
+          {items.length > 1 && <div className="mt-5"><h2 className="mb-2 text-base">Share this comparison</h2><ShareBar url={`${SITE_URL}${href(current)}`} text={`Compared side by side: ${items.map((i) => i.product.title).join(' | ')}`.slice(0, 300)} campaign="comparison" /></div>}
           <p className="mt-4 text-xs text-ink-500">Bold rows differ between products. “Not listed” means the partner feed did not provide that spec; we never fill gaps with guesses.</p>
         </div>
       )}

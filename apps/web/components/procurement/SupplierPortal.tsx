@@ -6,6 +6,8 @@ import { CountrySelect, CountryMultiSelect } from '../ui/CountryPicker';
 import { WHATSAPP_CONSENT_TEXT } from '@gacp/core';
 import { FormDraft } from '@/lib/form-draft';
 import { utmFromUrl, withUtm } from '@/lib/utm';
+import { SharePack } from './SharePack';
+import { MatchingRequirements } from './MatchingRequirements';
 
 /** Supplier portal: register → owner verification → catalogue upload, open RFQs and quotes. Everything shown is real data. */
 
@@ -86,6 +88,7 @@ export function SupplierPortal() {
       </div>
       {(s.status === 'pending' || s.status === 'verified') && <PageCard s={s} onDone={load} />}
       {(s.status === 'pending' || s.status === 'verified') && me.terms && <TermsCard terms={me.terms} onDone={load} />}
+      {(s.status === 'pending' || s.status === 'verified') && <MatchingRequirements />}
       {s.status === 'verified' && <OpenRfqs canQuote={!!me.terms?.accepted} perRequest={!!me.terms?.rfqFeePerRequest} />}
       {(s.status === 'pending' || s.status === 'verified') && <Catalogue shopOn={s.status === 'verified' && s.shop_listing === 'on'} feed={{ url: s.catalog_feed_url ?? null, at: s.catalog_feed_synced_at ?? null, result: s.catalog_feed_result ?? null }} />}
       <MyQuotes />
@@ -106,6 +109,7 @@ function PageCard({ s, onDone }: { s: Supplier; onDone: () => void }) {
         Show my business page{s.status !== 'verified' ? ' (it goes live once we have verified your company)' : ''}
       </label>
       {live && <p className="mt-2 text-sm">Live at <a className="underline" href={`/companies/${s.page_slug}`}>/companies/{s.page_slug}</a></p>}
+      {live ? <SharePack slug={s.page_slug!} company={s.company} /> : <p className="mt-2 text-sm text-ink-600">Once it is live you also get a visiting card with a QR code, a catalogue to print, and a badge for your website.</p>}
     </div>
   );
 }

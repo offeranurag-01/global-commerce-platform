@@ -2,7 +2,7 @@
  * Usage: <div data-buysense-widget="price" data-product="product-slug"></div>
  *        <script async src="https://buysense.online/widget.js"></script>
  * Widgets: price (data-product), compare (data-products="a,b"), recommend (data-query, data-country, data-max),
- *          budget, quote, watch (data-query). Optional: data-currency, data-country.
+ *          budget, quote, sourcing, watch (data-query). Optional: data-currency, data-country.
  * Each widget is an iframe from buysense.online: no cookies or scripts of ours run on your page beyond this loader. */
 (function () {
   'use strict';
@@ -17,7 +17,7 @@
     if (t === 'compare') { var list = String(d.products || '').split(',').map(function (s) { return s.trim(); }).filter(function (s) { return SLUG.test(s); }).slice(0, 4); if (list.length < 2) return null; q.set('p', list.join(',')); return { path: '/embed/compare', q: q }; }
     if (t === 'recommend') { if (!d.query) return null; q.set('q', String(d.query).slice(0, 120)); if (d.max) q.set('max', d.max); if (d.count) q.set('n', d.count); return { path: '/embed/recommend', q: q }; }
     if (t === 'watch') { if (d.query) q.set('q', String(d.query).slice(0, 300)); return { path: '/embed/watch', q: q }; }
-    if (t === 'budget' || t === 'quote') return { path: '/embed/' + t, q: q };
+    if (t === 'budget' || t === 'quote' || t === 'sourcing') return { path: '/embed/' + t, q: q };
     return null;
   }
   function mount(el) {

@@ -1,11 +1,11 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { countryName as country } from '@gacp/core';
-import { api, SITE_URL } from '@/lib/api';
+import { SITE_URL } from '@/lib/api';
+import { getCompany as get } from '@/lib/company-share';
+import { ShareBar } from '@/components/share/ShareBar';
 
 export const dynamic = 'force-dynamic';
-type Company = { slug: string; company: string; kind: string; country_code: string; website: string | null; categories: string[]; buys: string[]; ships_to: string[]; description: string | null; verified_at: string | null; items: string[] };
-const get = async (slug: string) => (/^[a-z0-9-]{3,80}$/.test(slug) ? api<Company>(`/companies/${slug}`, { revalidate: 300 }) : null);
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
   const c = await get((await params).slug);
@@ -38,7 +38,9 @@ export default async function CompanyPage({ params }: { params: Promise<{ slug: 
         <Link href={quote} className="btn-primary">Request a quote</Link>
         <Link href="/supplier" className="btn-ghost">Get a free page for your business</Link>
       </div>
-      <p className="mt-2 text-xs text-ink-500">Your request goes to {c.company} and to other verified suppliers that match it. Quotes come through BuySense; suppliers don't see your email address.</p>
+      <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm"><Link className="link" href={`/companies/${c.slug}/card`}>Visiting card with QR code</Link><Link className="link" href={`/companies/${c.slug}/catalogue`}>Catalogue to print or save</Link></div>
+      <div className="mt-4"><ShareBar url={`${SITE_URL}/companies/${c.slug}`} text={`${c.company}, ${country(c.country_code)}`} campaign="supplier-sharing" /></div>
+      <p className="mt-4 text-xs text-ink-500">Your request goes to {c.company} and to other verified suppliers that match it. Quotes come through BuySense; suppliers don't see your email address.</p>
     </div>
   );
 }
