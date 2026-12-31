@@ -17,7 +17,7 @@ export default function OpportunitiesPage() {
       <ul className="mt-4 list-disc space-y-1 pl-5 text-sm text-ink-600">
         <li>Each line shows the item or service and the country, and the quantity and closing date where the buyer gives them.</li>
         <li>We read every line again at its source on the day it goes out. On a day with nothing fresh, we send nothing.</li>
-        <li>Public tenders are marked as such. You bid for them with the public buyer directly.</li>
+        <li>Tenders are marked as such, and you bid for them with the buyer directly. For any other request, send your offer to BuySense and we take it to the buyer.</li>
         <li>It is information, not a promise of an order.</li>
       </ul>
       <div className="mt-6"><Suspense fallback={null}><OpportunityForm /></Suspense></div>
