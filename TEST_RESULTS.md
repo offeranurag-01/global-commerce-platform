@@ -1,5 +1,9 @@
 # Test results
 
+## 31 Dec 2026 — 20 new plant and gift items, plant prices +20% (no migration)
+- core 175/175, web 68/68, api india-checkout and affiliate 26/26 on a local Postgres, build and typecheck clean. The other api tests and the worker tests were not run.
+- Local browser: /our-products shows 39 plant items at the new prices, every photo loads, no studio name in the page; the affiliates' page lists the new items. Not live yet.
+
 ## 31 Dec 2026 — private deals through BuySense
 - core 177/177, api 172/172, worker 382 (one failed first: the word "for" matched a wrong request; fixed, those files re-run green), typecheck and build clean. Mail content read in tests with a fake mail server; not seen with a real buyer yet.
 
