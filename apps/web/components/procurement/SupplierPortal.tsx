@@ -105,7 +105,7 @@ function PageCard({ s, onDone }: { s: Supplier; onDone: () => void }) {
   return (
     <div className="card">
       <h2 className="text-lg">Your free business page</h2>
-      <p className="mt-1 text-sm text-ink-600">Name, country, website, what you sell and buy, and catalogue item names. Never your contact name, email or phone.</p>
+      <p className="mt-1 text-sm text-ink-600">Name, country, what you sell and buy, and catalogue item names. Never your contact name, email, phone or website: buyers ask for a quote through BuySense.</p>
       <label className="mt-3 flex items-center gap-2 text-sm">
         <input type="checkbox" disabled={busy} checked={!!s.public_page} onChange={(e) => void toggle(e.target.checked)} />
         Show my business page{s.status !== 'verified' ? ' (it goes live once we have verified your company)' : ''}
@@ -144,7 +144,7 @@ function Register({ email, onDone }: { email: string; onDone: () => void }) {
       <label className="text-sm sm:col-span-2">What your business buys (optional, comma separated)<input name="buys" placeholder="raw materials, packaging, machinery" className="input mt-1" /></label>
       <label className="text-sm sm:col-span-2">About your business (optional)<textarea name="description" maxLength={2000} rows={3} className="input mt-1" /></label>
       <label className="flex items-start gap-2 text-sm sm:col-span-2"><input type="checkbox" name="publicPage" defaultChecked className="mt-1" />
-        <span><strong>Give my business a free public page</strong> on BuySense (company name, country, website, what we sell and buy, catalogue item names). It goes live once we have verified you. Your contact name, email and phone are never shown. You can switch it off any time.</span></label>
+        <span><strong>Give my business a free public page</strong> on BuySense (company name, country, what we sell and buy, catalogue item names). It goes live once we have verified you. Your contact name, email, phone and website are never shown. You can switch it off any time.</span></label>
       <label className="flex items-start gap-2 text-sm sm:col-span-2"><input type="checkbox" name="whatsappConsent" className="mt-1" />
         <span>{WHATSAPP_CONSENT_TEXT}</span></label>
       <label className="flex items-start gap-2 text-sm sm:col-span-2"><input type="checkbox" name="acceptTerms" required className="mt-1" />

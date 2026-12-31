@@ -1,7 +1,7 @@
 import QRCode from 'qrcode';
 import { api, SITE_URL } from './api';
 
-export type Company = { slug: string; company: string; kind: string; country_code: string; website: string | null; categories: string[]; buys: string[]; ships_to: string[]; description: string | null; verified_at: string | null; items: string[] };
+export type Company = { slug: string; company: string; kind: string; country_code: string; categories: string[]; buys: string[]; ships_to: string[]; description: string | null; verified_at: string | null; items: string[] };
 /** A company page exists only for a verified business that switched it on; card, catalogue, QR code and badge follow the same rule. */
 export const getCompany = async (slug: string, items = false) => (/^[a-z0-9-]{3,80}$/.test(slug) ? api<Company>(`/companies/${slug}${items ? '?items=all' : ''}`, { revalidate: 300 }) : null);
 

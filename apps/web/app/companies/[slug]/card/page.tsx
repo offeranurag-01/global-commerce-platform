@@ -29,7 +29,6 @@ export default async function CompanyCard({ params }: { params: Promise<{ slug: 
           <div className="min-w-0 flex-1 text-sm">
             {c.categories.length > 0 && <p><strong>Sells:</strong> {c.categories.slice(0, 8).join(', ')}</p>}
             {c.buys.length > 0 && <p className="mt-2"><strong>Buys:</strong> {c.buys.slice(0, 5).join(', ')}</p>}
-            {c.website && <p className="mt-2 break-words"><a className="link" href={c.website} rel="nofollow noopener" target="_blank">{c.website.replace(/^https?:\/\//, '').replace(/\/$/, '')}</a></p>}
             {c.verified_at && <p className="mt-3 font-medium text-teal-800">✓ Verified on BuySense</p>}
           </div>
           <div className="w-32 shrink-0 text-center"><div role="img" aria-label={`QR code of the BuySense page of ${c.company}`} className="[&>svg]:h-auto [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: qr }} /><p className="text-xs text-ink-500">Scan for a quote</p></div>

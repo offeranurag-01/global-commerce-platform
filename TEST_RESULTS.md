@@ -1,7 +1,7 @@
 # Test results
 
 ## 31 Dec 2026 — open buying requirements and supplier sharing (S12.8, migration 0130)
-- Core 178/178, web 69/69, server 22/22, api 196/196, worker 382/382, build and web type check clean.
+- Core 179/179, web 69/69, server 22/22, api 196/196, worker 382/382, build and web type check clean.
 - Whole path in a local browser: a buyer's text with a phone number is refused, a clean one waits; a supplier's offer waits; after Show in Admin both open in public without the company's name.
 - Local copy with synthetic tenders and one synthetic company: every new page opens at 390 and 1200 px; no buyer name, contact or notice link in the public pages; the notice opens only for a registered business; the catalogue prints on one page; the sourcing widget opens the assistant. A generated QR code was read back by a scanner program (zbar), not yet by a phone.
 - Tender alerts and the partner results page: tested with synthetic accounts and a stand-in mail server; the tick is kept after a reload.

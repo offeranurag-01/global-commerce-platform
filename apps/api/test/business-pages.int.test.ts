@@ -41,7 +41,7 @@ describe('business pages (owner 23 Dec)', () => {
   it('a page appears only for a verified business that opted in, with public facts only; the owner is emailed to verify at once', async () => {
     const a = await account('sales@okra.test');
     const reg = await request(http).post('/supplier/register').set(a).send({ company: 'Okra & Spice Exports Pvt Ltd', contactName: 'Ravi Secret', phone: '+91 99999 11111', country: 'IN',
-      kind: 'manufacturer', categories: ['fresh okra', 'green chilli'], buys: ['packaging'], shipsTo: ['AE', 'GB'], description: 'Fresh vegetable exporter.', publicPage: true, acceptTerms: true }).expect(201);
+      kind: 'manufacturer', categories: ['fresh okra', 'green chilli'], buys: ['packaging'], shipsTo: ['AE', 'GB'], website: 'https://okra-exports.test', description: 'Fresh vegetable exporter. Mail sales@okra.test or call +91 98765 43210.', publicPage: true, acceptTerms: true }).expect(201);
     const alert = sent.find((m) => m.to === 'owner@example.test' && /New business to verify: Okra & Spice/.test(m.subject));
     expect(alert?.text).toMatch(/Public page: yes, after you verify/);
     const me = (await request(http).get('/supplier/me').set(a).expect(200)).body.supplier;
@@ -52,6 +52,8 @@ describe('business pages (owner 23 Dec)', () => {
     await db.query(`UPDATE supplier_accounts SET status='verified', decided_at=now() WHERE id=$1`, [reg.body.id]);
     const page = (await request(http).get(`/companies/${me.page_slug}`).expect(200)).body;
     expect(page).toMatchObject({ company: 'Okra & Spice Exports Pvt Ltd', country_code: 'IN', categories: ['fresh okra', 'green chilli'], buys: ['packaging'] });
+    // Owner 31 Dec: a quote request through BuySense is the only contact on our pages.
+    expect(page.description).toMatch(/^Fresh vegetable exporter\./); expect(JSON.stringify(page)).not.toMatch(/okra-exports|sales@|98765/);
     const json = JSON.stringify(page);
     expect(json).not.toMatch(/Ravi|99999|sales@okra|"id"/);
     expect((await request(http).get('/companies?q=okra').expect(200)).body.companies.map((c: any) => c.slug)).toEqual([me.page_slug]);

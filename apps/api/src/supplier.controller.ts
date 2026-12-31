@@ -23,7 +23,7 @@ import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
 import { utmTag } from './utm.js';
 import { loadBuyer, type BuyerUser } from './account.controller.js';
-import { isServedCountry, notTestRequestSql, whatsappDigits, canEmailCountry, excludedTrade } from '@gacp/core';
+import { isServedCountry, notTestRequestSql, whatsappDigits, canEmailCountry, excludedTrade, withoutContacts } from '@gacp/core';
 
 const FORM_LIMIT = { default: { limit: 10, ttl: 60_000 } };
 const KINDS = ['manufacturer', 'distributor', 'wholesaler', 'dropship', 'print_on_demand', 'digital', 'software', 'other'] as const;
@@ -243,8 +243,8 @@ export class SupplierController {
 
   /**
    * Public business pages (owner 23 Dec): verified businesses that switched their page on. Only public facts: name, type,
-   * country, own website, what it sells and buys, where it ships, its description and catalogue item titles. Never the
-   * contact name, email or phone.
+   * country, what it sells and buys, where it ships, its description and catalogue item titles. Never the contact name, email,
+   * phone or website (owner 31 Dec: private deals go through BuySense, so a quote request is the only contact on our pages).
    */
   @Get('companies')
   async companies(@Query('q') q?: string, @Query('country') country?: string) {
@@ -275,13 +275,13 @@ export class SupplierController {
   @Get('companies/:slug')
   async company(@Param('slug') slug: string, @Query('items') all?: string) {
     if (!/^[a-z0-9-]{3,80}$/.test(slug)) throw new NotFoundException();
-    const c = (await this.db.query(`SELECT id, page_slug slug, company, kind, country_code, website, categories, buys, ships_to, description, decided_at verified_at, updated_at
+    const c = (await this.db.query(`SELECT id, page_slug slug, company, kind, country_code, categories, buys, ships_to, description, decided_at verified_at, updated_at
         FROM supplier_accounts WHERE page_slug=$1 AND status='verified' AND public_page`, [slug])).rows[0];
     if (!c) throw new NotFoundException();
     // The printable catalogue (31 Dec) asks for ?items=all: names only, as the business agreed; never a price.
-    const items = (await this.db.query(`SELECT title FROM supplier_catalog_items WHERE supplier_id=$1 ORDER BY updated_at DESC, sku LIMIT $2`, [c.id, all === 'all' ? 1000 : 30])).rows.map((r) => r.title as string);
+    const items = (await this.db.query(`SELECT title FROM supplier_catalog_items WHERE supplier_id=$1 ORDER BY updated_at DESC, sku LIMIT $2`, [c.id, all === 'all' ? 1000 : 30])).rows.map((r) => withoutContacts(r.title)).filter(Boolean);
     const { id: _id, ...pub } = c;
-    return { ...pub, items };
+    return { ...pub, description: pub.description ? withoutContacts(pub.description) || null : null, items };
   }
 
   /** The business's free public page: on/off (its consent) and what it buys. Shown only once the company is verified. */

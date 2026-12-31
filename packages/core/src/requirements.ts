@@ -37,6 +37,10 @@ export function requirementFit(sells: Set<string>, title: string, trade?: string
   return [...new Set(words(`${title} ${trade ?? ''}`))].filter((w) => sells.has(w));
 }
 
+const DOMAIN = /\b[a-z0-9-]*[a-z][a-z0-9-]*\.(?:com|org|net|biz|info|shop|store|online|io|co\.[a-z]{2}|com\.[a-z]{2})\b(?:\/\S*)?/gi;
+/** A company's own description or item name for our public pages: contacts taken out, because enquiries go through BuySense. */
+export const withoutContacts = (text: string): string => text.replace(EMAIL, ' ').replace(LINK, ' ').replace(DOMAIN, ' ').replace(PHONE, (m) => (m.replace(/\D/g, '').length >= 10 ? ' ' : m)).replace(/[ \t]+/g, ' ').trim();
+
 /** Why a text can't be shown in public, or null. Private deals go through BuySense, so names and contacts stay out; the writer corrects it, we don't rewrite. */
 export function publicTextProblem(text: string, company?: string | null): string | null {
   const has = (re: RegExp) => new RegExp(re.source, 'i').test(text);

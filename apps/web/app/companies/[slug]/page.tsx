@@ -19,14 +19,13 @@ export default async function CompanyPage({ params }: { params: Promise<{ slug: 
   const c = await get((await params).slug);
   if (!c) notFound();
   const quote = `/rfq/new?product=${encodeURIComponent((c.categories[0] ?? c.items[0] ?? '').slice(0, 300))}&to=${c.slug}`;
-  const ld = { '@context': 'https://schema.org', '@type': 'Organization', name: c.company, url: c.website ?? `${SITE_URL}/companies/${c.slug}`, address: { '@type': 'PostalAddress', addressCountry: c.country_code } };
+  const ld = { '@context': 'https://schema.org', '@type': 'Organization', name: c.company, url: `${SITE_URL}/companies/${c.slug}`, address: { '@type': 'PostalAddress', addressCountry: c.country_code } };
   return (
     <div className="container-page max-w-3xl py-10">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, '\\u003c') }} />
       <nav aria-label="Breadcrumb" className="text-sm text-ink-500"><Link href="/">Home</Link> › <Link href="/companies">Business directory</Link></nav>
       <h1 className="mt-3 text-3xl">{c.company}</h1>
       <p className="mt-1 text-sm text-ink-600">{c.kind.replace(/_/g, ' ')} · {country(c.country_code)} · <span className="text-teal-800">verified by BuySense{c.verified_at ? ` on ${new Date(c.verified_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}` : ''}</span></p>
-      {c.website && <p className="mt-2 text-sm"><a href={c.website} rel="nofollow noopener" target="_blank" className="underline">{c.website.replace(/^https?:\/\//, '')}</a></p>}
       {c.description && <p className="mt-4 whitespace-pre-line text-ink-800">{c.description}</p>}
       <dl className="mt-6 grid gap-4 sm:grid-cols-2">
         {c.categories.length > 0 && <div className="card"><dt className="font-semibold">Sells</dt><dd className="mt-1 text-sm text-ink-700">{c.categories.join(', ')}</dd></div>}

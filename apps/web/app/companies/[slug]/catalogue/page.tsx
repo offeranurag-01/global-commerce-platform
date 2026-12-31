@@ -26,7 +26,7 @@ export default async function CompanyCatalogue({ params }: { params: Promise<{ s
       </div>
       <header className="flex items-start justify-between gap-6 border-b-4 border-teal-700 pb-5">
         <div className="min-w-0"><p className="eyebrow">Catalogue</p><h1 className="mt-1 text-3xl">{c.company}</h1>
-          <p className="mt-1 text-sm text-ink-600">{countryName(c.country_code)}{c.website ? ` · ${c.website.replace(/^https?:\/\//, '').replace(/\/$/, '')}` : ''}{c.verified_at ? ' · verified on BuySense' : ''}</p></div>
+          <p className="mt-1 text-sm text-ink-600">{countryName(c.country_code)}{c.verified_at ? ' · verified on BuySense' : ''}</p></div>
         <div className="w-28 shrink-0 text-center"><div role="img" aria-label={`QR code of the BuySense page of ${c.company}`} className="[&>svg]:h-auto [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: qr }} /><p className="text-xs text-ink-500">Scan for a quote</p></div>
       </header>
       {c.description && <p className="mt-5 whitespace-pre-line">{c.description}</p>}

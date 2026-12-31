@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { publicRequirementTitle, requirementSource, requirementFit, sellingWords, publicTextProblem, namesPrice } from '../src/requirements.js';
+import { publicRequirementTitle, requirementSource, requirementFit, sellingWords, publicTextProblem, namesPrice, withoutContacts } from '../src/requirements.js';
 
 it('a public title never carries the buyer, an email, a link or a phone number', () => {
   expect(publicRequirementTitle('Northtown Council - Supply of LED street lights', 'Northtown Council')).toBe('Supply of LED street lights');
@@ -30,4 +30,9 @@ describe('texts people write for the public page', () => {
 it('finds a price in an offer text, not sizes or quantities', () => {
   for (const t of ['only $4.50 each', 'Rs. 200 per kg', '12 EUR/m', 'INR 90', '₹1,200']) expect(namesPrice(t)).toBe(true);
   for (const t of ['2,500 m, 300 gsm', '40 ft container, 60 W', '50 pounds bags', '3 rsj beams']) expect(namesPrice(t)).toBe(false);
+});
+
+it('takes contacts out of a company description and leaves the rest', () => {
+  const t = withoutContacts('We make pumps, 110 mm. Mail a@b.co, see www.x.org or pumps-x.com/list, call +91 98765 43210. Since 1999.');
+  expect(t).toMatch(/^We make pumps, 110 mm\./); expect(t).toMatch(/Since 1999\.$/); expect(t).not.toMatch(/a@b|x\.org|pumps-x|98765/);
 });
