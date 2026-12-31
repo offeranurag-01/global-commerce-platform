@@ -3,6 +3,19 @@
 ## 30 Dec 2026 — social post wording covers every trade (S17.4, no migration)
 - Built and tested, not live until merged. After the deploy: the next /rfq/new or /business post names a product and a service besides the market-list entry.
 
+## 31 Dec 2026 — a clearer confirm step after a quote request (no migration)
+- Built and tested on claude/project-thread-nl6cgh with the phone link of 30 Dec, not live until merged. Reason: the first two requests from an outside address (30 and 31 Dec) were never confirmed. After the deploy: send nothing on the live site without the owner's OK; read confirmations in Admin.
+- Page visits of the assistant since launch, read 31 Dec: 19. AI $0.
+
+## 30 Dec 2026 — the assistant is offered before the quote form on phones (no migration)
+- Built and tested on claude/project-thread-nl6cgh, not live until merged. Fits with the two waiting branches that change /rfq/new.
+- Read in Admin, 30 Dec: the assistant had 18 page visits since launch, 0 real requests (the one request of 30 Dec is our own marked test), AI $0 today.
+
+## 29 Dec 2026 — purchasing opportunity newsletter by email (migration 0125)
+- Built and tested, not live until merged. After the deploy: /opportunities opens, one own address signs up and confirms, and /api/admin/opportunities shows confirmed 1. The sending needs EMAIL_MARKETING_ENABLED (A36) as today.
+
+## 29 Dec 2026 — affiliate recruiting posts (D21, migration 0127)
+- Built and tested, not live until merged; merge before 31 Dec, 1:30 PM IST. After the deploy: Admin -> Marketing lists 8 approved posts by affiliate-recruit, and /ads/affiliate-01-where-did-you-get-it.jpg opens. A33 publishes them; the first real post is not proven yet.
 ## 29 Dec 2026 — clean product texts in search results (S14, S16, no migration)
 - Built and tested, not live until merged. After the deploy, once A12 has run: no /p/ page has a meta description with "&nbsp;" or "Overview:".
 - Search Console, 13-27 Dec: 0 clicks, 70 impressions, 58 pages indexed, 1,515 found but not read by Google yet.
@@ -15,7 +28,7 @@
 - Built and tested, not live until merged. After the deploy: the UK shop count (200 on 29 Dec, 7 AM IST; it swung between 68 and 347) should stay steady for two days, and A06's run result shows "refreshed".
 
 ## 28 Dec 2026 — the purchasing assistant takes services too (no migration)
-- Built and tested, not live until merged. After the deploy: /assistant?q=daily+cleaning+services+for+our+office opens /business/assistant, the request form has the unit "service", and /assistant?q=car+service+near+me stays in the shop. The AI reading of a service is tested with rules and a stand-in only.
+- LIVE since 29 Dec, 12:55 PM IST (PR 205), page checks right, no request sent on the live site. Checked: /assistant?q=daily+cleaning+services+for+our+office opens /business/assistant, the request form has the unit "service", and /assistant?q=car+service+near+me stays in the shop. The AI reading of a service is tested with rules and a stand-in only.
 
 ## 29 Dec 2026 — consultant terms version 2026-12-29 (D21g, no migration)
 - Wording approved by the owner on a card, 29 Dec. Built, not live until merged. After the deploy: /partners/consultants shows version 2026-12-29 and no "72 hours".

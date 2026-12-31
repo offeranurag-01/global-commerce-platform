@@ -1,3 +1,4 @@
+import { AiPhoneLine } from '@/components/AiPhoneLine';
 import Link from 'next/link';
 import { RfqForm } from '@/components/divisions/RfqForm';
 import { PageHero } from '@/components/ui/PageHero';
@@ -13,7 +14,11 @@ export default function NewRfq() {
     <>
       <PageHero parent={{ href: '/rfq', label: 'BuySense RFQ' }} status="beta" title="Tell us what your business needs" lead="Post your requirement free. Once you confirm your email, we start searching suppliers worldwide right away and email you what we have found within 24-48 hours: a search update, not a quote or an offer. Approved suppliers may then quote you, and you decide." />
       <div className="container-page grid gap-8 py-10 lg:grid-cols-[1fr_340px]">
-        <RfqForm />
+        <div className="space-y-4">
+          {/* On a phone the side column comes after the whole form, so the short way is offered here first. */}
+          <p className="text-sm text-ink-600 lg:hidden">Rather write one message? <Link href="/business/assistant" className="link">Our free assistant fills in this form for you</Link>.</p>
+          <RfqForm />
+        </div>
         <EngagedView step="rfq_page_engaged" />
         <aside className="space-y-4">
           <div className="panel">
@@ -25,6 +30,7 @@ export default function NewRfq() {
             <h2 className="text-base">Prefer WhatsApp?</h2>
             <p className="mt-1 text-sm text-ink-600">Tell us the product, quantity and delivery country in a chat instead.</p>
             <WhatsAppButton kind="buy" className="mt-3 w-full" />
+            <p className="mt-3 text-sm"><AiPhoneLine /></p>
           </div>
           <div className="panel">
             <h2 className="text-base">Are you overpaying?</h2>

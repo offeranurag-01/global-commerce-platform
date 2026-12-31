@@ -5,6 +5,18 @@
 - The developer post no longer says "In development; join the waitlist": the API, the MCP server and self-serve keys are open. Only agent checkout is still in development.
 - On Instagram, "Register here:" is followed by "Link in bio" and the page, instead of nothing.
 
+## Unreleased — 31 Dec 2026 — A clearer confirm step after a quote request (S12.7, no migration)
+- After sending, the page says "One last step: open your email", shows the address used and mentions the spam folder, instead of "Request posted", and on a phone it is scrolled into view. The confirmation email names the request and the link first.
+
+## Unreleased — 30 Dec 2026 — The assistant is offered before the quote form on phones (S12.7, no migration)
+- On a phone the link to the free purchasing assistant came after the whole form on /rfq/new. One line above the form now offers it.
+
+## Unreleased — 29 Dec 2026 — Purchasing opportunity newsletter (S17.7, R109, migration 0125)
+- New page /opportunities (linked from /supplier): sign up for open buying needs by email, at most one a day. Its own list and consent wording, confirmation by email, one-click stop. The weekly shopping picks list is not used for it.
+- Admin API: GET /admin/opportunities (counts by source), POST /admin/opportunities/issues (today's issue only, once), POST .../:date/withdraw. A36 sends today's issue hourly in batches of 20, never late and never twice. No screen in Admin yet.
+
+## Unreleased — 29 Dec 2026 — Affiliate recruiting posts (D21)
+Migration 0127 queues four photo posts for Facebook and Instagram, 31 December to 5 January, none on 1 January. Owner's "start" of 29 Dec, 6:29 PM IST. No commission rate and no earnings promise.
 ## Unreleased — 29 Dec 2026 — AI phone calls reach the owner by email (no migration)
 - New address POST /api/webhooks/phone-call. Bolna, which runs our AI phone number, posts each finished call there; the owner's alert address gets the caller's number, time, summary, details noted and the conversation, with a copy to the business mailbox.
 - One email per call, at most 60 in 24 hours. Only calls of our own assistant count. Nothing is sent to the caller and nothing is counted as a request or a sale.

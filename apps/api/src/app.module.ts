@@ -13,6 +13,7 @@ import { PhoneCallController } from './phone-call.controller.js';
 import { AccountController } from './account.controller.js';
 import { GscController } from './gsc.controller.js';
 import { DivisionsController, DivisionsAdminController } from './divisions.controller.js';
+import { OpportunitiesController, OpportunitiesAdminController } from './opportunities.controller.js';
 import { DirectoryAdminController } from './directory.controller.js';
 import { ConsultantController, ConsultantAdminController } from './consultant.controller.js';
 import { NeedsAdminController } from './needs.controller.js';
@@ -39,7 +40,7 @@ export class SiteThrottlerGuard extends ThrottlerGuard {
 
 @Module({
   imports: [ThrottlerModule.forRoot([{ ttl: 60_000, limit: Number(process.env.RATE_LIMIT_PER_MINUTE ?? 120) }])],
-  controllers: [AuthController, AdminController, PublicController, CheckoutController, IndiaCheckoutController, IndiaOrdersAdminController, PhoneCallController, AccountController, GscController, DivisionsController, DivisionsAdminController, SupplierController, SupplierAdminController, OutreachController, ApiV1Controller, McpController, DeveloperKeysController, DeveloperAdminController, DirectoryAdminController, ConsultantController, ConsultantAdminController, AffiliateController, AffiliateAdminController, NeedsAdminController],
+  controllers: [AuthController, OpportunitiesController, OpportunitiesAdminController, AdminController, PublicController, CheckoutController, IndiaCheckoutController, IndiaOrdersAdminController, PhoneCallController, AccountController, GscController, DivisionsController, DivisionsAdminController, SupplierController, SupplierAdminController, OutreachController, ApiV1Controller, McpController, DeveloperKeysController, DeveloperAdminController, DirectoryAdminController, ConsultantController, ConsultantAdminController, AffiliateController, AffiliateAdminController, NeedsAdminController],
   providers: [
     { provide: POOL, useFactory: () => createPool() },
     AdminGuard, ApiKeyGuard,

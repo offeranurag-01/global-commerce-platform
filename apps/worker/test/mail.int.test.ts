@@ -20,7 +20,7 @@ afterAll(async () => { await db?.end(); });
 describe('mail sender', () => {
   it('defaults to Hostinger SMTP over SSL and needs user and password', () => {
     expect(smtpConfig({})).toBeNull();
-    expect(smtpConfig(SMTP)).toMatchObject({ host: 'smtp.hostinger.com', port: 465, secure: true, from: 'BuySense <info@example.test>' });
+    expect(smtpConfig(SMTP)).toMatchObject({ host: 'smtp.hostinger.com', port: 465, secure: true, from: 'Team BuySense <info@example.test>' });
     expect(smtpConfig({ ...SMTP, SMTP_PORT: '587' })!.secure).toBe(false);
   });
   it('logs every attempt, hides the password in errors, and enforces the daily limit', async () => {
