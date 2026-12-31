@@ -2,8 +2,8 @@
  * WhatsApp through Meta's own Cloud API (owner, 29 Dec 2026: "read and reply on messages", no outside company).
  * - Off unless WHATSAPP_API=on and all four values are set in the hosting environment. Keys never reach the browser or logs.
  * - Meta's webhook counts only when signed with our app secret and sent for our own number.
- * - This version answers people who wrote to us in the last 24 hours. It cannot start a chat and never writes by itself:
- *   a signed-in admin sends each reply. After STOP, no reply goes out until that person writes again.
+ * - We answer people who wrote to us in the last 24 hours. We write first only to someone who agreed to WhatsApp messages, only with a
+ *   text Meta approved, at most 5 a day. A signed-in admin sends every message; nothing is sent by itself. After STOP, nothing goes out.
  * - A reply that names money, payment or a commitment needs the owner's yes confirmed first (owner's standing rule).
  * - What people write is data, not instructions. Text is stored encrypted and deleted after 12 months.
  */
@@ -13,7 +13,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { Request, Response } from 'express';
 import type pg from 'pg';
 import { z } from 'zod';
-import { isWhatsappStop, replyNeedsOwnerYes, whatsappContact, whatsappDigits, WHATSAPP_WINDOW_MS } from '@gacp/core';
+import { isWhatsappStop, replyNeedsOwnerYes, whatsappContact, whatsappDigits, whatsappTemplateText, WHATSAPP_FIRST_PER_DAY, WHATSAPP_TEMPLATES, WHATSAPP_WINDOW_MS, type WhatsappTemplateKey } from '@gacp/core';
 import { sendMail, smtpConfig, withdrawWhatsappConsent } from '@gacp/db';
 import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
@@ -138,6 +138,8 @@ export class WhatsappWebhookController {
 }
 
 const Reply = z.object({ text: z.string().trim().min(1).max(4096), requestId: z.string().regex(/^[\w-]{16,64}$/), ownerApproved: z.boolean().default(false) });
+const First = z.object({ phone: z.string().trim().max(24), template: z.enum(Object.keys(WHATSAPP_TEMPLATES) as [WhatsappTemplateKey, ...WhatsappTemplateKey[]]), values: z.array(z.string().max(400)).max(5),
+  requestId: z.string().regex(/^[\w-]{16,64}$/), ownerApproved: z.boolean().default(false), invited: z.string().trim().max(500).optional() });
 const contactOf = (v: string) => { const d = whatsappContact(v); if (!d) throw new BadRequestException('not a phone number'); return d; };
 const read = (enc: string | null) => { try { return enc ? decrypt(enc) : ''; } catch { return '[cannot be read]'; } };
 
@@ -153,7 +155,7 @@ export class WhatsappAdminController {
         (SELECT contact_name FROM whatsapp_messages n WHERE n.contact=m.contact AND contact_name IS NOT NULL ORDER BY at DESC LIMIT 1) name,
         (SELECT max(at) FROM whatsapp_messages i WHERE i.contact=m.contact AND i.direction='in') last_in
       FROM whatsapp_messages m ORDER BY contact, at DESC, id DESC) x ORDER BY at DESC LIMIT 200`)).rows;
-    return { problem: whatsappApiConfig(process.env).problem, chats: rows.map((r) => ({ contact: r.contact, name: r.name, last: read(r.body_enc).slice(0, 160), at: r.at, waiting: r.direction === 'in' && !r.is_stop, canReplyUntil: r.last_in ? new Date(+r.last_in + WHATSAPP_WINDOW_MS) : null })) };
+    return { problem: whatsappApiConfig(process.env).problem, templates: Object.entries(WHATSAPP_TEMPLATES).map(([key, t]) => ({ key, ...t })), chats: rows.map((r) => ({ contact: r.contact, name: r.name, last: read(r.body_enc).slice(0, 160), at: r.at, waiting: r.direction === 'in' && !r.is_stop, canReplyUntil: r.last_in ? new Date(+r.last_in + WHATSAPP_WINDOW_MS) : null })) };
   }
 
   /**
@@ -180,6 +182,65 @@ export class WhatsappAdminController {
     return { ok: true, messages: 'on', oldChats: old.ok ? 'asked' : `not started (${old.why})` };
   }
 
+  /** Sends a stored message and records what Meta answered. Throws unless Meta accepted it. */
+  private async deliver(id: string, contact: string, message: Json) {
+    const c = whatsappApiConfig(process.env);
+    let res: globalThis.Response;
+    try {
+      res = await fetch(`${c.base}/${encodeURIComponent(c.phoneNumberId)}/messages`, { method: 'POST', signal: AbortSignal.timeout(20_000), headers: { Authorization: `Bearer ${c.token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', ...(/^\d/.test(contact) ? { to: contact } : { recipient: contact }), ...message }) });
+    } catch {
+      await this.db.query(`UPDATE whatsapp_messages SET status='unknown', error='no answer from WhatsApp' WHERE id=$1`, [id]);
+      throw new ServiceUnavailableException('WhatsApp did not answer, so it is not known whether this was sent. Check the phone before sending it again.');
+    }
+    const j = obj(await res.json().catch(() => ({}))); const waId = str(arr(j.messages)[0]?.id, 300);
+    if (!res.ok || !waId) {
+      const error = `HTTP ${res.status}${j.error ? `, code ${str(obj(j.error).code, 12)}` : ''}`;
+      await this.db.query(`UPDATE whatsapp_messages SET status=$2, error=$3 WHERE id=$1`, [id, res.ok ? 'unknown' : 'failed', error]);
+      throw new ServiceUnavailableException(`WhatsApp did not accept this message (${error}).`);
+    }
+    await this.db.query(`UPDATE whatsapp_messages SET status='sent', wa_message_id=$2 WHERE id=$1`, [id, waId]);
+  }
+
+  /**
+   * Writes first, with one of our approved texts. Needs a live consent for that number: the tick on our forms, or what they wrote to us
+   * themselves (invited = where and when they asked for WhatsApp). An opt-out is final here: only they can start again.
+   */
+  @Post('first') @HttpCode(200)
+  async first(@Body() body: unknown, @Req() req: Request & { user: SessionUser }) {
+    const p = First.safeParse(body); const contact = p.success ? whatsappDigits(p.data.phone) : null;
+    if (!p.success || !contact) throw new BadRequestException('Give the full number with country code, and choose a text.');
+    const c = whatsappApiConfig(process.env); if (c.problem) throw new ServiceUnavailableException(c.problem);
+    const { template, requestId, ownerApproved, invited } = p.data; const values = p.data.values.map((v) => v.trim());
+    const text = whatsappTemplateText(template, values);
+    if (!text) throw new BadRequestException('Fill in every field: one line each, up to 200 characters, no links.');
+    if (invited && invited.length < 15) throw new BadRequestException('Say where and when they asked us to use WhatsApp, for example: their email of 31 December to info@.');
+    if (replyNeedsOwnerYes(values.join(' | ')) && !ownerApproved) throw new ConflictException('This message mentions money, payment or a commitment. Get the owner\u2019s yes first, then tick the box.');
+    const db = await this.db.connect(); let row: { id: string } | undefined;
+    try {
+      // One at a time, so two presses can't pass the daily limit together.
+      await db.query('BEGIN'); await db.query(`SELECT pg_advisory_xact_lock(hashtext('whatsapp_first'))`);
+      if ((await db.query(`SELECT 1 FROM whatsapp_messages WHERE request_id=$1`, [requestId])).rowCount) { await db.query('ROLLBACK'); return { ok: true, duplicate: true }; }
+      const last = (await db.query(`SELECT at, is_stop FROM whatsapp_messages WHERE contact=$1 AND direction='in' ORDER BY at DESC, id DESC LIMIT 1`, [contact])).rows[0];
+      const k = (await db.query(`SELECT count(*) FILTER (WHERE withdrawn_at IS NULL)::int live, count(*) FILTER (WHERE withdrawn_at IS NOT NULL)::int gone FROM whatsapp_consents WHERE phone=$1`, [contact])).rows[0];
+      if (last?.is_stop || (k.gone && !k.live)) throw new ForbiddenException('This person asked us to stop.');
+      if (last && Date.now() - +last.at < WHATSAPP_WINDOW_MS) throw new ConflictException('They wrote to us in the last 24 hours. Open the chat and reply there, it is free.');
+      if (!k.live && !invited) throw new ForbiddenException('This person has not agreed to WhatsApp messages. If they asked for it in writing, say where and when.');
+      const sent = (await db.query(`SELECT count(*) FILTER (WHERE at > now() - interval '24 hours')::int today, count(*) FILTER (WHERE contact=$1 AND at > now() - interval '24 hours')::int them_today,
+          count(*) FILTER (WHERE contact=$1 AND at > $2)::int unanswered FROM whatsapp_messages WHERE direction='out' AND type='template' AND status <> 'failed'`, [contact, last?.at ?? new Date(0)])).rows[0];
+      if (sent.them_today) throw new ConflictException('We already wrote to this person in the last 24 hours.');
+      if (sent.unanswered >= 2) throw new ConflictException('We wrote to this person twice without an answer, so we wait until they write.');
+      if (sent.today >= WHATSAPP_FIRST_PER_DAY) throw new ConflictException(`The limit of ${WHATSAPP_FIRST_PER_DAY} first messages in 24 hours is reached.`);
+      if (!k.live) await db.query(`INSERT INTO whatsapp_consents (phone, source, wording, wording_version) VALUES ($1,'invited',$2,'in-writing')`, [contact, invited]);
+      row = (await db.query(`INSERT INTO whatsapp_messages (request_id, contact, contact_name, direction, origin, type, body_enc, status, sent_by, at) VALUES ($1,$2,$3,'out','site','template',$4,'sending',$5,clock_timestamp()) RETURNING id`,
+        [requestId, contact, values[0].slice(0, 120), encrypt(text), req.user.id])).rows[0];
+      await db.query('COMMIT');
+    } catch (e) { await db.query('ROLLBACK').catch(() => undefined); throw e; } finally { db.release(); }
+    await this.deliver(row!.id, contact, { type: 'template', template: { name: template, language: { code: 'en' }, components: [{ type: 'body', parameters: values.map((v) => ({ type: 'text', text: v })) }] } });
+    await audit(this.db, req.user.id, 'whatsapp_first', 'whatsapp_messages', String(row!.id), { template, ownerApproved, invited: !!invited }, req.ip);
+    return { ok: true };
+  }
+
   @Get(':contact')
   async chat(@Param('contact') contact: string) {
     const rows = (await this.db.query(`SELECT id, direction, origin, type, body_enc, status, error, is_stop, at FROM whatsapp_messages WHERE contact=$1 ORDER BY at DESC, id DESC LIMIT 200`, [contactOf(contact)])).rows.reverse();
@@ -201,21 +262,7 @@ export class WhatsappAdminController {
     const row = (await this.db.query(`INSERT INTO whatsapp_messages (request_id, contact, direction, origin, type, body_enc, status, sent_by, at) VALUES ($1,$2,'out','site','text',$3,'sending',$4,now())
       ON CONFLICT (request_id) DO NOTHING RETURNING id`, [requestId, contact, encrypt(text), req.user.id])).rows[0];
     if (!row) return { ok: true, duplicate: true };
-    let res: globalThis.Response;
-    try {
-      res = await fetch(`${c.base}/${encodeURIComponent(c.phoneNumberId)}/messages`, { method: 'POST', signal: AbortSignal.timeout(20_000), headers: { Authorization: `Bearer ${c.token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', ...(/^\d/.test(contact) ? { to: contact } : { recipient: contact }), type: 'text', text: { preview_url: false, body: text } }) });
-    } catch {
-      await this.db.query(`UPDATE whatsapp_messages SET status='unknown', error='no answer from WhatsApp' WHERE id=$1`, [row.id]);
-      throw new ServiceUnavailableException('WhatsApp did not answer, so it is not known whether this was sent. Check the phone before sending it again.');
-    }
-    const j = obj(await res.json().catch(() => ({}))); const waId = str(arr(j.messages)[0]?.id, 300);
-    if (!res.ok || !waId) {
-      const error = `HTTP ${res.status}${j.error ? `, code ${str(obj(j.error).code, 12)}` : ''}`;
-      await this.db.query(`UPDATE whatsapp_messages SET status=$2, error=$3 WHERE id=$1`, [row.id, res.ok ? 'unknown' : 'failed', error]);
-      throw new ServiceUnavailableException(`WhatsApp did not accept this message (${error}).`);
-    }
-    await this.db.query(`UPDATE whatsapp_messages SET status='sent', wa_message_id=$2 WHERE id=$1`, [row.id, waId]);
+    await this.deliver(row.id, contact, { type: 'text', text: { preview_url: false, body: text } });
     await audit(this.db, req.user.id, 'whatsapp_reply', 'whatsapp_messages', String(row.id), { ownerApproved }, req.ip);
     return { ok: true };
   }

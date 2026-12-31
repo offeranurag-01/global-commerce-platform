@@ -120,4 +120,26 @@ describe('WhatsApp messages (Meta Cloud API)', () => {
     onApp = true; expect(await go()).toMatchObject({ messages: 'on', oldChats: 'asked' });
     expect(calls.filter((x) => x.startsWith('POST')).map((x) => x.split(' ')[1])).toEqual(['/v26.0/2000002/subscribed_apps', `/v26.0/${NUM}/smb_app_data`]); expect(calls.join()).not.toContain('register');
   });
+  it('writes first only with consent and an approved text, within the limits', async () => {
+    const P = (n: number) => `86130000000${10 + n}`; let hi = 0;
+    const first = (phone: string, extra: any = {}) => ctl.first({ phone, template: 'asked_for_whatsapp', values: ['Synthetic', `fans ${hi++}`], requestId: randomUUID(), ...extra }, { user: { id: adminId }, ip: '127.0.0.1' });
+    const why = 'Their email of 31 December to info@'; const n = sent.length;
+    await request(srv).post('/admin/whatsapp/chats/first').send({}).expect(401);
+    await expect(first(P(1))).rejects.toMatchObject({ status: 403 }); await expect(first(P(1), { invited: 'yes' })).rejects.toMatchObject({ status: 400 });
+    await expect(first(P(1), { invited: why, values: ['Synthetic', 'a\nb'] })).rejects.toMatchObject({ status: 400 });
+    await expect(first(P(1), { invited: why, values: ['Synthetic', 'fans at USD 50'] })).rejects.toMatchObject({ status: 409 }); expect(sent).toHaveLength(n);
+    const requestId = randomUUID(); await first(`+${P(1)}`, { invited: why, requestId }); expect((await first(P(1), { invited: why, requestId })).duplicate).toBe(true); expect(sent).toHaveLength(n + 1);
+    expect(sent.at(-1)).toMatchObject({ to: P(1), type: 'template', template: { name: 'asked_for_whatsapp', language: { code: 'en' }, components: [{ type: 'body', parameters: [{ type: 'text', text: 'Synthetic' }, { type: 'text' }] }] } });
+    expect((await ctl.chat(P(1))).messages[0].text).toContain('this is Team BuySense');
+    expect((await db.query(`SELECT source, wording FROM whatsapp_consents WHERE phone=$1`, [P(1)])).rows).toEqual([{ source: 'invited', wording: why }]);
+    await expect(first(P(1))).rejects.toMatchObject({ status: 409 }); // same person, same day
+    await db.query(`UPDATE whatsapp_messages SET at = at - interval '3 days' WHERE contact=$1`, [P(1)]); await first(P(1));
+    await db.query(`UPDATE whatsapp_messages SET at = at - interval '3 days' WHERE contact=$1`, [P(1)]); await expect(first(P(1))).rejects.toMatchObject({ message: expect.stringContaining('twice') });
+    // They answer: reply for free instead. They stop: nothing more, not even with a new note.
+    await hook(inbound(P(1), 'yes')).expect(200); await expect(first(P(1))).rejects.toMatchObject({ message: expect.stringContaining('reply there') });
+    await hook(inbound(P(1), 'STOP')).expect(200); await expect(first(P(1), { invited: why })).rejects.toMatchObject({ status: 403 });
+    mode = 'refuse'; await expect(first(P(2), { invited: why })).rejects.toMatchObject({ status: 503 }); mode = 'ok'; // a refused one does not count
+    const r = await Promise.allSettled(Array.from({ length: 7 }, (_, k) => first(P(k + 3), { invited: why })));
+    expect(r.filter((x) => x.status === 'fulfilled')).toHaveLength(5); expect(sent).toHaveLength(n + 7);
+  });
 });

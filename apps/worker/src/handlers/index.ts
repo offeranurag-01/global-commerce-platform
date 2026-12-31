@@ -15,6 +15,7 @@ import * as apps from './applications.js';
 import * as referrals from './referrals.js';
 import * as finder from './finder.js';
 import * as research from './growth-research.js';
+import * as privatePages from './private-pages.js';
 
 /**
  * Agent code → implemented handler. An agent with no entry here is NOT faked:
@@ -35,6 +36,7 @@ export const HANDLERS: Record<string, AgentHandler> = {
   A61: growthMod.growth,
   A62: finder.productFinder,
   A63: research.growthResearch,
+  A64: privatePages.privateBuyerPages,
   A30: mkt.socialManager,
   A08: idle.competitorResearch,
   A13: idle.productImages,

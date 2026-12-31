@@ -21,3 +21,8 @@ CREATE TABLE IF NOT EXISTS whatsapp_messages (
 );
 CREATE INDEX IF NOT EXISTS whatsapp_messages_contact ON whatsapp_messages (contact, at DESC);
 CREATE INDEX IF NOT EXISTS whatsapp_messages_at ON whatsapp_messages (at);
+
+-- 31 Dec 2026 (owner: start messages too): someone may invite us in writing, e.g. a supplier's email "please write to me on WhatsApp".
+-- Such a consent keeps where and when they said so in wording.
+ALTER TABLE whatsapp_consents DROP CONSTRAINT IF EXISTS whatsapp_consents_source_check;
+ALTER TABLE whatsapp_consents ADD CONSTRAINT whatsapp_consents_source_check CHECK (source IN ('rfq','supplier','invited'));

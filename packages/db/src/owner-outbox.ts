@@ -82,6 +82,8 @@ export async function auditEvidence(db: pg.Pool, days = 7, path = '/rfq/new') {
     byDay: (await db.query(`SELECT day::text, sum(views)::int views FROM page_views_daily WHERE path=$1 AND day >= current_date - $2::int GROUP BY 1 ORDER BY 1`, [one, d])).rows,
   };
   const rfqForm = (await db.query(`SELECT step, sum(n)::int n FROM funnel_daily WHERE step LIKE 'rfq_%' AND day >= current_date - $1::int GROUP BY 1 ORDER BY 1`, [d])).rows;
+  // 29 Dec: the same steps by the visitor's country (device time zone, daily totals only), to tell buyers' countries from ours.
+  const rfqFormByCountry = (await db.query(`SELECT step, coalesce(nullif(country_code,''),'unknown') country, sum(n)::int n FROM funnel_daily WHERE step LIKE 'rfq_%' AND day >= current_date - $1::int GROUP BY 1, 2 ORDER BY 1, 3 DESC`, [d])).rows;
   // 24 Dec: real views (the page ran in a browser and a person scrolled, tapped or stayed 5 s) beside the raw server count.
   const raw = async (p: string) => Number((await db.query(`SELECT coalesce(sum(views),0)::int n FROM page_views_daily WHERE path=$1 AND day >= current_date - $2::int`, [p, d])).rows[0].n);
   const engaged = async (s: string) => Number((await db.query(`SELECT coalesce(sum(n),0)::int n FROM funnel_daily WHERE step=$1 AND day >= current_date - $2::int`, [s, d])).rows[0].n);
@@ -90,8 +92,8 @@ export async function auditEvidence(db: pg.Pool, days = 7, path = '/rfq/new') {
     { path: '/supplier', raw: await raw('/supplier'), engaged: await engaged('supplier_page_engaged') },
     { path: '/affiliates', raw: await raw('/affiliates'), engaged: await engaged('affiliate_page_engaged') },
   ];
-  return { days: d, pages, requests, optOuts, pageDetail, rfqForm, realViews,
-    note: 'Page views: cookie-free server counts, known bots removed, our own visits included. realViews.engaged counts only views where a person scrolled, tapped or stayed 5 s (since 24 Dec). Opt-outs within 2 minutes of our email are most likely link scanners.' };
+  return { days: d, pages, requests, optOuts, pageDetail, rfqForm, rfqFormByCountry, realViews,
+    note: 'Page views: cookie-free server counts, known bots removed; since 29 Dec browsers that signed in to Admin are left out. realViews.engaged counts only views where a person scrolled, tapped or stayed 5 s (since 24 Dec). Opt-outs within 2 minutes of our email are most likely link scanners.' };
 }
 
 /** 29 Dec 2026: withdraw queued outbox emails before A36 sends them. Only rows still queued change; returns the rows withdrawn. */

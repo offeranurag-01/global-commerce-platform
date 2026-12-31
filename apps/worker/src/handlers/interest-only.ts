@@ -8,7 +8,9 @@
  * - supplier emails (first emails and follow-ups) go only to suppliers matched to a real request: a confirmed RFQ on our site,
  *   an open tender, or a buyer's posted requirement in their trade. General invitations get nothing;
  * - all emails of the day, hand-written ones included, stay under totalDaily; each automatic stream has its own limit (buyerDaily, supplierDaily), and stops for the day while its own emails of the last
- *   7 days bounced above bounceStop (once at least minSample were sent).
+ *   7 days bounced above bounceStop (once at least minSample were sent);
+ * - both automatic streams also stop while ALL emails of the last 7 days (buyers and suppliers, every source) bounced above
+ *   bounceStop (owner's card "Approve the new approach", 30 Dec 2026, 7:51 AM IST, point 5).
  * The owner sets the numbers (Admin settings, key interest_only). Hand-written emails from info@ are not touched.
  */
 import type { AgentContext } from '../context.js';
@@ -63,6 +65,14 @@ export async function buyerInterestHealth(db: AgentContext['db'], levels: Intere
 export async function supplierInterestHealth(db: AgentContext['db']): Promise<{ sent: number; bounces: number }> {
   const r = (await db.query(`SELECT count(*)::int sent, count(*) FILTER (WHERE EXISTS (SELECT 1 FROM outreach_suppressions x WHERE x.email=l.to_email AND x.reason='bounce'))::int bounces
       FROM outreach_log l WHERE l.prospect_id IS NOT NULL AND l.direction='out' AND l.status='sent' AND l.sent_at > now() - interval '7 days' AND l.campaign=$1`, [SUPPLIER_REQUEST_CAMPAIGN])).rows[0];
+  return { sent: Number(r.sent), bounces: Number(r.bounces) };
+}
+
+/** Last 7 days of every email from info@ logged in outreach_log (buyers and suppliers, automatic and hand-found), and how many
+ *  of those addresses bounced. Owner 30 Dec 2026 (point 5): automatic first emails stop whenever this is above bounceStop. */
+export async function allOutreachHealth(db: AgentContext['db']): Promise<{ sent: number; bounces: number }> {
+  const r = (await db.query(`SELECT count(*)::int sent, count(*) FILTER (WHERE EXISTS (SELECT 1 FROM outreach_suppressions x WHERE x.email=l.to_email AND x.reason='bounce'))::int bounces
+      FROM outreach_log l WHERE l.direction='out' AND l.status='sent' AND l.sent_at > now() - interval '7 days'`)).rows[0];
   return { sent: Number(r.sent), bounces: Number(r.bounces) };
 }
 

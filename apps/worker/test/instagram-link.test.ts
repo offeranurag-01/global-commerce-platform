@@ -14,3 +14,16 @@ describe('Instagram caption link (24 Dec 2026)', () => {
     expect(instagramLinkText('https://buysense.online/', home)).toBe('buysense.online');
   });
 });
+
+describe('Instagram caption and Facebook reel text (29 Dec 2026)', async () => {
+  const { instagramCaption, facebookVideoText } = await import('../src/handlers/marketing');
+  const link = 'https://buysense.online/rfq/new?utm_source=facebook&utm_medium=social&utm_campaign=x';
+  it('points Instagram to the bio and keeps the tagged page as text', () => {
+    expect(instagramCaption(`Post ${link}`, link, 'https://buysense.online')).toBe('Post \nLink in bio 👆 (buysense.online/rfq/new?utm_source=facebook&utm_medium=social&utm_campaign=x)');
+  });
+  it('adds the tagged link to a Facebook reel description once', () => {
+    expect(facebookVideoText('Reel text', link)).toBe(`Reel text\n${link}`);
+    expect(facebookVideoText(`Reel ${link}`, link)).toBe(`Reel ${link}`);
+    expect(facebookVideoText('Reel text', undefined)).toBe('Reel text');
+  });
+});
