@@ -39,7 +39,7 @@ export function Whatsapp() {
       <button className="btn-ghost mt-2" onClick={() => { void load(); if (open) void show(open); }}>Refresh</button>
       {!d.problem && <button className="btn-ghost ml-2 mt-2" disabled={busy} onClick={() => void finish()}>Finish linking (once, right after the number is linked)</button>}
       {!d.problem && <First templates={d.templates} phone={open && /^\d/.test(open) ? open : ''} key={open ?? ''} done={() => { void load(); if (open) void show(open); }} />}
-      {!d.chats.length ? <p className="mt-3 text-ink-600">No messages yet.</p> : <div className="mt-3 grid gap-4 md:grid-cols-[18rem_1fr]">
+      {!d.chats.length ? <p className="mt-3 text-ink-600">No messages yet.</p> : <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-[18rem_minmax(0,1fr)]">
         <ul className="space-y-1">{d.chats.map((c: Json) => <li key={c.contact}><button aria-pressed={open === c.contact} onClick={() => pick(c.contact)} className={`w-full rounded-lg border p-2 text-left ${open === c.contact ? 'border-ink-900' : 'border-ink-100'}`}>
           <b>{c.name || label(c.contact)}</b>{c.waiting && <span className="ml-2 rounded-full bg-amber-100 px-2 text-xs text-amber-900">waiting</span>}<span className="block truncate text-ink-600">{c.last}</span><span className="block text-xs text-ink-600">{when(c.at)}</span></button></li>)}</ul>
         {open && <div>

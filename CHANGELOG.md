@@ -3,7 +3,8 @@
 ## Unreleased — 29 Dec 2026 — WhatsApp messages in Admin, through Meta's own connection (S17.2, S17.6, migration 0128, OFF by default)
   30 Dec addition: older chats sent once after linking, people with a WhatsApp username, and an Admin button to finish the linking (refuses unless the number is still in the phone app).
 - Messages sent to our connected WhatsApp number are stored (text encrypted, deleted after 12 months) and shown in Admin → WhatsApp; the owner and info@ get an email.
-- An admin can answer for 24 hours after the person's last message. It never writes first, never after STOP, and never by itself. A reply that names money, payment or a promise needs the owner's yes ticked.
+- 31 Dec addition: an admin can write first with one of six texts the owner approved (they still need Meta's approval), only to a person who agreed to WhatsApp messages: the tick on our forms, or a written request of theirs, noted with place and date. At most 5 a day, one per person a day, and no third one without an answer. Texts are signed Team BuySense.
+- An admin can answer for 24 hours after the person's last message. Never after STOP, and never by itself. A reply that names money, payment or a promise needs the owner's yes ticked.
 - Off until WHATSAPP_API=on and four values from the Meta app are set. Not tested against Meta itself yet.
 
 ## Unreleased — 29 Dec 2026 — Purchasing opportunity newsletter (S17.7, R109, migration 0125)

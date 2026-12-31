@@ -2,7 +2,7 @@
 
 ## 29 Dec 2026 — WhatsApp messages in Admin (migration 0128, OFF)
 - Built on a branch, not live. Waits for: Meta's business verification, a WhatsApp app and number at Meta, and the owner's yes to the merge (OWNER_ACTIONS).
-- Left: the page that links the number kept in the phone app (Meta's Embedded Signup, needs the app first), approved message templates, a look at the Admin tab in a browser.
+- 31 Dec: Meta's review is approved and Meta hosts the linking page. Writing first with approved texts is built. Left after the merge: link the number with the owner, enter the keys in Hostinger, enter the texts at Meta.
 
 ## 29 Dec 2026 — purchasing opportunity newsletter by email (migration 0125)
 - Built and tested, not live until merged. After the deploy: /opportunities opens, one own address signs up and confirms, and /api/admin/opportunities shows confirmed 1. The sending needs EMAIL_MARKETING_ENABLED (A36) as today.
