@@ -68,6 +68,7 @@ export function BuyerRfqs() {
                 })}</tbody>
               </table></div>
             )}
+            <a className="btn-ghost inline-block text-sm" href={`/rfq/new?${new URLSearchParams({ product: r.request_text /* keeps its unit note, so 600 kg stays kg */, ...(r.quantity ? { qty: String(r.quantity) } : {}), utm_source: 'account', utm_campaign: 'repeat-request' })}`}>Ask again for the same item</a>
             {r.active && r.confirmed_at && new Date(r.expires_at) > new Date() && <ShareRequest rfq={r} share={shares.find((s) => s.request_id === r.id)} onDone={() => void load()} />}
             {r.comparison && (r.comparison.reasons.length > 0 || r.comparison.warnings.length > 0) && (
               <ul className="list-disc pl-5 text-xs text-ink-600">{[...r.comparison.reasons, ...r.comparison.warnings].map((x) => <li key={x}>{x}</li>)}</ul>

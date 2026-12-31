@@ -4,26 +4,24 @@
  * registered business account, and nothing here sends an email. A private request shows only with the buyer's yes and our check
  * (request_shares, listings.controller.ts), as a text the buyer wrote for the public.
  */
-import { Controller, Get, HttpCode, Param, Post, Body, Query, Req, UseGuards, BadRequestException, ForbiddenException, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { Controller, Get, HttpCode, Param, Post, Put, Body, Query, Req, UseGuards, BadRequestException, ForbiddenException, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import type { Request } from 'express';
 import type pg from 'pg';
 import { z } from 'zod';
-import { publicRequirementTitle, requirementSource, requirementFit, sellingWords, excludedTrade, notTestRequestSql, unitOf, SCOPE_EXCLUDED_COUNTRIES } from '@gacp/core';
+import { requirementFit, sellingWords, notTestRequestSql, unitOf, SCOPE_EXCLUDED_COUNTRIES } from '@gacp/core';
+import { publicTenders, HIDDEN_NOTICES as HIDDEN } from '@gacp/db';
 import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
 import { loadBuyer } from './account.controller.js';
 
 const PAGE = 30;
-const HIDDEN = 'requirements_hidden';
 const Uuid = z.string().uuid();
-interface Row { id: string; source: string; country_code: string | null; buyer_name: string | null; title: string; category: string | null; trade: string | null; closes_at: Date; published_on: string | null }
 export interface PublicRequirement { id: string; kind: 'tender' | 'request'; title: string; details?: string | null; quantity?: number | null; unit?: string | null; category: string | null; trade: string | null; country: string | null; closesAt: string; publishedOn: string | null; source: { name: string; licence: string } | null }
 
 @Controller()
 export class RequirementsController {
   constructor(@InjectPool() private db: pg.Pool) {}
 
-  /** Open notices we may show: known licence, allowed country and trade, not hidden by the owner, closing in more than a day. */
   private async open(id?: string): Promise<PublicRequirement[]> { return [...await this.requests(id), ...await this.tenders(id)]; }
 
   /** Private requests whose buyer agreed to show them. Gone at once when the buyer stops the request, switches it off or it ends. */
@@ -36,26 +34,15 @@ export class RequirementsController {
         category: /\(service\)$/.test(r.request_text) ? 'services' : 'goods', trade: null, country: r.country_code?.trim() ?? null, closesAt: new Date(r.closes_at).toISOString(), publishedOn: r.published_on, source: null }));
   }
 
-  private async tenders(id?: string): Promise<PublicRequirement[]> {
-    const rows = (await this.db.query<Row>(`SELECT id, source, country_code, buyer_name, title, category, trade, closes_at, published_on::text FROM open_tenders t
-      WHERE closes_at > now() + interval '1 day' AND ($1::uuid IS NULL OR id=$1) AND NOT (coalesce(country_code,'') = ANY($2::text[]))
-        AND NOT EXISTS (SELECT 1 FROM system_settings s WHERE s.key=$3 AND s.value ? t.id::text)
-      ORDER BY published_on DESC NULLS LAST, created_at DESC, id LIMIT 5000`, [id ?? null, SCOPE_EXCLUDED_COUNTRIES, HIDDEN])).rows;
-    return rows.flatMap((r) => {
-      const source = requirementSource(r.source); const title = publicRequirementTitle(r.title, r.buyer_name);
-      if (!source || !title || excludedTrade(`${r.title} ${r.trade ?? ''}`)) return [];
-      const trade = r.trade ? publicRequirementTitle(r.trade, r.buyer_name) : null;
-      return [{ id: r.id, kind: 'tender' as const, title, category: ['goods', 'services', 'works'].includes(r.category ?? '') ? r.category : null, trade, country: r.country_code, closesAt: new Date(r.closes_at).toISOString(), publishedOn: r.published_on, source }];
-    });
-  }
+  private async tenders(id?: string): Promise<PublicRequirement[]> { return (await publicTenders(this.db, id)).map(({ createdAt: _c, ...t }) => t); }
 
   private async supplier(req: Request) {
     const u = await loadBuyer(this.db, req);
     if (!u) throw new UnauthorizedException('Please sign in.');
-    const s = (await this.db.query(`SELECT id, status, categories FROM supplier_accounts WHERE user_id=$1`, [u.id])).rows[0];
+    const s = (await this.db.query(`SELECT id, status, categories, tender_alerts FROM supplier_accounts WHERE user_id=$1`, [u.id])).rows[0];
     if (!s) throw new ForbiddenException('Register your business first.');
     if (['rejected', 'suspended', 'removed'].includes(s.status)) throw new ForbiddenException('This business account is not active.');
-    return s as { id: string; status: string; categories: string[] };
+    return s as { id: string; status: string; categories: string[]; tender_alerts: boolean };
   }
 
   @Get('requirements')
@@ -83,9 +70,19 @@ export class RequirementsController {
     const s = await this.supplier(req);
     const items = (await this.db.query(`SELECT title FROM supplier_catalog_items WHERE supplier_id=$1 ORDER BY updated_at DESC LIMIT 500`, [s.id])).rows.map((r) => r.title as string);
     const sells = sellingWords([...s.categories, ...items]);
-    if (!sells.size) return { needsCategories: true, total: 0, items: [] };
+    if (!sells.size) return { needsCategories: true, alerts: s.tender_alerts, canAlert: s.status === 'verified', total: 0, items: [] };
     const hits = (await this.open()).map((r) => ({ ...r, because: requirementFit(sells, r.title, r.trade).slice(0, 5) })).filter((r) => r.because.length);
-    return { needsCategories: false, total: hits.length, items: hits.sort((a, b) => b.because.length - a.because.length).slice(0, 20) };
+    return { needsCategories: false, alerts: s.tender_alerts, canAlert: s.status === 'verified', total: hits.length, items: hits.sort((a, b) => b.because.length - a.because.length).slice(0, 20) };
+  }
+
+  /** Tender emails on or off: only the supplier's own tick turns them on. Switching on starts from now, so old notices are not sent. */
+  @Put('supplier/tender-alerts') @HttpCode(200)
+  async alerts(@Body() body: unknown, @Req() req: Request) {
+    const s = await this.supplier(req); const p = z.object({ on: z.boolean() }).safeParse(body);
+    if (!p.success) throw new BadRequestException();
+    if (p.data.on && s.status !== 'verified') throw new ForbiddenException('You can switch this on once we have verified your company.');
+    await this.db.query(`UPDATE supplier_accounts SET tender_alerts=$2, last_tender_alert_at=CASE WHEN $2 AND NOT tender_alerts THEN now() ELSE last_tender_alert_at END, updated_at=now() WHERE id=$1`, [s.id, p.data.on]);
+    return { ok: true, on: p.data.on };
   }
 
   /** The official notice (public buyer and link), for registered businesses. They bid with the public buyer directly. */

@@ -24,6 +24,7 @@ export default function Consultants() {
           </section>
         </div>
         <aside className="space-y-3 text-sm text-ink-700">
+          <a href="/partners/results" className="btn-ghost">Already a partner? See your results</a>
           {[['Free to join', 'No fees, targets or exclusivity.'], ['Any product or service', 'Raw materials, packaging, equipment, food ingredients, testing, software and more.'], ['A share agreed per deal', 'Agreed with you in writing before the deal closes. Your client never pays more because of you.'], ['Your own link', 'Every request sent with your code is counted for you.'], ['No RFQ needed', 'Just describe the requirement below; we work out the details with you.']].map(([h, x]) => (
             <div key={h} className="panel flex gap-3"><Icon name="check" size={18} className="mt-0.5 text-teal-700" /><span><strong className="block text-ink-900">{h}</strong>{x}</span></div>
           ))}

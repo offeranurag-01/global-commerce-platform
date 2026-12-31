@@ -73,3 +73,4 @@ export * from './whatsapp.js';
 export * from './agent-results.js';
 export * from './opportunities.js';
 export * from './site-needs.js';
+export * from './open-tenders.js';

@@ -27,3 +27,6 @@ CREATE TABLE IF NOT EXISTS supplier_offers (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS supplier_offers_live ON supplier_offers (status, expires_at);
+-- Tender alerts by email: off until the supplier ticks the box in its portal. The time also marks what is new.
+ALTER TABLE supplier_accounts ADD COLUMN IF NOT EXISTS tender_alerts boolean NOT NULL DEFAULT false;
+ALTER TABLE supplier_accounts ADD COLUMN IF NOT EXISTS last_tender_alert_at timestamptz;

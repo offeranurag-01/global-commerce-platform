@@ -4,8 +4,9 @@
  * agreed in writing per deal (owner card 21 Dec: no fixed %); payouts are made and approved by the
  * founder, never by code here.
  */
-import { Body, Controller, Get, HttpCode, Param, Post, Req, UseGuards, BadRequestException, NotFoundException } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Req, UseGuards, BadRequestException, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
+import type { Request } from 'express';
 import type pg from 'pg';
 import { z } from 'zod';
 import { randomBytes } from 'node:crypto';
@@ -14,6 +15,7 @@ import { CONSULTANT_TERMS, consultantTermsText, CONSULTANT_CODE, isServedCountry
 import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
 import { utmTag } from './utm.js';
+import { loadBuyer } from './account.controller.js';
 
 const FORM_LIMIT = { default: { limit: 5, ttl: 60_000 } };
 const site = () => (process.env.SITE_URL ?? 'https://buysense.online').replace(/\/$/, '');
@@ -27,6 +29,23 @@ export class ConsultantController {
 
   @Get('consultants/terms')
   terms() { return consultantTermsText(); }
+
+  /**
+   * A partner's own results (owner 31 Dec 2026, referral dashboard). Only for the signed-in account with the same, confirmed email.
+   * Stages and countries only: a client's text, name and price stay private.
+   */
+  @Get('consultants/mine')
+  async mine(@Req() req: Request) {
+    const u = await loadBuyer(this.db, req); if (!u) throw new UnauthorizedException('Please sign in.');
+    const c = (await this.db.query(`SELECT id, code, name, status FROM consultant_accounts WHERE email=$1 AND status IN ('pending','verified','suspended')`, [u.email])).rows[0];
+    if (!c) return { partner: null };
+    const requests = (await this.db.query(`SELECT r.created_at "sentAt", trim(r.country_code) country, r.confirmed_at IS NOT NULL confirmed, r.active AND r.expires_at > now() open,
+        (SELECT count(*)::int FROM rfq_quotes q WHERE q.request_id=r.id AND q.status IN ('submitted','accepted')) quotes, EXISTS (SELECT 1 FROM rfq_quotes q WHERE q.request_id=r.id AND q.status='accepted') chosen
+      FROM shopping_requests r WHERE r.consultant_id=$1 ORDER BY r.created_at DESC LIMIT 200`, [c.id])).rows
+      .map((r) => ({ sentAt: r.sentAt, country: r.country, quotes: r.quotes, stage: r.chosen ? 'quote chosen' : !r.confirmed ? 'waiting for the client to confirm by email' : !r.open ? 'closed' : r.quotes ? 'quotes received' : 'searching suppliers' }));
+    const written = Number((await this.db.query(`SELECT count(*) n FROM customer_enquiries WHERE consultant_id=$1`, [c.id])).rows[0].n);
+    return { partner: { name: c.name, code: c.code, status: c.status }, link: `${site()}/rfq/new?ref=${c.code}`, requests, written };
+  }
 
   @Post('consultants') @HttpCode(201) @Throttle(FORM_LIMIT)
   async signUp(@Body() body: unknown) {

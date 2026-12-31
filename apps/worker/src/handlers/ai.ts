@@ -17,6 +17,7 @@ import type { AgentContext, AgentHandler } from '../context.js';
 import { readSignals, marketOfTheDay } from './signals.js';
 import { saveProspects, draftBusinessQuotes, type ProspectKind } from './procurement.js';
 import { rfqSupplierAlerts } from './rfq-alerts.js';
+import { tenderAlerts } from './tender-alerts.js';
 import { supplierWelcomeMatches } from './supplier-welcome.js';
 import { supplierOutreach, acceptableContactEmail } from './outreach.js';
 import { buyerOutreach } from './buyer-outreach.js';
@@ -368,9 +369,10 @@ export const shoppingAssistant: AgentHandler = async (ctx) => {
   const firstAnswers = await rfqFirstAnswers(ctx).catch(async (e) => { await ctx.log('warn', 'RFQ first answers failed', { error: (e as Error).message }); return null; });
   const quotes = await draftBusinessQuotes(ctx);
   const alerts = await rfqSupplierAlerts(ctx).catch(async (e) => { await ctx.log('warn', 'RFQ supplier alerts failed', { error: (e as Error).message }); return null; });
+  const tenders = await tenderAlerts(ctx).catch(async (e) => { await ctx.log('warn', 'tender alerts failed', { error: (e as Error).message }); return null; });
   // Owner 23 Dec: a new supplier hears about matching buyers within the hour (well inside the promised 48 hours).
   const welcome = await supplierWelcomeMatches(ctx).catch(async (e) => { await ctx.log('warn', 'supplier welcome matches failed', { error: (e as Error).message }); return null; });
-  return { rfqFirstAnswers: firstAnswers, supplierRfqAlerts: alerts, supplierWelcome: welcome, businessQuotesDrafted: quotes.drafted, businessRfqsChecked: quotes.rfqsChecked, aiEnabled: llmConfigured(ctx.env), answers24h: r.answers, costUsd24h: Math.round(r.cost * 10000) / 10000, dailyAnswerCap: Number(ctx.env.ASSISTANT_DAILY_ANSWERS ?? 200), ...requests };
+  return { rfqFirstAnswers: firstAnswers, supplierRfqAlerts: alerts, tenderAlerts: tenders, supplierWelcome: welcome, businessQuotesDrafted: quotes.drafted, businessRfqsChecked: quotes.rfqsChecked, aiEnabled: llmConfigured(ctx.env), answers24h: r.answers, costUsd24h: Math.round(r.cost * 10000) / 10000, dailyAnswerCap: Number(ctx.env.ASSISTANT_DAILY_ANSWERS ?? 200), ...requests };
 };
 
 /** Shopping requests: at most one email a day per request, only products not sent before, only real active offers at or under budget. */

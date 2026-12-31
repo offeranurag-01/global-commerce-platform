@@ -82,3 +82,24 @@ it('a verified supplier\'s offer shows after our check, without the supplier\'s 
   await request(http).get(`/offers/${id}`).expect(404);
   await request(http).get('/admin/listings').set(seller.h).expect(401);
 });
+
+it('tender emails start only with the supplier\'s own tick', async () => {
+  const read = async () => (await now(`SELECT tender_alerts a, last_tender_alert_at t FROM supplier_accounts`)).rows[0];
+  expect((await read()).a).toBe(false);
+  await request(http).put('/supplier/tender-alerts').send({ on: true }).expect(401);
+  await request(http).put('/supplier/tender-alerts').set(seller.h).send({ on: true }).expect(200);
+  expect((await read()).a).toBe(true); expect((await read()).t).toBeTruthy();
+  await request(http).put('/supplier/tender-alerts').set(seller.h).send({ on: false }).expect(200);
+  expect((await read()).a).toBe(false);
+});
+
+it('a partner sees only own results, without the client\'s text', async () => {
+  await request(http).get('/consultants/mine').expect(401);
+  expect((await request(http).get('/consultants/mine').set(buyer.h).expect(200)).body).toEqual({ partner: null });
+  const partner = await account('partner@agent.test');
+  const c = (await now(`INSERT INTO consultant_accounts (code, name, email, terms_version) VALUES ('ABCD2345','Pat','partner@agent.test','x') RETURNING id`)).rows[0].id;
+  await now(`UPDATE shopping_requests SET consultant_id=$1`, [c]);
+  const r = (await request(http).get('/consultants/mine').set(partner.h).expect(200)).body;
+  expect(r).toMatchObject({ partner: { code: 'ABCD2345' }, written: 0, requests: [{ country: 'KE', quotes: 0, stage: 'searching suppliers' }] });
+  expect(r.link).toMatch(/\/rfq\/new\?ref=ABCD2345$/); expect(JSON.stringify(r)).not.toMatch(/pipes|hidden/i);
+});
