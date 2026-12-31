@@ -1,5 +1,10 @@
 # Test results
 
+## 31 Dec 2026 — WhatsApp enquiries sorted in Admin (migration 0130), not live
+- Local, synthetic people only: core 176/176, web 67/67, server 22/22 (the integration file was run again with its database address set), api 191/191, worker 381/381, typecheck and build clean.
+- Admin tab opened in a local browser at 1280 and 390 px with stand-in answers: filing, the draft question and the three lists work, no page errors, no sideways scroll.
+- Not tested: real WhatsApp messages through the sorting.
+
 ## 31 Dec 2026 — WhatsApp against the real Meta service, and the alert email fix
 - LIVE, 3:58 to 3:59 PM IST: two test messages from two phones arrived in Admin, both answered from Admin, and the owner saw both replies on the phones.
 - LIVE: Meta refuses an answer to a message from before the linking ("Re-engagement message"), even within 24 hours. Writing first is not proven yet (texts in review at Meta).

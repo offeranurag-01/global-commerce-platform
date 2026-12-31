@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — 31 Dec 2026 — WhatsApp: BuySense enquiries sorted, missing details and follow-up in Admin (S17.6, migration 0130)
+- Each person who writes is filed as buyer, supplier or not ours by fixed rules (our own link texts, a ticked form, or our first message). Admin can change it. What the rules can't tell stays "Not sorted".
+- Admin lists the details that are probably still missing, with a draft question that a person checks and sends. Follow-up: 2 hours after their message, 2 days after ours.
+- Messages about the owner's other business are filed apart, without an email alert.
+- No AI, no message goes out by itself, and no text leaves the site because of this. WhatsApp enquiries are not yet copied into the quote requests.
+
 ## Unreleased — 31 Dec 2026 — WhatsApp email alert: waited for, tried twice, shown in Admin (S17.6, no migration)
 - The site now sends the "New WhatsApp message" email before it answers Meta (at most 8 seconds), tries a failed one once more, and Admin → WhatsApp shows whether the last one went out and, if not, why.
 - Why: two live test messages on 31 Dec were stored, but no alert email arrived. The cause is not proven: the runtime log shows no crash, and a refused email was recorded only in the database.
