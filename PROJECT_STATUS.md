@@ -1,5 +1,9 @@
 # Project status
 
+## 29 Dec 2026 — WhatsApp messages in Admin (migration 0128, OFF)
+- Built on a branch, not live. Waits for: Meta's business verification, a WhatsApp app and number at Meta, and the owner's yes to the merge (OWNER_ACTIONS).
+- 31 Dec: Meta's review is approved and Meta hosts the linking page. Writing first with approved texts is built. Left after the merge: link the number with the owner, enter the keys in Hostinger, enter the texts at Meta.
+
 ## 31 Dec 2026 — a clearer confirm step after a quote request (no migration)
 - Built and tested on claude/project-thread-nl6cgh with the phone link of 30 Dec, not live until merged. Reason: the first two requests from an outside address (30 and 31 Dec) were never confirmed. After the deploy: send nothing on the live site without the owner's OK; read confirmations in Admin.
 - Page visits of the assistant since launch, read 31 Dec: 19. AI $0.

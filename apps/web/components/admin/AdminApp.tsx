@@ -2,6 +2,7 @@
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { Procurement } from './Procurement';
 import { Affiliates } from './Affiliates';
+import { Whatsapp } from './Whatsapp';
 import { Directory } from './Directory';
 import { Needs } from './Needs';
 import { markOurTeam } from '@/lib/funnel';
@@ -616,7 +617,7 @@ function Marketing() {
   </div>);
 }
 
-const TABS = ['Overview', 'Needs', 'Directory', 'Orders', 'Procurement', 'Affiliates', 'Growth', 'Marketing', 'Agents', 'Programmes', 'Feeds', 'Support', 'Owner actions', 'Failed tasks', 'Reports', 'Settings'] as const;
+const TABS = ['Overview', 'Needs', 'Directory', 'Orders', 'Procurement', 'Affiliates', 'Growth', 'Marketing', 'Agents', 'Programmes', 'Feeds', 'Support', 'WhatsApp', 'Owner actions', 'Failed tasks', 'Reports', 'Settings'] as const;
 
 export function AdminApp() {
   const [authed, setAuthed] = useState<boolean | null>(null); const [tab, setTab] = useState<(typeof TABS)[number]>('Overview'); const [ov, setOv] = useState<Json>(null);
@@ -650,6 +651,7 @@ export function AdminApp() {
         {tab === 'Programmes' && <Programmes />}
         {tab === 'Feeds' && <Feeds />}
         {tab === 'Support' && <Support />}
+        {tab === 'WhatsApp' && <Whatsapp />}
         {tab === 'Owner actions' && <OwnerActions />}
         {tab === 'Failed tasks' && <Failed />}
         {tab === 'Reports' && <Reports />}

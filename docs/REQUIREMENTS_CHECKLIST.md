@@ -295,7 +295,7 @@ Each tool must be functional, create genuine value, and recommend real catalogue
 | ID | Requirement | Status |
 |---|---|---|
 | S17.1 | Agents for Facebook, Instagram, YouTube, Pinterest, LinkedIn, X, short-video, email, web push, community, creators, referrals, content, search | ◐ A30 drafts, A33 FB/IG, A34 Pinterest, A36 email, A39 Meta ads built and tested with stand-ins (0.7.0); live needs owner tokens (OWNER_ACTIONS 6a). YouTube, LinkedIn, X, video not yet |
-| S17.2 | Authorised business accounts + official APIs only | ⏳ per-platform accounts |
+| S17.2 | Authorised business accounts + official APIs only | ⏳ per-platform accounts; WhatsApp through Meta's Cloud API built, off, tested with a stand-in only (`apps/api/test/whatsapp.int.test.ts`, 29 Dec) |
 | S17.3 | 13 content types (demos, comparisons, educational videos, tips, alternatives, AI comparisons, digital demos, daily deals, weekly recs, benefit stories, infographics, guides) | ☐ |
 | S17.4 | Daily caps: Shorts 2, Reels 2, FB 2, Pins 5, LinkedIn 1, X 2 (max, adjustable) | ◐ one cap per platform, SOCIAL_DAILY_POST_CAP (default 6 on Facebook and Instagram since the owner's 24 Dec request for two reels a day, 10 on Pinterest) |
 | S17.5 | Original content, authorised assets, clear affiliate disclosure | ✓ posts built from catalogue data; affiliate posts carry the disclosure (tested) |

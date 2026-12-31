@@ -11,6 +11,12 @@ export function whatsappDigits(value: string | null | undefined): string | null 
   return /^[1-9]\d{7,14}$/.test(d) ? d : null;
 }
 
+/** A phone number, or the id WhatsApp gives us for a person who uses a username (e.g. "IN.1349120865530274"); null for anything else. */
+export function whatsappContact(value: string | null | undefined): string | null {
+  const v = String(value ?? '').trim();
+  return /^[A-Z]{2}\.(ENT\.)?[A-Za-z0-9]{1,128}$/.test(v) ? v : whatsappDigits(v);
+}
+
 /** https://wa.me/<number>?text=..., or null when the number is missing or invalid. */
 export function whatsappLink(text?: string, number?: string): string | null {
   // An empty setting means "use the default". Next inlines an unset env var as '' (23 Dec: '' ?? default hid every button).
@@ -26,3 +32,46 @@ export const WHATSAPP_SUPPLY_TEXT = 'Hi BuySense, I want to supply: ';
 /** Exact wording of the opt-in tick; stored with each consent. Change the version when the wording changes. */
 export const WHATSAPP_CONSENT_VERSION = '2026-12-23';
 export const WHATSAPP_CONSENT_TEXT = 'BuySense may contact me on WhatsApp at this number about my requests, matching buyers or suppliers, and quotes. I can stop this at any time by replying STOP on WhatsApp or emailing info@buysense.online.';
+
+/** The whole message is a request to stop (English or Hindi). "Please stop by our office" is not one. */
+export function isWhatsappStop(text: string | null | undefined): boolean {
+  const t = String(text ?? '').trim().toLowerCase().replace(/[.!,\s]+/g, ' ').trim();
+  return /^(please |pls )?(stop|unsubscribe|opt out|opt-out|stop messaging( me)?|stop (sending )?(me )?messages|do not (message|contact) me|don'?t (message|contact) me|remove me|remove my number|band karo|message mat karo|मैसेज बंद करो|बंद करो)( please)?$/.test(t);
+}
+
+/**
+ * Owner's standing rule: a price we offer, a payment, a contract or a promise goes to the owner before we reply. True when a
+ * reply names money or such a commitment, so it can be sent only once the owner's yes is confirmed. Asking for a price is fine.
+ */
+export function replyNeedsOwnerYes(text: string): boolean {
+  const cur = '(?:₹|\\$|€|£|rs\\.?|inr|usd|eur|gbp|aed|sar|dirhams?|dollars?|rupees?|euros?|pounds?)';
+  return new RegExp(`${cur}\\s*\\d|\\d[\\d,.]*\\s*(?:k|lakh|crore|million)?\\s*(?:/-|${cur}(?![a-z]))|\\d\\s*(?:%|percent)`, 'i').test(text)
+    || /\b(payments?|pay|paid|advance|deposit|invoice|contracts?|agreements?|guarantee[ds]?|refunds?|discounts?|upi|ifsc|bank (account|details)|we (promise|commit))\b/i.test(text);
+}
+
+/** WhatsApp lets a business answer freely for 24 hours after the person's last message. */
+export const WHATSAPP_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * The fixed texts we may send first (owner approves the wording, then Meta). Same words as at Meta, where {{name}} is {{1}} and so on.
+ * Meta's name = the key. Change the wording only together with the template at Meta.
+ */
+export const WHATSAPP_TEMPLATES = {
+  request_received: { label: 'Request received (buyer)', fields: ['name', 'product and quantity'], text: 'Hello {{1}}, this is Team BuySense. We have received your request for {{2}} and have started searching for suppliers. Reply here if anything has changed, or STOP to end these messages.' },
+  one_detail_missing: { label: 'One detail missing (buyer)', fields: ['name', 'product', 'question'], text: 'Hello {{1}}, this is Team BuySense. To continue with your request for {{2}}, we need one more detail: {{3}}. Please reply here. Reply STOP to end these messages.' },
+  search_update: { label: 'Search update (buyer)', fields: ['name', 'product'], text: 'Hello {{1}}, this is Team BuySense. We have an update on your request for {{2}}. Reply YES and we will send you what we have found so far. Reply STOP to end these messages.' },
+  price_request: { label: 'Price request (supplier)', fields: ['name', 'product, specification and quantity', 'place of delivery'], text: 'Hello {{1}}, this is Team BuySense. A buyer has asked us for {{2}}, delivered to {{3}}. Can you supply this? If so, please reply with your price, delivery time and minimum order. Reply STOP to end these messages.' },
+  price_request_reminder: { label: 'Price request reminder (supplier)', fields: ['name', 'product and quantity'], text: 'Hello {{1}}, this is Team BuySense. We are still waiting for your reply about {{2}}. If you can supply it, please send your price here. If not, reply NO and we will close this request. Reply STOP to end these messages.' },
+  asked_for_whatsapp: { label: 'You asked us to write here', fields: ['name', 'subject'], text: 'Hello {{1}}, this is Team BuySense. You asked us to contact you on WhatsApp about {{2}}. Please reply here and we will continue in this chat. Reply STOP to end these messages.' },
+} as const;
+export type WhatsappTemplateKey = keyof typeof WHATSAPP_TEMPLATES;
+
+/** The finished text, or null when a value is missing, too long, or holds a line break, tab or link (Meta refuses the first three). */
+export function whatsappTemplateText(key: WhatsappTemplateKey, values: string[]): string | null {
+  const t = WHATSAPP_TEMPLATES[key]; const v = values.map((x) => x.trim());
+  if (v.length !== t.fields.length || v.some((x) => !x || x.length > 200 || /[\r\n\t]| {4,}|\{\{|https?:|www\./i.test(x))) return null;
+  return t.text.replace(/\{\{(\d)\}\}/g, (_, n) => v[Number(n) - 1]);
+}
+
+/** Paid messages we start ourselves, all people together, in 24 hours (keeps the cost under about USD 0.80 even in the dearest country). */
+export const WHATSAPP_FIRST_PER_DAY = 5;
