@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — 29 Dec 2026 — Purchasing opportunity newsletter (S17.7, R109, migration 0125)
+- New page /opportunities (linked from /supplier): sign up for open buying needs by email, at most one a day. Its own list and consent wording, confirmation by email, one-click stop. The weekly shopping picks list is not used for it.
+- Admin API: GET /admin/opportunities (counts by source), POST /admin/opportunities/issues (today's issue only, once), POST .../:date/withdraw. A36 sends today's issue hourly in batches of 20, never late and never twice. No screen in Admin yet.
+
 ## Unreleased — 29 Dec 2026 — Affiliate recruiting posts (D21)
 Migration 0127 queues four photo posts for Facebook and Instagram, 31 December to 5 January, none on 1 January. Owner's "start" of 29 Dec, 6:29 PM IST. No commission rate and no earnings promise.
 ## Unreleased — 29 Dec 2026 — AI phone calls reach the owner by email (no migration)

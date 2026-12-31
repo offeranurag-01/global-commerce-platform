@@ -9,7 +9,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import {
-  socialConfig, adsConfigured, publishFacebook, publishInstagram, publishPinterest, publishFacebookVideo, startInstagramReel, finishInstagramReel, adAccountInfo, adInsightsToday, setAdStatus, createTrafficAd, sendMail, sendOwnerOutbox,
+  socialConfig, adsConfigured, publishFacebook, publishInstagram, publishPinterest, publishFacebookVideo, startInstagramReel, finishInstagramReel, adAccountInfo, adInsightsToday, setAdStatus, createTrafficAd, sendMail, sendOwnerOutbox, sendOpportunityIssue,
 } from '@gacp/db';
 import { allowedAdSpend, screenProduct, selectPaymentProvider } from '@gacp/core';
 import type { AgentContext, AgentHandler } from '../context.js';
@@ -486,6 +486,8 @@ export const emailMarketing: AgentHandler = async (ctx) => {
   // Owner 19 Dec 2026: one-to-one emails the owner asked for go out from info@ within the hour (queued by a workflow).
   const ownerMail = await sendOwnerOutbox(ctx.db as never, ctx.env).catch(async (e) => { await ctx.log('warn', 'owner outbox failed', { error: (e as Error).message }); return null; });
   if (ownerMail && (ownerMail.sent || ownerMail.failed)) await ctx.log(ownerMail.failed ? 'warn' : 'info', 'owner emails', ownerMail);
+  // Owner 29 Dec 2026: the daily purchasing opportunity newsletter has its own list; only today's saved issue goes out.
+  const opportunities = await sendOpportunityIssue(ctx.db as never, ctx.env, ctx.now).catch(async (e) => { await ctx.log('warn', 'opportunity newsletter failed', { error: (e as Error).message }); return null; });
   const subscribers = Number((await ctx.db.query(`SELECT count(*) n FROM marketing_consent WHERE channel='email' AND status='opted_in'`)).rows[0].n);
   let drafted = false;
   const recent = Number((await ctx.db.query(`SELECT count(*) n FROM campaigns WHERE kind='email' AND created_at > now() - interval '6 days' AND status <> 'rejected'`)).rows[0].n);
@@ -524,7 +526,7 @@ export const emailMarketing: AgentHandler = async (ctx) => {
         AND NOT EXISTS (SELECT 1 FROM campaign_recipients r WHERE r.campaign_id=$1 AND r.email=mc.email)`, [camp.id])).rows[0].n);
     await ctx.db.query(`UPDATE campaigns SET sent_count=sent_count+$2, status=CASE WHEN $3::int = 0 THEN 'sent' ELSE 'sending' END, updated_at=now() WHERE id=$1`, [camp.id, sent, left]);
   }
-  return { subscribers, drafted, sent, failed };
+  return { subscribers, drafted, sent, failed, opportunities };
 };
 
 /** A39 Advertising: Meta traffic ads inside the owner's daily cap. Drafts need approval; the cap is enforced every hour. */
