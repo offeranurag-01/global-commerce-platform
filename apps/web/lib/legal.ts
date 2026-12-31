@@ -58,6 +58,7 @@ export const LEGAL: Record<string, LegalDoc> = {
     'Any paid placement, featured seller listing or sponsored product is labelled “Sponsored” where it appears.',
     'Sponsored placements are kept separate from our ranked results.'] },
   cookies: { title: 'Cookie policy', body: [
+    'Counting without cookies: we count page views and form use as daily totals by page, source and country. The country comes from your device’s time zone or our network provider. We store no IP address and no identifier with these counts.',
     'Essential cookies: sign-in session, country selection and security. These are needed for the site to work. If you sign in to a shopper account we set a session cookie (bsid, up to 30 days) and a small marker (bs_in) that only tells the page to show “My account”.',
     'Analytics cookies: used only after you agree. You can change your choice at any time.',
     'Advertising cookies: where Google AdSense ads appear, Google and its partners may set cookies to serve and measure ads (see our Privacy policy for how to opt out).',

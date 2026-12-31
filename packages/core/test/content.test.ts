@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { listingMeta, verifyArticle, categoriseEnquiry, replyDraft } from '../src/index';
+import { listingMeta, RAW_META_PATTERN, verifyArticle, categoriseEnquiry, replyDraft } from '../src/index';
 
 describe('product listing meta (A12)', () => {
   it('uses only stored data, fits search limits and reports gaps', () => {
@@ -19,6 +19,25 @@ describe('product listing meta: notes to resellers', () => {
     const m = listingMeta({ title: '2 Wall-mounted Bathroom Shelves, Banned From Amazon', brand: null, category: null, description: null, specs: [] });
     expect(m.title).toBe('2 Wall-mounted Bathroom Shelves | BuySense');
     expect(m.description).not.toMatch(/banned|amazon/i);
+  });
+});
+
+describe('product listing meta: raw supplier text (29 Dec)', () => {
+  const meta = (title: string, description: string) => listingMeta({ title, brand: null, category: null, description, specs: [] }).description;
+  it('never carries HTML codes, headings, unproven claims or size notes', () => {
+    const d = meta('Velvet Lapel Casual Suit', '<p>Overview: Unique&nbsp;design,&nbsp;stylish&nbsp;and&nbsp;beautiful.</p><p>Please check the size chart carefully before you buy the item.</p><p>Material: polyester</p>');
+    expect(d).toBe('Velvet Lapel Casual Suit. Material: polyester. Compare current offers and price history.');
+    expect(new RegExp(RAW_META_PATTERN).test(d)).toBe(false);
+  });
+  it('keeps a sentence that says what the item is, and two items never share a size note', () => {
+    expect(meta('Fascia massager', 'Overview: This cordless massager has four heads and a rechargeable battery. Please contact our customer service.'))
+      .toBe('This cordless massager has four heads and a rechargeable battery. Compare current offers and price history.');
+    const note = 'As you know, the different computers display colors differently, the color of the actual item may vary slightly.';
+    expect(meta('Red dress', note)).not.toBe(meta('Blue dress', note));
+  });
+  it('the stored-text pattern finds the old raw texts', () => {
+    for (const x of ['Overview:…', 'A&nbsp;lamp', 'Introductions: The box', '<b>Lamp</b>']) expect(new RegExp(RAW_META_PATTERN).test(x)).toBe(true);
+    expect(new RegExp(RAW_META_PATTERN).test('Desk lamp. Colour: black, Material: steel. Compare current offers and price history.')).toBe(false);
   });
 });
 

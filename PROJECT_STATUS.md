@@ -3,6 +3,19 @@
 ## 29 Dec 2026 — purchasing opportunity newsletter by email (migration 0125)
 - Built and tested, not live until merged. After the deploy: /opportunities opens, one own address signs up and confirms, and /api/admin/opportunities shows confirmed 1. The sending needs EMAIL_MARKETING_ENABLED (A36) as today.
 
+## 29 Dec 2026 — affiliate recruiting posts (D21, migration 0127)
+- Built and tested, not live until merged; merge before 31 Dec, 1:30 PM IST. After the deploy: Admin -> Marketing lists 8 approved posts by affiliate-recruit, and /ads/affiliate-01-where-did-you-get-it.jpg opens. A33 publishes them; the first real post is not proven yet.
+## 29 Dec 2026 — clean product texts in search results (S14, S16, no migration)
+- Built and tested, not live until merged. After the deploy, once A12 has run: no /p/ page has a meta description with "&nbsp;" or "Overview:".
+- Search Console, 13-27 Dec: 0 clicks, 70 impressions, 58 pages indexed, 1,515 found but not read by Google yet.
+
+## 29 Dec 2026 — shorter quote request form, honest visitor counts (S12.7, S26, no migration)
+- Built and tested, not live until merged. Why: 25-29 Dec, /rfq/new had 42 page opens, only 6 surely from outside, 1 form start and 0 requests sent.
+- After the deploy: sign in to Admin once on each of our browsers, so its visits are left out. Then read /api/admin/evidence?path=/rfq/new (rfqFormByCountry). Older counts still include our own visits.
+
+## 29 Dec 2026 — partner items stay on sale between slices (S8.3, S26.3, no migration)
+- Built and tested, not live until merged. After the deploy: the UK shop count (200 on 29 Dec, 7 AM IST; it swung between 68 and 347) should stay steady for two days, and A06's run result shows "refreshed".
+
 ## 28 Dec 2026 — the purchasing assistant takes services too (no migration)
 - Built and tested, not live until merged. After the deploy: /assistant?q=daily+cleaning+services+for+our+office opens /business/assistant, the request form has the unit "service", and /assistant?q=car+service+near+me stays in the shop. The AI reading of a service is tested with rules and a stand-in only.
 
@@ -271,7 +284,6 @@ Owner item 9. The MCP server is now tested with the official MCP SDK client over
 ## 17 Dec 2026 — 0.9.4 supplier outreach
 A37 emails prospective suppliers (published business addresses on their own domain only) from info@buysense.online, weekdays in US hours, cap 25→50→75/day, opt-out + postal address, 2 follow-ups, stops on any reply. Pause/Resume in Admin → Procurement. Migration 0045. First live sends depend on prospects having a published email (A20 now records them; A37 looks up 8 per run).
 
-
 ## 17 Dec 2026 — 0.10.0 frontend redesign
 New look site-wide from the owner's concept (design system, homepage, nav, assistant, product pages, checkout, business/RFQ). Audit script: `node scripts/audit-site.mjs <base> [--submit-checkout] [--skip-images]`. Rollback point = main before the redesign merge (revert the squash commit). Next: real-photo staging preview check by the owner, then merge; re-run the audit against the live site after deploy (without --submit-checkout, since PayPal is live).
 ## 17 Dec 2026 — 0.9.3 BuySense API + MCP (free beta)
@@ -345,6 +357,9 @@ Phase 1 (foundation) is built and tested. Parts of phases 2, 3, 5 and 6 are in p
 - Admin API + dashboard: MFA login, real-time overview from DB, agent table with run/pause/resume/logs/schedule/budget/permissions, failed tasks + retry, owner action centre with automatic continuation, daily reports, settings
 - Storefront (BuySense brand): home, categories, search, product page with offers/price history/alerts/structured data, AI assistant (deterministic mode), 23 calculators + 15 catalogue tools incl. product comparison (38 of 40; T12 review summariser and T16 coupons await external sources), 14 policy drafts, sitemap (eligible pages only), robots
 - Docker Compose (Postgres+pgvector, Redis AOF, migrate, api, worker, web, Caddy auto-TLS for buysense.online)
+
+## AI phone line (29 Dec 2026)
+The assistant and the number run at Bolna, outside this repo (incoming calls only). `apps/api/src/phone-call.controller.ts` emails each finished call to the owner. Next: enter the webhook address in Bolna after the deploy and check it with one real call.
 
 ## Checkout
 PayPal checkout built and tested against a local stand-in; closed until the owner adds sandbox keys and confirms the direct-sale readiness items (OWNER_ACTIONS 4.2, 4.3a). BillDesk routing ready, adapter after approval.

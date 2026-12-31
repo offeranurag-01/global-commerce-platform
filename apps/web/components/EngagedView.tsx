@@ -1,6 +1,6 @@
 'use client';
 import { useEffect } from 'react';
-import { countStep, type FunnelStep } from '@/lib/funnel';
+import { countStep, visitorCountry, type FunnelStep } from '@/lib/funnel';
 import { onRealPerson } from '@/lib/real-person';
 
 /**
@@ -10,9 +10,6 @@ import { onRealPerson } from '@/lib/real-person';
  * The raw server count stays beside it for comparison.
  */
 export function EngagedView({ step }: { step: FunnelStep }) {
-  useEffect(() => onRealPerson(() => {
-    const m = document.cookie.match(/(?:^|; )market=([A-Z]{2})/);
-    countStep(step, m ? m[1]! : '');
-  }), [step]);
+  useEffect(() => onRealPerson(() => countStep(step, visitorCountry())), [step]);
   return null;
 }

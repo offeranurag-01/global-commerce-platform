@@ -198,7 +198,7 @@ Update the mark **only** when the evidence column can point at a test or file.
 | S12.3 | Search actual DB (retrieval: Postgres FTS + pgvector) | ☐ |
 | S12.4 | Compare verified specs; ask clarifying questions; explain; show live offers; cheaper alternatives; recurring charges; total cost of ownership; purchase links; limitations | ☐ |
 | S12.5 | Never invent prices/products/reviews/availability/offers (answers cite product IDs; post-check rejects unknown IDs/prices) | ☐ |
-| S12.7 | Free AI purchasing assistant for every business (owner 25 Dec 2026): own words to a checked request, asks for missing details, never prices, orders or promises | ◐ live since 26 Dec 2026 (PR 187), one live AI reading right; 27 Dec visitor fix live (PR 195); 28 Dec services built and tested, not live yet |
+| S12.7 | Free AI purchasing assistant for every business (owner 25 Dec 2026): own words to a checked request, asks for missing details, never prices, orders or promises | ◐ live since 26 Dec 2026 (PR 187), one live AI reading right; 27 Dec visitor fix live (PR 195); 28 Dec services merged 29 Dec (PR 205); 29 Dec shorter request form and visitor counts without our own browsers built and tested, not live yet |
 | S12.6 | Works without an LLM key in degraded deterministic mode; full mode ⏳ needs model API key | ⏳ |
 
 ## S13 — Free customer acquisition tools (40)
@@ -690,6 +690,7 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 - [x] D21p Contract-award winners (UK CF, World Bank, AusTender) as buyers, emailed first about their contract, campaign 'award' — 0.12.28, apps/worker/test/contract-awards.int.test.ts
 - [x] D21o Outreach worldwide except Pakistan, sanctioned, EU/EEA+CH (lawyer) and opt-in-law markets; countries take turns — 0.12.27, packages/core/test/outreach-countries.test.ts, apps/worker/test/outreach.int.test.ts
 - [x] D21n "Are you overpaying?" one-quote check with real-offer savings only and one-click RFQ — 0.12.25, apps/api/test/divisions.int.test.ts
+- [ ] D21ar Affiliate recruiting posts on our own Facebook and Instagram, 31 Dec to 5 Jan (migration 0127) — built, affiliate-recruit-posts.int.test.ts; tick when the first real post is seen
 - [x] D21m A37 crawl-only runs at :05/:35/:50 (migration 0072), NAICS industry words in emails/report, bounce reports suppress addresses — 0.12.25, test/naics.test.ts, outreach.int.test.ts
 - [x] D21l Personalised outreach: buyer emails name what the company buys or does; supplier subjects name their products; A/B invoice offer with per-variant results; demand-first email to RFQ-matched sellers — 0.12.24, buyer-outreach.int.test.ts, outreach.int.test.ts
 - [x] D21k Consultants/partners contacted daily: partner search every 4th hour, up to 150 partner first emails/day ahead of buyers — 0.12.23, apps/worker/test/buyer-outreach.int.test.ts

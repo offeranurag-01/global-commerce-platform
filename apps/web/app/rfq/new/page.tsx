@@ -1,3 +1,4 @@
+import { AiPhoneLine } from '@/components/AiPhoneLine';
 import Link from 'next/link';
 import { RfqForm } from '@/components/divisions/RfqForm';
 import { PageHero } from '@/components/ui/PageHero';
@@ -19,17 +20,18 @@ export default function NewRfq() {
           <div className="panel">
             <h2 className="text-base">Rather say it in your own words?</h2>
             <p className="mt-1 text-sm text-ink-600">Our free assistant turns one message into this form and asks only for what is missing.</p>
-            <Link href="/business/assistant" className="btn-primary mt-3">Free purchasing assistant<Icon name="arrow" size={16} /></Link>
+            <Link href="/business/assistant" className="btn-ghost mt-3">Free purchasing assistant<Icon name="arrow" size={16} /></Link>
           </div>
           <div className="panel">
             <h2 className="text-base">Prefer WhatsApp?</h2>
             <p className="mt-1 text-sm text-ink-600">Tell us the product, quantity and delivery country in a chat instead.</p>
             <WhatsAppButton kind="buy" className="mt-3 w-full" />
+            <p className="mt-3 text-sm"><AiPhoneLine /></p>
           </div>
           <div className="panel">
             <h2 className="text-base">Are you overpaying?</h2>
             <p className="mt-1 text-sm text-ink-600">Paste or upload one quote or invoice. We show any cheaper offer we really have, and you can ask suppliers to beat your price in one click.</p>
-            <Link href="/rfq/analyse#check" className="btn-primary mt-3">Check a quote<Icon name="arrow" size={16} /></Link>
+            <Link href="/rfq/analyse#check" className="btn-ghost mt-3">Check a quote<Icon name="arrow" size={16} /></Link>
             <Link href="/rfq/analyse" className="mt-2 block text-sm underline">Or compare 2 to 5 quotes</Link>
           </div>
           <div className="panel">
