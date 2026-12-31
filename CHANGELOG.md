@@ -1,8 +1,31 @@
 # Changelog
 
+## Unreleased — 31 Dec 2026 — A clearer confirm step after a quote request (S12.7, no migration)
+- After sending, the page says "One last step: open your email", shows the address used and mentions the spam folder, instead of "Request posted", and on a phone it is scrolled into view. The confirmation email names the request and the link first.
+
 ## Unreleased — 30 Dec 2026 — The assistant is offered before the quote form on phones (S12.7, no migration)
 - On a phone the link to the free purchasing assistant came after the whole form on /rfq/new. One line above the form now offers it.
 
+## Unreleased — 29 Dec 2026 — Purchasing opportunity newsletter (S17.7, R109, migration 0125)
+- New page /opportunities (linked from /supplier): sign up for open buying needs by email, at most one a day. Its own list and consent wording, confirmation by email, one-click stop. The weekly shopping picks list is not used for it.
+- Admin API: GET /admin/opportunities (counts by source), POST /admin/opportunities/issues (today's issue only, once), POST .../:date/withdraw. A36 sends today's issue hourly in batches of 20, never late and never twice. No screen in Admin yet.
+
+## Unreleased — 29 Dec 2026 — Affiliate recruiting posts (D21)
+Migration 0127 queues four photo posts for Facebook and Instagram, 31 December to 5 January, none on 1 January. Owner's "start" of 29 Dec, 6:29 PM IST. No commission rate and no earnings promise.
+## Unreleased — 29 Dec 2026 — AI phone calls reach the owner by email (no migration)
+- New address POST /api/webhooks/phone-call. Bolna, which runs our AI phone number, posts each finished call there; the owner's alert address gets the caller's number, time, summary, details noted and the conversation, with a copy to the business mailbox.
+- One email per call, at most 60 in 24 hours. Only calls of our own assistant count. Nothing is sent to the caller and nothing is counted as a request or a sale.
+- After the deploy, the address still has to be entered in Bolna (Extractions, Webhook URL).
+## Unreleased — 29 Dec 2026 — Clean product texts in search results (S14, S16, no migration)
+- 120 of the 140 product pages given to Google carried raw supplier text as their search description ("Overview: Unique&nbsp;design"), and 29 shared the same words. A12 now builds it from the cleaned text: one sentence that says what the item is, else the product's name and stated facts. No size notes, headings, HTML codes or unproven claims. Old texts are rewritten at A12's next run.
+
+## Unreleased — 29 Dec 2026 — Shorter quote request form, honest visitor counts (S12.7, S26, no migration)
+- /rfq/new shows four things first: what you need, quantity, delivery country and email. Price limit, date, specifications, company and WhatsApp are under "More details", which opens by itself when it already holds a value. What is sent to us is unchanged.
+- The button says "Send my request (free)". Below it: no sign-in, no payment, and which company runs BuySense. The floating "Ask AI" button no longer covers the form on phones, and the page has one main button.
+- A browser that has signed in to Admin is no longer counted as a visitor (a request it sends still counts). Page and form counts now show the visitor's country, read from the device's time zone as a daily total; no IP address or identifier is stored. The privacy page says so.
+
+## Unreleased — 29 Dec 2026 — Partner items stay on sale between slices (S8.3, S26.3, no migration)
+- A large partner feed is read whole on every run but imported in slices, so most of its items passed the 24-hour price limit and left the shop until their slice came round again. Every run now also updates price, stock and link of all items that feed already supplied. It creates nothing new and never touches our own prices.
 ## Unreleased (30 Dec 2026, DIV)
 - A37 buyer and supplier first emails also stop while ALL emails of the last 7 days (every stream and source in outreach_log) bounced above `interest_only.bounceStop` (3%), owner's approach change 30 Dec, point 5. Result field `interestOnly.allBounceRate`. Test: interest-only.int.test.ts.
 

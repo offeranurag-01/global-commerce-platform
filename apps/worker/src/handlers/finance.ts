@@ -293,7 +293,7 @@ export const ownerReporting: AgentHandler = async (ctx) => {
       'Full detail: Admin → Overview and Growth.',
     ];
     const r = await sendMail(ctx.db, ctx.env, { kind: 'owner_report', to,
-      subject: `BuySense daily ${p.label}: ${rev ? `$${rev.actual.toFixed(2)} of $${rev.target.toFixed(0)}, ` : gmvTarget > 0 ? `GMV $${money0(inJan ? gmvJan : gmvMonth)} (Jan target $${money0(gmvTarget)}), ` : ''}${t.visits ?? 0} visits, ${paidOrders} orders`, text: lines.join('\n') });
+      subject: `Daily report ${p.label}: ${rev ? `$${rev.actual.toFixed(2)} of $${rev.target.toFixed(0)}, ` : gmvTarget > 0 ? `GMV $${money0(inJan ? gmvJan : gmvMonth)} (Jan target $${money0(gmvTarget)}), ` : ''}${t.visits ?? 0} visits, ${paidOrders} orders`, text: lines.join('\n') });
     emailed = r.status;
   }
   return { reportDate: p.label, delivered, emailed, rerun, outstandingOwnerActions: actions.outstanding };

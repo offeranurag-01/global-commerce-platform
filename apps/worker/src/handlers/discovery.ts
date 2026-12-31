@@ -7,7 +7,7 @@
  */
 import type pg from 'pg';
 import { parseFeed, type FeedFormat, type FeedItem, type FieldMapping } from '@gacp/core';
-import { importFeedItems, markUnseenOffersStale, startBatch, finishBatch, supplierItems, type FeedRow, type ImportStats, type SupplierCode } from '@gacp/db';
+import { importFeedItems, markUnseenOffersStale, refreshKnownOffers, startBatch, finishBatch, supplierItems, type FeedRow, type ImportStats, type SupplierCode } from '@gacp/db';
 import type { AgentHandler } from '../context.js';
 
 /**
@@ -88,7 +88,7 @@ export const productDiscovery: AgentHandler = async (ctx) => {
     const stats: ImportStats = { seen: 0, created: 0, updated: 0, rejected: 0, capped: 0, priceChanges: 0, errors: [] };
     const batchId = await startBatch(ctx.db, f as FeedRow, `feed_${f.format}` as 'feed_csv');
     try {
-      let slice: FeedItem[]; let total: number; let startAt: number; let withdrawn = 0;
+      let slice: FeedItem[]; let total: number; let startAt: number; let withdrawn = 0; let rest: FeedItem[] = [];
       if (typeof f.source === 'string' && f.source.startsWith('api:')) {
         // Supplier API: the client returns just this run's slice (each product needs detail + shipping calls).
         startAt = f.resume_offset;
@@ -119,16 +119,19 @@ export const productDiscovery: AgentHandler = async (ctx) => {
         const items = local.map((it, i) => ({ it, i, r: rank(it) })).sort((a, b) => a.r - b.r || a.i - b.i).map((x) => x.it);
         startAt = f.resume_offset >= items.length ? 0 : f.resume_offset;
         slice = items.slice(startAt, startAt + f.max_rows_per_run); total = items.length;
+        rest = [...items.slice(0, startAt), ...items.slice(startAt + f.max_rows_per_run)];
       }
       const passStart: Date = startAt === 0 ? new Date() : f.pass_started_at ?? new Date();
       await importFeedItems(ctx.db, f as FeedRow, slice, batchId, stats);
+      const refreshed = await refreshKnownOffers(ctx.db, f as FeedRow, rest);
+      stats.priceChanges += refreshed.priceChanges;
       const next = Math.min(startAt + f.max_rows_per_run, total);
       const complete = next >= total;
       const stale = complete && stats.capped === 0 ? await markUnseenOffersStale(ctx.db, f as FeedRow, passStart) : 0;
       await ctx.db.query(`UPDATE product_feeds SET resume_offset=$2, pass_started_at=$3, last_run_at=now(), last_status=$4, last_batch_id=$5 WHERE id=$1`,
         [f.id, complete ? 0 : next, complete ? null : passStart, `ok: ${slice.length} rows${complete ? ', pass complete' : `, continues at ${next}`}`, batchId]);
       await finishBatch(ctx.db, batchId, stats, stats.errors.some((e) => e.reason.startsWith('chunk')) ? 'partial' : 'succeeded');
-      out.push({ feed: f.name, rows: slice.length, total, ...stats, errors: stats.errors.length, staleMarked: stale, withdrawn });
+      out.push({ feed: f.name, rows: slice.length, total, ...stats, errors: stats.errors.length, staleMarked: stale, withdrawn, refreshed: refreshed.refreshed });
     } catch (e) {
       const msg = (e as Error).message.slice(0, 300);
       stats.errors.push({ reason: msg });

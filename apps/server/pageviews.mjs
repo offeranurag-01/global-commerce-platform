@@ -52,7 +52,7 @@ export function pageViewCounter(db, { host = 'buysense.online', flushMs = Math.m
   const timer = alignedEvery(flushMs, offsetMs, flush);
   const middleware = (req, _res, next) => {
     try {
-      if (req.method === 'GET' && !SKIP.test(req.path) && (req.get('accept') ?? '').includes('text/html') && !BOT.test(req.get('user-agent') ?? '')
+      if (req.method === 'GET' && !SKIP.test(req.path) && (req.get('accept') ?? '').includes('text/html') && !BOT.test(req.get('user-agent') ?? '') && !/(?:^|;\s*)bs_team=1(?:;|$)/.test(req.get('cookie') ?? '')
           && req.get('purpose') !== 'prefetch' && req.get('sec-purpose') !== 'prefetch' && !req.get('rsc') && !req.get('next-router-prefetch')) {
         const url = new URL(req.originalUrl, 'https://x');
         const path = (req.path.replace(/\/+$/, '') || '/').slice(0, 200);

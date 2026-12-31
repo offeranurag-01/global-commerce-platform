@@ -33,3 +33,5 @@ export * from './test-requests.js';
 export * from './outreach-holds.js';
 export * from './request-units.js';
 export * from './purchase-brief.js';
+export * from './needs-match.js';
+export * from './private-pages.js';
