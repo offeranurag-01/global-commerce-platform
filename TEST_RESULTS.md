@@ -1,5 +1,11 @@
 # Test results
 
+## 31 Dec 2026 — private deals through BuySense
+- core 177/177, api 172/172, worker 382 (one failed first: the word "for" matched a wrong request; fixed, those files re-run green), typecheck and build clean. Mail content read in tests with a fake mail server; not seen with a real buyer yet.
+
+## 30 Dec 2026 — social post wording covers every trade (no migration)
+- worker 377/377 on a local Postgres and Redis, worker type check and full build clean. The core, web, api and server suites were not run locally; no file of theirs changed.
+- Not yet verified live: the wording shows in the first automatic posts after the deploy.
 ## 29 Dec 2026 — WhatsApp messages in Admin (migration 0128, off by default)
   30 Dec: whatsapp 11 of 11 and India checkout 8 of 8 (api), core 161 of 161, build clean; stand-in for Meta, not the real service.
 - 31 Dec, after merging main (PR 218): core 173/173, web 67/67, api 189/189, server 22/22, worker 381/381, build clean. Admin tab opened in a local browser with synthetic people: a message in, a reply, "Finish linking", a first message refused without consent and sent with it. On a phone screen the list was too wide; fixed. Meta was a stand-in.
