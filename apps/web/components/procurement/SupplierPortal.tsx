@@ -8,6 +8,7 @@ import { FormDraft } from '@/lib/form-draft';
 import { utmFromUrl, withUtm } from '@/lib/utm';
 import { SharePack } from './SharePack';
 import { MatchingRequirements } from './MatchingRequirements';
+import { MyOffers } from './MyOffers';
 
 /** Supplier portal: register → owner verification → catalogue upload, open RFQs and quotes. Everything shown is real data. */
 
@@ -89,6 +90,7 @@ export function SupplierPortal() {
       {(s.status === 'pending' || s.status === 'verified') && <PageCard s={s} onDone={load} />}
       {(s.status === 'pending' || s.status === 'verified') && me.terms && <TermsCard terms={me.terms} onDone={load} />}
       {(s.status === 'pending' || s.status === 'verified') && <MatchingRequirements />}
+      {s.status === 'verified' && <MyOffers canAdd={!!me.terms?.accepted} />}
       {s.status === 'verified' && <OpenRfqs canQuote={!!me.terms?.accepted} perRequest={!!me.terms?.rfqFeePerRequest} />}
       {(s.status === 'pending' || s.status === 'verified') && <Catalogue shopOn={s.status === 'verified' && s.shop_listing === 'on'} feed={{ url: s.catalog_feed_url ?? null, at: s.catalog_feed_synced_at ?? null, result: s.catalog_feed_result ?? null }} />}
       <MyQuotes />
@@ -304,7 +306,7 @@ function OpenRfqs({ canQuote, perRequest }: { canQuote: boolean; perRequest: boo
   return (
     <div className="card space-y-3">
       <h2 className="text-lg">Open requests for quotation</h2>
-      <p className="text-sm text-ink-600">Real requests from business buyers. The buyer's identity is shared once they choose to proceed with your quote.</p>
+      <p className="text-sm text-ink-600">Real requests from business buyers. We share the buyer's details once the order is final and both sides have agreed to our terms.</p>
       {!canQuote && <p className="text-sm text-ink-500">Accept the supplier terms above to send quotes.</p>}
       {rfqs === null && <p className="text-sm text-ink-500">Loading…</p>}
       {rfqs?.length === 0 && <p className="text-sm text-ink-500">No open requests for your delivery countries right now. New ones appear here as buyers post them.</p>}

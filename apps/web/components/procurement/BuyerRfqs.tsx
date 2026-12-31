@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api, day, money } from './api';
+import { ShareRequest, type Share } from './ShareRequest';
 
 /** Buyer's own RFQs with quotes from verified suppliers, ranked by total cost (compareQuotes on the server). */
 
@@ -12,9 +13,9 @@ type Rfq = { id: string; request_text: string; quantity: number | null; max_pric
   expires_at: string; created_at: string; quotes: Quote[]; comparison: Comparison | null };
 
 export function BuyerRfqs() {
-  const [rfqs, setRfqs] = useState<Rfq[] | null>(null); const [signedOut, setSignedOut] = useState(false); const [err, setErr] = useState(''); const [done, setDone] = useState('');
+  const [rfqs, setRfqs] = useState<Rfq[] | null>(null); const [shares, setShares] = useState<Share[]>([]); const [signedOut, setSignedOut] = useState(false); const [err, setErr] = useState(''); const [done, setDone] = useState('');
   const load = useCallback(async () => {
-    try { setRfqs(await api<Rfq[]>('account/rfqs')); } catch (e) { if ((e as ApiError).status === 401) setSignedOut(true); else setErr((e as Error).message); }
+    try { setRfqs(await api<Rfq[]>('account/rfqs')); setShares(await api<Share[]>('account/rfq-shares')); } catch (e) { if ((e as ApiError).status === 401) setSignedOut(true); else setErr((e as Error).message); }
   }, []);
   useEffect(() => { void load(); }, [load]);
 
@@ -67,6 +68,7 @@ export function BuyerRfqs() {
                 })}</tbody>
               </table></div>
             )}
+            {r.active && r.confirmed_at && new Date(r.expires_at) > new Date() && <ShareRequest rfq={r} share={shares.find((s) => s.request_id === r.id)} onDone={() => void load()} />}
             {r.comparison && (r.comparison.reasons.length > 0 || r.comparison.warnings.length > 0) && (
               <ul className="list-disc pl-5 text-xs text-ink-600">{[...r.comparison.reasons, ...r.comparison.warnings].map((x) => <li key={x}>{x}</li>)}</ul>
             )}

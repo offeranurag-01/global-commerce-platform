@@ -56,7 +56,7 @@ const siteJsonLd = { '@context': 'https://schema.org', '@type': 'WebSite', name:
 
 const MORE_LINKS = [
   { href: '/categories', label: 'All categories' }, { href: '/tools', label: 'Free shopping tools' }, { href: '/guides', label: 'Buying guides' },
-  { href: '/watch', label: 'Price Watch' }, { href: '/extension', label: 'Browser extension' }, { href: '/widgets', label: 'Free widgets for websites' }, { href: '/requirements', label: 'Open buying requirements' },
+  { href: '/watch', label: 'Price Watch' }, { href: '/extension', label: 'Browser extension' }, { href: '/widgets', label: 'Free widgets for websites' }, { href: '/requirements', label: 'Open buying requirements' }, { href: '/offers', label: 'Supplier offers' },
   { href: '/sell', label: 'Sell on BuySense' }, { href: '/rfq/new', label: 'Request a quotation' }, { href: '/account', label: 'My account' },
 ];
 

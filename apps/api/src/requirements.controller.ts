@@ -1,13 +1,14 @@
 /**
  * Public page of open requirements (owner 31 Dec 2026, attraction mission, point 1). First version: public procurement notices
  * already collected under open licences (open_tenders). No buyer name, contact or notice link leaves this API without a
- * registered business account, and nothing here sends an email. Private buyer requests are not shown: that needs the buyer's yes.
+ * registered business account, and nothing here sends an email. A private request shows only with the buyer's yes and our check
+ * (request_shares, listings.controller.ts), as a text the buyer wrote for the public.
  */
 import { Controller, Get, HttpCode, Param, Post, Body, Query, Req, UseGuards, BadRequestException, ForbiddenException, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import type { Request } from 'express';
 import type pg from 'pg';
 import { z } from 'zod';
-import { publicRequirementTitle, requirementSource, requirementFit, sellingWords, excludedTrade, SCOPE_EXCLUDED_COUNTRIES } from '@gacp/core';
+import { publicRequirementTitle, requirementSource, requirementFit, sellingWords, excludedTrade, notTestRequestSql, unitOf, SCOPE_EXCLUDED_COUNTRIES } from '@gacp/core';
 import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
 import { loadBuyer } from './account.controller.js';
@@ -16,14 +17,26 @@ const PAGE = 30;
 const HIDDEN = 'requirements_hidden';
 const Uuid = z.string().uuid();
 interface Row { id: string; source: string; country_code: string | null; buyer_name: string | null; title: string; category: string | null; trade: string | null; closes_at: Date; published_on: string | null }
-export interface PublicRequirement { id: string; kind: 'tender'; title: string; category: string | null; trade: string | null; country: string | null; closesAt: string; publishedOn: string | null; source: { name: string; licence: string } }
+export interface PublicRequirement { id: string; kind: 'tender' | 'request'; title: string; details?: string | null; quantity?: number | null; unit?: string | null; category: string | null; trade: string | null; country: string | null; closesAt: string; publishedOn: string | null; source: { name: string; licence: string } | null }
 
 @Controller()
 export class RequirementsController {
   constructor(@InjectPool() private db: pg.Pool) {}
 
   /** Open notices we may show: known licence, allowed country and trade, not hidden by the owner, closing in more than a day. */
-  private async open(id?: string): Promise<PublicRequirement[]> {
+  private async open(id?: string): Promise<PublicRequirement[]> { return [...await this.requests(id), ...await this.tenders(id)]; }
+
+  /** Private requests whose buyer agreed to show them. Gone at once when the buyer stops the request, switches it off or it ends. */
+  private async requests(id?: string): Promise<PublicRequirement[]> {
+    return (await this.db.query(`SELECT s.id, s.title, s.details, r.quantity, r.country_code, coalesce(least(r.expires_at, r.needed_by::timestamptz + interval '1 day'), r.expires_at) closes_at, s.decided_at::date::text published_on, r.request_text
+      FROM request_shares s JOIN shopping_requests r ON r.id=s.request_id
+      WHERE s.status='shown' AND ($1::uuid IS NULL OR s.id=$1) AND r.kind='business' AND r.active AND r.archived_at IS NULL AND r.confirmed_at IS NOT NULL
+        AND r.expires_at > now() AND (r.needed_by IS NULL OR r.needed_by >= current_date) AND NOT (coalesce(r.country_code,'') = ANY($2::text[])) AND ${notTestRequestSql('r.')}
+      ORDER BY s.decided_at DESC LIMIT 500`, [id ?? null, SCOPE_EXCLUDED_COUNTRIES])).rows.map((r) => ({ id: r.id, kind: 'request' as const, title: r.title, details: r.details, quantity: r.quantity, unit: unitOf(r.request_text),
+        category: /\(service\)$/.test(r.request_text) ? 'services' : 'goods', trade: null, country: r.country_code?.trim() ?? null, closesAt: new Date(r.closes_at).toISOString(), publishedOn: r.published_on, source: null }));
+  }
+
+  private async tenders(id?: string): Promise<PublicRequirement[]> {
     const rows = (await this.db.query<Row>(`SELECT id, source, country_code, buyer_name, title, category, trade, closes_at, published_on::text FROM open_tenders t
       WHERE closes_at > now() + interval '1 day' AND ($1::uuid IS NULL OR id=$1) AND NOT (coalesce(country_code,'') = ANY($2::text[]))
         AND NOT EXISTS (SELECT 1 FROM system_settings s WHERE s.key=$3 AND s.value ? t.id::text)
@@ -46,12 +59,12 @@ export class RequirementsController {
   }
 
   @Get('requirements')
-  async list(@Query('q') q?: string, @Query('country') country?: string, @Query('category') category?: string, @Query('page') page?: string) {
+  async list(@Query('q') q?: string, @Query('country') country?: string, @Query('category') category?: string, @Query('page') page?: string, @Query('kind') kind?: string) {
     const all = await this.open();
     const cc = /^[A-Za-z]{2}$/.test(String(country ?? '')) ? String(country).toUpperCase() : null;
     const cat = ['goods', 'services', 'works'].includes(String(category)) ? String(category) : null;
     const want = String(q ?? '').toLowerCase().slice(0, 100).split(/\s+/).filter(Boolean).slice(0, 6);
-    const hit = all.filter((r) => (!cc || r.country === cc) && (!cat || r.category === cat) && want.every((w) => `${r.title} ${r.trade ?? ''}`.toLowerCase().includes(w)));
+    const hit = all.filter((r) => (!['tender', 'request'].includes(String(kind)) || r.kind === kind) && (!cc || r.country === cc) && (!cat || r.category === cat) && want.every((w) => `${r.title} ${r.trade ?? ''}`.toLowerCase().includes(w)));
     const pages = Math.max(1, Math.ceil(hit.length / PAGE)); const n = Math.min(pages, Math.max(1, Math.trunc(Number(page)) || 1));
     const countries = [...all.reduce((m, r) => (r.country ? m.set(r.country, (m.get(r.country) ?? 0) + 1) : m), new Map<string, number>())].map(([code, count]) => ({ code, count })).sort((a, b) => b.count - a.count);
     return { total: all.length, matching: hit.length, page: n, pages, countries, items: hit.slice((n - 1) * PAGE, n * PAGE) };
@@ -79,7 +92,7 @@ export class RequirementsController {
   @Get('supplier/requirements/:id')
   async notice(@Param('id') id: string, @Req() req: Request) {
     await this.supplier(req);
-    if (!Uuid.safeParse(id).success || !(await this.open(id)).length) throw new NotFoundException('This notice is closed.');
+    if (!Uuid.safeParse(id).success || !(await this.tenders(id)).length) throw new NotFoundException('This notice is closed.');
     const r = (await this.db.query(`SELECT buyer_name, notice_url FROM open_tenders WHERE id=$1`, [id])).rows[0];
     return { buyer: r.buyer_name as string | null, noticeUrl: /^https?:\/\//.test(r.notice_url ?? '') ? (r.notice_url as string) : null };
   }

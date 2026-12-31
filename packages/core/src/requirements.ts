@@ -36,3 +36,19 @@ export const sellingWords = (parts: string[]): Set<string> => new Set(parts.flat
 export function requirementFit(sells: Set<string>, title: string, trade?: string | null): string[] {
   return [...new Set(words(`${title} ${trade ?? ''}`))].filter((w) => sells.has(w));
 }
+
+/** Why a text can't be shown in public, or null. Private deals go through BuySense, so names and contacts stay out; the writer corrects it, we don't rewrite. */
+export function publicTextProblem(text: string, company?: string | null): string | null {
+  const has = (re: RegExp) => new RegExp(re.source, 'i').test(text);
+  if (has(EMAIL)) return 'Please leave out email addresses. Everyone contacts you through BuySense.';
+  if (has(LINK) || /\b[a-z0-9-]*[a-z][a-z0-9-]*\.(com|org|net|biz|info|shop|store|online|io|in|co\.[a-z]{2}|com\.[a-z]{2})\b/i.test(text)) return 'Please leave out web addresses. Everyone contacts you through BuySense.';
+  if ((text.match(PHONE) ?? []).some((m) => m.replace(/\D/g, '').length >= 10)) return 'Please leave out phone numbers. Everyone contacts you through BuySense.';
+  const name = (company ?? '').trim();
+  if (name.length >= 3 && new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(name).replace(/\s+/g, '\\s+')}(?![\\p{L}\\p{N}])`, 'iu').test(text)) return 'Please leave out your company name. We share it once an order is final and both sides have agreed to our terms.';
+  return null;
+}
+
+export const OFFER_KINDS = { surplus: 'Surplus stock', capacity: 'Free production capacity', distributor: 'Distributors wanted' } as const;
+export type OfferKind = keyof typeof OFFER_KINDS;
+/** Short reference a buyer and our team can quote. */
+export const offerRef = (id: string) => id.replace(/-/g, '').slice(0, 8).toUpperCase();

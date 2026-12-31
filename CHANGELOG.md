@@ -1,10 +1,11 @@
 # Changelog
 
-## Unreleased — 31 Dec 2026 — Open buying requirements, and things suppliers can share (S12, S17, no migration)
-- New public page /requirements: open public tenders from sources whose licence lets us show them, searchable by word, country and trade, with the closing date. The buying organisation and the notice link are shown only to a signed-in, registered business, which bids itself. Private requests are never shown.
+## Unreleased — 31 Dec 2026 — Open buying requirements, and things suppliers and buyers can share (S12.8, migration 0130)
+- New public page /requirements: open public tenders from sources whose licence lets us show them, searchable by word, country and trade, with the closing date. The buying organisation and the notice link are shown only to a signed-in, registered business, which bids itself.
 - Registered suppliers see open tenders that match what they sell, with the reason, in their portal.
 - Every approved company page gets a visiting card, a QR code, a catalogue that prints or saves as PDF, and a badge for its own site. The badge says "Verified" only with the date of a real check. No prices in the catalogue.
 - Share buttons on company and comparison pages; a sourcing assistant widget for other sites. Each shared piece has its own utm_source.
+- A buyer can show an open request on that page from "My requests for quotation", in a public text the buyer writes, and take it off at any time. Verified suppliers can add offers (surplus stock, free capacity, distributors wanted), shown at /offers without the supplier's name. Texts with contacts or the company's name are refused. Nothing shows before we approve it in Admin, Procurement, Public listings (migration 0130).
 - Admin can hide a notice: POST /api/admin/requirements/:id/hide {"hidden":true}, audited. No button for it yet.
 
 ## Unreleased — 29 Dec 2026 — WhatsApp messages in Admin, through Meta's own connection (S17.2, S17.6, migration 0128, OFF by default)

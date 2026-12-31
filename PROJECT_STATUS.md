@@ -1,9 +1,10 @@
 # Project status
 
-## 31 Dec 2026 — open buying requirements and supplier sharing (no migration)
+## 31 Dec 2026 — open buying requirements, supplier sharing, public requests and offers (migration 0130)
 - Built and tested on claude/project-thread-e7ll7u, not live until merged; proposed 3 January, 11 AM IST, after the owner's yes. Owner's instruction of 31 Dec (attraction mission), additive.
 - After the deploy: /requirements lists tenders and names no buyer; one company's card, QR code, catalogue and badge open; a phone scans the QR code; /widgets shows the sourcing widget. Then read visits by utm_campaign=supplier-sharing.
-- Next on the same branch: consented quotation requests and supplier offers (migration 0130), tender alerts and referral dashboard, country pages (review 6 January), creator storefronts.
+- Admin, Procurement, Public listings: every buyer request or supplier offer waits there for Show or Reject; an owner action says when one waits.
+- Next: tender alerts and referral dashboard, country pages (review 6 January), creator storefronts.
 
 ## 29 Dec 2026 — WhatsApp messages in Admin (migration 0128, OFF)
 - Built on a branch, not live. Waits for: Meta's business verification, a WhatsApp app and number at Meta, and the owner's yes to the merge (OWNER_ACTIONS).
