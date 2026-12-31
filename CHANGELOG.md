@@ -13,6 +13,12 @@
 - Automatic posts named only food as examples. They now name one entry of the Admin market list plus a product and a service from other trades, different each day.
 - The developer post no longer says "In development; join the waitlist": the API, the MCP server and self-serve keys are open. Only agent checkout is still in development.
 - On Instagram, "Register here:" is followed by "Link in bio" and the page, instead of nothing.
+## Unreleased — 29 Dec 2026 — WhatsApp messages in Admin, through Meta's own connection (S17.2, S17.6, migration 0128, OFF by default)
+  30 Dec addition: older chats sent once after linking, people with a WhatsApp username, and an Admin button to finish the linking (refuses unless the number is still in the phone app).
+- Messages sent to our connected WhatsApp number are stored (text encrypted, deleted after 12 months) and shown in Admin → WhatsApp; the owner and info@ get an email.
+- 31 Dec addition: an admin can write first with one of six texts the owner approved (they still need Meta's approval), only to a person who agreed to WhatsApp messages: the tick on our forms, or a written request of theirs, noted with place and date. At most 5 a day, one per person a day, and no third one without an answer. Texts are signed Team BuySense.
+- An admin can answer for 24 hours after the person's last message. Never after STOP, and never by itself. A reply that names money, payment or a promise needs the owner's yes ticked.
+- Off until WHATSAPP_API=on and four values from the Meta app are set. Not tested against Meta itself yet.
 
 ## Unreleased — 31 Dec 2026 — A clearer confirm step after a quote request (S12.7, no migration)
 - After sending, the page says "One last step: open your email", shows the address used and mentions the spam folder, instead of "Request posted", and on a phone it is scrolled into view. The confirmation email names the request and the link first.
