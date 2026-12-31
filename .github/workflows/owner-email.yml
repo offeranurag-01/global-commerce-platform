@@ -16,7 +16,8 @@ on:
         type: choice
         options: [normal, reply, deal, bulk]
         default: normal
-      batch: { description: 'Up to 25 emails as a JSON list of {"to","cc","subject","body","priority"} (instead of to/subject/body)', required: false }
+      sender_name: { description: 'Sender name shown to the recipient (empty = Team BuySense; e.g. the owner''s name for press, talks, partners)', required: false }
+      batch: { description: 'Up to 25 emails as a JSON list of {"to","cc","subject","body","priority","sender_name"} (instead of to/subject/body)', required: false }
 jobs:
   queue:
     runs-on: ubuntu-latest

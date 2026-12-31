@@ -6,6 +6,15 @@
 - 29 Dec: Build clean; core 160/160, web 64/64; api: whatsapp 8/8, india-checkout 8/8, api 33/33 on a local Postgres. The other api tests and the worker tests were not run.
 - Meta was a local stand-in. Nothing was sent to or received from the real WhatsApp. The Admin tab was compiled, not opened in a browser.
 
+## 31 Dec 2026 — a clearer confirm step after a quote request
+- After merging main: core 170/170, web 67/67, server 22/22, api 176/176, worker 377/377, build clean.
+- Local copy at 390 and 1280 px with a stand-in answer from the request API: the heading, the address and the spam hint show, and are on the screen after sending; when the email could not be sent the old text shows. No real email was sent.
+- Not yet verified live.
+
+## 30 Dec 2026 — the assistant is offered before the quote form on phones
+- Build clean, web 64/64. Local copy: at 390 px the link shows above the form (463 px from the top; the old button was at 1,548 px) and opens /business/assistant; at 1280 px it is hidden and the side button stays. No page errors, no sideways scroll.
+- Not yet verified live.
+
 ## 29 Dec 2026 — purchasing opportunity newsletter
 - Build clean; web 64/64, server 22/22, api 165/165 (3 new in opportunities.int.test.ts, against a stand-in mailbox), worker 366/366 (orchestrator file re-run after starting Redis). Local copy at 1280 and 390 px: page opens, no sideways scroll; without a mailbox the form says "Email sign-up is not available yet."
 - Not verified: a real confirmation email and a real issue. Not yet live.
@@ -34,7 +43,7 @@
 ## 28 Dec 2026 — the purchasing assistant takes services too
 - core 155/155, web 64/64, server 22/22, api 162/162, worker 364/364. Build clean. Local copy at 1280 and 390 px: "Daily cleaning services for our office in Mumbai, from 1 February" opens the assistant, nothing is reported missing, the request goes out as 1 service, IN, 1 Feb 2027; no page errors, no sideways scroll. The number stays required for goods.
 - 29 Dec, after merging main (final version): core 158/158, web 64/64, server 22/22, api 162/162, worker 366/366, build clean.
-- Not yet verified live.
+- Live 29 Dec, 12:55 PM IST: an office cleaning search opens the assistant; "car service near me" and "200 watt speaker" stay in the shop; the form offers the unit "service". No AI reading or request was made on the live site.
 
 ## 29 Dec 2026 — consultant terms version 2026-12-29
 - `pnpm build` clean; core 157/157, web 64/64, api consultant + affiliate files 22/22 on a local Postgres. The other API and worker tests run in CI.
