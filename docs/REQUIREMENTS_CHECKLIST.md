@@ -198,7 +198,7 @@ Update the mark **only** when the evidence column can point at a test or file.
 | S12.3 | Search actual DB (retrieval: Postgres FTS + pgvector) | ☐ |
 | S12.4 | Compare verified specs; ask clarifying questions; explain; show live offers; cheaper alternatives; recurring charges; total cost of ownership; purchase links; limitations | ☐ |
 | S12.5 | Never invent prices/products/reviews/availability/offers (answers cite product IDs; post-check rejects unknown IDs/prices) | ☐ |
-| S12.7 | Free AI purchasing assistant for every business (owner 25 Dec 2026): own words to a checked request, asks for missing details, never prices, orders or promises | ◐ live since 26 Dec 2026 (PR 187), one live AI reading right; 27 Dec visitor fix live (PR 195); 28 Dec services merged 29 Dec (PR 205); 29 Dec shorter request form and visitor counts without our own browsers built and tested, not live yet |
+| S12.7 | Free AI purchasing assistant for every business (owner 25 Dec 2026): own words to a checked request, asks for missing details, never prices, orders or promises | ◐ live since 26 Dec 2026 (PR 187), one live AI reading right; 27 Dec visitor fix live (PR 195); services live 29 Dec (PR 205); shorter request form merged 30 Dec (PR 207); 31 Dec phone link and clearer confirm step built, not live yet |
 | S12.6 | Works without an LLM key in degraded deterministic mode; full mode ⏳ needs model API key | ⏳ |
 
 ## S13 — Free customer acquisition tools (40)

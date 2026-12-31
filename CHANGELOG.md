@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — 31 Dec 2026 — A clearer confirm step after a quote request (S12.7, no migration)
+- After sending, the page says "One last step: open your email", shows the address used and mentions the spam folder, instead of "Request posted", and on a phone it is scrolled into view. The confirmation email names the request and the link first.
+
+## Unreleased — 30 Dec 2026 — The assistant is offered before the quote form on phones (S12.7, no migration)
+- On a phone the link to the free purchasing assistant came after the whole form on /rfq/new. One line above the form now offers it.
+
 ## Unreleased — 29 Dec 2026 — Purchasing opportunity newsletter (S17.7, R109, migration 0125)
 - New page /opportunities (linked from /supplier): sign up for open buying needs by email, at most one a day. Its own list and consent wording, confirmation by email, one-click stop. The weekly shopping picks list is not used for it.
 - Admin API: GET /admin/opportunities (counts by source), POST /admin/opportunities/issues (today's issue only, once), POST .../:date/withdraw. A36 sends today's issue hourly in batches of 20, never late and never twice. No screen in Admin yet.
