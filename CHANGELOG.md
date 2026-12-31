@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased — 31 Dec 2026 — Newsletter emails signed Team BuySense (S17.7, R109, R150)
+- Owner, 31 Dec: emails and messages from BuySense carry the sender name Team BuySense. The newsletter's confirmation email and its issues are now signed that way.
+
 ## Unreleased — 29 Dec 2026 — Purchasing opportunity newsletter (S17.7, R109, migration 0125)
 - New page /opportunities (linked from /supplier): sign up for open buying needs by email, at most one a day. Its own list and consent wording, confirmation by email, one-click stop. The weekly shopping picks list is not used for it.
 - Admin API: GET /admin/opportunities (counts by source), POST /admin/opportunities/issues (today's issue only, once), POST .../:date/withdraw. A36 sends today's issue hourly in batches of 20, never late and never twice. No screen in Admin yet.
