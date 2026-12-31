@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { publicRequirementTitle, requirementSource, requirementFit, sellingWords, publicTextProblem } from '../src/requirements.js';
+import { publicRequirementTitle, requirementSource, requirementFit, sellingWords, publicTextProblem, namesPrice } from '../src/requirements.js';
 
 it('a public title never carries the buyer, an email, a link or a phone number', () => {
   expect(publicRequirementTitle('Northtown Council - Supply of LED street lights', 'Northtown Council')).toBe('Supply of LED street lights');
@@ -25,4 +25,9 @@ describe('texts people write for the public page', () => {
     for (const t of ['write to a@b.co', 'see www.x.org', 'see shop-x.com today', 'call +91 98765 43210', 'Made by ACME  Works for you']) expect(publicTextProblem(t, 'Acme Works')).toBeTruthy();
     for (const t of ['4,000 PVC pipes 110 mm x 6 m, by 2027-02-15', 'Steel grade 1.4301, part 6204-2RS, 40 ft container']) expect(publicTextProblem(t, 'Acme Works')).toBeNull();
   });
+});
+
+it('finds a price in an offer text, not sizes or quantities', () => {
+  for (const t of ['only $4.50 each', 'Rs. 200 per kg', '12 EUR/m', 'INR 90', '₹1,200']) expect(namesPrice(t)).toBe(true);
+  for (const t of ['2,500 m, 300 gsm', '40 ft container, 60 W', '50 pounds bags', '3 rsj beams']) expect(namesPrice(t)).toBe(false);
 });

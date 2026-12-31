@@ -8,7 +8,7 @@ import { Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
 import type pg from 'pg';
 import { z } from 'zod';
-import { OFFER_KINDS, SCOPE_EXCLUDED_COUNTRIES, excludedTrade, offerRef, publicTextProblem, termsAccepted, type OfferKind } from '@gacp/core';
+import { OFFER_KINDS, SCOPE_EXCLUDED_COUNTRIES, excludedTrade, namesPrice, offerRef, publicTextProblem, termsAccepted, type OfferKind } from '@gacp/core';
 import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
 import { loadBuyer } from './account.controller.js';
@@ -77,6 +77,7 @@ export class ListingsController {
       quantity: z.string().transform(plain).pipe(z.string().max(80)).optional(), days: z.union([z.literal(30), z.literal(60), z.literal(90)]).default(30) }).safeParse(body);
     if (!p.success) throw new BadRequestException(p.error.issues[0]?.message ?? 'Please check the offer.');
     const d = p.data; this.check(`${d.title}\n${d.details}\n${d.quantity ?? ''}`, s.company);
+    if (namesPrice(`${d.title} ${d.details} ${d.quantity ?? ''}`)) throw new BadRequestException('Please leave out prices. Buyers get a quotation from BuySense.');
     const open = Number((await this.db.query(`SELECT count(*) n FROM supplier_offers WHERE supplier_id=$1 AND status IN ('pending','shown') AND expires_at > now()`, [s.id])).rows[0].n);
     if (open >= MAX_OFFERS) throw new BadRequestException(`You already have ${MAX_OFFERS} open offers. Please remove one first.`);
     const id = (await this.db.query(`INSERT INTO supplier_offers (supplier_id, kind, title, details, quantity, expires_at) VALUES ($1,$2,$3,$4,$5, now() + make_interval(days => $6)) RETURNING id`,

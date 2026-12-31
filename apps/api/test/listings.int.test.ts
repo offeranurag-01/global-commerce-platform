@@ -69,6 +69,7 @@ it('a verified supplier\'s offer shows after our check, without the supplier\'s 
   await now(`UPDATE supplier_accounts SET terms_version='2026-12-21', terms_accepted_at=now()`);
   await request(http).post('/supplier/offers').set(seller.h).send({ ...o, details: 'Mail sales@hidden.test for the full list.' }).expect(400);
   await request(http).post('/supplier/offers').set(seller.h).send({ ...o, kind: 'anything' }).expect(400);
+  await request(http).post('/supplier/offers').set(seller.h).send({ ...o, details: 'New stock in original packing, USD 2 per metre.' }).expect(400);
   const { id } = (await request(http).post('/supplier/offers').set(seller.h).send(o).expect(201)).body;
   await request(http).get(`/offers/${id}`).expect(404);
   await show(await waiting('offer'));

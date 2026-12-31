@@ -48,6 +48,9 @@ export function publicTextProblem(text: string, company?: string | null): string
   return null;
 }
 
+/** A price in a public text (a currency sign or code beside a number). Private deals: the buyer sees only our own quotation. */
+export const namesPrice = (text: string): boolean => /(?:[$€£₹¥]|\b(?:usd|eur|gbp|inr|rs\.?|aed|cny|jpy|cad|aud|sgd|rupees|dollars|euros?|pounds)(?![a-z]))\s*\d|\d[\d.,]*\s*(?:[$€£₹¥]|(?:usd|eur|gbp|inr|rs|aed|cny|jpy|cad|aud|sgd|rupees|dollars|euros?)\b)/i.test(text);
+
 export const OFFER_KINDS = { surplus: 'Surplus stock', capacity: 'Free production capacity', distributor: 'Distributors wanted' } as const;
 export type OfferKind = keyof typeof OFFER_KINDS;
 /** Short reference a buyer and our team can quote. */
