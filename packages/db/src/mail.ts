@@ -10,17 +10,33 @@ import { coldEmailBlockedByDomain } from '@gacp/core';
  */
 export interface SmtpConfig { host: string; port: number; secure: boolean; user: string; pass: string; from: string; dailyLimit: number }
 
+/** Owner 31 Dec 2026: "sender name - Team Buysense not Anurag", for every email from now on. The display name is fixed;
+ *  only the address comes from MAIL_FROM (its <address> part) or SMTP_USER, so an old MAIL_FROM with a person's name no longer shows. */
+export const SENDER_DISPLAY_NAME = 'Team BuySense';
+export function senderAddress(env: Record<string, string | undefined>): string {
+  const raw = (env.MAIL_FROM ?? '').trim();
+  return (raw.match(/<([^<>\s]+@[^<>\s]+)>/)?.[1] ?? (/^[^\s<>"]+@[^\s<>"]+$/.test(raw) ? raw : '')) || String(env.SMTP_USER ?? '');
+}
+/** A per-email sender name (owner 31 Dec: press, talks and partner emails keep the owner's name): letters, spaces and . , ' & - only. */
+export function cleanSenderName(name: unknown): string | null {
+  const n = String(name ?? '').replace(/\s+/g, ' ').trim();
+  return n && n.length <= 60 && /^[\p{L}\p{M} .,'&-]+$/u.test(n) ? n : null;
+}
+export function senderFrom(env: Record<string, string | undefined>, name?: string | null): string {
+  return `${cleanSenderName(name) ?? SENDER_DISPLAY_NAME} <${senderAddress(env)}>`;
+}
+
 export function smtpConfig(env: Record<string, string | undefined>): SmtpConfig | null {
   if (!env.SMTP_USER || !env.SMTP_PASSWORD) return null;
   const port = Number(env.SMTP_PORT ?? 465);
   return {
     host: env.SMTP_HOST ?? 'smtp.hostinger.com', port, secure: port === 465, user: env.SMTP_USER, pass: env.SMTP_PASSWORD,
-    from: env.MAIL_FROM ?? `${env.BRAND_NAME ?? 'BuySense'} <${env.SMTP_USER}>`, dailyLimit: Number(env.MAIL_DAILY_LIMIT ?? 1000), // Hostinger Business Starter: 1,000 a day per mailbox, rolling 24 h (22 Dec: 300 throttled outreach)
+    from: senderFrom(env), dailyLimit: Number(env.MAIL_DAILY_LIMIT ?? 1000), // Hostinger Business Starter: 1,000 a day per mailbox, rolling 24 h (22 Dec: 300 throttled outreach)
   };
 }
 
 export type MailKind = 'selftest' | 'alert_confirm' | 'price_alert' | 'support_reply' | 'owner_report' | 'order_confirmation' | 'order_shipped' | 'order_update' | 'newsletter_confirm' | 'marketing' | 'referral' | 'account_code' | 'account_notice' | 'request_confirm' | 'request_match' | 'business_quote' | 'supplier_outreach' | 'supplier_notice' | 'rfq_quote' | 'buyer_outreach' | 'rfq_first_answer' | 'owner_message' | 'consultant_notice' | 'owner_alert' | 'affiliate_notice';
-export interface MailInput { kind: MailKind; to: string; subject: string; text: string; replyTo?: string; relatedId?: string; listUnsubscribe?: string; cc?: string[]; plainOnly?: boolean }
+export interface MailInput { kind: MailKind; to: string; subject: string; text: string; replyTo?: string; relatedId?: string; listUnsubscribe?: string; cc?: string[]; plainOnly?: boolean; fromName?: string | null }
 export type MailResult = { status: 'sent'; messageId: string } | { status: 'failed' | 'skipped' | 'blocked'; error: string };
 
 type Transport = { sendMail(m: Record<string, unknown>): Promise<{ messageId: string }>; verify(): Promise<unknown> };
@@ -64,7 +80,7 @@ export async function sendMail(db: pg.Pool, env: Record<string, string | undefin
   try {
     const headers: Record<string, string> = {};
     if (m.listUnsubscribe) { headers['List-Unsubscribe'] = `<${m.listUnsubscribe}>`; headers['List-Unsubscribe-Post'] = 'List-Unsubscribe=One-Click'; }
-    const r = await transportFactory(c).sendMail({ from: c.from, to: m.to, ...(m.cc?.length ? { cc: m.cc } : {}), replyTo: m.replyTo, subject: oneLine(m.subject), ...mailBodies(m), headers });
+    const r = await transportFactory(c).sendMail({ from: m.fromName ? senderFrom(env, m.fromName) : c.from, to: m.to, ...(m.cc?.length ? { cc: m.cc } : {}), replyTo: m.replyTo, subject: oneLine(m.subject), ...mailBodies(m), headers });
     // 25 Dec: the email has gone. A failure to record it (e.g. a database timeout) must never be reported as a failed send,
     // or the caller would try again and send it twice. One more try, then the caller's own record is all there is.
     await log('sent', r.messageId ?? null, null).catch(() => log('sent', r.messageId ?? null, null)).catch((e) => console.error('[mail] sent but not recorded in email_log', m.kind, String((e as Error)?.message ?? e).slice(0, 200)));
