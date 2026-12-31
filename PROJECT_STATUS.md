@@ -1,5 +1,8 @@
 # Project status
 
+## 31 Dec 2026 — private deals go through BuySense in every automatic email (no migration)
+- Built and tested on claude/project-thread-c933d9, not live until merged. Open: a supplier's quote in the portal still reaches the buyer at the supplier's own price without the owner's approval step; 0 real quotes so far.
+
 ## 30 Dec 2026 — social post wording covers every trade (S17.4, no migration)
 - Built and tested, not live until merged. After the deploy: the next /rfq/new or /business post names a product and a service besides the market-list entry.
 

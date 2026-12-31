@@ -1,5 +1,8 @@
 # Test results
 
+## 31 Dec 2026 — private deals through BuySense
+- core 177/177, api 172/172, worker 382 (one failed first: the word "for" matched a wrong request; fixed, those files re-run green), typecheck and build clean. Mail content read in tests with a fake mail server; not seen with a real buyer yet.
+
 ## 30 Dec 2026 — social post wording covers every trade (no migration)
 - worker 377/377 on a local Postgres and Redis, worker type check and full build clean. The core, web, api and server suites were not run locally; no file of theirs changed.
 - Not yet verified live: the wording shows in the first automatic posts after the deploy.
