@@ -1,3 +1,4 @@
+import { AiPhoneLine } from '@/components/AiPhoneLine';
 import Link from 'next/link';
 import { RfqForm } from '@/components/divisions/RfqForm';
 import { PageHero } from '@/components/ui/PageHero';
@@ -25,6 +26,7 @@ export default function NewRfq() {
             <h2 className="text-base">Prefer WhatsApp?</h2>
             <p className="mt-1 text-sm text-ink-600">Tell us the product, quantity and delivery country in a chat instead.</p>
             <WhatsAppButton kind="buy" className="mt-3 w-full" />
+            <p className="mt-3 text-sm"><AiPhoneLine /></p>
           </div>
           <div className="panel">
             <h2 className="text-base">Are you overpaying?</h2>

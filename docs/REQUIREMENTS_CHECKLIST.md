@@ -300,7 +300,7 @@ Each tool must be functional, create genuine value, and recommend real catalogue
 | S17.4 | Daily caps: Shorts 2, Reels 2, FB 2, Pins 5, LinkedIn 1, X 2 (max, adjustable) | ◐ one cap per platform, SOCIAL_DAILY_POST_CAP (default 6 on Facebook and Instagram since the owner's 24 Dec request for two reels a day, 10 on Pinterest) |
 | S17.5 | Original content, authorised assets, clear affiliate disclosure | ✓ posts built from catalogue data; affiliate posts carry the disclosure (tested) |
 | S17.6 | No fake accounts, bought followers, artificial engagement, mass messaging, prohibited automation | ✓ official APIs only, owner approval per post |
-| S17.7 | Consent where required; auto-honour unsubscribes | ✓ double opt-in newsletter, one-click unsubscribe, List-Unsubscribe header (tested) |
+| S17.7 | Consent where required; auto-honour unsubscribes | ✓ double opt-in newsletter, one-click unsubscribe, List-Unsubscribe header (tested); purchasing opportunity newsletter on its own list and consent (opportunities.int.test.ts; not live yet) |
 | S17.8 | Paid ads budget = 0 until owner configures | ✓ owner set Rs 100/day (14 Dec); A39 enforces it hourly, needs PAID_ADVERTISING_ENABLED and approval per ad (tested) |
 
 ## S18 — Customer retention engine
@@ -690,6 +690,7 @@ Each agent must have: unique ID, purpose, task queue, permissions, approved tool
 - [x] D21p Contract-award winners (UK CF, World Bank, AusTender) as buyers, emailed first about their contract, campaign 'award' — 0.12.28, apps/worker/test/contract-awards.int.test.ts
 - [x] D21o Outreach worldwide except Pakistan, sanctioned, EU/EEA+CH (lawyer) and opt-in-law markets; countries take turns — 0.12.27, packages/core/test/outreach-countries.test.ts, apps/worker/test/outreach.int.test.ts
 - [x] D21n "Are you overpaying?" one-quote check with real-offer savings only and one-click RFQ — 0.12.25, apps/api/test/divisions.int.test.ts
+- [ ] D21ar Affiliate recruiting posts on our own Facebook and Instagram, 31 Dec to 5 Jan (migration 0127) — built, affiliate-recruit-posts.int.test.ts; tick when the first real post is seen
 - [x] D21m A37 crawl-only runs at :05/:35/:50 (migration 0072), NAICS industry words in emails/report, bounce reports suppress addresses — 0.12.25, test/naics.test.ts, outreach.int.test.ts
 - [x] D21l Personalised outreach: buyer emails name what the company buys or does; supplier subjects name their products; A/B invoice offer with per-variant results; demand-first email to RFQ-matched sellers — 0.12.24, buyer-outreach.int.test.ts, outreach.int.test.ts
 - [x] D21k Consultants/partners contacted daily: partner search every 4th hour, up to 150 partner first emails/day ahead of buyers — 0.12.23, apps/worker/test/buyer-outreach.int.test.ts

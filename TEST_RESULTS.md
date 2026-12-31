@@ -1,5 +1,11 @@
 # Test results
 
+## 29 Dec 2026 — purchasing opportunity newsletter
+- Build clean; web 64/64, server 22/22, api 165/165 (3 new in opportunities.int.test.ts, against a stand-in mailbox), worker 366/366 (orchestrator file re-run after starting Redis). Local copy at 1280 and 390 px: page opens, no sideways scroll; without a mailbox the form says "Email sign-up is not available yet."
+- Not verified: a real confirmation email and a real issue. Not yet live.
+
+## 29 Dec 2026 — affiliate recruiting posts (migration 0127, D21)
+- `affiliate-recruit-posts.int.test.ts` 2/2, `service-reels` and `post-priority` still pass (8/8 in 3 files); `pnpm build` clean. Meta is a stand-in in these tests: no real Facebook or Instagram post is claimed.
 ## 29 Dec 2026 — AI phone calls reach the owner by email (no migration)
 - apps/api 167/167 on a local Postgres; after that one more case and a small change (web addresses in the call text never become links): phone-call.int.test.ts 6/6; api type check clean. The core, web, worker and server suites were not run locally.
 - Tested with synthetic calls shaped after Bolna's documentation. Not yet tested with a real message from Bolna, and not yet verified live.
