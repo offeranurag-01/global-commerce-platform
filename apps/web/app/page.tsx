@@ -10,6 +10,7 @@ import { categoryCounts } from '@/lib/category-counts';
 import { AiSearch } from '@/components/home/AiSearch';
 import { SectionHead, EntryTiles, DivisionsGrid, CategoryCards, BusinessBand, TrustRow } from '@/components/home/Sections';
 import { Icon } from '@/components/ui/Icon';
+import { AiToolsBanner } from '@/components/ai-tools/AiTools';
 
 // Per visitor market (cookie), so rendered per request; the API answers from Postgres in a few ms.
 export const dynamic = 'force-dynamic';
@@ -101,6 +102,7 @@ export default async function Home() {
       {country === 'IN' && <div className="container-page"><OwnProductsStrip title="Our own bonsai and terrariums" /></div>}
 
       {/* 6. Business purchasing */}
+      <section className="container-page mt-10"><AiToolsBanner from="home" /></section>
       <section className="container-page section pb-0"><BusinessBand /></section>
       <section className="container-page section pb-0"><MatestBand /></section>
 
