@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — 31 Dec 2026 — WhatsApp: BuySense enquiries sorted, missing details and follow-up in Admin (S17.6, migration 0130)
+## Unreleased — 31 Dec 2026 — WhatsApp: BuySense enquiries sorted, missing details and follow-up in Admin (S17.6, migration 0131)
 - Each person who writes is filed as buyer, supplier or not ours by fixed rules (our own link texts, a ticked form, or our first message). Admin can change it. What the rules can't tell stays "Not sorted".
 - Admin lists the details that are probably still missing, with a draft question that a person checks and sends. Follow-up: 2 hours after their message, 2 days after ours.
 - Messages about the owner's other business are filed apart, without an email alert.

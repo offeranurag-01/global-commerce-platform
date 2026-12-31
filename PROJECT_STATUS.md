@@ -2,7 +2,7 @@
 
 ## 31 Dec 2026 — WhatsApp messages in Admin (migration 0128), LIVE
 - Receiving and answering are proven live (31 Dec, 3:59 PM IST). Writing first waits for Meta's review of the 6 texts.
-- On claude/project-thread-wkv8er, not live, each needs the owner's yes: 8db9666 alert email fix; then enquiries sorted by rules with missing details and follow-up (migration 0130).
+- On claude/project-thread-wkv8er, not live, each needs the owner's yes: 8db9666 alert email fix; then enquiries sorted by rules with missing details and follow-up (migration 0131).
 - Next steps, not built: copy a sorted enquiry into the quote requests; ask the missing details automatically (needs the owner's yes); reading by an AI model (needs the owner's yes and stays inside the daily AI limit).
 
 ## 31 Dec 2026 — a clearer confirm step after a quote request (no migration)
