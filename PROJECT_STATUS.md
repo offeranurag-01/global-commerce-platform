@@ -1,7 +1,7 @@
 # Project status
 
 ## 31 Dec 2026 — a clearer confirm step after a quote request (no migration)
-- Built and tested on claude/project-thread-nl6cgh with the phone link of 30 Dec, not live until merged. Reason: the first two requests from an outside address (30 and 31 Dec) were never confirmed. After the deploy: send nothing on the live site without the owner's OK; read confirmations in Admin.
+- LIVE since 31 Dec, 2:19 PM IST (PR 218), with the phone link of 30 Dec. Reason: the first two requests from an outside address (30 and 31 Dec) were never confirmed. After the deploy: send nothing on the live site without the owner's OK; read confirmations in Admin.
 - Page visits of the assistant since launch, read 31 Dec: 19. AI $0.
 
 ## 30 Dec 2026 — the assistant is offered before the quote form on phones (no migration)

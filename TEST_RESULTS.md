@@ -3,7 +3,7 @@
 ## 31 Dec 2026 — a clearer confirm step after a quote request
 - After merging main: core 170/170, web 67/67, server 22/22, api 176/176, worker 377/377, build clean.
 - Local copy at 390 and 1280 px with a stand-in answer from the request API: the heading, the address and the spam hint show, and are on the screen after sending; when the email could not be sent the old text shows. No real email was sent.
-- Not yet verified live.
+- Live 31 Dec, 2:19 PM IST: the new text is in the page files buysense.online serves, main pages 200. The step itself was not seen live, because that needs a real request.
 
 ## 30 Dec 2026 — the assistant is offered before the quote form on phones
 - Build clean, web 64/64. Local copy: at 390 px the link shows above the form (463 px from the top; the old button was at 1,548 px) and opens /business/assistant; at 1280 px it is hidden and the side button stays. No page errors, no sideways scroll.
