@@ -693,6 +693,17 @@ export class AdminController {
     return { ok: true, paused: p.data.paused };
   }
 
+  /** Owner 31 Dec (card): queued thread emails sent per hour by the outbox sender, 1-20 (default 8). Admin write, owner's yes. */
+  @Patch('settings/owner_outbox_per_hour')
+  async outboxPerHourSet(@Body() body: unknown, @Req() req: AReq) {
+    const p = z.object({ perHour: z.number().int().min(1).max(20) }).safeParse(body);
+    if (!p.success) throw new BadRequestException();
+    await this.db.query(`INSERT INTO system_settings (key, value, updated_at, updated_by) VALUES ('owner_outbox_per_hour',$1,now(),$2)
+      ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now(), updated_by=$2`, [JSON.stringify(p.data), req.user.id]);
+    await audit(this.db, req.user.id, 'owner_outbox_per_hour', 'setting', 'owner_outbox_per_hour', p.data, req.ip);
+    return { ok: true, perHour: p.data.perHour };
+  }
+
   /** 24 Dec (owner: agents work as one team): the market list the agents search after real asks (demand topics for A20 and A37).
    * It steers searches only; supplier emails still cite only real requests. An empty list clears it. */
   @Get('settings/demand_focus')
