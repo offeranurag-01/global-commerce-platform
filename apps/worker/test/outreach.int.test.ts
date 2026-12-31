@@ -76,10 +76,13 @@ describe('supplier outreach rules', () => {
   it('a seller matched to a real RFQ hears about that buyer enquiry (demand first, owner 21 Dec 16:36 UTC)', () => {
     const s = { enabled: true, startDate: '2026-12-17', ramp: [25], rampStepDays: 2, followUpDays: [5, 12], postalAddress: 'Shashwatek Innovations Pvt Ltd, Lucknow', signature: 'BuySense sourcing team' };
     const m = composeOutreach({ name: 'Kraft Mills', host: 'kraftmills.example', kind: 'other', categories: ['kraft paper'], discovered_by: 'A37-rfq-match' }, 0, s, env, 'info@kraftmills.example');
-    expect(m.subject).toBe('Buyer enquiry: quote needed for kraft paper');
+    expect(m.subject).toBe('Kraft paper: a business buyer asks for your quote');
     expect(m.text).toContain('A business buyer has asked us for quotes for kraft paper');
-    expect(composeOutreach({ name: 'K', host: 'k.example', kind: 'other', categories: ['kraft paper'], discovered_by: 'A37-rfq-match' }, 1, s, env, 'a@k.example').subject).toBe('Re: Buyer enquiry: quote needed for kraft paper');
-    expect(composeOutreach({ name: 'K', host: 'k.example', kind: 'manufacturer', categories: ['kraft paper'], discovered_by: 'A20' }, 0, s, env, 'a@k.example').subject).not.toMatch(/Buyer enquiry/);
+    expect(composeOutreach({ name: 'K', host: 'k.example', kind: 'other', categories: ['kraft paper'], discovered_by: 'A37-rfq-match' }, 1, s, env, 'a@k.example').subject).toBe('Re: Kraft paper: a business buyer asks for your quote');
+    expect(composeOutreach({ name: 'K', host: 'k.example', kind: 'manufacturer', categories: ['kraft paper'], discovered_by: 'A20' }, 0, s, env, 'a@k.example').subject).not.toMatch(/a business buyer asks/);
+    // 29 Dec 2026: no first-email subject may start with "Buy" (spam score).
+    for (const kind of ['other', 'manufacturer', 'distributor'] as const) for (const by of ['A37-rfq-match', 'A20', 'A37']) for (const step of [0, 1])
+      expect(composeOutreach({ name: 'K', host: 'k.example', kind, categories: ['buy-back boxes'], discovered_by: by }, step, s, env, 'a@k.example').subject).not.toMatch(/^(re:\s*)?buy/i);
   });
   it('worldwide wording for non-US suppliers, US wording for US suppliers (owner 17 Dec: worldwide)', () => {
     const s = { enabled: true, startDate: '2026-12-17', ramp: [25], rampStepDays: 2, followUpDays: [5, 12], postalAddress: 'Shashwatek Innovations Pvt Ltd, Lucknow', signature: 'BuySense sourcing team' };
@@ -362,6 +365,7 @@ describe('audit evidence (23 Dec)', () => {
     expect(rf.pageDetail.bySource).toEqual(expect.arrayContaining([{ source: 'internal', views: 4 }, { source: 'facebook', views: 2 }]));
     expect(rf.pageDetail.byCountry).toContainEqual({ country: 'NG', views: 2 });
     expect(rf.rfqForm).toEqual([{ step: 'rfq_form_start', n: 2 }, { step: 'rfq_submit_error', n: 1 }]);
+    expect(rf.rfqFormByCountry).toEqual([{ step: 'rfq_form_start', country: 'NG', n: 2 }, { step: 'rfq_submit_error', country: 'NG', n: 1 }]);
     expect((await auditEvidence(db as never, 7, "x' OR 1=1")).pageDetail.path).toBe('/rfq/new'); // odd input falls back
   });
 });

@@ -9,13 +9,15 @@
  */
 import { randomUUID } from 'node:crypto';
 import {
-  socialConfig, adsConfigured, publishFacebook, publishInstagram, publishPinterest, publishFacebookVideo, startInstagramReel, finishInstagramReel, adAccountInfo, adInsightsToday, setAdStatus, createTrafficAd, sendMail, sendOwnerOutbox,
+  socialConfig, adsConfigured, publishFacebook, publishInstagram, publishPinterest, publishFacebookVideo, startInstagramReel, finishInstagramReel, adAccountInfo, adInsightsToday, setAdStatus, createTrafficAd, sendMail, sendOwnerOutbox, sendOpportunityIssue,
 } from '@gacp/db';
 import { allowedAdSpend, screenProduct, selectPaymentProvider } from '@gacp/core';
 import type { AgentContext, AgentHandler } from '../context.js';
 import { readSignals, marketOfTheDay } from './signals.js';
 import { demandFocus } from './demand-topics.js';
 export { marketOfTheDay } from './signals.js';
+/** Words that mark a test, note or placeholder rather than a product group (30 Dec 2026). */
+export const NOT_A_PRODUCT = /\b(?:test|ignore|internal|dummy|placeholder|todo|xxx|asdf)\b/i;
 
 const site = (ctx: AgentContext) => (ctx.env.SITE_URL ?? 'https://buysense.online').replace(/\/$/, '');
 /**
@@ -28,6 +30,15 @@ export function instagramLinkText(link: string | undefined, home: string): strin
   try { const u = new URL(link); const h = new URL(home);
     if (u.hostname !== h.hostname) return home.replace(/^https?:\/\//, '');
     return `${u.hostname}${u.pathname === '/' ? '' : u.pathname}${u.search}`; } catch { return home.replace(/^https?:\/\//, ''); }
+}
+/** 29 Dec 2026 (traffic thread: 0 of 42 form openings came from FB or IG): Instagram points to the bio, where the owner keeps
+ * the request and supplier links, and still shows the post's tagged page as text. */
+export function instagramCaption(text: string, link: string | undefined, home: string): string {
+  return `${link ? text.replace(link, '') : text}\nLink in bio 👆 (${instagramLinkText(link, home)})`;
+}
+/** 29 Dec 2026: a Facebook video (reel) has no link field, so its tagged link goes into the description, where it is clickable. */
+export function facebookVideoText(text: string, link: string | undefined): string {
+  return link && /^https:\/\//.test(link) && !text.includes(link) ? `${text}\n${link}` : text;
 }
 const day = (d: Date) => d.toISOString().slice(0, 10);
 /**
@@ -193,10 +204,11 @@ async function pagePost(ctx: AgentContext, auto: boolean, maxPerDay = 1): Promis
     [B2B_PAGES.map((b) => b.path)])).rows.map((r) => [r.p, new Date(r.t).getTime()]));
   const due = B2B_PAGES.filter((b) => (recent.get(b.path) ?? 0) < ctx.now.getTime() - b.everyHours * (productsOn ? 1 : 0.5) * 3600_000)
     .sort((a, b) => (recent.get(a.path) ?? 0) - (recent.get(b.path) ?? 0))[0];
+  // 30 Dec (plants thread found the 27 Dec post): even a market-list entry that reads like a test or a note never becomes an example.
   // 24 Dec (agents as one team; traffic thread): the buyer posts name product groups the team is sourcing. 27 Dec: only the
   // Admin market list (demand_focus, set by the owner and coordinator), never what a buyer typed: buyer requests are private, and
   // on 25-27 Dec our own test request ("test - internal form check, ignore") reached Facebook and Instagram this way.
-  const examples = due ? (await demandFocus(ctx.db)).filter((t) => t.length <= 40 && /^[\p{L} &,'-]+$/u.test(t) && !screenProduct(t).flagged)
+  const examples = due ? (await demandFocus(ctx.db)).filter((t) => t.length <= 40 && /^[\p{L} &,'-]+$/u.test(t) && !NOT_A_PRODUCT.test(t) && !screenProduct(t).flagged)
     .slice(0, 3).map((t) => t.toLowerCase()).join(', ') : '';
   if (due) {
     let n = 0;
@@ -425,15 +437,15 @@ async function publishApproved(ctx: AgentContext, platforms: string[]) {
       const c = r.content as { text: string; link: string; title: string; imageUrl?: string; videoUrl?: string; igContainer?: string };
       try {
         let id: string | null;
-        if (c.videoUrl && platform === 'facebook') id = await publishFacebookVideo(ctx.env, { description: c.text, videoUrl: c.videoUrl });
+        if (c.videoUrl && platform === 'facebook') id = await publishFacebookVideo(ctx.env, { description: facebookVideoText(c.text, c.link), videoUrl: c.videoUrl });
         else if (c.videoUrl && platform === 'instagram') {
           // Reels are processed by Meta first: start once, then publish on a later run when ready.
-          const container = c.igContainer ?? await startInstagramReel(ctx.env, { caption: `${c.text.replace(c.link, '')}\nLink: ${instagramLinkText(c.link, site(ctx))}`, videoUrl: c.videoUrl });
+          const container = c.igContainer ?? await startInstagramReel(ctx.env, { caption: instagramCaption(c.text, c.link, site(ctx)), videoUrl: c.videoUrl });
           if (!c.igContainer) await ctx.db.query(`UPDATE social_posts SET content = content || $2::jsonb WHERE id=$1`, [r.id, JSON.stringify({ igContainer: container })]);
           id = await finishInstagramReel(ctx.env, container);
           if (!id) { out.skipped!++; await ctx.enqueueTask('A33', 'run_now', {}, `a33-reel-${container}-${Math.floor(ctx.now.getTime() / 600_000)}`); continue; }
         } else id = platform === 'facebook' ? await publishFacebook(ctx.env, { message: c.text, link: c.link })
-          : platform === 'instagram' ? await publishInstagram(ctx.env, { caption: `${c.text.replace(c.link, '')}\nLink: ${instagramLinkText(c.link, site(ctx))}`, imageUrl: c.imageUrl! })
+          : platform === 'instagram' ? await publishInstagram(ctx.env, { caption: instagramCaption(c.text, c.link, site(ctx)), imageUrl: c.imageUrl! })
           : await publishPinterest(ctx.env, { title: c.title, description: c.text, link: c.link, imageUrl: c.imageUrl! });
         await ctx.db.query(`UPDATE social_posts SET status='published', published_at=now(), platform_post_id=$2, error=NULL WHERE id=$1`, [r.id, id]);
         if (platform === 'pinterest') await ctx.db.query(`DELETE FROM system_settings WHERE key='pinterest_blocked'`);
@@ -474,6 +486,8 @@ export const emailMarketing: AgentHandler = async (ctx) => {
   // Owner 19 Dec 2026: one-to-one emails the owner asked for go out from info@ within the hour (queued by a workflow).
   const ownerMail = await sendOwnerOutbox(ctx.db as never, ctx.env).catch(async (e) => { await ctx.log('warn', 'owner outbox failed', { error: (e as Error).message }); return null; });
   if (ownerMail && (ownerMail.sent || ownerMail.failed)) await ctx.log(ownerMail.failed ? 'warn' : 'info', 'owner emails', ownerMail);
+  // Owner 29 Dec 2026: the daily purchasing opportunity newsletter has its own list; only today's saved issue goes out.
+  const opportunities = await sendOpportunityIssue(ctx.db as never, ctx.env, ctx.now).catch(async (e) => { await ctx.log('warn', 'opportunity newsletter failed', { error: (e as Error).message }); return null; });
   const subscribers = Number((await ctx.db.query(`SELECT count(*) n FROM marketing_consent WHERE channel='email' AND status='opted_in'`)).rows[0].n);
   let drafted = false;
   const recent = Number((await ctx.db.query(`SELECT count(*) n FROM campaigns WHERE kind='email' AND created_at > now() - interval '6 days' AND status <> 'rejected'`)).rows[0].n);
@@ -512,7 +526,7 @@ export const emailMarketing: AgentHandler = async (ctx) => {
         AND NOT EXISTS (SELECT 1 FROM campaign_recipients r WHERE r.campaign_id=$1 AND r.email=mc.email)`, [camp.id])).rows[0].n);
     await ctx.db.query(`UPDATE campaigns SET sent_count=sent_count+$2, status=CASE WHEN $3::int = 0 THEN 'sent' ELSE 'sending' END, updated_at=now() WHERE id=$1`, [camp.id, sent, left]);
   }
-  return { subscribers, drafted, sent, failed };
+  return { subscribers, drafted, sent, failed, opportunities };
 };
 
 /** A39 Advertising: Meta traffic ads inside the owner's daily cap. Drafts need approval; the cap is enforced every hour. */

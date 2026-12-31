@@ -1,3 +1,4 @@
+import { AiPhoneLine } from '@/components/AiPhoneLine';
 import type { Metadata, Viewport } from 'next';
 import { BUSINESS, BUSINESS_ADDRESS } from '@/lib/business';
 import localFont from 'next/font/local';
@@ -126,7 +127,7 @@ function Footer() {
         <div><h2 className={col}>Company</h2><ul className="space-y-2"><li><Link href="/legal/about" className="hover:text-white">About us</Link></li><li><Link href="/partners" className="hover:text-white">Partners</Link></li><li><Link href="/legal/contact" className="hover:text-white">Contact</Link></li><li><Link href="/legal/editorial-methodology" className="hover:text-white">How we rank</Link></li><li><Link href="/legal/responsible-ai" className="hover:text-white">Responsible AI</Link></li></ul></div>
         <div><h2 className={col}>Policies</h2><ul className="space-y-2"><li><Link href="/legal/privacy" className="hover:text-white">Privacy</Link></li><li><Link href="/legal/terms" className="hover:text-white">Terms</Link></li><li><Link href="/legal/shipping" className="hover:text-white">Shipping</Link></li><li><Link href="/legal/returns" className="hover:text-white">Returns and refunds</Link></li><li><Link href="/legal/affiliate-disclosure" className="hover:text-white">Affiliate disclosure</Link></li><li><Link href="/legal" className="hover:text-white">All policies</Link></li></ul></div>
       </div>
-      <p className="border-t border-white/10 px-4 py-5 text-center text-xs text-ink-400">{BRAND} is operated by {BUSINESS.legalName}, {BUSINESS_ADDRESS}. GSTIN {BUSINESS.gstin}. <a href={`mailto:${BUSINESS.email}`} className="underline">{BUSINESS.email}</a> · <a href={`tel:${BUSINESS.phone.replace(/-/g, '')}`} className="underline">{BUSINESS.phone}</a></p>
+      <p className="border-t border-white/10 px-4 py-5 text-center text-xs text-ink-400">{BRAND} is operated by {BUSINESS.legalName}, {BUSINESS_ADDRESS}. GSTIN {BUSINESS.gstin}. <a href={`mailto:${BUSINESS.email}`} className="underline">{BUSINESS.email}</a> · <a href={`tel:${BUSINESS.phone.replace(/-/g, '')}`} className="underline">{BUSINESS.phone}</a> · <AiPhoneLine /></p>
     </footer>
   );
 }
@@ -147,7 +148,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <ChromeSwitch full={<><UtilityBar /><Header /></>} minimal={<CheckoutHeader />} />
         <main id="main" className="flex-1">{children}</main>
         {/* Ask the AI shopping agent from any page (owner 17 Dec 2026: "interact more users"). Not on checkout or the assistant itself. */}
-        <ChromeSwitch hideOn={['/checkout', '/assistant', '/admin']} full={
+        <ChromeSwitch hideOn={['/checkout', '/assistant', '/admin', '/rfq/new']} full={
           <Link href="/assistant" className="fixed bottom-4 right-4 z-40 flex items-center gap-2 rounded-full bg-ink-900 px-4 py-3 text-sm font-semibold text-white shadow-hero ring-1 ring-white/10 hover:bg-ink-800 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:ring-offset-2">
             <Icon name="sparkle" size={18} className="text-teal-400" />Ask AI
           </Link>} />

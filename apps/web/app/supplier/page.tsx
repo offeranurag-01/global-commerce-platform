@@ -32,6 +32,7 @@ export default async function SupplierPage() {
         <li className="card"><strong>2. Get verified</strong><p className="mt-1 text-ink-600">Our team checks your website and business details before you can quote.</p></li>
         <li className="card"><strong>3. Quote</strong><p className="mt-1 text-ink-600">See real buyer requests and send a price, lead time and validity date.</p></li>
       </ol>
+      <p className="mt-4 text-sm">Not ready to register? <Link href="/opportunities?from=supplier" className="underline">Get open buying needs by email</Link>, at most one email a day.</p>
       <p className="mt-4 flex flex-wrap items-center gap-3 text-sm text-ink-600">Questions before you register? <WhatsAppButton kind="supply" /></p>
       <div className="mt-6"><SupplierPortal /></div>
       <div className="mt-8"><AiToolsBanner from="supplier" /></div>

@@ -12,9 +12,9 @@ import { loadSession } from './auth.js';
 const Country = z.string().regex(/^[A-Z]{2}$/);
 // Forms that send an email (S27, 15 Dec 2026): a few per minute per IP, and a site-wide hourly ceiling on confirmation
 // emails, so nobody can use BuySense to flood other people's inboxes or ruin the mail domain's reputation.
-const FORM_LIMIT = { default: { limit: Number(process.env.FORM_RATE_LIMIT_PER_MINUTE ?? 5), ttl: 60_000 } };
+export const FORM_LIMIT = { default: { limit: Number(process.env.FORM_RATE_LIMIT_PER_MINUTE ?? 5), ttl: 60_000 } };
 const SIGNUP_MAILS_PER_HOUR = Number(process.env.SIGNUP_MAILS_PER_HOUR ?? 60);
-async function mailCeilingReached(db: pg.Pool): Promise<boolean> {
+export async function mailCeilingReached(db: pg.Pool): Promise<boolean> {
   const n = Number((await db.query(`SELECT count(*) n FROM email_log WHERE kind IN ('alert_confirm','newsletter_confirm','referral','request_confirm') AND sent_at > now() - interval '1 hour'`)).rows[0].n);
   return n >= SIGNUP_MAILS_PER_HOUR;
 }
@@ -22,7 +22,7 @@ async function mailCeilingReached(db: pg.Pool): Promise<boolean> {
 const STOP = new Set('i me my we need want looking for find a an the to of with and or under below less than within budget around about cheap cheaper best good please some that this which is are can you show me get buy recommend suggest new it one something'.split(' '));
 export const searchTerms = (t: string) => t.toLowerCase().replace(/[^a-z0-9\s-]/g, ' ').split(/\s+/).filter((w) => w && !STOP.has(w) && !/^\d+$/.test(w)).slice(0, 6).join(' ');
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
-const page = (title: string, msg: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(title)}</title></head><body style="font-family:system-ui,sans-serif;max-width:520px;margin:15vh auto;padding:0 16px;color:#0B2033"><h1 style="font-size:1.5rem">${esc(title)}</h1><p>${esc(msg)}</p><p><a href="/" style="color:#0B7D72">Back to ${esc(process.env.BRAND_NAME ?? 'BuySense')}</a></p></body></html>`;
+export const page = (title: string, msg: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(title)}</title></head><body style="font-family:system-ui,sans-serif;max-width:520px;margin:15vh auto;padding:0 16px;color:#0B2033"><h1 style="font-size:1.5rem">${esc(title)}</h1><p>${esc(msg)}</p><p><a href="/" style="color:#0B7D72">Back to ${esc(process.env.BRAND_NAME ?? 'BuySense')}</a></p></body></html>`;
 
 const paymentsLive = (country: string) => process.env.NODE_ENV !== 'production' || process.env.ALLOW_SANDBOX_CHECKOUT === 'true'
   || selectPaymentProvider(country, flagsFromEnv(process.env), process.env).mode === 'live';

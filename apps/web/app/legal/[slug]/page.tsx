@@ -1,3 +1,4 @@
+import { AiPhoneLine } from '@/components/AiPhoneLine';
 import { notFound } from 'next/navigation';
 import { LEGAL, isUnreviewedPolicy } from '@/lib/legal';
 import { ContactForm } from '@/components/ContactForm';
@@ -17,6 +18,7 @@ export default async function Doc({ params }: { params: Promise<{ slug: string }
       {isUnreviewedPolicy(slug) && <p className="mt-2 text-xs text-ink-500">Draft pending legal review.</p>}
       <div className="mt-6 space-y-4 text-ink-700">{d.body.map((p, i) => <p key={i}>{p}</p>)}</div>
       {slug === 'contact' && <div className="mt-6 flex flex-wrap gap-3"><WhatsAppButton kind="buy" label="Buy: chat on WhatsApp" /><WhatsAppButton kind="supply" label="Supply: chat on WhatsApp" /></div>}
+      {slug === 'contact' && <p className="mt-4 text-sm"><AiPhoneLine /> (an AI voice assistant, not a person).</p>}
       {slug === 'contact' && <ContactForm />}
     </article>
   );

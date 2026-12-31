@@ -52,6 +52,7 @@ describe('single-process server', () => {
     await request(a).get('/p/kettle?utm_source=pinterest').set(html);
     await request(a).get('/p/kettle').set({ ...html, referer: 'https://www.google.com/' });
     await request(a).get('/p/kettle').set({ accept: 'text/html', 'user-agent': 'Googlebot/2.1' });
+    await request(a).get('/p/kettle').set({ ...html, cookie: 'market=US; bs_team=1' }); // our own browser: not a visitor
     await request(a).get('/logo.png').set(html);
     await request(a).get('/api/health').set(html);
     await pv.flush(); pv.stop();
