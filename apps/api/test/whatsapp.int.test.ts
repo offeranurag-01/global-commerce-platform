@@ -129,8 +129,8 @@ describe('WhatsApp messages (Meta Cloud API)', () => {
     await expect(first(P(1), { invited: why, values: ['Synthetic', 'a\nb'] })).rejects.toMatchObject({ status: 400 });
     await expect(first(P(1), { invited: why, values: ['Synthetic', 'fans at USD 50'] })).rejects.toMatchObject({ status: 409 }); expect(sent).toHaveLength(n);
     const requestId = randomUUID(); await first(`+${P(1)}`, { invited: why, requestId }); expect((await first(P(1), { invited: why, requestId })).duplicate).toBe(true); expect(sent).toHaveLength(n + 1);
-    expect(sent.at(-1)).toMatchObject({ to: P(1), type: 'template', template: { name: 'asked_for_whatsapp', language: { code: 'en' }, components: [{ type: 'body', parameters: [{ type: 'text', text: 'Synthetic' }, { type: 'text' }] }] } });
-    expect((await ctl.chat(P(1))).messages[0].text).toContain('this is Team BuySense');
+    expect(sent.at(-1)).toMatchObject({ to: P(1), type: 'template', template: { name: 'asked_for_whatsapp_lines', language: { code: 'en' }, components: [{ type: 'body', parameters: [{ type: 'text', text: 'Synthetic' }, { type: 'text' }] }] } });
+    expect((await ctl.chat(P(1))).messages[0].text).toContain('Hello Synthetic,\n\nThis is Team BuySense.\n\n');
     expect((await db.query(`SELECT source, wording FROM whatsapp_consents WHERE phone=$1`, [P(1)])).rows).toEqual([{ source: 'invited', wording: why }]);
     await expect(first(P(1))).rejects.toMatchObject({ status: 409 }); // same person, same day
     await db.query(`UPDATE whatsapp_messages SET at = at - interval '3 days' WHERE contact=$1`, [P(1)]); await first(P(1));

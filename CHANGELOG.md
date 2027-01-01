@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased — 2 Jan 2027 — WhatsApp: our fixed texts with line breaks (S17.6, no migration)
+- Owner's request. The site now sends the copies named `<text>_lines` at Meta. Meta showed all six as approved on 2 Jan 2027.
+
 ## Unreleased — 31 Dec 2026 — Newsletter emails signed Team BuySense (S17.7, R109, R150)
 - Owner, 31 Dec: emails and messages from BuySense carry the sender name Team BuySense. The newsletter's confirmation email and its issues are now signed that way.
 - Owner, 31 Dec: quotations between private buyers and sellers go through BuySense, tenders excepted. The sign-up page says so.

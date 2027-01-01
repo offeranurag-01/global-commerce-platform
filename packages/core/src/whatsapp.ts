@@ -54,16 +54,17 @@ export const WHATSAPP_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 /**
  * The fixed texts we may send first (owner approves the wording, then Meta). Same words as at Meta, where {{name}} is {{1}} and so on.
- * Meta's name = the key. Change the wording only together with the template at Meta.
+ * Meta's name = the key + WHATSAPP_TEMPLATE_SUFFIX (the copies with line breaks; the first ones, without the suffix, stay approved at Meta). Change the wording only together with the template at Meta.
  */
 export const WHATSAPP_TEMPLATES = {
-  request_received: { label: 'Request received (buyer)', fields: ['name', 'product and quantity'], text: 'Hello {{1}}, this is Team BuySense. We have received your request for {{2}} and have started searching for suppliers. Reply here if anything has changed, or STOP to end these messages.' },
-  one_detail_missing: { label: 'One detail missing (buyer)', fields: ['name', 'product', 'question'], text: 'Hello {{1}}, this is Team BuySense. To continue with your request for {{2}}, we need one more detail: {{3}}. Please reply here. Reply STOP to end these messages.' },
-  search_update: { label: 'Search update (buyer)', fields: ['name', 'product'], text: 'Hello {{1}}, this is Team BuySense. We have an update on your request for {{2}}. Reply YES and we will send you what we have found so far. Reply STOP to end these messages.' },
-  price_request: { label: 'Price request (supplier)', fields: ['name', 'product, specification and quantity', 'place of delivery'], text: 'Hello {{1}}, this is Team BuySense. A buyer has asked us for {{2}}, delivered to {{3}}. Can you supply this? If so, please reply with your price, delivery time and minimum order. Reply STOP to end these messages.' },
-  price_request_reminder: { label: 'Price request reminder (supplier)', fields: ['name', 'product and quantity'], text: 'Hello {{1}}, this is Team BuySense. We are still waiting for your reply about {{2}}. If you can supply it, please send your price here. If not, reply NO and we will close this request. Reply STOP to end these messages.' },
-  asked_for_whatsapp: { label: 'You asked us to write here', fields: ['name', 'subject'], text: 'Hello {{1}}, this is Team BuySense. You asked us to contact you on WhatsApp about {{2}}. Please reply here and we will continue in this chat. Reply STOP to end these messages.' },
+  request_received: { label: 'Request received (buyer)', fields: ['name', 'product and quantity'], text: 'Hello {{1}},\n\nThis is Team BuySense.\n\nWe have received your request for {{2}} and have started searching for suppliers.\n\nReply here if anything has changed.\n\nReply STOP to end these messages.' },
+  one_detail_missing: { label: 'One detail missing (buyer)', fields: ['name', 'product', 'question'], text: 'Hello {{1}},\n\nThis is Team BuySense.\n\nTo continue with your request for {{2}}, we need one more detail: {{3}}.\n\nPlease reply here.\n\nReply STOP to end these messages.' },
+  search_update: { label: 'Search update (buyer)', fields: ['name', 'product'], text: 'Hello {{1}},\n\nThis is Team BuySense.\n\nWe have an update on your request for {{2}}.\n\nReply YES and we will send you what we have found so far.\n\nReply STOP to end these messages.' },
+  price_request: { label: 'Price request (supplier)', fields: ['name', 'product, specification and quantity', 'place of delivery'], text: 'Hello {{1}},\n\nThis is Team BuySense.\n\nA buyer has asked us for {{2}}.\n\nPlace of delivery: {{3}}.\n\nCan you supply this? If so, please reply with your price, delivery time and minimum order.\n\nReply STOP to end these messages.' },
+  price_request_reminder: { label: 'Price request reminder (supplier)', fields: ['name', 'product and quantity'], text: 'Hello {{1}},\n\nThis is Team BuySense.\n\nWe are still waiting for your reply about {{2}}.\n\nIf you can supply it, please send your price here.\n\nIf not, reply NO and we will close this request.\n\nReply STOP to end these messages.' },
+  asked_for_whatsapp: { label: 'You asked us to write here', fields: ['name', 'subject'], text: 'Hello {{1}},\n\nThis is Team BuySense.\n\nYou asked us to contact you on WhatsApp about {{2}}.\n\nPlease reply here and we will continue in this chat.\n\nReply STOP to end these messages.' },
 } as const;
+export const WHATSAPP_TEMPLATE_SUFFIX = '_lines';
 export type WhatsappTemplateKey = keyof typeof WHATSAPP_TEMPLATES;
 
 /** The finished text, or null when a value is missing, too long, or holds a line break, tab or link (Meta refuses the first three). */
