@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased — 31 Dec 2026 — Private deals go through BuySense in every automatic email (S12.7, S17.6, no migration)
+- Owner, 31 Dec, 1:22 and 1:23 PM IST: private quotations go through us; no buyer or seller details before the order is final and both sides agreed to our terms.
+- First answer to a business buyer: how many suppliers we found, what kind and in which country, no longer their names, links and prices. Our team sees them in Admin, Procurement. Shoppers still get shops to buy from.
+- New supplier's first email: how many likely buyers and in which countries, no longer their names and websites.
+- A buyer who picks a quote no longer sees the supplier's company name at once. Email addresses, websites, phone numbers and the writer's own company name are taken out of request and quote texts the other side reads.
+- Public tenders: supplier emails no longer ask for a price; the supplier bids itself (owner, 29 Dec). The tender email to buyers no longer says "We don't bid ourselves".
+- A new supplier is no longer matched to a request by a small word such as "for".
+- Follow-ups say "our", not "my" (signed Team BuySense).
+
+## Unreleased — 30 Dec 2026 — Social post wording covers every trade (S17.4, no migration)
+- Automatic posts named only food as examples. They now name one entry of the Admin market list plus a product and a service from other trades, different each day.
+- The developer post no longer says "In development; join the waitlist": the API, the MCP server and self-serve keys are open. Only agent checkout is still in development.
+- On Instagram, "Register here:" is followed by "Link in bio" and the page, instead of nothing.
+## Unreleased — 29 Dec 2026 — WhatsApp messages in Admin, through Meta's own connection (S17.2, S17.6, migration 0128, OFF by default)
+  30 Dec addition: older chats sent once after linking, people with a WhatsApp username, and an Admin button to finish the linking (refuses unless the number is still in the phone app).
+- Messages sent to our connected WhatsApp number are stored (text encrypted, deleted after 12 months) and shown in Admin → WhatsApp; the owner and info@ get an email.
+- 31 Dec addition: an admin can write first with one of six texts the owner approved (they still need Meta's approval), only to a person who agreed to WhatsApp messages: the tick on our forms, or a written request of theirs, noted with place and date. At most 5 a day, one per person a day, and no third one without an answer. Texts are signed Team BuySense.
+- An admin can answer for 24 hours after the person's last message. Never after STOP, and never by itself. A reply that names money, payment or a promise needs the owner's yes ticked.
+- Off until WHATSAPP_API=on and four values from the Meta app are set. Not tested against Meta itself yet.
+
 ## Unreleased — 31 Dec 2026 — A clearer confirm step after a quote request (S12.7, no migration)
 - After sending, the page says "One last step: open your email", shows the address used and mentions the spam folder, instead of "Request posted", and on a phone it is scrolled into view. The confirmation email names the request and the link first.
 

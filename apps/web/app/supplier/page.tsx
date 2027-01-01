@@ -24,7 +24,7 @@ export default async function SupplierPage() {
       <h1 className="text-2xl">Supplier portal</h1>
       <p className="mt-1 max-w-2xl text-sm text-ink-600">
         Sell to business buyers through BuySense RFQ. Register your company, we verify it, and then you can quote on open requests.
-        Registering, quoting and <strong>your own business page</strong> (in the <Link href="/companies" className="underline">business directory</Link>) are free. Within 48 hours of registering we email you the buyer requests and likely buyers we find for what you sell, or tell you honestly that nothing matches yet. BuySense earns a commission only on completed orders it arranges, under our <Link href="/supplier/terms" className="underline">supplier terms</Link>.
+        Registering, quoting and <strong>your own business page</strong> (in the <Link href="/companies" className="underline">business directory</Link>) are free. Within 48 hours of registering we email you the buyer requests we have for what you sell and how many likely buyers we know, or tell you honestly that nothing matches yet. BuySense earns a commission only on completed orders it arranges, under our <Link href="/supplier/terms" className="underline">supplier terms</Link>.
       </p>
       {counts.length > 0 && <p className="mt-3 text-sm"><strong>Open right now: {counts.join(', ')}.</strong> Tenders are bid for with the public buyer directly. Register free and tell us what you sell.</p>}
       <ol className="mt-4 grid gap-3 text-sm sm:grid-cols-3">

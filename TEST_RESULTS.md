@@ -1,5 +1,17 @@
 # Test results
 
+## 31 Dec 2026 — private deals through BuySense
+- core 177/177, api 172/172, worker 382 (one failed first: the word "for" matched a wrong request; fixed, those files re-run green), typecheck and build clean. Mail content read in tests with a fake mail server; not seen with a real buyer yet.
+
+## 30 Dec 2026 — social post wording covers every trade (no migration)
+- worker 377/377 on a local Postgres and Redis, worker type check and full build clean. The core, web, api and server suites were not run locally; no file of theirs changed.
+- Not yet verified live: the wording shows in the first automatic posts after the deploy.
+## 29 Dec 2026 — WhatsApp messages in Admin (migration 0128, off by default)
+  30 Dec: whatsapp 11 of 11 and India checkout 8 of 8 (api), core 161 of 161, build clean; stand-in for Meta, not the real service.
+- 31 Dec, after merging main (PR 218): core 173/173, web 67/67, api 189/189, server 22/22, worker 381/381, build clean. Admin tab opened in a local browser with synthetic people: a message in, a reply, "Finish linking", a first message refused without consent and sent with it. On a phone screen the list was too wide; fixed. Meta was a stand-in.
+- 29 Dec: Build clean; core 160/160, web 64/64; api: whatsapp 8/8, india-checkout 8/8, api 33/33 on a local Postgres. The other api tests and the worker tests were not run.
+- Meta was a local stand-in. Nothing was sent to or received from the real WhatsApp. The Admin tab was compiled, not opened in a browser.
+
 ## 31 Dec 2026 — a clearer confirm step after a quote request
 - After merging main: core 170/170, web 67/67, server 22/22, api 176/176, worker 377/377, build clean.
 - Local copy at 390 and 1280 px with a stand-in answer from the request API: the heading, the address and the spam hint show, and are on the screen after sending; when the email could not be sent the old text shows. No real email was sent.

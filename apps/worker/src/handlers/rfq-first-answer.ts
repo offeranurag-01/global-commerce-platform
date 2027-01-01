@@ -2,32 +2,24 @@
  * RFQ first answer within 20 minutes (owner direction 17 Dec 2026 17:34 UTC, $1B GMV plan).
  * Run by A40: the RFQ confirmation link queues an A40 "run now" and the web process ticks every 5 minutes.
  *
- * For each newly confirmed business RFQ, email the buyer 2-3 candidate suppliers:
- * - verified suppliers' catalogue items that match (price as listed by the supplier), then
- * - suppliers found by one web search, kept only if their page appeared in the search results, with the price as shown on
- *   that public page (or "price on request").
- * Everything is labelled "indicative, not yet verified quotes". Suppliers found on the web are never called partners or
- * verified. Landed cost is shown only as an estimate when a shipping estimate is known. Verified quotes follow later
- * through the supplier portal. Nothing is bought, reserved or promised.
+ * For each newly confirmed business RFQ, look for 2-3 candidate suppliers (verified suppliers' catalogues, then collected
+ * suppliers, then one web search, kept only if their page appeared in the search results) and email the buyer a search update.
+ * Owner 31 Dec 2026: private deals go through BuySense, so the email says how many we found, what kind and in which country,
+ * never a supplier's name, link or price. Those are kept in rfq_first_answers for our team.
+ * A shopper's "find it for me" answer is different: it lists shops with a public page to buy from. Nothing is bought or promised.
  */
 import { llmComplete, llmConfigured, paidSearchMode, parseJsonFromText, sendMail, smtpConfig } from '@gacp/db';
-import { unitOf } from '@gacp/core';
+import { unitOf, countryName, DETAILS_LATER } from '@gacp/core';
 import type { AgentContext } from '../context.js';
 
 export interface FirstAnswerOption {
-  supplier: string; url: string | null; country: string | null; verified: boolean;
+  supplier: string; kind?: string; url: string | null; country: string | null; verified: boolean;
   unitPrice: number | null; currency: string | null; moq: number | null; shippingEstimate: number | null; note: string | null;
 }
 interface Rfq { id: string; kind?: 'business' | 'personal'; email: string; request_text: string; terms: string; details: string | null; quantity: number; max_price: number | null; currency_code: string; country_code: string | null; company: string | null; stop_token: string; confirmed_at: Date }
 
 const site = (env: Record<string, string | undefined>) => (env.SITE_URL ?? 'https://buysense.online').replace(/\/$/, '');
 const fmt = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
-/** Indicative landed cost for the requested quantity: price × quantity + shipping estimate. Null when either is unknown. */
-export function indicativeLanded(o: FirstAnswerOption, quantity: number): number | null {
-  if (o.unitPrice == null || o.shippingEstimate == null) return null;
-  return Math.round((o.unitPrice * Math.max(quantity, o.moq ?? 1) + o.shippingEstimate) * 100) / 100;
-}
 
 export function composeFirstAnswer(r: Pick<Rfq, 'request_text' | 'quantity' | 'max_price' | 'currency_code' | 'stop_token' | 'kind'>, options: FirstAnswerOption[], env: Record<string, string | undefined>) {
   const s = site(env);
@@ -41,20 +33,17 @@ export function composeFirstAnswer(r: Pick<Rfq, 'request_text' | 'quantity' | 'm
       : `You asked us to find "${r.request_text}"${r.max_price ? ` for up to ${r.max_price} ${r.currency_code}` : ''}. We haven't found a seller with a public price yet. We keep looking for 30 days and email you at most once a day when something matches.`;
     return { subject, text: `${body}\n\nWe never buy anything for you.\nStop emails about this request: ${s}/api/requests/stop?token=${r.stop_token}\n\nBuySense · info@buysense.online` };
   }
-  const lines = options.map((o, i) => {
-    const price = o.unitPrice != null && o.currency ? `${fmt(o.unitPrice)} ${o.currency} per unit (${o.verified ? "supplier's catalogue price" : 'as shown on their public page'})` : 'price on request';
-    // A public price is rarely per kg or per metre, so price × quantity would be wrong when the buyer asked in such a unit.
-    const landed = unitOf(r.request_text) ? null : indicativeLanded(o, r.quantity);
-    return [`${i + 1}. ${o.supplier}${o.country ? ` (${o.country})` : ''}${o.verified ? ' · verified BuySense supplier' : ' · not verified by BuySense'}`,
-      `   Price: ${price}${o.moq ? ` · minimum order ${o.moq}` : ''}`,
-      landed != null && o.currency ? `   Estimated landed cost for ${Math.max(r.quantity, o.moq ?? 1)} units: about ${fmt(landed)} ${o.currency} (price plus estimated shipping; duties and taxes not included)` : null,
-      o.note ? `   ${o.note}` : null,
-      o.url ? `   ${o.url}` : null].filter(Boolean).join('\n');
-  });
-  const subject = options.length ? `First options for your RFQ: ${r.quantity} × ${r.request_text.slice(0, 50)}` : `We're working on your RFQ: ${r.quantity} × ${r.request_text.slice(0, 50)}`;
-  const body = options.length
-    ? `Here are first options for your request (${r.quantity} × "${r.request_text}"${r.max_price ? `, up to ${r.max_price} ${r.currency_code} per unit` : ''}).\n\nThese are INDICATIVE, NOT YET VERIFIED QUOTES: prices come from public pages or supplier catalogues and may have changed. Check them with the supplier before relying on them.\n\n${lines.join('\n\n')}\n\nWhat happens next: we're inviting suppliers to send firm quotes through BuySense. You'll see verified quotes, compared by total cost, at ${s}/account/rfqs as they arrive.`
-    : `Thanks for your request (${r.quantity} × "${r.request_text}"${r.max_price ? `, up to ${r.max_price} ${r.currency_code} per unit` : ''}).\n\nWe couldn't find suppliers with public prices for this yet. We're inviting suppliers to quote, and you'll see verified quotes, compared by total cost, at ${s}/account/rfqs as they arrive.`;
+  // Owner 31 Dec 2026, 1:22 and 1:23 PM IST: private quotations go through BuySense, and no supplier details go to a buyer before
+  // the order is final and both sides agreed to our terms. The buyer reads how many, what kind and where; names, links and
+  // prices stay in rfq_first_answers for our team.
+  const lines = options.map((o, i) => `${i + 1}. ${o.kind ?? 'Supplier'}${o.country ? ` in ${countryName(o.country)}` : ''}${o.verified ? ', registered with BuySense and checked by us' : ', not checked by us yet'}`);
+  const asked = `${r.quantity} × "${r.request_text}"${r.max_price ? `, up to ${r.max_price} ${r.currency_code} per unit` : ''}`;
+  const next = `What happens next: we ask suppliers for their price, terms and lead time. Quotes reach you through BuySense, compared by total cost, at ${s}/account/rfqs. ${DETAILS_LATER}`;
+  const n = options.length;
+  const subject = n ? `Search update on your RFQ: ${r.quantity} × ${r.request_text.slice(0, 50)}` : `We're working on your RFQ: ${r.quantity} × ${r.request_text.slice(0, 50)}`;
+  const body = n
+    ? `Here is the first search update on your request (${asked}). It is not a quote yet.\n\nWe have found ${n} possible supplier${n > 1 ? 's' : ''} so far:\n\n${lines.join('\n')}\n\n${next}\n\nIf you have a specification, a drawing or a delivery date we don't know yet, reply to this email with it: it helps suppliers quote.`
+    : `Thanks for your request (${asked}).\n\nWe haven't found a fitting supplier yet and we keep looking. ${next}`;
   return { subject, text: `${body}\n\nWe never buy or accept a quote for you.\nStop emails about this request: ${s}/api/requests/stop?token=${r.stop_token}\n\nBuySense · info@buysense.online` };
 }
 
@@ -88,7 +77,7 @@ async function prospectOptions(ctx: AgentContext, r: Rfq, want: number): Promise
      WHERE kind IN ('manufacturer','wholesaler','distributor') AND status NOT IN ('rejected','not_suitable')
     ) m WHERE hits >= $3
      ORDER BY hits DESC, (feed_url IS NOT NULL) DESC, created_at LIMIT $2`, [words, want, wordsNeeded(words.length)])).rows;
-  return rows.map((x) => ({ supplier: x.name, url: x.feed_url ?? x.website, country: x.country_code ?? null, verified: false, unitPrice: null, currency: null, moq: null, shippingEstimate: null,
+  return rows.map((x) => ({ supplier: x.name, kind: x.kind === 'manufacturer' ? 'Manufacturer' : x.kind === 'wholesaler' ? 'Wholesaler' : 'Distributor', url: x.feed_url ?? x.website, country: x.country_code ?? null, verified: false, unitPrice: null, currency: null, moq: null, shippingEstimate: null,
     note: `${x.kind === 'manufacturer' ? 'Manufacturer' : x.kind === 'wholesaler' ? 'Wholesaler' : 'Distributor'} in this category; ask for a quote${x.feed_url ? ' (catalogue on their site)' : ''}` }));
 }
 
