@@ -13,7 +13,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { Request, Response } from 'express';
 import type pg from 'pg';
 import { z } from 'zod';
-import { isWhatsappStop, replyNeedsOwnerYes, whatsappContact, whatsappDigits, whatsappKind, whatsappMissing, whatsappQuestionDraft, whatsappTemplateText, WHATSAPP_ANSWER_MS, WHATSAPP_CHASE_MS, WHATSAPP_FIRST_PER_DAY, WHATSAPP_TEAM, WHATSAPP_TEMPLATES, WHATSAPP_WINDOW_MS, type WhatsappKind, type WhatsappTemplateKey } from '@gacp/core';
+import { isWhatsappStop, replyNeedsOwnerYes, whatsappContact, whatsappDigits, whatsappKind, whatsappMissing, whatsappQuestionDraft, whatsappTemplateText, WHATSAPP_ANSWER_MS, WHATSAPP_CHASE_MS, WHATSAPP_FIRST_PER_DAY, WHATSAPP_TEAM, WHATSAPP_TEMPLATE_SUFFIX, WHATSAPP_TEMPLATES, WHATSAPP_WINDOW_MS, type WhatsappKind, type WhatsappTemplateKey } from '@gacp/core';
 import { sendMail, smtpConfig, withdrawWhatsappConsent } from '@gacp/db';
 import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
@@ -286,7 +286,7 @@ export class WhatsappAdminController {
         [requestId, contact, values[0].slice(0, 120), encrypt(text), req.user.id])).rows[0];
       await db.query('COMMIT');
     } catch (e) { await db.query('ROLLBACK').catch(() => undefined); throw e; } finally { db.release(); }
-    await this.deliver(row!.id, contact, { type: 'template', template: { name: template, language: { code: 'en' }, components: [{ type: 'body', parameters: values.map((v) => ({ type: 'text', text: v })) }] } });
+    await this.deliver(row!.id, contact, { type: 'template', template: { name: template + WHATSAPP_TEMPLATE_SUFFIX, language: { code: 'en' }, components: [{ type: 'body', parameters: values.map((v) => ({ type: 'text', text: v })) }] } });
     // The text itself says which side they are on; "you asked us to write here" does not, so a person files that one.
     if (template !== 'asked_for_whatsapp') await sortEnquiry(this.db, contact, template.startsWith('price_request') ? 'supplier' : 'buyer', 'we wrote first', WHATSAPP_CHASE_MS);
     await enquiryDue(this.db, contact, WHATSAPP_CHASE_MS, false);
