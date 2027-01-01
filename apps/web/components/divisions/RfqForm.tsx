@@ -33,7 +33,7 @@ function Progress({ confirmed }: { confirmed: boolean }) {
     ['Request received', 'Saved and copied to our purchasing desk.', true],
     ['Confirm by email', confirmed ? 'We sent you a link. The request starts when you click it.' : 'The confirmation email could not be sent right now. Please try again later.', false],
     ['We search', 'We start searching suppliers worldwide right away and email you what we have found within 24-48 hours (a search update, not a quote).', false],
-    ['Quotes and matches', 'Real matches are emailed (at most once a day, 30 days). Approved suppliers may quote.', false],
+    ['Quotes and matches', 'Real matches are emailed (at most once a day, 30 days). Any quote reaches you through BuySense, and you decide.', false],
   ];
   return (
     <ol className="mt-2 space-y-3">

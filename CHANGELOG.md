@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased — 1 Jan 2027 — Buyers read that quotes come through BuySense (S12.7, no migration)
+- The request form, the assistant page, the confirmation email and the confirm page said that suppliers quote the buyer. They now say that quotes reach the buyer through BuySense, as the owner decided on 31 Dec. Text only.
+
 ## Unreleased — 31 Dec 2026 — Private deals go through BuySense in every automatic email (S12.7, S17.6, no migration)
 - Owner, 31 Dec, 1:22 and 1:23 PM IST: private quotations go through us; no buyer or seller details before the order is final and both sides agreed to our terms.
 - First answer to a business buyer: how many suppliers we found, what kind and in which country, no longer their names, links and prices. Our team sees them in Admin, Procurement. Shoppers still get shops to buy from.

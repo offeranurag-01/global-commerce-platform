@@ -1,5 +1,9 @@
 # Test results
 
+## 1 Jan 2027 — buyers read that quotes come through BuySense
+- Text only, five places. Build clean, web 67/67, api 189/189 (worker, core and server not run: not touched).
+- Not yet verified live.
+
 ## 31 Dec 2026 — private deals through BuySense
 - core 177/177, api 172/172, worker 382 (one failed first: the word "for" matched a wrong request; fixed, those files re-run green), typecheck and build clean. Mail content read in tests with a fake mail server; not seen with a real buyer yet.
 

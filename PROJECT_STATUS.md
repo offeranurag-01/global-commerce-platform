@@ -1,5 +1,9 @@
 # Project status
 
+## 1 Jan 2027 — buyers read that quotes come through BuySense (no migration)
+- On claude/project-thread-nl6cgh, not live until merged. The request form, the assistant page, the confirmation email and the confirm page still said that suppliers quote the buyer; since 31 Dec private quotes go through BuySense (PR 220).
+- Read in Admin, 1 Jan: 25 page visits of the assistant since launch, 0 confirmed outside requests, AI $0 today.
+
 ## 31 Dec 2026 — private deals go through BuySense in every automatic email (no migration)
 - Built and tested on claude/project-thread-c933d9, not live until merged. Open: a supplier's quote in the portal still reaches the buyer at the supplier's own price without the owner's approval step; 0 real quotes so far.
 
