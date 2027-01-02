@@ -166,6 +166,7 @@ export function Procurement() {
         <li key={r.id} className="rounded border border-ink-100 p-2">
           <p className="font-medium">{r.quantity ? `${r.quantity} × ` : ''}{String(r.request_text).slice(0, 140)}</p>
           <p className="text-xs text-ink-600">{r.country_code ? `to ${r.country_code} · ` : ''}posted {String(r.created_at).slice(0, 10)} · {r.quotes} quote{r.quotes === 1 ? '' : 's'} · fee {r.fee_rate != null ? `${+(r.fee_rate * 100).toFixed(2)}%` : <b>not set</b>}</p>
+          {r.found?.length > 0 && <p className="mt-1 text-xs text-ink-600">Suppliers found for it (for us only, the buyer doesn't get names): {r.found.map((o: Json, i: number) => <span key={i}>{i ? ' · ' : ''}{o.url ? <a className="underline" href={o.url} target="_blank" rel="noreferrer">{o.supplier}</a> : o.supplier}{o.country ? ` (${o.country})` : ''}</span>)}</p>}
           <form className="mt-1 flex flex-wrap items-center gap-1 text-xs" onSubmit={async (e) => { e.preventDefault(); const f = new FormData(e.currentTarget); const v = String(f.get('pct') ?? '').trim();
             const res = await call(`/admin/procurement/rfqs/${r.id}/fee`, { method: 'PUT', body: JSON.stringify({ percent: v === '' ? null : Number(v) }) });
             setMsg(res.ok ? 'Fee saved.' : `Not saved: ${res.data?.message ?? `HTTP ${res.status}`}`); if (res.ok) load(); }}>

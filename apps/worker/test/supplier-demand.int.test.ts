@@ -35,13 +35,17 @@ describe('D22g supplier email wording', () => {
     expect(m.text).toContain('has asked for pp woven cement bags** (quantity: 50,000 pcs)');
     expect(m.text).toContain('this email is not an order');
     expect(m.text).toContain('No fee to quote');
+    expect(m.text).toContain('Quotes go through BuySense'); expect(m.text).toContain('once the order is final');
     expect(m.text).not.toMatch(/we will order|we'd like to sell/i);
     expect(m.text).toContain('/api/outreach/stop?e=');
   });
   it('a public tender says so and links the notice', () => {
     const m = composeOutreach(p, 0, s, env, 'sales@bagco.example', d('tender', 'cement bags', { noticeUrl: 'https://tenders.example.go.tz/n/1' }));
-    expect(m.subject).toBe('A public tender in Tanzania is asking for cement bags: can you quote?');
+    expect(m.subject).toBe('A public tender in Tanzania is asking for cement bags: does it fit you?');
     expect(m.text).toContain('You can check the published notice here: https://tenders.example.go.tz/n/1');
+    // Owner 29 Dec: the supplier bids itself and we never ask its bid price.
+    for (const step of [0, 1, 2]) expect(composeOutreach(p, step, s, env, 'sales@bagco.example', d('tender', 'cement bags')).text).not.toMatch(/your price|can you quote/i);
+    expect(m.text).toContain("Please don't send us your bid price");
   });
   it('a buying sign (contract won) is worded as our sourcing, never as a buyer request', () => {
     const m = composeOutreach(p, 0, s, env, 'sales@bagco.example', d('sourcing', 'cement bags'));
