@@ -53,6 +53,24 @@ export function mailBodies(m: Pick<MailInput, 'text' | 'subject' | 'plainOnly'>)
 
 const oneLine = (s: string) => s.replace(/[\r\n]+/g, ' ').slice(0, 200);
 
+/**
+ * Owner 2 Jan 2027: "where you provide email id .. give whatsapp no .. so that people send whatsapp". Every email to a buyer,
+ * supplier, affiliate or customer ends with both ways to reach us. Internal emails (owner reports and alerts, self-tests) and
+ * emails that already carry a WhatsApp link are left as they are.
+ */
+// owner_message = letters the teams write by hand (they sign them themselves, with phone and WhatsApp).
+const CONTACT_SKIP = new Set(['selftest', 'owner_report', 'owner_alert', 'owner_message']);
+export function contactLine(env: Record<string, string | undefined> = {}): string {
+  const digits = (env.WHATSAPP_NUMBER || '919151554418').replace(/\D/g, '');
+  const shown = digits.startsWith('91') && digits.length === 12 ? `+91 ${digits.slice(2, 7)} ${digits.slice(7)}` : `+${digits}`;
+  return `Questions? Email info@buysense.online or WhatsApp ${shown}: https://wa.me/${digits}`;
+}
+export function withContactLine(kind: string, text: string, env: Record<string, string | undefined> = {}): string {
+  if (CONTACT_SKIP.has(kind) || /wa\.me\//.test(text)) return text;
+  const hasFooter = text.split('\n').some((l) => l.trim() === '--');
+  return `${text.replace(/\s+$/, '')}\n\n${hasFooter ? '' : '--\n'}${contactLine(env)}`;
+}
+
 const COLD_KINDS = new Set(['buyer_outreach', 'supplier_outreach']);
 /** 29 Dec 2026 (mail-tester 4.4/10, SUBJ_BUY +1.5): a subject that starts with "Buy" ("BuySense", "Buyer", "Buying"), after any
  * "Re:" or "Fwd:", scores as spam. Outreach and the threads' hand emails with such a subject are not sent. */
@@ -80,7 +98,7 @@ export async function sendMail(db: pg.Pool, env: Record<string, string | undefin
   try {
     const headers: Record<string, string> = {};
     if (m.listUnsubscribe) { headers['List-Unsubscribe'] = `<${m.listUnsubscribe}>`; headers['List-Unsubscribe-Post'] = 'List-Unsubscribe=One-Click'; }
-    const r = await transportFactory(c).sendMail({ from: m.fromName ? senderFrom(env, m.fromName) : c.from, to: m.to, ...(m.cc?.length ? { cc: m.cc } : {}), replyTo: m.replyTo, subject: oneLine(m.subject), ...mailBodies(m), headers });
+    const r = await transportFactory(c).sendMail({ from: m.fromName ? senderFrom(env, m.fromName) : c.from, to: m.to, ...(m.cc?.length ? { cc: m.cc } : {}), replyTo: m.replyTo, subject: oneLine(m.subject), ...mailBodies({ ...m, text: withContactLine(m.kind, m.text, env) }), headers });
     // 25 Dec: the email has gone. A failure to record it (e.g. a database timeout) must never be reported as a failed send,
     // or the caller would try again and send it twice. One more try, then the caller's own record is all there is.
     await log('sent', r.messageId ?? null, null).catch(() => log('sent', r.messageId ?? null, null)).catch((e) => console.error('[mail] sent but not recorded in email_log', m.kind, String((e as Error)?.message ?? e).slice(0, 200)));

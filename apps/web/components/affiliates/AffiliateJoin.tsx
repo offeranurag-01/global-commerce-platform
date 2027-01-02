@@ -19,7 +19,7 @@ export function AffiliateJoin({ products, country }: { products: AffiliateProduc
           {joined?.code ? <>
             <p className="mt-2">Your affiliate code is <strong className="font-mono text-lg">{joined.code}</strong>. Your links are below.{!mine && ' Your commission details are on your private results page.'}</p>
             <p className="mt-2 text-sm text-ink-600"><a className="underline" href={`/affiliates/me#t=${joined.token}`}>Open your private results page</a> and save its address. {joined.emailed ? 'We’ve emailed it to you too.' : 'We couldn’t email it just now, so please save it before you leave.'}</p>
-          </> : <p className="mt-2">This email is already registered. We send your links to that mailbox, at most once an hour. If nothing arrives, write to info@buysense.online.</p>}
+          </> : <p className="mt-2">This email is already registered. We send your links to that mailbox, at most once an hour. If nothing arrives, email info@buysense.online or WhatsApp +91 91515 54418.</p>}
         </div>
       ) : (
         <form className="card space-y-4 p-6" onSubmit={async (e) => {

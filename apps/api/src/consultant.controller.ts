@@ -72,7 +72,7 @@ export class ConsultantController {
     const c = (await this.db.query(`SELECT id, name, email, code FROM consultant_accounts WHERE code=$1 AND status IN ('pending','verified')`, [p.data.code])).rows[0];
     if (!c) throw new BadRequestException('That consultant code was not found. Check the code in your welcome email.');
     const today = Number((await this.db.query(`SELECT count(*) n FROM customer_enquiries WHERE consultant_id=$1 AND created_at > now() - interval '24 hours'`, [c.id])).rows[0].n);
-    if (today >= 20) throw new BadRequestException('You have sent 20 requirements today. Please send more tomorrow, or email info@buysense.online.');
+    if (today >= 20) throw new BadRequestException('You have sent 20 requirements today. Please send more tomorrow, or email info@buysense.online or WhatsApp +91 91515 54418.');
     const text = ['Client requirement from consultant (no RFQ form)', `Consultant: ${c.name} (${c.code}) <${c.email}>`, `Client: ${p.data.client || '-'}`, `Deliver to: ${p.data.country || '-'}`, '', p.data.requirement].join('\n');
     const enq = (await this.db.query(`INSERT INTO customer_enquiries (email, subject, body, consultant_id) VALUES ($1,$2,$3,$4) RETURNING id`,
       [c.email, `Requirement via consultant ${c.code}: ${p.data.requirement.replace(/\s+/g, ' ').slice(0, 90)}`, text, c.id])).rows[0].id;

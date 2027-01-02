@@ -42,7 +42,7 @@ export function AffiliateLinks({ code, products, country, mine = null, onShare }
         <p className="mt-3 text-sm text-ink-600">You can also add <code>?aff={code}</code> to the end of any page address on our site.</p></section>}
       {mine && <section className="card"><h2 className="text-lg">What you earn</h2>
         <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-ink-700">{mine.rates.map((r) => <li key={r}>{r}</li>)}</ul>
-        {mine.better && <><h3 className="mt-4 text-base">{mine.better.active ? `Your better terms, until ${new Date(`${mine.better.endsOn}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}` : 'You are one of the first to join: better terms for 90 days'}</h3>
+        {mine.better && <><h3 className="mt-4 text-base">{mine.better.active ? `Your better terms, until ${new Date(`${mine.better.endsOn}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}` : 'You have a place with better terms for 90 days'}</h3>
           <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-ink-700">{mine.better.lines.map((r) => <li key={r}>{r}</li>)}</ul>
           {!mine.better.active && <p className="mt-2 text-sm text-ink-700">The 90 days start when we have seen your first public post. Paste its link on your <a href="/affiliates/me" className="underline">private page</a>.</p>}</>}
         <p className="mt-2 text-sm text-ink-600">The amounts below are estimates for one item at today&apos;s price.</p></section>}

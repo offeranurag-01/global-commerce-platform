@@ -1,5 +1,11 @@
 # Test results
 
+## 2 Jan 2027 — affiliate pages no longer say "the first 100"
+- Wording only. api affiliate 18/18 on a local Postgres, core and web suites and the build clean. The other api tests and the worker tests were not run. Not yet verified live.
+- D21ar: the first affiliate recruiting post was published on Facebook and Instagram on 2 Jan, 1:05 AM IST (read in Admin, with Meta's post number for Facebook).
+## 2 Jan 2027 — business request on thin search results
+- See the CI run of claude/project-thread-c933d9; search page looked at in a local browser run with no shop items.
+
 ## 31 Dec 2026 — WhatsApp against the real Meta service, and the alert email fix
 - LIVE, 3:58 to 3:59 PM IST: two test messages from two phones arrived in Admin, both answered from Admin, and the owner saw both replies on the phones.
 - LIVE: Meta refuses an answer to a message from before the linking ("Re-engagement message"), even within 24 hours. Writing first is not proven yet (texts in review at Meta).
