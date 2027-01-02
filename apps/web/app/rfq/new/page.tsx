@@ -12,7 +12,7 @@ export const metadata = { title: 'Post a request for quotation (RFQ)', descripti
 export default function NewRfq() {
   return (
     <>
-      <PageHero parent={{ href: '/rfq', label: 'BuySense RFQ' }} status="beta" title="Tell us what your business needs" lead="Post your requirement free. Once you confirm your email, we start searching suppliers worldwide right away and email you what we have found within 24-48 hours: a search update, not a quote or an offer. Approved suppliers may then quote you, and you decide." />
+      <PageHero parent={{ href: '/rfq', label: 'BuySense RFQ' }} status="beta" title="Tell us what your business needs" lead="Post your requirement free. Once you confirm your email, we start searching suppliers worldwide right away and email you what we have found within 24-48 hours: a search update, not a quote or an offer. If suppliers quote, the quotes reach you through BuySense, and you decide." />
       <div className="container-page grid gap-8 py-10 lg:grid-cols-[1fr_340px]">
         <div className="space-y-4">
           {/* On a phone the side column comes after the whole form, so the short way is offered here first. */}

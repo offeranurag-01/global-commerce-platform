@@ -25,7 +25,7 @@ export const amazonInLink = (asin: string) => `https://www.amazon.in/dp/${asin}?
  * delivery or descriptions are stated because the shop page gave none. The second "handcrafted open-top moss wall terrarium"
  * (same name and price) is left out as a duplicate.
  * Owner, 24 Dec: "add 10% our margin", and "we can ship anywhere in India or abroad, Nepal etc". Our price is the shop price plus
- * 10%, rounded up to the next ₹10; buyers order through WhatsApp (no link to the shop, which shows the lower price).
+ * 10%, rounded up to the next ₹10 (31 Dec 2026: plus 20%, new and old items, and the 20 items the shop had added); buyers order through WhatsApp (no link to the shop, which shows the lower price).
  * Owner, 24 Dec 5:02 PM: "instead of company name just write our products", "same for vegetable powder etc". Never put a studio,
  * maker or supplier name in text a visitor can see or in a string in this file: it is part of the public page scripts.
  */

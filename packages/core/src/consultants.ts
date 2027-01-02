@@ -17,7 +17,7 @@ export const CONSULTANT_TERMS: ConsultantTerms = {
   title: 'BuySense sales and import consultant terms',
   sections: [
     { heading: 'What you do', body: [
-      'Send your clients\' purchase or import needs (any product or service, any country) with your own BuySense RFQ link, or email them to info@buysense.online naming your consultant code.',
+      'Send your clients\' purchase or import needs (any product or service, any country) with your own BuySense RFQ link, or email them to info@buysense.online (or WhatsApp +91 91515 54418) naming your consultant code.',
       'Introduce only clients who asked you to source for them. Never send spam on our behalf, and never present yourself as BuySense staff.'] },
     { heading: 'What we do', body: [
       'We start looking at once and send what we have found within 24 to 48 hours. This is a search update, not a quote. Quotes follow as suppliers reply, compared by landed cost.',

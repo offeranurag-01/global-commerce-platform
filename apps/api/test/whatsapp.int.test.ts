@@ -24,7 +24,7 @@ const hook = (value: any, o: { field?: string; secret?: string; num?: string } =
 const inbound = (from: string, body: string, id = randomUUID(), timestamp = now()) => ({ contacts: [{ wa_id: from, profile: { name: 'Synthetic Person' } }], messages: [{ from, id, timestamp, type: 'text', text: { body } }] });
 let ctl: any;
 const reply = (contact: string, text: string, extra: any = {}) => ctl.reply(contact, { text, requestId: randomUUID(), ...extra }, { user: { id: adminId }, ip: '127.0.0.1' });
-let adminId: string;
+let adminId: string; let mailFails = 0;
 
 beforeAll(async () => {
   await new Promise<void>((r) => meta.listen(0, '127.0.0.1', () => r()));
@@ -32,7 +32,7 @@ beforeAll(async () => {
     META_GRAPH_BASE: `http://127.0.0.1:${(meta.address() as any).port}`, META_GRAPH_VERSION: 'v26.0', OWNER_REPORT_EMAIL: 'owner@example.test', SMTP_USER: 'box@example.test', SMTP_PASSWORD: 'x' });
   delete process.env.WHATSAPP_API;
   const { migrate, seed, setMailTransportForTests } = await import('@gacp/db');
-  setMailTransportForTests(() => ({ sendMail: async (m: any) => { mails.push(m); return { messageId: `<${mails.length}>` }; }, verify: async () => true }));
+  setMailTransportForTests(() => ({ sendMail: async (m: any) => { if (mailFails > 0) { mailFails--; throw new Error('451 try again'); } mails.push(m); return { messageId: `<${mails.length}>` }; }, verify: async () => true }));
   const { createApp } = await import('../dist/main.js'); const mod = await import('../dist/whatsapp.controller.js');
   db = new pg.Pool({ connectionString: process.env.TEST_DATABASE_URL });
   await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;'); await migrate(db); await seed(db);
@@ -141,5 +141,13 @@ describe('WhatsApp messages (Meta Cloud API)', () => {
     mode = 'refuse'; await expect(first(P(2), { invited: why })).rejects.toMatchObject({ status: 503 }); mode = 'ok'; // a refused one does not count
     const r = await Promise.allSettled(Array.from({ length: 7 }, (_, k) => first(P(k + 3), { invited: why })));
     expect(r.filter((x) => x.status === 'fulfilled')).toHaveLength(5); expect(sent).toHaveLength(n + 7);
+  });
+  it('has the alert email out before it answers Meta, tries twice, and shows a miss in Admin', async () => {
+    const n = mails.length; const [x, y] = ['919000000071', '919000000072'];
+    mailFails = 1; await hook(inbound(x, 'hello')).expect(200);
+    expect(mails).toHaveLength(n + 1); expect((await ctl.chats()).lastAlert).toMatchObject({ status: 'sent' });
+    mailFails = 2; await hook(inbound(y, 'hello')).expect(200);
+    expect(mails).toHaveLength(n + 1); expect((await ctl.chats()).lastAlert).toMatchObject({ status: 'failed', error: '451 try again' });
+    mailFails = 0; await hook(inbound(y, 'again')).expect(200); expect(mails).toHaveLength(n + 2); // a miss does not start the 30-minute pause
   });
 });

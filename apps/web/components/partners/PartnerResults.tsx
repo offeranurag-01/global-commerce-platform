@@ -17,7 +17,7 @@ export function PartnerResults() {
   return (
     <div className="space-y-6">
       <div className="card space-y-3 text-sm">
-        <p>{m.partner.name}, code <strong>{m.partner.code}</strong>{m.partner.status === 'pending' ? '. We are still checking your account; your link already works.' : m.partner.status === 'suspended' ? '. Your account is paused, so new requests are not linked to you. Please write to info@buysense.online.' : ', verified.'}</p>
+        <p>{m.partner.name}, code <strong>{m.partner.code}</strong>{m.partner.status === 'pending' ? '. We are still checking your account; your link already works.' : m.partner.status === 'suspended' ? '. Your account is paused, so new requests are not linked to you. Please email info@buysense.online or WhatsApp +91 91515 54418.' : ', verified.'}</p>
         {m.partner.status !== 'suspended' && <><p className="break-all">Your link: <a className="underline" href={m.link}>{m.link}</a></p><ShareBar url={m.link} text="Tell BuySense what your business needs to buy. Suppliers are searched free." campaign="partner" /></>}
       </div>
       <div className="card text-sm">

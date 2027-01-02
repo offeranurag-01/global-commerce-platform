@@ -40,7 +40,7 @@ export class ConsultantController {
     const c = (await this.db.query(`SELECT id, code, name, status FROM consultant_accounts WHERE email=$1 AND status IN ('pending','verified','suspended')`, [u.email])).rows[0];
     if (!c) return { partner: null };
     const requests = (await this.db.query(`SELECT r.created_at "sentAt", trim(r.country_code) country, r.confirmed_at IS NOT NULL confirmed, r.active AND r.expires_at > now() open,
-        (SELECT count(*)::int FROM rfq_quotes q WHERE q.request_id=r.id AND q.status IN ('submitted','accepted')) quotes, EXISTS (SELECT 1 FROM rfq_quotes q WHERE q.request_id=r.id AND q.status='accepted') chosen
+        (SELECT count(*)::int FROM rfq_quotes q WHERE q.request_id=r.id AND q.status IN ('submitted','accepted') AND q.our_approved_at IS NOT NULL) quotes, EXISTS (SELECT 1 FROM rfq_quotes q WHERE q.request_id=r.id AND q.status='accepted') chosen
       FROM shopping_requests r WHERE r.consultant_id=$1 ORDER BY r.created_at DESC LIMIT 200`, [c.id])).rows
       .map((r) => ({ sentAt: r.sentAt, country: r.country, quotes: r.quotes, stage: r.chosen ? 'quote chosen' : !r.confirmed ? 'waiting for the client to confirm by email' : !r.open ? 'closed' : r.quotes ? 'quotes received' : 'searching suppliers' }));
     const written = Number((await this.db.query(`SELECT count(*) n FROM customer_enquiries WHERE consultant_id=$1`, [c.id])).rows[0].n);
@@ -91,7 +91,7 @@ export class ConsultantController {
     const c = (await this.db.query(`SELECT id, name, email, code FROM consultant_accounts WHERE code=$1 AND status IN ('pending','verified')`, [p.data.code])).rows[0];
     if (!c) throw new BadRequestException('That consultant code was not found. Check the code in your welcome email.');
     const today = Number((await this.db.query(`SELECT count(*) n FROM customer_enquiries WHERE consultant_id=$1 AND created_at > now() - interval '24 hours'`, [c.id])).rows[0].n);
-    if (today >= 20) throw new BadRequestException('You have sent 20 requirements today. Please send more tomorrow, or email info@buysense.online.');
+    if (today >= 20) throw new BadRequestException('You have sent 20 requirements today. Please send more tomorrow, or email info@buysense.online or WhatsApp +91 91515 54418.');
     const text = ['Client requirement from consultant (no RFQ form)', `Consultant: ${c.name} (${c.code}) <${c.email}>`, `Client: ${p.data.client || '-'}`, `Deliver to: ${p.data.country || '-'}`, '', p.data.requirement].join('\n');
     const enq = (await this.db.query(`INSERT INTO customer_enquiries (email, subject, body, consultant_id) VALUES ($1,$2,$3,$4) RETURNING id`,
       [c.email, `Requirement via consultant ${c.code}: ${p.data.requirement.replace(/\s+/g, ' ').slice(0, 90)}`, text, c.id])).rows[0].id;

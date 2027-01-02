@@ -10,7 +10,7 @@
  *   header and the company's postal address (CAN-SPAM). It never calls the prospect a partner.
  * - Daily cap from system_settings.supplier_outreach (ramp); each hourly run sends a share of what is left.
  */
-import { whatsappLink, WHATSAPP_SUPPLY_TEXT, notHeldEmailSql } from '@gacp/core';
+import { whatsappLink, WHATSAPP_SUPPLY_TEXT, notHeldEmailSql, DETAILS_LATER } from '@gacp/core';
 import { plainCategories } from './naics.js';
 import { a37AiShare, awardsWaiting } from './ai-share.js';
 import { domainAcceptsMail, sendRunsLeft, holdRamp, linearCap, mailboxRoom, rampHealthProblem, sentYesterday, streamHealth, THROTTLE, type LinearRamp, type RampHealth, type RampHold } from './ramp.js';
@@ -28,7 +28,8 @@ export const SENDER_PHONE = '+91 91515 54418';
 /** Signature lines for automatic emails: the person, then the team line saved in settings, then the phone. */
 export function senderLines(teamSignature: string): string {
   const raw = (teamSignature || '').trim();
-  const team = /anurag|srivastava/i.test(raw) || raw.toLowerCase() === SENDER_NAME.toLowerCase() ? '' : raw;
+  // 31 Dec: the saved lines "BuySense team" / "BuySense sourcing team" only repeat SENDER_NAME, so they are dropped too.
+  const team = /anurag|srivastava/i.test(raw) || /^(team )?buysense( sourcing)? team$|^team buysense$/i.test(raw) ? '' : raw;
   return [SENDER_NAME, team, `Phone: ${SENDER_PHONE}`].filter(Boolean).join('\n');
 }
 
@@ -103,14 +104,14 @@ export function composeOutreach(p: { name: string; host: string; kind: string; c
   const footer = `\n\nRegistering on BuySense is free and includes your own business page: ${site(env)}/supplier${wa ? `\n\nPrefer WhatsApp? Message us: ${wa}` : ''}\n\n--\n${senderLines(s.signature)}\nBuySense · info@buysense.online · ${site(env).replace(/^https?:\/\//, '')}\n${s.postalAddress}\n\nIf you'd rather not hear from us, reply "stop" or use this link and we won't contact you again: ${stop}`;
   const host = site(env).replace(/^https?:\/\//, '');
   const join = `[[Register as a supplier (free)|${site(env)}/supplier]]`;
-  const early = `We found you on your website (${p.host}). We're an early-stage business. We aren't making any commitment or order with this email.`;
+  const early = `We found you on your website (${p.host}). We aren't making any commitment or order with this email.`;
   const ask3 = (q: string[]) => q.map((x, i) => `${i + 1}. ${x}`).join('\n');
   // Owner 21 Dec 16:36 UTC: demand first. A seller matched to a real, confirmed buyer RFQ hears about that order, not "register with us".
   if (p.discovered_by === 'A37-rfq-match' && p.categories.length) {
     const item = p.categories[0]!;
     const subject = /^buy/i.test(item) ? `Quote request: ${item}` : `${item.charAt(0).toUpperCase()}${item.slice(1)}: a business buyer asks for your quote`; // 29 Dec: no subject starts with "Buy" (spam score)
     if (step === 0) return { stop, subject,
-      text: `Hello ${p.name} team,\n\n**A business buyer has asked us for quotes for ${item}**, and your company makes or sells it.\n\n**Can you quote?** Reply with your price, minimum order, delivery time and the countries you ship to.\n\n- **No fee to quote.** The buyer compares offers by landed cost.\n- We pass your quote to the buyer as soon as it arrives.\n\n${join}\n\nOr simply **reply to this email** with your quote.\n\n${early}${footer}` };
+      text: `Hello ${p.name} team,\n\n**A business buyer has asked us for quotes for ${item}**, and your company makes or sells it.\n\n**Can you quote?** Reply with your price, minimum order, delivery time and the countries you ship to.\n\n- **No fee to quote.** The buyer compares offers by landed cost.\n- Quotes go through BuySense. ${DETAILS_LATER}\n\n${join}\n\nOr simply **reply to this email** with your quote.\n\n${early}${footer}` };
     return { stop, subject: `Re: ${subject}`,
       text: `Hello ${p.name} team,\n\nA short, last follow-up: **the buyer's enquiry for ${item} is still open.** Reply with your price, minimum order and delivery time.\n\nWe won't email again unless you reply.${footer}` };
   }
@@ -119,7 +120,7 @@ export function composeOutreach(p: { name: string; host: string; kind: string; c
   if (demand) {
     const where = demand.country ? ` in ${demand.country}` : '';
     const qty = demand.quantity ? ` (quantity: ${demand.quantity})` : '';
-    const subject = demand.kind === 'tender' ? `A public tender${where} is asking for ${demand.item}: can you quote?`
+    const subject = demand.kind === 'tender' ? `A public tender${where} is asking for ${demand.item}: does it fit you?`
       : isRequest(demand) ? `A buyer${where} is asking for ${demand.item} now: can you quote?`
       : `We're sourcing ${demand.item}${demand.country ? ` for ${demand.country}` : ''}: can you quote?`;
     const lead = demand.kind === 'tender'
@@ -127,17 +128,22 @@ export function composeOutreach(p: { name: string; host: string; kind: string; c
       : isRequest(demand)
         ? `**A business buyer${where} has asked for ${demand.item}**${qty}, and it matches what you make or sell (${what}).`
         : `**We're looking for suppliers of ${demand.item}${demand.country ? ` for buyers in ${demand.country}` : ''}**, and it matches what you make or sell (${what}). No buyer has asked us for a quote yet.`;
+    // Owner 29 Dec 2026, 4:03 PM IST: on a tender the supplier bids itself; we never ask what price it bids.
+    if (demand.kind === 'tender') return step === 0 ? { stop, subject,
+      text: `Hello ${p.name} team,\n\n${lead}\n\n**Does it fit what you supply?** If you want to bid, you send your own offer straight to the buyer, under the rules in the notice. Please don't send us your bid price.\n\n- **Reply to this email** if you are interested or if something in the notice is unclear.\n- Registering is free and gives you your own business page plus future requests in your trade.\n\n${join}\n\n${early}${footer}` }
+      : { stop, subject: `Re: ${subject}`,
+        text: `Hello ${p.name} team,\n\nA short follow-up: **the public tender for ${demand.item} is still open.** Does it fit what you supply?${demand.noticeUrl ? ` The notice: ${demand.noticeUrl}` : ''}${step === 2 ? ' This is our last follow-up.' : ''}\n\n${join}${footer}` };
     if (step === 0) return { stop, subject,
-      text: `Hello ${p.name} team,\n\n${lead}\n\n**Can you quote?** Reply with your price, minimum order, delivery time and the countries you ship to.\n\n- **No fee to quote.** We compare offers by landed cost.\n- We don't share the buyer's details in this email, and this email is not an order.\n- Registering is free and gives you your own business page plus future requests in your trade.\n\n${join}\n\nOr simply **reply to this email**.\n\n${early}${footer}` };
+      text: `Hello ${p.name} team,\n\n${lead}\n\n**Can you quote?** Reply with your price, minimum order, delivery time and the countries you ship to.\n\n- **No fee to quote.** We compare offers by landed cost.\n- Quotes go through BuySense, and this email is not an order. ${DETAILS_LATER}\n- Registering is free and gives you your own business page plus future requests in your trade.\n\n${join}\n\nOr simply **reply to this email**.\n\n${early}${footer}` };
     return { stop, subject: `Re: ${subject}`,
-      text: `Hello ${p.name} team,\n\nA short follow-up: ${isRequest(demand) ? `**the request for ${demand.item} is still open.**` : `**we're still looking for suppliers of ${demand.item}.**`} Reply with your price, minimum order and delivery time.${step === 2 ? ' This is my last follow-up.' : ''}\n\n${join}${footer}` };
+      text: `Hello ${p.name} team,\n\nA short follow-up: ${isRequest(demand) ? `**the request for ${demand.item} is still open.**` : `**we're still looking for suppliers of ${demand.item}.**`} Reply with your price, minimum order and delivery time.${step === 2 ? ' This is our last follow-up.' : ''}\n\n${join}${footer}` };
   }
   // Owner 19 Dec 21:10 UTC: a clean message, in a few lines: what we do for them, what we want from them.
   if (p.categories.some((c) => SERVICE_RE.test(c))) {
     if (step === 0) return { stop, subject: 'Product testing partners for BuySense business buyers',
       text: `Hello ${p.name} team,\n\n**Our business buyers need ${what} before their orders ship**, and we'd like to send that work to you.\n\n**What we do for you**\n- Send you buyers' requests for testing, inspection and certificates (ASTM, ISO, IEC and more).\n- **Registration and quoting are free.**\n\n**What we need from you**\n- Please register as a service supplier, then tell us:\n${ask3(['Which tests and standards you cover, and typical turnaround times.', 'Whether you accept samples from manufacturers outside the US (for example India).', 'Whether you have a price list we can show buyers as a guide.'])}\n\n${join}\n\nOr simply **reply to this email**.\n\n${early} We won't describe you as a partner unless you register and accept our supplier terms.${footer}` };
     return { stop, subject: 'Re: Product testing partners for BuySense business buyers',
-      text: `Hello ${p.name} team,\n\nA short follow-up to my earlier email about quoting for **${what}** requested by BuySense business buyers.\n\nIf it interests you, **register free** or simply reply.${step === 2 ? ' This is my last follow-up.' : ''}\n\n${join}${footer}` };
+      text: `Hello ${p.name} team,\n\nA short follow-up to our earlier email about quoting for **${what}** requested by BuySense business buyers.\n\nIf it interests you, **register free** or simply reply.${step === 2 ? ' This is our last follow-up.' : ''}\n\n${join}${footer}` };
   }
   const questions = (us: boolean) => ask3(us
     ? ['Do you offer **wholesale or dropship pricing**, and what is the minimum order?', 'Can you **ship to US addresses**, and roughly how long does it take?', 'Do you have a **product feed, CSV catalogue or API**?']
@@ -149,12 +155,12 @@ export function composeOutreach(p: { name: string; host: string; kind: string; c
     if (step === 0) return { stop, subject: p.categories.length ? `Wholesale enquiry: your ${p.categories[0]} for US buyers` : 'Wholesale enquiry from BuySense (US buyers)',
       text: `Hello ${p.name} team,\n\n**We'd like to sell your ${what} to US buyers** through BuySense (${host}), an online store and procurement service.\n\n${weDo(true)}\n\n**What we need from you**\n${questions(true)}\n\n${join}\n\nOr simply **reply to this email**.${inputsLine(p).replace('${SITE}', site(env))}\n\n${early}${footer}` };
     return { stop, subject: 'Re: Wholesale enquiry from BuySense (US buyers)',
-      text: `Hello ${p.name} team,\n\nA short follow-up to my earlier email about supplying **${what}** to US buyers through BuySense.\n\nIf wholesale or dropship works for you, **a reply with your minimum order and US shipping times** would be very helpful.${step === 2 ? ' This is my last follow-up.' : ''}\n\n${join}${footer}` };
+      text: `Hello ${p.name} team,\n\nA short follow-up to our earlier email about supplying **${what}** to US buyers through BuySense.\n\nIf wholesale or dropship works for you, **a reply with your minimum order and US shipping times** would be very helpful.${step === 2 ? ' This is our last follow-up.' : ''}\n\n${join}${footer}` };
   }
   if (step === 0) return { stop, subject: p.categories.length ? `Wholesale enquiry: your ${p.categories[0]}` : 'Wholesale enquiry from BuySense',
     text: `Hello ${p.name} team,\n\n**We'd like to sell your ${what} to our buyers** through BuySense (${host}), an online store and procurement platform.\n\n${weDo(false)}\n\n**What we need from you**\n${questions(false)}\n\n${join}\n\nOr simply **reply to this email**.${inputsLine(p).replace('${SITE}', site(env))}\n\n${early}${footer}` };
   return { stop, subject: 'Re: Wholesale enquiry from BuySense',
-    text: `Hello ${p.name} team,\n\nA short follow-up to my earlier email about supplying **${what}** to buyers through BuySense.\n\nIf wholesale, export or dropship works for you, **a reply with your minimum order and the countries you ship to** would be very helpful.${step === 2 ? ' This is my last follow-up.' : ''}\n\n${join}${footer}` };
+    text: `Hello ${p.name} team,\n\nA short follow-up to our earlier email about supplying **${what}** to buyers through BuySense.\n\nIf wholesale, export or dropship works for you, **a reply with your minimum order and the countries you ship to** would be very helpful.${step === 2 ? ' This is our last follow-up.' : ''}\n\n${join}${footer}` };
 }
 
 async function settings(ctx: AgentContext): Promise<OutreachSettings | null> {

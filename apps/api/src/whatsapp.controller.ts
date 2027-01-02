@@ -115,7 +115,12 @@ export class WhatsappWebhookController {
       }
     }
     if (stored) await this.db.query(`DELETE FROM whatsapp_messages WHERE at < now() - interval '12 months'`);
-    if (fresh.length) void this.alert(fresh).catch((e) => console.error('[whatsapp] alert email failed', String((e as Error)?.name ?? 'error')));
+    // Waited for (up to 8 s), because the host may stop a process that has already answered: the alerts of 31 Dec 2026 never arrived.
+    if (fresh.length) {
+      const job = this.alert(fresh).catch((e) => console.error('[whatsapp] alert email failed', String((e as Error)?.name ?? 'error')));
+      let t: NodeJS.Timeout | undefined;
+      await Promise.race([job, new Promise((ok) => { t = setTimeout(ok, 8000); })]); clearTimeout(t);
+    }
     return { ok: true, stored };
   }
 
@@ -129,10 +134,13 @@ export class WhatsappWebhookController {
       const n = (await this.db.query(`SELECT count(*) FILTER (WHERE related_id=$1 AND sent_at > now() - interval '30 minutes')::int recent, count(*)::int today FROM email_log
         WHERE kind='owner_alert' AND status='sent' AND related_id LIKE 'wa:%' AND sent_at > now() - interval '24 hours'`, [key])).rows[0];
       if (n.recent || n.today >= ALERTS_PER_DAY) continue;
-      await sendMail(this.db, process.env, { kind: 'owner_alert', to: owner, ...(box && box.toLowerCase() !== owner.toLowerCase() ? { cc: [box] } : {}), relatedId: key,
+      const mail = { kind: 'owner_alert' as const, to: owner, ...(box && box.toLowerCase() !== owner.toLowerCase() ? { cc: [box] } : {}), relatedId: key,
         subject: /^\d/.test(contact) ? `New WhatsApp message from number ending ${contact.slice(-4)}` : 'New WhatsApp message from a person with a username',
         text: [`From: ${noLinks(mine[0].name) || 'no name given'}, ${/^\d/.test(contact) ? `+${contact}` : 'number hidden by WhatsApp'}`, '', ...mine.map((i) => noLinks(i.text)), '',
-          'We can answer freely for 24 hours after their last message: Admin, then WhatsApp.'].join('\n') });
+          'We can answer freely for 24 hours after their last message: Admin, then WhatsApp.'].join('\n') };
+      let r = await sendMail(this.db, process.env, mail);
+      if (r.status === 'failed') r = await sendMail(this.db, process.env, mail);
+      if (r.status !== 'sent') console.error('[whatsapp] alert email not sent:', r.status); // the reason is in email_log and in Admin
     }
   }
 }
@@ -155,7 +163,8 @@ export class WhatsappAdminController {
         (SELECT contact_name FROM whatsapp_messages n WHERE n.contact=m.contact AND contact_name IS NOT NULL ORDER BY at DESC LIMIT 1) name,
         (SELECT max(at) FROM whatsapp_messages i WHERE i.contact=m.contact AND i.direction='in') last_in
       FROM whatsapp_messages m ORDER BY contact, at DESC, id DESC) x ORDER BY at DESC LIMIT 200`)).rows;
-    return { problem: whatsappApiConfig(process.env).problem, templates: Object.entries(WHATSAPP_TEMPLATES).map(([key, t]) => ({ key, ...t })), chats: rows.map((r) => ({ contact: r.contact, name: r.name, last: read(r.body_enc).slice(0, 160), at: r.at, waiting: r.direction === 'in' && !r.is_stop, canReplyUntil: r.last_in ? new Date(+r.last_in + WHATSAPP_WINDOW_MS) : null })) };
+    const alert = (await this.db.query(`SELECT status, error, sent_at at FROM email_log WHERE kind='owner_alert' AND related_id LIKE 'wa:%' ORDER BY sent_at DESC LIMIT 1`)).rows[0] ?? null;
+    return { lastAlert: alert, problem: whatsappApiConfig(process.env).problem, templates: Object.entries(WHATSAPP_TEMPLATES).map(([key, t]) => ({ key, ...t })), chats: rows.map((r) => ({ contact: r.contact, name: r.name, last: read(r.body_enc).slice(0, 160), at: r.at, waiting: r.direction === 'in' && !r.is_stop, canReplyUntil: r.last_in ? new Date(+r.last_in + WHATSAPP_WINDOW_MS) : null })) };
   }
 
   /**

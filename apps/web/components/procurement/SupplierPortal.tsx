@@ -31,7 +31,7 @@ const STATUS_TEXT: Record<Supplier['status'], string> = {
   pending: 'Waiting for verification. We check your website and business details, usually within 2 working days. You can upload your catalogue meanwhile.',
   verified: 'Verified. You can see open business RFQs and send quotes.',
   rejected: 'Not verified. Reply to our email if you can share more details.',
-  suspended: 'Suspended. Please contact info@buysense.online.',
+  suspended: 'Suspended. Please email info@buysense.online or WhatsApp +91 91515 54418.',
 };
 const KINDS = [['manufacturer', 'Manufacturer'], ['distributor', 'Distributor'], ['wholesaler', 'Wholesaler'], ['dropship', 'Dropshipping supplier'],
   ['print_on_demand', 'Print on demand'], ['digital', 'Digital goods'], ['software', 'Software'], ['other', 'Other']] as const;

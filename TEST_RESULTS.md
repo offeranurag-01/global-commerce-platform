@@ -2,11 +2,30 @@
 
 ## 31 Dec 2026 — open buying requirements and supplier sharing (S12.8, migration 0130)
 - Core 179/179, web 69/69, server 22/22, api 196/196, worker 382/382, build and web type check clean.
+- 2 Jan, after merging main (PRs 220 to 227): core 181/181, web 70/70, server 22/22, api 198/198, worker 388/388, build and web type check clean. Migration 0130 also applied on a local database that already had 0132. Partners see a quote only after the owner approved our price.
 - Whole path in a local browser: a buyer's text with a phone number is refused, a clean one waits; a supplier's offer waits; after Show in Admin both open in public without the company's name.
 - Local copy with synthetic tenders and one synthetic company: every new page opens at 390 and 1200 px; no buyer name, contact or notice link in the public pages; the notice opens only for a registered business; the catalogue prints on one page; the sourcing widget opens the assistant. A generated QR code was read back by a scanner program (zbar), not yet by a phone.
 - Tender alerts and the partner results page: tested with synthetic accounts and a stand-in mail server; the tick is kept after a reload.
 - Not yet verified live.
 
+## 31 Dec 2026 — WhatsApp against the real Meta service, and the alert email fix
+- LIVE, 3:58 to 3:59 PM IST: two test messages from two phones arrived in Admin, both answered from Admin, and the owner saw both replies on the phones.
+- LIVE: Meta refuses an answer to a message from before the linking ("Re-engagement message"), even within 24 hours. Writing first is not proven yet (texts in review at Meta).
+- LIVE, FAILED: no alert email arrived for the two test messages. Later alerts did arrive in info@ (31 Dec evening, 1 Jan), so it fails only sometimes; cause not proven. The fix is proven only when Admin shows the result of a real alert after the merge.
+- Local, with the fix: api 190/190, worker 381/381 (orchestrator run apart, it needs Redis), core 173/173, web 67/67, server 22/22, typecheck and build clean. The new Admin line was compiled, not opened in a browser.
+## 1 Jan 2027 — buyers read that quotes come through BuySense
+- Text only, five places. Build clean, web 67/67, api 189/189 (worker, core and server not run: not touched).
+- Not yet verified live.
+## 31 Dec 2026 — 20 new plant and gift items, plant prices +20% (no migration)
+- core 175/175, web 68/68, api india-checkout and affiliate 26/26 on a local Postgres, build and typecheck clean. The other api tests and the worker tests were not run.
+- Local browser: /our-products shows 39 plant items at the new prices, every photo loads, no studio name in the page; the affiliates' page lists the new items. Not live yet.
+
+## 31 Dec 2026 — private deals through BuySense
+- core 177/177, api 172/172, worker 382 (one failed first: the word "for" matched a wrong request; fixed, those files re-run green), typecheck and build clean. Mail content read in tests with a fake mail server; not seen with a real buyer yet.
+
+## 30 Dec 2026 — social post wording covers every trade (no migration)
+- worker 377/377 on a local Postgres and Redis, worker type check and full build clean. The core, web, api and server suites were not run locally; no file of theirs changed.
+- Not yet verified live: the wording shows in the first automatic posts after the deploy.
 ## 29 Dec 2026 — WhatsApp messages in Admin (migration 0128, off by default)
   30 Dec: whatsapp 11 of 11 and India checkout 8 of 8 (api), core 161 of 161, build clean; stand-in for Meta, not the real service.
 - 31 Dec, after merging main (PR 218): core 173/173, web 67/67, api 189/189, server 22/22, worker 381/381, build clean. Admin tab opened in a local browser with synthetic people: a message in, a reply, "Finish linking", a first message refused without consent and sent with it. On a phone screen the list was too wide; fixed. Meta was a stand-in.
@@ -16,7 +35,7 @@
 ## 31 Dec 2026 — a clearer confirm step after a quote request
 - After merging main: core 170/170, web 67/67, server 22/22, api 176/176, worker 377/377, build clean.
 - Local copy at 390 and 1280 px with a stand-in answer from the request API: the heading, the address and the spam hint show, and are on the screen after sending; when the email could not be sent the old text shows. No real email was sent.
-- Not yet verified live.
+- Live 31 Dec, 2:19 PM IST: the new text is in the page files buysense.online serves, main pages 200. The step itself was not seen live, because that needs a real request.
 
 ## 30 Dec 2026 — the assistant is offered before the quote form on phones
 - Build clean, web 64/64. Local copy: at 390 px the link shows above the form (463 px from the top; the old button was at 1,548 px) and opens /business/assistant; at 1280 px it is hidden and the side button stays. No page errors, no sideways scroll.

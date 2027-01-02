@@ -60,6 +60,6 @@ describe('posted buyer requirements (open tenders)', () => {
     expect(leads).toEqual([{ name: 'City of York', need_level: 'asked', need_product: 'Supply of school furniture', t: true }, { name: 'Leeds City Council', need_level: 'asked', need_product: 'Supply of school furniture', t: true }]);
     const m = askedEmail('Leeds City Council', { product: 'Supply of school furniture', sourceUrl: 'https://notices.example.test/1', seenOn: '2026-12-20', tender: true }, 0, { rfqButton: 'B', footer: '\n\nF', intro: 'I' });
     expect(m.subject).toBe('More suppliers for your tender: Supply of school furniture');
-    expect(m.text).toContain("We don't bid ourselves"); expect(m.text).not.toMatch(/72 hours|within 24/);
+    expect(m.text).not.toMatch(/bid ourselves/); // owner 31 Dec: our own companies may bid expect(m.text).not.toMatch(/72 hours|within 24/);
   });
 });

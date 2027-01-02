@@ -16,6 +16,9 @@ export const BUSINESS = {
   grievanceOfficer: 'Anurag Srivastava',
   email: 'info@buysense.online',
   phone: '+91-9151554418',
+  /** Owner 2 Jan 2027: wherever the email address is given, give WhatsApp too. */
+  whatsapp: '+91 91515 54418',
+  whatsappUrl: 'https://wa.me/919151554418',
 } as const;
 
 export const BUSINESS_ADDRESS = `${BUSINESS.address.street}, ${BUSINESS.address.city}, ${BUSINESS.address.region} ${BUSINESS.address.postalCode}, India`;

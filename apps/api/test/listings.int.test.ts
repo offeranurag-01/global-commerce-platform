@@ -102,5 +102,11 @@ it('a partner sees only own results, without the client\'s text', async () => {
   await now(`UPDATE shopping_requests SET consultant_id=$1`, [c]);
   const r = (await request(http).get('/consultants/mine').set(partner.h).expect(200)).body;
   expect(r).toMatchObject({ partner: { code: 'ABCD2345' }, written: 0, requests: [{ country: 'KE', quotes: 0, stage: 'searching suppliers' }] });
+  // A supplier's quote counts only once the owner has approved our price (S12.7): until then a partner must not tell the client about it.
+  await now(`INSERT INTO rfq_quotes (request_id, supplier_id, unit_price, quantity, currency_code, lead_days, valid_until) SELECT r.id, s.id, 20, 200, 'USD', 10, current_date + 10 FROM shopping_requests r, supplier_accounts s WHERE r.consultant_id=$1 LIMIT 1`, [c]);
+  const seen = async () => (await request(http).get('/consultants/mine').set(partner.h).expect(200)).body.requests[0];
+  expect(await seen()).toMatchObject({ quotes: 0, stage: 'searching suppliers' });
+  await now(`UPDATE rfq_quotes SET our_unit_price=22, our_approved_at=now()`);
+  expect(await seen()).toMatchObject({ quotes: 1, stage: 'quotes received' });
   expect(r.link).toMatch(/\/rfq\/new\?ref=ABCD2345$/); expect(JSON.stringify(r)).not.toMatch(/pipes|hidden/i);
 });

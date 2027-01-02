@@ -10,6 +10,33 @@
 - Verified suppliers can tick a box to get new matching public tenders by email, at most one a day (off by default). Partners see the requests that came through their link and how far each one is at /partners/results, without the client's text. Buyers can ask again for the same item from their request list.
 - Admin can hide a notice: POST /api/admin/requirements/:id/hide {"hidden":true}, audited. No button for it yet.
 
+## Unreleased — 31 Dec 2026 — Newsletter emails signed Team BuySense (S17.7, R109, R150)
+- Owner, 31 Dec: emails and messages from BuySense carry the sender name Team BuySense. The newsletter's confirmation email and its issues are now signed that way.
+- Owner, 31 Dec: quotations between private buyers and sellers go through BuySense, tenders excepted. The sign-up page says so.
+## Unreleased — 31 Dec 2026 — WhatsApp email alert: waited for, tried twice, shown in Admin (S17.6, no migration)
+- The site now sends the "New WhatsApp message" email before it answers Meta (at most 8 seconds), tries a failed one once more, and Admin → WhatsApp shows whether the last one went out and, if not, why.
+- Why: two live test messages on 31 Dec were stored, but no alert email arrived. The cause is not proven: the runtime log shows no crash, and a refused email was recorded only in the database.
+## Unreleased — 1 Jan 2027 — Buyers read that quotes come through BuySense (S12.7, no migration)
+- The request form, the assistant page, the confirmation email and the confirm page said that suppliers quote the buyer. They now say that quotes reach the buyer through BuySense, as the owner decided on 31 Dec. Text only.
+## Unreleased — 31 Dec 2026 — 20 new plant and gift items, all plant prices +20% (S18.1a, no migration)
+- Owner, 31 Dec, 6:22 PM IST: add the products the studio added, raise the price by 20%, no studio logo or name.
+- 20 items added to /our-products, each with its own page and in the affiliates' list: moon cactus, succulents, ficus bonsai, braided money plants, a fittonia, a glass terrarium garden and a candle holder (39 items now).
+- Our price is the shop's price plus 20% (10% before), for old and new items. Five older items had also become dearer in the shop.
+- None of the 20 can be paid online yet: their GST rate waits for the CA. They are ordered on WhatsApp.
+
+## Unreleased — 31 Dec 2026 — Private deals go through BuySense in every automatic email (S12.7, S17.6, no migration)
+- Owner, 31 Dec, 1:22 and 1:23 PM IST: private quotations go through us; no buyer or seller details before the order is final and both sides agreed to our terms.
+- First answer to a business buyer: how many suppliers we found, what kind and in which country, no longer their names, links and prices. Our team sees them in Admin, Procurement. Shoppers still get shops to buy from.
+- New supplier's first email: how many likely buyers and in which countries, no longer their names and websites.
+- A buyer who picks a quote no longer sees the supplier's company name at once. Email addresses, websites, phone numbers and the writer's own company name are taken out of request and quote texts the other side reads.
+- Public tenders: supplier emails no longer ask for a price; the supplier bids itself (owner, 29 Dec). The tender email to buyers no longer says "We don't bid ourselves".
+- A new supplier is no longer matched to a request by a small word such as "for".
+- Follow-ups say "our", not "my" (signed Team BuySense).
+
+## Unreleased — 30 Dec 2026 — Social post wording covers every trade (S17.4, no migration)
+- Automatic posts named only food as examples. They now name one entry of the Admin market list plus a product and a service from other trades, different each day.
+- The developer post no longer says "In development; join the waitlist": the API, the MCP server and self-serve keys are open. Only agent checkout is still in development.
+- On Instagram, "Register here:" is followed by "Link in bio" and the page, instead of nothing.
 ## Unreleased — 29 Dec 2026 — WhatsApp messages in Admin, through Meta's own connection (S17.2, S17.6, migration 0128, OFF by default)
   30 Dec addition: older chats sent once after linking, people with a WhatsApp username, and an Admin button to finish the linking (refuses unless the number is still in the phone app).
 - Messages sent to our connected WhatsApp number are stored (text encrypted, deleted after 12 months) and shown in Admin → WhatsApp; the owner and info@ get an email.

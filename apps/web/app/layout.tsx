@@ -127,7 +127,7 @@ function Footer() {
         <div><h2 className={col}>Company</h2><ul className="space-y-2"><li><Link href="/legal/about" className="hover:text-white">About us</Link></li><li><Link href="/partners" className="hover:text-white">Partners</Link></li><li><Link href="/legal/contact" className="hover:text-white">Contact</Link></li><li><Link href="/legal/editorial-methodology" className="hover:text-white">How we rank</Link></li><li><Link href="/legal/responsible-ai" className="hover:text-white">Responsible AI</Link></li></ul></div>
         <div><h2 className={col}>Policies</h2><ul className="space-y-2"><li><Link href="/legal/privacy" className="hover:text-white">Privacy</Link></li><li><Link href="/legal/terms" className="hover:text-white">Terms</Link></li><li><Link href="/legal/shipping" className="hover:text-white">Shipping</Link></li><li><Link href="/legal/returns" className="hover:text-white">Returns and refunds</Link></li><li><Link href="/legal/affiliate-disclosure" className="hover:text-white">Affiliate disclosure</Link></li><li><Link href="/legal" className="hover:text-white">All policies</Link></li></ul></div>
       </div>
-      <p className="border-t border-white/10 px-4 py-5 text-center text-xs text-ink-400">{BRAND} is operated by {BUSINESS.legalName}, {BUSINESS_ADDRESS}. GSTIN {BUSINESS.gstin}. <a href={`mailto:${BUSINESS.email}`} className="underline">{BUSINESS.email}</a> · <a href={`tel:${BUSINESS.phone.replace(/-/g, '')}`} className="underline">{BUSINESS.phone}</a> · <AiPhoneLine /></p>
+      <p className="border-t border-white/10 px-4 py-5 text-center text-xs text-ink-400">{BRAND} is operated by {BUSINESS.legalName}, {BUSINESS_ADDRESS}. GSTIN {BUSINESS.gstin}. <a href={`mailto:${BUSINESS.email}`} className="underline">{BUSINESS.email}</a> · <a href={`tel:${BUSINESS.phone.replace(/-/g, '')}`} className="underline">{BUSINESS.phone}</a> · <a href={BUSINESS.whatsappUrl} target="_blank" rel="noopener noreferrer" className="underline">WhatsApp {BUSINESS.whatsapp}</a> · <AiPhoneLine /></p>
     </footer>
   );
 }
@@ -135,7 +135,7 @@ function Footer() {
 function CheckoutFooter() {
   return (
     <footer className="mt-16 border-t border-line py-6 text-center text-xs text-ink-500">
-      <p>{BRAND} · {BUSINESS.legalName} · <Link href="/legal/shipping" className="underline">Shipping</Link> · <Link href="/legal/returns" className="underline">Returns</Link> · <Link href="/legal/privacy" className="underline">Privacy</Link> · <a href={`mailto:${BUSINESS.email}`} className="underline">{BUSINESS.email}</a></p>
+      <p>{BRAND} · {BUSINESS.legalName} · <Link href="/legal/shipping" className="underline">Shipping</Link> · <Link href="/legal/returns" className="underline">Returns</Link> · <Link href="/legal/privacy" className="underline">Privacy</Link> · <a href={`mailto:${BUSINESS.email}`} className="underline">{BUSINESS.email}</a> · <a href={BUSINESS.whatsappUrl} target="_blank" rel="noopener noreferrer" className="underline">WhatsApp {BUSINESS.whatsapp}</a></p>
     </footer>
   );
 }
