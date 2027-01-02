@@ -12,7 +12,8 @@
 
 ## 30 Dec 2026 — social post wording covers every trade (S17.4, no migration)
 - Built and tested, not live until merged. After the deploy: the next /rfq/new or /business post names a product and a service besides the market-list entry.
-## 29 Dec 2026 — WhatsApp messages in Admin (migration 0128, OFF)
+## 29 Dec 2026 — WhatsApp messages in Admin (migration 0128)
+- LIVE since 31 Dec (number linked; receiving, replying and writing first work). 2 Jan: the alert email fix is live (PR 224), and Meta shows the six texts with line breaks as approved; the site uses them after the next merge. The two lines below are history.
 - Built on a branch, not live. Waits for: Meta's business verification, a WhatsApp app and number at Meta, and the owner's yes to the merge (OWNER_ACTIONS).
 - 31 Dec: Meta's review is approved and Meta hosts the linking page. Writing first with approved texts is built. Left after the merge: link the number with the owner, enter the keys in Hostinger, enter the texts at Meta.
 
