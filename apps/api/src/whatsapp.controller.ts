@@ -13,7 +13,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { Request, Response } from 'express';
 import type pg from 'pg';
 import { z } from 'zod';
-import { isWhatsappStop, replyNeedsOwnerYes, whatsappContact, whatsappDigits, whatsappTemplateText, WHATSAPP_FIRST_PER_DAY, WHATSAPP_TEMPLATES, WHATSAPP_WINDOW_MS, type WhatsappTemplateKey } from '@gacp/core';
+import { isWhatsappStop, replyNeedsOwnerYes, whatsappContact, whatsappDigits, whatsappTemplateText, WHATSAPP_FIRST_PER_DAY, WHATSAPP_TEMPLATE_SUFFIX, WHATSAPP_TEMPLATES, WHATSAPP_WINDOW_MS, type WhatsappTemplateKey } from '@gacp/core';
 import { sendMail, smtpConfig, withdrawWhatsappConsent } from '@gacp/db';
 import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
@@ -245,7 +245,7 @@ export class WhatsappAdminController {
         [requestId, contact, values[0].slice(0, 120), encrypt(text), req.user.id])).rows[0];
       await db.query('COMMIT');
     } catch (e) { await db.query('ROLLBACK').catch(() => undefined); throw e; } finally { db.release(); }
-    await this.deliver(row!.id, contact, { type: 'template', template: { name: template, language: { code: 'en' }, components: [{ type: 'body', parameters: values.map((v) => ({ type: 'text', text: v })) }] } });
+    await this.deliver(row!.id, contact, { type: 'template', template: { name: template + WHATSAPP_TEMPLATE_SUFFIX, language: { code: 'en' }, components: [{ type: 'body', parameters: values.map((v) => ({ type: 'text', text: v })) }] } });
     await audit(this.db, req.user.id, 'whatsapp_first', 'whatsapp_messages', String(row!.id), { template, ownerApproved, invited: !!invited }, req.ip);
     return { ok: true };
   }

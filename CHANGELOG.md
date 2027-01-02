@@ -1,5 +1,7 @@
 # Changelog
 
+## Unreleased — 2 Jan 2027 — WhatsApp: our fixed texts with line breaks (S17.6, no migration)
+- Owner's request. The site now sends the copies named `<text>_lines` at Meta. Meta showed all six as approved on 2 Jan 2027.
 ## Unreleased — 2 Jan 2027 — Affiliate pages no longer say "the first 100" (D21, no migration)
 - Owner, 2 Jan, 1:13 PM IST: never volunteer that we are new. /affiliates, the affiliate terms (version 2027-01-02), the welcome email and the affiliate's own page now say "while places last" or "you have a place". The offer itself, its 100 places and its 90 days are unchanged.
 - Owner, 2 Jan, 4:24 PM IST: where the affiliate pages, terms and welcome email give info@buysense.online, they also give WhatsApp +91 91515 54418.
