@@ -29,6 +29,21 @@ beforeAll(async () => {
 afterAll(async () => { setLlmClientForTests(null); setCrawlerFetchForTests(null); await db?.end(); });
 
 describe('A64 private buyer pages', () => {
+  it('2 Jan 2027: no country fills more than its share of a run; a page that refuses us (401/403) is marked blocked', async () => {
+    const rows = ['URL,Company,Country,Trade,Source,Thread',
+      ...[1, 2, 3, 4].map((k) => `https://jp${k}.example/buy,TEST JP ${k},Japan,machinery,S15,MACHINERY`),
+      'https://in1.example/buy,TEST IN 1,India,building,S15,BUILDING', 'https://gb1.example/buy,TEST GB 1,United Kingdom,building,S15,BUILDING'];
+    await importPurchasePages(db, rows.join('\n'));
+    PAGES['https://gb1.example/buy'] = { status: 403, body: 'Forbidden' };
+    await db.query(`INSERT INTO system_settings (key, value) VALUES ('private_pages', '{"perRun":5,"countryShare":0.4}'::jsonb)`);
+    const r = await run();
+    expect(r).toMatchObject({ due: 4, read: 4 }); // Japan 2 of 4 (ceil 40% of 5), India 1, UK 1
+    const st = Object.fromEntries((await db.query(`SELECT url, state, last_status, last_read_at IS NOT NULL read FROM purchase_pages WHERE url LIKE '%1.example%' OR url LIKE 'https://jp%'`)).rows.map((x) => [x.url, [x.state, x.last_status, x.read]]));
+    expect(st['https://gb1.example/buy']).toEqual(['blocked', 'HTTP 403 (access refused)', true]);
+    expect(Object.entries(st).filter(([u, v]) => u.startsWith('https://jp') && v[2]).length).toBe(2);
+    await db.query(`DELETE FROM system_settings WHERE key='private_pages'`);
+    await db.query(`DELETE FROM purchase_pages WHERE url LIKE '%.example/buy'`);
+  });
   it('imports the page list, reads pages within robots.txt with Haiku, keeps only needs whose sentence is on the page', async () => {
     const r0 = await importPurchasePages(db, 'URL,Company,Country,Trade,Source,Thread\nhttps://buyer.example/procurement,TEST Buyer Ltd,India,building,S15,BUILDING\nhttps://buyer.example/private/list,TEST Hidden,IN,,S15,BUILDING\nhttps://gone.example/vendors,TEST Gone,GB,,S9,DESK\nnot a url,x,IN,,,\nhttps://pk.example/buy,TEST PK,Pakistan,,,\n');
     expect(r0).toMatchObject({ added: 3, updated: 0 });
