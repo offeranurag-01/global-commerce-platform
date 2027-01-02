@@ -1,7 +1,7 @@
 # Project status
 
 ## 2 Jan 2027 — affiliate pages no longer say "the first 100" (D21, no migration)
-- On claude/project-thread-rvh2u5, not live until merged. Wording only. The Facebook and Instagram posts of 2 Jan with the same line were cancelled in Admin before they went out.
+- On claude/project-thread-rvh2u5, not live until merged. Wording only. The Facebook and Instagram posts of 2 Jan, 7:15 PM IST had the same line: rejected in Admin, then booked again by hand in Meta Business Suite with the corrected sentence (owner's yes, 3:49 PM).
 
 ## 1 Jan 2027 — buyers read that quotes come through BuySense (no migration)
 - On claude/project-thread-nl6cgh, not live until merged. The request form, the assistant page, the confirmation email and the confirm page still said that suppliers quote the buyer; since 31 Dec private quotes go through BuySense (PR 220).
