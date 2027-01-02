@@ -1,11 +1,11 @@
-import { notTestRequestSql, notHeldEmailSql, requestLine } from '@gacp/core';
+import { notTestRequestSql, notHeldEmailSql, requestLine, hideContacts, countryName, DETAILS_LATER } from '@gacp/core';
 /**
  * Owner 23 Dec 2026: "we can find buyers or sellers within 24-48 hours". Every new supplier (registered in the last 7 days)
  * gets one email, in the first A40 run after registering (hourly), with:
  * - open, confirmed business requests for quotation that match what it sells (product, quantity, delivery country only: never
  *   the buyer's name, email, company or budget; quoting needs verification, as before);
- * - likely buyers among the companies we collected for free (name, country and their own public website only; never the email
- *   we found, and never companies that opted out or were judged unsuitable);
+ * - how many likely buyers we collected and in which countries (owner 31 Dec: never their name, website or email; companies
+ *   that opted out or were judged unsuitable are not counted);
  * - or, honestly, that nothing matches yet and that we keep looking.
  * Deterministic (no AI). Sent once per supplier (welcome_matches_at).
  */
@@ -56,7 +56,7 @@ export async function supplierWelcomeMatches(ctx: AgentContext): Promise<{ suppl
      WHERE s.welcome_matches_at IS NULL AND s.status IN ('pending','verified') AND s.created_at > now() - interval '7 days'
      ORDER BY s.created_at LIMIT 20`)).rows as Sup[];
   if (!sups.length) return out;
-  const rfqs = (await ctx.db.query(`SELECT terms, request_text, country_code, quantity FROM shopping_requests
+  const rfqs = (await ctx.db.query(`SELECT terms, request_text, company, country_code, quantity FROM shopping_requests
       WHERE kind='business' AND active AND confirmed_at IS NOT NULL AND expires_at > now() AND ${notTestRequestSql()} ORDER BY confirmed_at DESC LIMIT 200`)).rows;
   const site = (ctx.env.SITE_URL ?? 'https://buysense.online').replace(/\/$/, ''); const brand = ctx.env.BRAND_NAME ?? 'BuySense';
   for (const s of sups) {
@@ -66,11 +66,12 @@ export async function supplierWelcomeMatches(ctx: AgentContext): Promise<{ suppl
     const verified = s.status === 'verified';
     const parts = [`Hello ${s.company} team,`, '', `Thank you for registering on ${brand}. We searched straight away for buyers of what you sell.`, ''];
     if (fit.length) parts.push(`**Open requests for quotation that match what you sell (${fit.length}):**`,
-      ...fit.map((r, i) => `${i + 1}. ${requestLine(String(r.request_text), r.quantity)}${r.country_code ? `, deliver to ${r.country_code}` : ''}`),
+      ...fit.map((r, i) => `${i + 1}. ${requestLine(hideContacts(String(r.request_text), r.company), r.quantity)}${r.country_code ? `, deliver to ${r.country_code}` : ''}`),
       verified ? `Send a quote at ${site}/supplier.` : 'You can quote on them in the supplier portal as soon as we have verified your company.', '');
     if (!fit.length) parts.push('**There are no open buyer requests for what you sell right now.** We email you as soon as one comes in.', '');
-    if (buyers.length) parts.push(`**Companies that may need what you sell** (found in public sources by their industry; they have not asked for it, and we have not contacted them about you):`,
-      ...buyers.map((b) => `- ${b.name}${b.country ? ` (${b.country})` : ''}: ${b.website}`), '');
+    // Owner 31 Dec 2026, 1:23 PM IST: no buyer details to a supplier before the order is final, so only how many and where.
+    const places = [...new Set(buyers.map((b) => (b.country ? countryName(b.country) : null)).filter(Boolean))].join(', ');
+    if (buyers.length) parts.push(`**We know ${buyers.length} ${buyers.length === 1 ? 'company' : 'companies'} that may need what you sell**${places ? ` (${places})` : ''}. We found ${buyers.length === 1 ? 'it' : 'them'} in public sources by industry; ${buyers.length === 1 ? 'it has' : 'they have'} not asked for it yet. Private deals go through BuySense. ${DETAILS_LATER}`, '');
     if (!fit.length && !buyers.length) parts.push('**Nothing matching yet.** We keep looking: each new buyer request that matches what you sell is emailed to you (at most once a day) once your company is verified.', '');
     if (!s.categories.length && !s.catalogue.length) parts.push(`Tip: add your product categories or upload your catalogue at ${site}/supplier so we can match you better.`, '');
     parts.push(`Your free business page is included: manage it at ${site}/supplier (it goes live once your company is verified).`, '', brand);

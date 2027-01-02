@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import pg from 'pg';
 import { migrate, seed, setMailTransportForTests } from '@gacp/db';
-import { rfqFirstAnswers, composeFirstAnswer, indicativeLanded, matchWords } from '../src/handlers/rfq-first-answer.js';
+import { rfqFirstAnswers, composeFirstAnswer, matchWords } from '../src/handlers/rfq-first-answer.js';
 
 const DB = process.env.TEST_DATABASE_URL!;
 const env = { DATABASE_URL: DB, SMTP_HOST: 'smtp.example.test', SMTP_USER: 'info@buysense.test', SMTP_PASSWORD: 'x', APP_ENCRYPTION_KEY: 'k', SITE_URL: 'https://buysense.online' };
@@ -36,10 +36,11 @@ describe('RFQ first answer (owner: first options within 20 minutes)', () => {
     const r = await rfqFirstAnswers(ctx());
     expect(r).toEqual({ answered: 2, withOptions: 1 });
     const m1 = sent.find((m) => m.to === 'buyer1@co.test');
-    expect(m1.subject).toMatch(/^First options for your RFQ/);
-    expect(m1.text).toContain('INDICATIVE, NOT YET VERIFIED QUOTES');
-    expect(m1.text).toContain('Pack India Ltd (IN) · verified BuySense supplier');
-    expect(m1.text).not.toContain('Pending Boxes');
+    expect(m1.subject).toMatch(/^Search update on your RFQ/);
+    expect(m1.text).toContain('It is not a quote yet');
+    expect(m1.text).toContain('1. Supplier in India, registered with BuySense and checked by us');
+    expect(m1.text).not.toMatch(/Pack India|Pending Boxes|0\.62/);
+    expect((await db.query(`SELECT options->0->>'supplier' s FROM rfq_first_answers WHERE request_id=$1`, [a])).rows[0].s).toBe('Pack India Ltd'); // kept for our team
     expect(m1.text).toContain('/api/requests/stop?token=s-buyer1@co.test');
     const m2 = sent.find((m) => m.to === 'buyer2@co.test');
     expect(m2.subject).toMatch(/^We're working on your RFQ/);
@@ -49,15 +50,15 @@ describe('RFQ first answer (owner: first options within 20 minutes)', () => {
     expect(await rfqFirstAnswers(ctx())).toEqual({ answered: 0, withOptions: 0 }); // once per RFQ
   });
 
-  it('labels suppliers found on the web as not verified, and shows landed cost only as an estimate when shipping is known', () => {
-    const o = { supplier: 'Box Co', url: 'https://boxco.example/wholesale', country: 'US', verified: false, unitPrice: 0.8, currency: 'USD', moq: 500, shippingEstimate: 120, note: null };
-    expect(indicativeLanded(o, 5000)).toBe(4120);
-    expect(indicativeLanded({ ...o, shippingEstimate: null }, 5000)).toBeNull();
-    const m = composeFirstAnswer({ request_text: 'boxes', quantity: 5000, max_price: 2, currency_code: 'USD', stop_token: 't' }, [o], env);
-    expect(m.text).toContain('Box Co (US) · not verified by BuySense');
-    expect(m.text).toContain('as shown on their public page');
-    expect(m.text).toContain('Estimated landed cost for 5000 units: about 4,120.00 USD');
-    expect(m.text).not.toMatch(/partner/i);
+  it('31 Dec: a business buyer never gets a supplier name, link or price; a shopper still gets shops to buy from', () => {
+    const o = { supplier: 'Box Co', kind: 'Manufacturer', url: 'https://boxco.example/wholesale', country: 'US', verified: false, unitPrice: 0.8, currency: 'USD', moq: 500, shippingEstimate: 120, note: 'Box Co ships in 7 days' };
+    const q = { request_text: 'boxes', quantity: 5000, max_price: 2, currency_code: 'USD', stop_token: 't' };
+    const m = composeFirstAnswer(q, [o], env);
+    expect(m.text).toContain('We have found 1 possible supplier so far:\n\n1. Manufacturer in United States, not checked by us yet');
+    expect(m.text).toContain('We share the details once the order is final and both sides have agreed to our terms.');
+    expect(m.text).not.toMatch(/Box Co|boxco|0\.80|partner/i);
+    const shop = composeFirstAnswer({ ...q, kind: 'personal' }, [o], env);
+    expect(shop.text).toContain('https://boxco.example/wholesale');
     // 23 Dec: an RFQ without a price ceiling reads cleanly
     const nb = composeFirstAnswer({ request_text: 'boxes', quantity: 5000, max_price: null, currency_code: 'USD', stop_token: 't' }, [], env);
     expect(nb.text).toContain('(5000 × "boxes")');
@@ -70,7 +71,8 @@ describe('RFQ first answer (owner: first options within 20 minutes)', () => {
     await rfq('Steel water bottles', 'steel water bottles', 'buyer3@co.test');
     await rfqFirstAnswers(ctx());
     const m = sent.find((x) => x.to === 'buyer3@co.test');
-    expect(m.text).toContain('Steelbottle Works'); expect(m.text).not.toContain('Clearflow');
+    expect(m.text).toContain('We have found 1 possible supplier'); expect(m.text).not.toMatch(/Clearflow|Steelbottle/);
+    expect((await db.query(`SELECT a.options->0->>'supplier' s FROM rfq_first_answers a JOIN shopping_requests r ON r.id=a.request_id WHERE r.email='buyer3@co.test'`)).rows[0].s).toBe('Steelbottle Works');
     expect(matchWords('custom kraft mailer boxes bulk')).toEqual(['kraft', 'mailer', 'box']);
   });
 
@@ -78,14 +80,8 @@ describe('RFQ first answer (owner: first options within 20 minutes)', () => {
     await db.query(`INSERT INTO partner_prospects (kind, name, website, host, categories, discovered_by) VALUES ('manufacturer','Cleaning Powder Works','https://cleanpowder.test','cleanpowder.test',ARRAY['office cleaning powder'],'test')`);
     await rfq('office cleaning', 'office cleaning', 'goods@co.test'); await rfq('office cleaning (service)', 'office cleaning', 'service@co.test');
     await rfqFirstAnswers(ctx());
-    expect(sent.find((x) => x.to === 'goods@co.test').text).toContain('Cleaning Powder Works');
-    expect(sent.find((x) => x.to === 'service@co.test').text).not.toContain('Cleaning Powder Works');
-  });
-
-  it('25 Dec: a request in kg gets no price x quantity estimate', () => {
-    const o = { supplier: 'Herb Co', url: null, country: 'IN', verified: false, unitPrice: 4, currency: 'USD', moq: null, shippingEstimate: 100, note: null };
-    const m = composeFirstAnswer({ request_text: 'neem powder (quantity in kg)', quantity: 600, max_price: null, currency_code: 'USD', stop_token: 't' }, [o], env);
-    expect(m.text).not.toContain('Estimated landed cost'); expect(m.text).toContain('600 × "neem powder (quantity in kg)"');
+    expect(sent.find((x) => x.to === 'goods@co.test').text).toContain('We have found 1 possible supplier');
+    expect(sent.find((x) => x.to === 'service@co.test').text).toContain("We haven't found a fitting supplier yet");
   });
 
   it('answers a shopper request from an empty search within the same run, never a plain site request', async () => {

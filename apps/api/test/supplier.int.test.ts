@@ -99,6 +99,12 @@ describe('supplier portal', () => {
     const open = (await request(http).get('/supplier/rfqs').set(sup).expect(200)).body;
     expect(open).toHaveLength(1);
     expect(JSON.stringify(open)).not.toMatch(/buyer@biz\.test|Buyer Inc|max_price/);
+    // Owner 31 Dec: contact details the buyer typed into the request are taken out too.
+    const typed = (await db.query(`SELECT details FROM shopping_requests WHERE id=$1`, [rid])).rows[0].details;
+    await db.query(`UPDATE shopping_requests SET details='Mesh back, 600 x 600 mm. Buyer Inc, call +1 415 555 0100, www.buyerinc.test' WHERE id=$1`, [rid]);
+    const cleaned = (await request(http).get('/supplier/rfqs').set(sup).expect(200)).body[0];
+    expect(cleaned.details).toContain('Mesh back, 600 x 600 mm'); expect(cleaned.details).not.toMatch(/Buyer Inc|555|buyerinc/); expect(cleaned).not.toHaveProperty('company');
+    await db.query(`UPDATE shopping_requests SET details=$2 WHERE id=$1`, [rid, typed]);
 
     sent.length = 0;
     const base = { quantity: 20, currency: 'USD', leadDays: 7, validUntil: new Date(Date.now() + 7 * 86400_000).toISOString().slice(0, 10) };
@@ -146,7 +152,8 @@ describe('supplier portal', () => {
     expect((await db.query(`SELECT reason FROM owner_actions WHERE dedupe_key=$1`, [`rfq-proceed-${q1}`])).rows[0].reason).toMatch(/Expected commission: 1\.00% of 1700\.00 = 17\.00 USD/);
     const after = (await request(http).get('/account/rfqs').set(buyer).expect(200)).body[0];
     expect(after.active).toBe(false);
-    expect(after.quotes.find((q: any) => q.id === q1).company).toBe('Chairs Co');
+    expect(after.quotes.find((q: any) => q.id === q1)).toMatchObject({ status: 'accepted', company: null }); // owner 31 Dec: no name before the order is final
+    expect(JSON.stringify(after)).not.toMatch(/Chairs Co/);
     expect((await db.query(`SELECT count(*)::int n FROM orders`)).rows[0].n).toBe(0);
     // The RFQ is closed for further quotes.
     await request(http).post(`/supplier/rfqs/${rid}/quote`).set(sup2).send({ ...base, unitPrice: 70 }).expect(404);

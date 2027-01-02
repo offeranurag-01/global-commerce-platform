@@ -18,7 +18,7 @@ import type { Request, Response } from 'express';
 import type pg from 'pg';
 import { z } from 'zod';
 import { sendMail, smtpConfig, outreachStopValid, syncSupplierShop, buyerCampaignStats, parseCatalog, saveCatalog, syncCatalogFeed, checkFeedUrl, recordWhatsappConsent } from '@gacp/db';
-import { compareQuotes, type ParsedQuote, FEE_SCHEDULES, SUPPLIER_TERMS_VERSIONS, currentSupplierTermsVersion, upcomingSupplierTermsVersion, supplierStandardRates, termsAccepted, supplierFeeAgreement, transactionFee, rfqFeePerRequest, RFQ_FEE_LIMITS, isCountryCode, parseHold } from '@gacp/core';
+import { hideContacts, compareQuotes, type ParsedQuote, FEE_SCHEDULES, SUPPLIER_TERMS_VERSIONS, currentSupplierTermsVersion, upcomingSupplierTermsVersion, supplierStandardRates, termsAccepted, supplierFeeAgreement, transactionFee, rfqFeePerRequest, RFQ_FEE_LIMITS, isCountryCode, parseHold } from '@gacp/core';
 import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
 import { utmTag } from './utm.js';
@@ -305,13 +305,15 @@ export class SupplierController {
   @Get('supplier/rfqs')
   async openRfqs(@Req() req: Request) {
     const { s } = await this.supplier(req, true);
-    return (await this.db.query(`SELECT r.id, r.request_text, r.details, r.quantity, r.needed_by, r.country_code, r.created_at, r.expires_at,
+    const rows = (await this.db.query(`SELECT r.id, r.request_text, r.details, r.company, r.quantity, r.needed_by, r.country_code, r.created_at, r.expires_at,
         r.rfq_fee_rate::float fee_rate, q.fee_rate_shown::float quote_fee_rate, q.id quote_id, q.status quote_status, q.unit_price::float quote_unit_price, q.currency_code quote_currency
       FROM shopping_requests r LEFT JOIN rfq_quotes q ON q.request_id=r.id AND q.supplier_id=$1
       WHERE r.kind='business' AND r.active AND r.confirmed_at IS NOT NULL AND r.expires_at > now()
         AND ${notTestRequestSql('r.')}
         AND (cardinality($2::text[]) = 0 OR r.country_code IS NULL OR r.country_code = ANY($2::text[]) OR r.supplier_id = $1)
       ORDER BY (r.supplier_id IS NOT DISTINCT FROM $1) DESC, r.created_at DESC LIMIT 100`, [s.id, s.ships_to])).rows;
+    // Owner 31 Dec 2026: what the buyer typed may name them; the supplier reads it without contact details.
+    return rows.map(({ company, ...r }) => ({ ...r, request_text: hideContacts(r.request_text, company), details: r.details ? hideContacts(r.details, company) : r.details }));
   }
 
   @Post('supplier/rfqs/:id/quote') @HttpCode(201) @Throttle(FORM_LIMIT)
@@ -380,11 +382,12 @@ export class SupplierController {
       const days = r.needed_by ? Math.max(0, Math.ceil((new Date(r.needed_by).getTime() - Date.now()) / 86400_000)) : undefined;
       const parsed: ParsedQuote[] = quotes.map((q, i) => ({ supplier: `Supplier ${letter(i)}`, currency: q.currency_code, unitPrice: q.unit_price, quantity: q.quantity,
         shipping: q.shipping, tax: q.tax, otherFees: q.fees, deliveryDays: q.lead_days, warrantyMonths: null, paymentTerms: null,
-        validUntil: new Date(q.valid_until).toISOString().slice(0, 10), notes: q.notes }));
+        validUntil: new Date(q.valid_until).toISOString().slice(0, 10), notes: q.notes ? hideContacts(q.notes, q.company) : q.notes }));
       const comparison = parsed.length ? compareQuotes(parsed, { quantity: r.quantity ?? undefined, neededWithinDays: days }) : null;
       out.push({ ...r, quotes: quotes.map((q, i) => ({ id: q.id, label: `Supplier ${letter(i)}`, status: q.status, shipsFrom: q.country_code,
-        company: q.status === 'accepted' ? q.company : null, unitPrice: q.unit_price, quantity: q.quantity, currency: q.currency_code,
-        shipping: q.shipping, tax: q.tax, fees: q.fees, leadDays: q.lead_days, validUntil: q.valid_until, notes: q.notes })), comparison });
+        company: null, // owner 31 Dec 2026: no supplier name before the order is final and both sides agreed to our terms
+         unitPrice: q.unit_price, quantity: q.quantity, currency: q.currency_code,
+        shipping: q.shipping, tax: q.tax, fees: q.fees, leadDays: q.lead_days, validUntil: q.valid_until, notes: q.notes ? hideContacts(q.notes, q.company) : q.notes })), comparison });
     }
     return out;
   }
@@ -394,7 +397,7 @@ export class SupplierController {
   async proceed(@Param('rid') rid: string, @Param('qid') qid: string, @Req() req: Request) {
     if (!Uuid.safeParse(rid).success || !Uuid.safeParse(qid).success) throw new BadRequestException();
     const u = await this.user(req);
-    const q = (await this.db.query(`SELECT q.*, s.company, s.status supplier_status, s.terms_version, s.terms_accepted_at, s.rfq_rate, s.business_rate, s.rate_agreement_ref,
+    const q = (await this.db.query(`SELECT q.*, r.company buyer_company, s.company, s.status supplier_status, s.terms_version, s.terms_accepted_at, s.rfq_rate, s.business_rate, s.rate_agreement_ref,
       su.email supplier_email, r.request_text, r.email buyer_email
       FROM rfq_quotes q JOIN supplier_accounts s ON s.id=q.supplier_id JOIN users su ON su.id=s.user_id JOIN shopping_requests r ON r.id=q.request_id
       WHERE q.id=$1 AND q.request_id=$2 AND r.kind='business' AND lower(r.email::text)=lower($3)`, [qid, rid, u.email])).rows[0];
@@ -417,7 +420,7 @@ export class SupplierController {
     if (smtpConfig(process.env)) {
       await sendMail(this.db, process.env, { kind: 'supplier_notice', to: q.supplier_email, relatedId: qid,
         subject: `${brand()}: a buyer chose your quote`,
-        text: `Good news: the buyer for "${q.request_text}" chose your quote (${q.quantity} × ${Number(q.unit_price).toFixed(2)} ${q.currency_code}, total ${total.toFixed(2)} ${q.currency_code}).\n\nThis is not an order yet. Our team will contact you to confirm stock and terms before the buyer pays. Please don't ship anything until we confirm in writing.\n\n${brand()}` });
+        text: `Good news: the buyer for "${hideContacts(q.request_text, q.buyer_company)}" chose your quote (${q.quantity} × ${Number(q.unit_price).toFixed(2)} ${q.currency_code}, total ${total.toFixed(2)} ${q.currency_code}).\n\nThis is not an order yet. Our team will contact you to confirm stock and terms before the buyer pays. Please don't ship anything until we confirm in writing.\n\n${brand()}` });
     }
     return { ok: true, status: 'accepted', message: 'Thanks. We will confirm with the supplier and email you a secure PayPal payment request. Nothing has been charged.' };
   }
@@ -447,7 +450,8 @@ export class SupplierAdminController {
   @Get('procurement/rfqs')
   async rfqs() {
     return (await this.db.query(`SELECT r.id, r.request_text, r.quantity, r.country_code, r.needed_by, r.created_at, r.expires_at, r.rfq_fee_rate::float fee_rate, r.rfq_fee_set_at,
-        (SELECT count(*)::int FROM rfq_quotes q WHERE q.request_id=r.id AND q.status IN ('submitted','accepted')) quotes
+        (SELECT count(*)::int FROM rfq_quotes q WHERE q.request_id=r.id AND q.status IN ('submitted','accepted')) quotes,
+        (SELECT a.options FROM rfq_first_answers a WHERE a.request_id=r.id) found -- suppliers found for it: names for our team only (owner 31 Dec)
       FROM shopping_requests r WHERE r.kind='business' AND r.active AND r.confirmed_at IS NOT NULL AND r.expires_at > now()
       ORDER BY (r.rfq_fee_rate IS NULL) DESC, r.created_at DESC LIMIT 100`)).rows;
   }

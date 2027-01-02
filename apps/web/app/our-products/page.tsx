@@ -48,8 +48,8 @@ export default function OurProducts() {
       </ul>
       <section className="mt-12" aria-labelledby="studio">
         <p className="text-sm font-medium text-teal-700">Ships across India and abroad · Order on WhatsApp</p>
-        <h2 id="studio" className="mt-1 text-2xl">Bonsai, terrariums and succulents</h2>
-        <p className="mt-2 max-w-2xl text-ink-600">Handmade in Lucknow. We ship anywhere in India and abroad, for example to Nepal. Delivery abroad depends on the destination country's rules for importing live plants, so we confirm whether we can send it, the delivery cost and the timing on WhatsApp before you pay. Prices are in Indian rupees and do not include delivery.</p>
+        <h2 id="studio" className="mt-1 text-2xl">Bonsai, terrariums, succulents and house plants</h2>
+        <p className="mt-2 max-w-2xl text-ink-600">Our plants and terrariums are handmade in Lucknow. We ship anywhere in India and abroad, for example to Nepal. Delivery abroad depends on the destination country's rules for importing live plants, so we confirm whether we can send it, the delivery cost and the timing on WhatsApp before you pay. Prices are in Indian rupees and do not include delivery.</p>
         <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {STUDIO_PRODUCTS.map((p) => (
             <li key={p.id} id={p.id} className="card scroll-mt-40 flex flex-col items-start gap-3">
