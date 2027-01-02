@@ -123,18 +123,40 @@ describe('supplier portal', () => {
     const q1 = (await request(http).post(`/supplier/rfqs/${rid}/quote`).set(sup).send({ ...base, unitPrice: 90, shipping: 40 }).expect(201)).body.id;
     await request(http).post(`/supplier/rfqs/${rid}/quote`).set(sup).send({ ...base, unitPrice: 85, shipping: 40 }).expect(201); // update, no 2nd email
     const q2 = (await request(http).post(`/supplier/rfqs/${rid}/quote`).set(sup2).send({ ...base, unitPrice: 80, shipping: 300, leadDays: 20 }).expect(201)).body.id;
-    expect(sent.filter((m) => m.to === 'buyer@biz.test')).toHaveLength(2);
+    // Owner 31 Dec 2026: private request = quotes go through BuySense. The buyer hears nothing until the owner approves our price.
+    expect(sent.filter((m) => m.to === 'buyer@biz.test')).toHaveLength(0);
     expect((await db.query(`SELECT count(*)::int n FROM rfq_quotes`)).rows[0].n).toBe(2);
-
-    // Buyer view: anonymised, ranked by total cost (85×20+40=1740 beats 80×20+300=1900).
+    expect((await db.query(`SELECT count(*)::int n FROM owner_actions WHERE dedupe_key LIKE $1`, [`rfq-our-price-%`])).rows[0].n).toBe(3); // 2 quotes + 1 changed price
     const buyer = await account('buyer@biz.test');
     const other = await account('someone@else.test');
+    expect((await request(http).get('/account/rfqs').set(buyer).expect(200)).body[0].quotes).toEqual([]);
+    await request(http).post(`/account/rfqs/${rid}/quotes/${q1}/proceed`).set(buyer).expect(404); // not approved yet
+
+    // Owner sets our price in Admin: never below the supplier's, only by an admin, audited; one email per quotation.
+    const waiting = (await request(http).get('/admin/procurement/rfq-quotes/waiting').set(auth).expect(200)).body;
+    expect(waiting.map((w: any) => w.company).sort()).toEqual(['Chairs Co', 'Desks Ltd']);
+    await request(http).get('/admin/procurement/rfq-quotes/waiting').set(sup).expect(401);
+    await request(http).post(`/admin/procurement/rfq-quotes/${q1}/our-price`).set(sup).send({ unitPrice: 95 }).expect(401);
+    await request(http).post(`/admin/procurement/rfq-quotes/${q1}/our-price`).set(auth).send({ unitPrice: 80 }).expect(400); // below supplier's 85
+    await request(http).post(`/admin/procurement/rfq-quotes/${q1}/our-price`).set(auth).send({ unitPrice: 95, note: 'Price includes packing' }).expect(200);
+    expect((await request(http).post(`/admin/procurement/rfq-quotes/${q2}/our-price`).set(auth).send({ unitPrice: 88 }).expect(200)).body).toMatchObject({ total: 2060, emailed: true });
+    expect((await request(http).post(`/admin/procurement/rfq-quotes/${q2}/our-price`).set(auth).send({ unitPrice: 90 }).expect(200)).body.emailed).toBe(false); // change, no 2nd email
+    const mails = sent.filter((m) => m.to === 'buyer@biz.test');
+    expect(mails).toHaveLength(2);
+    expect(mails[0].subject).toMatch(/Your quotation from BuySense/);
+    expect(mails[0].text).toMatch(/20 × 95\.00 USD, total 1940\.00 USD/);
+    expect(JSON.stringify(mails)).not.toMatch(/Chairs|Desks|chairs\.test|desks|85\.00|80\.00/);
+    expect((await db.query(`SELECT count(*)::int n FROM audit_logs WHERE action='rfq_our_price_approved'`)).rows[0].n).toBe(3);
+
+    // Buyer view: only our quotations, ranked by our total (95×20+40=1940 beats 90×20+300=2100); no supplier details or prices.
     expect((await request(http).get('/account/rfqs').set(other).expect(200)).body).toEqual([]);
     const mine = (await request(http).get('/account/rfqs').set(buyer).expect(200)).body;
     expect(mine).toHaveLength(1);
-    expect(mine[0].quotes.map((q: any) => q.company)).toEqual([null, null]);
+    expect(mine[0].quotes.map((q: any) => [q.company, q.shipsFrom, q.label])).toEqual([[null, null, 'BuySense quotation A'], [null, null, 'BuySense quotation B']]);
+    expect(mine[0].quotes[0]).toMatchObject({ unitPrice: 95, notes: 'Price includes packing' });
+    expect(JSON.stringify(mine)).not.toMatch(/Chairs|Desks|"unitPrice":85|"unitPrice":80/);
     const best = mine[0].comparison.quotes[mine[0].comparison.bestIndex];
-    expect(best.total).toBe(1740);
+    expect(best.total).toBe(1940);
     await request(http).post(`/account/rfqs/${rid}/quotes/${q2}/proceed`).set(other).expect(404);
 
     sent.length = 0;
@@ -144,7 +166,7 @@ describe('supplier portal', () => {
     expect(sent.map((m) => m.to)).toEqual(['sales@chairs.test']);
     expect(sent[0].text).toMatch(/not an order yet/);
     const act = (await db.query(`SELECT kind, title FROM owner_actions WHERE dedupe_key=$1`, [`rfq-proceed-${q1}`])).rows[0];
-    expect(act.kind).toBe('agreement'); expect(act.title).toMatch(/1740\.00 USD/);
+    expect(act.kind).toBe('agreement'); expect(act.title).toMatch(/our 1940\.00 USD \(supplier Chairs Co 1740\.00\)/);
     // One RFQ commission at the standard 1% on goods value (85 × 20, no tax or shipping): expected, not revenue.
     const fee = (await db.query(`SELECT commission_kind, commission_rate::float r, commission_amount::float a, commission_ref FROM rfq_quotes WHERE id=$1`, [q1])).rows[0];
     expect(fee).toMatchObject({ commission_kind: 'rfq', r: 0.01, a: 17 });
@@ -446,6 +468,7 @@ describe('RFQ fee set per request (owner 18 Dec 2026, card "Yes, fee set per RFQ
       expect((await request(http).post(`/admin/procurement/suppliers/${labId}/rates`).set(auth).send({ rfqPercent: 1, agreement: 'email 19 Dec 2026' }).expect(400)).body.message).toMatch(/set on each request/);
 
       const buyer = await account('qa@maker.test');
+      await request(http).post(`/admin/procurement/rfq-quotes/${q.id}/our-price`).set(auth).send({ unitPrice: 1300 }).expect(200); // owner 31 Dec: our price first
       await request(http).post(`/account/rfqs/${rid}/quotes/${q.id}/proceed`).set(buyer).expect(200);
       const row = (await db.query(`SELECT commission_kind, commission_rate::float r, commission_amount::float a, commission_ref FROM rfq_quotes WHERE id=$1`, [q.id])).rows[0];
       expect(row).toMatchObject({ commission_kind: 'rfq', r: 0.03, a: 36 }); // 3% of 1200 (tax and shipping excluded)
@@ -664,5 +687,20 @@ describe('outreach breakdown by version and by country (25 Dec)', () => {
     const ke = r.byCountryDay.filter((x: any) => x.audience === 'buyer' && x.country === 'KE').reduce((a: number, x: any) => a + x.sent, 0);
     expect(ke).toBe(2);
     expect(JSON.stringify(r)).not.toContain('@');
+  });
+});
+
+describe('buyer outreach country share (2 Jan 2027, GMV day mix: no country above 40%)', () => {
+  it('admin sets or clears the cap; it never switches outreach on; audited', async () => {
+    const auth = campaignsAdmin;
+    await request(http).post('/admin/procurement/buyer-outreach/country-share').send({ percent: 40 }).expect(401);
+    await db.query(`UPDATE system_settings SET value = value || '{"enabled":false}'::jsonb WHERE key='buyer_outreach'`);
+    await request(http).post('/admin/procurement/buyer-outreach/country-share').set(auth).send({ percent: 2 }).expect(400);
+    expect((await request(http).post('/admin/procurement/buyer-outreach/country-share').set(auth).send({ percent: 40 }).expect(200)).body.countryShare).toBe(0.4);
+    const v = (await db.query(`SELECT value FROM system_settings WHERE key='buyer_outreach'`)).rows[0].value;
+    expect(v).toMatchObject({ countryShare: 0.4, enabled: false });
+    expect((await request(http).post('/admin/procurement/buyer-outreach/country-share').set(auth).send({ percent: null }).expect(200)).body.countryShare).toBeNull();
+    expect((await db.query(`SELECT value FROM system_settings WHERE key='buyer_outreach'`)).rows[0].value).not.toHaveProperty('countryShare');
+    expect((await db.query(`SELECT count(*)::int n FROM audit_logs WHERE action='buyer_outreach_country_share'`)).rows[0].n).toBe(2);
   });
 });

@@ -8,6 +8,9 @@ import { isBusinessNeed } from '@gacp/core';
 
 export const metadata = { title: 'Search', robots: { index: false, follow: true } };
 
+/** Below this many products the shop probably does not sell it, so the business request is offered too. */
+const FEW_RESULTS = 10;
+
 export default async function Search({ searchParams }: { searchParams: Promise<{ q?: string; page?: string; maxPrice?: string }> }) {
   const sp = await searchParams;
   const q = (sp.q ?? '').slice(0, 200);
@@ -22,7 +25,8 @@ export default async function Search({ searchParams }: { searchParams: Promise<{
       <h1 className="text-2xl">{q ? <>Results for “{q}”</> : max > 0 ? `Under ${max}` : 'All products'}</h1>
       <p className="mt-1 text-sm text-ink-500">{r ? `${r.total} products` : 'Search is temporarily unavailable.'}{country ? ` · showing offers for ${country}` : ''}</p>
       {/* 27 Dec 2026: a trade-size search ("500 LED bulbs for a hotel") is offered the purchasing assistant; the products stay. */}
-      {q && isBusinessNeed(q) && (
+      {/* 2 Jan 2027: also when the shop has little or nothing for it ("steel pipes", "cement", any country without shop items). */}
+      {q && (isBusinessNeed(q) || (r != null && r.total < FEW_RESULTS)) && (
         <Link href={`/business/assistant?q=${encodeURIComponent(q)}`} className="card-link mt-6 flex max-w-xl flex-col">
           <span className="font-semibold">Buying this for a business?</span>
           <span className="mt-1 text-sm text-ink-600">Our free purchasing assistant turns it into a request that suppliers can quote on.</span>

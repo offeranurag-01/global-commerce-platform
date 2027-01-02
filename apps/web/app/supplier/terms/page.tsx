@@ -45,7 +45,7 @@ export default async function SupplierTermsPage({ searchParams }: { searchParams
         </section>
       ))}
       {others.length > 0 && <p className="mt-8 text-ink-500">Other versions: {others.map((o, i) => <span key={o.version}>{i > 0 && ', '}<Link href={`/supplier/terms?version=${o.version}`} className="underline">{o.version}</Link></span>)}.</p>}
-      <p className="mt-2 text-ink-500">Questions: info@buysense.online.</p>
+      <p className="mt-2 text-ink-500">Questions: email info@buysense.online or <a href="https://wa.me/919151554418" target="_blank" rel="noopener noreferrer" className="underline">WhatsApp +91 91515 54418</a>.</p>
     </article>
   );
 }

@@ -46,7 +46,7 @@ describe('D22l general emails: own trade, food pitch, provable facts', () => {
     expect(m.text).toMatch(/rice \(basmati and non-basmati\), spices, fresh vegetables, packaged food and FMCG/);
     expect(m.text).not.toMatch(/anything your business buys/i);
     expect(m.text).toContain(`CIN ${COMPANY_CIN}`);
-    expect(m.text).toMatch(/DPIIT-recognised/);
+    expect(m.text).not.toMatch(/DPIIT|startup|early-stage/i); expect(m.text).toMatch(/Shashwatek Innovations Pvt Ltd/);
   });
 
   it('a non-food company with no need and no products hears about its own trade', () => {
