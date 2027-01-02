@@ -104,7 +104,7 @@ export function composeOutreach(p: { name: string; host: string; kind: string; c
   const footer = `\n\nRegistering on BuySense is free and includes your own business page: ${site(env)}/supplier${wa ? `\n\nPrefer WhatsApp? Message us: ${wa}` : ''}\n\n--\n${senderLines(s.signature)}\nBuySense · info@buysense.online · ${site(env).replace(/^https?:\/\//, '')}\n${s.postalAddress}\n\nIf you'd rather not hear from us, reply "stop" or use this link and we won't contact you again: ${stop}`;
   const host = site(env).replace(/^https?:\/\//, '');
   const join = `[[Register as a supplier (free)|${site(env)}/supplier]]`;
-  const early = `We found you on your website (${p.host}). We're an early-stage business. We aren't making any commitment or order with this email.`;
+  const early = `We found you on your website (${p.host}). We aren't making any commitment or order with this email.`;
   const ask3 = (q: string[]) => q.map((x, i) => `${i + 1}. ${x}`).join('\n');
   // Owner 21 Dec 16:36 UTC: demand first. A seller matched to a real, confirmed buyer RFQ hears about that order, not "register with us".
   if (p.discovered_by === 'A37-rfq-match' && p.categories.length) {

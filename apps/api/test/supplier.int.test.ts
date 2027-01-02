@@ -689,3 +689,18 @@ describe('outreach breakdown by version and by country (25 Dec)', () => {
     expect(JSON.stringify(r)).not.toContain('@');
   });
 });
+
+describe('buyer outreach country share (2 Jan 2027, GMV day mix: no country above 40%)', () => {
+  it('admin sets or clears the cap; it never switches outreach on; audited', async () => {
+    const auth = campaignsAdmin;
+    await request(http).post('/admin/procurement/buyer-outreach/country-share').send({ percent: 40 }).expect(401);
+    await db.query(`UPDATE system_settings SET value = value || '{"enabled":false}'::jsonb WHERE key='buyer_outreach'`);
+    await request(http).post('/admin/procurement/buyer-outreach/country-share').set(auth).send({ percent: 2 }).expect(400);
+    expect((await request(http).post('/admin/procurement/buyer-outreach/country-share').set(auth).send({ percent: 40 }).expect(200)).body.countryShare).toBe(0.4);
+    const v = (await db.query(`SELECT value FROM system_settings WHERE key='buyer_outreach'`)).rows[0].value;
+    expect(v).toMatchObject({ countryShare: 0.4, enabled: false });
+    expect((await request(http).post('/admin/procurement/buyer-outreach/country-share').set(auth).send({ percent: null }).expect(200)).body.countryShare).toBeNull();
+    expect((await db.query(`SELECT value FROM system_settings WHERE key='buyer_outreach'`)).rows[0].value).not.toHaveProperty('countryShare');
+    expect((await db.query(`SELECT count(*)::int n FROM audit_logs WHERE action='buyer_outreach_country_share'`)).rows[0].n).toBe(2);
+  });
+});

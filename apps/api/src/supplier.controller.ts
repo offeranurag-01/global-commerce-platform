@@ -944,6 +944,24 @@ export class SupplierAdminController {
     return { ok: true };
   }
 
+  /**
+   * GMV day mix (no country above 40%): the most one country may take of automatic buyer emails. Empty = no cap. Owner sets it;
+   * setting it never switches outreach on (that stays a separate owner decision).
+   */
+  @Post('procurement/buyer-outreach/country-share') @HttpCode(200)
+  async setBuyerCountryShare(@Body() body: unknown, @Req() req: { user: SessionUser; ip?: string }) {
+    const p = z.object({ percent: z.number().min(5).max(95).nullable() }).safeParse(body ?? {});
+    if (!p.success) throw new BadRequestException('Give a percent between 5 and 95, or null for no cap.');
+    const v = p.data.percent == null ? null : Math.round(p.data.percent) / 100;
+    const r = await this.db.query(v == null
+      ? `UPDATE system_settings SET value = value - 'countryShare', updated_at=now(), updated_by=$1 WHERE key='buyer_outreach'`
+      : `UPDATE system_settings SET value = value || jsonb_build_object('countryShare', $2::numeric), updated_at=now(), updated_by=$1 WHERE key='buyer_outreach'`,
+      v == null ? [req.user.id] : [req.user.id, v]);
+    if (!r.rowCount) throw new NotFoundException('buyer_outreach settings not found.');
+    await audit(this.db, req.user.id, 'buyer_outreach_country_share', 'system_settings', 'buyer_outreach', { countryShare: v }, req.ip);
+    return { ok: true, countryShare: v };
+  }
+
   @Post('procurement/buyer-outreach/:state') @HttpCode(200)
   async setBuyerOutreach(@Param('state') state: string, @Req() req: { user: SessionUser; ip?: string }) {
     if (!['on', 'off'].includes(state)) throw new BadRequestException();
