@@ -1,5 +1,10 @@
 # Test results
 
+## 31 Dec 2026 — WhatsApp against the real Meta service, and the alert email fix
+- LIVE, 3:58 to 3:59 PM IST: two test messages from two phones arrived in Admin, both answered from Admin, and the owner saw both replies on the phones.
+- LIVE: Meta refuses an answer to a message from before the linking ("Re-engagement message"), even within 24 hours. Writing first is not proven yet (texts in review at Meta).
+- LIVE, FAILED: no alert email arrived for the two test messages. Later alerts did arrive in info@ (31 Dec evening, 1 Jan), so it fails only sometimes; cause not proven. The fix is proven only when Admin shows the result of a real alert after the merge.
+- Local, with the fix: api 190/190, worker 381/381 (orchestrator run apart, it needs Redis), core 173/173, web 67/67, server 22/22, typecheck and build clean. The new Admin line was compiled, not opened in a browser.
 ## 1 Jan 2027 — buyers read that quotes come through BuySense
 - Text only, five places. Build clean, web 67/67, api 189/189 (worker, core and server not run: not touched).
 - Not yet verified live.

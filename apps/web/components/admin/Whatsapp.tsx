@@ -35,6 +35,7 @@ export function Whatsapp() {
       <h3 className="text-base">WhatsApp</h3>
       <p className="mt-1 text-xs text-ink-600">Messages people sent to our business number. We can answer for 24 hours after their last message. After that, or to write first, use one of the approved texts.</p>
       {d.problem && <p className="mt-2">{d.problem}.</p>}
+      {!d.problem && <p className="mt-1 text-xs text-ink-600">Email about a new message: {d.lastAlert ? `last one ${when(d.lastAlert.at)}, ${d.lastAlert.status === 'sent' ? 'sent' : `not sent (${d.lastAlert.error ?? d.lastAlert.status})`}` : 'none tried yet'}.</p>}
       {msg && <p role="status" className="mt-2">{msg}</p>}
       <button className="btn-ghost mt-2" onClick={() => { void load(); if (open) void show(open); }}>Refresh</button>
       {!d.problem && <button className="btn-ghost ml-2 mt-2" disabled={busy} onClick={() => void finish()}>Finish linking (once, right after the number is linked)</button>}
