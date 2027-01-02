@@ -7,7 +7,7 @@
  * name, no commission rate, and no health, medical or organic claim (the texts below say how a powder is used, never what it
  * does for the body). Prices come from own-products.ts, so a price changes in one place.
  */
-import { BULK_POWDERS, INDIA_SHOP, indiaDeliveryText, jarsListable, POWDER_JARS, POWDER_MIN_KG, STUDIO_PRODUCTS, bulkOrderText, indiaShopItems, powderOrderText, studioOrderText, studioPhoto, studioPrice, type PowderJar } from './own-products';
+import { BULK_POWDERS, INDIA_SHOP, indiaDeliveryText, jarsListable, POWDER_JARS, POWDER_MIN_KG, STUDIO_PRODUCTS, bulkOrderText, indiaShopItems, powderOrderText, studioOrderText, studioPhoto, studioPrice, type PowderJar, type StudioProduct } from './own-products';
 
 export type OwnPageGroup = 'powder' | 'jar' | 'plant';
 export interface OwnProductPage {
@@ -94,6 +94,13 @@ const PLANT_FAQ = [
   { q: 'Can I order several for gifts or an event?', a: 'Yes. Tell us how many you need and your city, and we reply with what is available.' },
 ];
 
+const DECOR_FAQ = [
+  { q: 'Where do you deliver?', a: 'Anywhere in India. For other countries, tell us the country and we confirm the delivery cost before you pay.' },
+  { q: 'Is delivery included in the price?', a: 'No. We tell you the delivery cost for your city before you pay.' },
+  PLANT_FAQ[2]!,
+];
+const KIND_LABEL: Record<StudioProduct['kind'], string> = { succulent: 'Succulent', bonsai: 'Bonsai', terrarium: 'Terrarium', plant: 'House plant', decor: 'Home decor' };
+
 const designName = (p: { id: string; name: string }) => {
   const same = STUDIO_PRODUCTS.filter((x) => x.name === p.name);
   return same.length > 1 ? `${p.name}, design ${same.findIndex((x) => x.id === p.id) + 1}` : p.name;
@@ -133,13 +140,13 @@ export function ownProductPages(): OwnProductPage[] {
   });
   const plants: OwnProductPage[] = STUDIO_PRODUCTS.map((p) => { const online = onlinePrice(p.id); return {
     // Several plants shared a name, so the slug carries a short piece of the id to stay unique and stable.
-    slug: `${slugify(p.baseName ?? p.name)}-${p.id.slice(0, 6)}`, name: p.name, titleName: designName(p), group: 'plant', kind: p.kind === 'succulent' ? 'Succulent' : p.kind === 'bonsai' ? 'Bonsai' : 'Terrarium',
+    slug: `${slugify(p.baseName ?? p.name)}-${p.id.slice(0, 6)}`, name: p.name, titleName: designName(p), group: 'plant', kind: KIND_LABEL[p.kind],
     priceLines: online ? [`${inr(online.priceInr)} each, GST included`, online.deliveryText] : [`${inr(studioPrice(p.priceInr))} each`, 'Delivery extra'],
     minOrder: 'One piece',
     photo: studioPhoto(p.photo),
-    uses: [p.kind === 'terrarium' ? 'A living table piece for a home, office desk or reception' : 'A small living plant for a desk, shelf or window sill',
+    uses: p.kind === 'decor' ? ['A table piece for a home, café or reception', 'A gift for birthdays, housewarmings, weddings, Diwali and corporate events'] : [p.kind === 'terrarium' ? 'A living table piece for a home, office desk or reception' : 'A small living plant for a desk, shelf or window sill',
       'A gift for birthdays, housewarmings, weddings, Diwali, corporate events and return gifts', 'Handmade in Lucknow; each piece differs a little from the photo'],
-    faq: PLANT_FAQ,
+    faq: p.kind === 'decor' ? DECOR_FAQ : PLANT_FAQ,
     whatsapp: [{ label: 'Order on WhatsApp', text: studioOrderText(p) }],
     requestProduct: p.name,
     offer: { priceInr: online?.priceInr ?? studioPrice(p.priceInr), unit: 'piece' },

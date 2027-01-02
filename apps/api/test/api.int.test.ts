@@ -261,6 +261,12 @@ describe('public catalogue and affiliate redirect', () => {
     expect((await request(http).patch('/admin/settings/demand_focus').set(auth).send({ topics: ['Basmati rice', 'basmati rice', 'Spices'] }).expect(200)).body.topics).toEqual(['basmati rice', 'Spices']);
     expect((await request(http).get('/admin/settings/demand_focus').set(auth).expect(200)).body.topics).toEqual(['basmati rice', 'Spices']);
     await db.query(`DELETE FROM system_settings WHERE key='demand_focus'`);
+    // 31 Dec (owner's card): queued emails per hour, 1-20.
+    await request(http).patch('/admin/settings/owner_outbox_per_hour').send({ perHour: 8 }).expect(401);
+    await request(http).patch('/admin/settings/owner_outbox_per_hour').set(auth).send({ perHour: 50 }).expect(400);
+    expect((await request(http).patch('/admin/settings/owner_outbox_per_hour').set(auth).send({ perHour: 8 }).expect(200)).body.perHour).toBe(8);
+    expect((await request(http).get('/admin/owner-outbox').set(auth).expect(200)).body.perRun).toBe(8);
+    await db.query(`DELETE FROM system_settings WHERE key='owner_outbox_per_hour'`);
     await db.query(`DELETE FROM system_settings WHERE key='merchant_feed_overrides'`);
     await db.query(`DELETE FROM products WHERE slug LIKE 'feed-%'`);
   });
@@ -359,7 +365,8 @@ describe('public catalogue and affiliate redirect', () => {
       expect(q.terms).toBe('standing desk'); expect(q.active).toBe(false);
       expect(sent[0].text).toContain(`/api/requests/confirm?token=${q.confirm_token}`);
       expect(sent[0].text).toMatch(/never buy anything/);
-      await request(http).get(`/requests/confirm?token=${q.confirm_token}`).expect(200);
+      const shopPage = await request(http).get(`/requests/confirm?token=${q.confirm_token}`).expect(200);
+      expect(shopPage.text).toContain('buysense-logo-light.svg'); expect(shopPage.text).not.toContain('launch-100'); // shopper: no business links
       expect((await db.query(`SELECT active FROM shopping_requests WHERE id=$1`, [r.body.id])).rows[0].active).toBe(true);
       expect((await db.query(`SELECT count(*)::int n FROM agent_tasks WHERE agent_code='A40' AND created_by='api'`)).rows[0].n).toBe(1);
       await request(http).get(`/requests/stop?token=${q.stop_token}`).expect(200);

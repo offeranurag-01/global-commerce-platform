@@ -48,8 +48,8 @@ export function AffiliateLinks({ code, products, country, mine = null, onShare }
         <p className="mt-2 text-sm text-ink-600">The amounts below are estimates for one item at today&apos;s price.</p></section>}
       <section className="card">
         <h2 className="text-lg">Our products</h2>
-        <h3 className="mt-4 text-base">Bonsai, terrariums and succulents</h3>
-        <p className="mt-1 text-sm text-ink-600">Handmade in Lucknow, ordered on WhatsApp, shipped across India and abroad where plant import rules allow.</p>
+        <h3 className="mt-4 text-base">Bonsai, terrariums, succulents and house plants</h3>
+        <p className="mt-1 text-sm text-ink-600">Plants and terrariums handmade in Lucknow, ordered on WhatsApp, shipped across India and abroad where plant import rules allow.</p>
         <ul className="mt-3">{STUDIO_PRODUCTS.map((p) => { const price = studioPrice(p.priceInr); return row(p.id, p.name, `${money(price, 'INR')} plus delivery`, mine ? money(Math.floor(price * mine.studioRate * 100 + 1e-6) / 100, 'INR') : null, `/our-products#${p.id}`); })}</ul>
         <h3 className="mt-8 text-base">Fruit, vegetable and spice powders</h3>
         <p className="mt-1 text-sm text-ink-600">Ordered on WhatsApp, delivery in India only. Bulk orders start at {POWDER_MIN_KG} kg in total; delivery and GST are extra. Please make no health or medical claims about them.</p>

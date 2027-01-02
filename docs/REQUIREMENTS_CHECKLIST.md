@@ -198,7 +198,7 @@ Update the mark **only** when the evidence column can point at a test or file.
 | S12.3 | Search actual DB (retrieval: Postgres FTS + pgvector) | ☐ |
 | S12.4 | Compare verified specs; ask clarifying questions; explain; show live offers; cheaper alternatives; recurring charges; total cost of ownership; purchase links; limitations | ☐ |
 | S12.5 | Never invent prices/products/reviews/availability/offers (answers cite product IDs; post-check rejects unknown IDs/prices) | ☐ |
-| S12.7 | Free AI purchasing assistant for every business (owner 25 Dec 2026): own words to a checked request, asks for missing details, never prices, orders or promises | ◐ live since 26 Dec 2026 (PR 187), one live AI reading right; 27 Dec visitor fix live (PR 195); 28 Dec services merged 29 Dec (PR 205); 29 Dec shorter request form and visitor counts without our own browsers built and tested, not live yet |
+| S12.7 | Free AI purchasing assistant for every business (owner 25 Dec 2026): own words to a checked request, asks for missing details, never prices, orders or promises | ◐ live since 26 Dec 2026 (PR 187), one live AI reading right; 27 Dec visitor fix live (PR 195); services live 29 Dec (PR 205); shorter request form merged 30 Dec (PR 207); phone link and clearer confirm step live 31 Dec (PR 218); 1 Jan wording "quotes reach you through BuySense" built, not live yet |
 | S12.6 | Works without an LLM key in degraded deterministic mode; full mode ⏳ needs model API key | ⏳ |
 
 ## S13 — Free customer acquisition tools (40)
@@ -295,7 +295,7 @@ Each tool must be functional, create genuine value, and recommend real catalogue
 | ID | Requirement | Status |
 |---|---|---|
 | S17.1 | Agents for Facebook, Instagram, YouTube, Pinterest, LinkedIn, X, short-video, email, web push, community, creators, referrals, content, search | ◐ A30 drafts, A33 FB/IG, A34 Pinterest, A36 email, A39 Meta ads built and tested with stand-ins (0.7.0); live needs owner tokens (OWNER_ACTIONS 6a). YouTube, LinkedIn, X, video not yet |
-| S17.2 | Authorised business accounts + official APIs only | ⏳ per-platform accounts |
+| S17.2 | Authorised business accounts + official APIs only | ⏳ per-platform accounts; WhatsApp through Meta's Cloud API built, off, tested with a stand-in only (`apps/api/test/whatsapp.int.test.ts`, 29 Dec) |
 | S17.3 | 13 content types (demos, comparisons, educational videos, tips, alternatives, AI comparisons, digital demos, daily deals, weekly recs, benefit stories, infographics, guides) | ☐ |
 | S17.4 | Daily caps: Shorts 2, Reels 2, FB 2, Pins 5, LinkedIn 1, X 2 (max, adjustable) | ◐ one cap per platform, SOCIAL_DAILY_POST_CAP (default 6 on Facebook and Instagram since the owner's 24 Dec request for two reels a day, 10 on Pinterest) |
 | S17.5 | Original content, authorised assets, clear affiliate disclosure | ✓ posts built from catalogue data; affiliate posts carry the disclosure (tested) |
@@ -308,7 +308,7 @@ Each tool must be functional, create genuine value, and recommend real catalogue
 | ID | Requirement | Status |
 |---|---|---|
 | S18.1 | Accounts, guest browsing, wishlists, saved comparisons, price alerts, back-in-stock, new product alerts, personalised recs, weekly summaries, renewal reminders, favourite brands/categories, deal notifications, referrals, premium features, history, preference management | ◐ guest browsing, price-drop and back-in-stock alerts (double opt-in email, one-click stop; SMTP + SPF/DKIM/DMARC verified live 13 Dec), renewal reminders (.ics); **buyer accounts (17 Dec): sign-up with profile, password + email-code login, forgot password, dashboard with orders, addresses, alerts, vouchers, account deletion (apps/api/test/account.int.test.ts, 19 tests)**; wishlists, weekly summaries pending |
-| S18.1a | Own affiliate programme (owner 24 Dec 2026): links to items we sell; rates shown only to people who joined (owner, same day), never on public pages; owner-approved payouts | ◐ built and tested (24 Dec: also sign-up/sign-in as affiliate, own panel, Admin payments list; affiliate.int.test.ts 15/15, account tests 20/20) (affiliate.int.test.ts); panel and Admin track first link, post, real visitor and sale separately, affiliate.int.test.ts 16/16 and a local browser run; no real sale yet |
+| S18.1a | Own affiliate programme (owner 24 Dec 2026): links to items we sell; rates shown only to people who joined (owner, same day), never on public pages; owner-approved payouts | ◐ built and tested (24 Dec: also sign-up/sign-in as affiliate, own panel, Admin payments list; affiliate.int.test.ts 15/15, account tests 20/20) (affiliate.int.test.ts); panel and Admin track first link, post, real visitor and sale separately, affiliate.int.test.ts 16/16 and a local browser run; 31 Dec: 20 more plant and gift items listed (39), prices +20%, built and tested, not live; no real sale yet |
 | S18.2 | Free membership programme; earn features via genuine referrals | ☐ |
 | S18.3 | No incentivising affiliate clicks/purchases against merchant rules | ☐ |
 | S18.4 | Browser extension architecture: user-initiated compare, alternatives, alerts, history, eligible coupons, wishlist sync | ☐ |

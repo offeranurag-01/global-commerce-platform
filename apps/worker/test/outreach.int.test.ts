@@ -274,8 +274,10 @@ describe('Send email from info@ (owner 19 Dec 2026: all emails from info@buysens
     // @ts-expect-error plain .mjs script without types
     const { ownerEmail } = await import('../../../scripts/send-owner-email.mjs');
     const base = { to: 'Buyer.One@contact.test', cc: 'supplier.two@contact.test, buyer.one@contact.test', subject: 'Listing Paper Arizona on BuySense', body: 'Dear Ankitt ji,\nWe would like to list Paper Arizona on BuySense.' };
-    expect(ownerEmail(base).mail).toEqual({ to: 'buyer.one@contact.test', cc: ['supplier.two@contact.test'], subject: base.subject, body: base.body, priority: 'normal' });
+    expect(ownerEmail(base).mail).toEqual({ to: 'buyer.one@contact.test', cc: ['supplier.two@contact.test'], subject: base.subject, body: base.body, priority: 'normal', sender_name: null });
     expect(ownerEmail({ ...base, priority: 'urgent' }).error).toMatch(/priority/);
+    expect(ownerEmail({ ...base, sender_name: 'Anurag Srivastava' }).mail.sender_name).toBe('Anurag Srivastava');
+    expect(ownerEmail({ ...base, sender_name: 'x <a@b.c>' }).error).toMatch(/sender_name/);
     expect(ownerEmail({ ...base, to: 'a@x.com,b@y.com' }).error).toMatch(/one email/);
     expect(ownerEmail({ ...base, subject: 'a\nb' }).error).toMatch(/one line/);
     expect(ownerEmail({ ...base, cc: 'a@x.com,b@x.com,c@x.com,d@x.com,e@x.com,f@x.com' }).error).toMatch(/up to 5/);

@@ -22,7 +22,14 @@ export async function mailCeilingReached(db: pg.Pool): Promise<boolean> {
 const STOP = new Set('i me my we need want looking for find a an the to of with and or under below less than within budget around about cheap cheaper best good please some that this which is are can you show me get buy recommend suggest new it one something'.split(' '));
 export const searchTerms = (t: string) => t.toLowerCase().replace(/[^a-z0-9\s-]/g, ' ').split(/\s+/).filter((w) => w && !STOP.has(w) && !/^\d+$/.test(w)).slice(0, 6).join(' ');
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
-export const page = (title: string, msg: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(title)}</title></head><body style="font-family:system-ui,sans-serif;max-width:520px;margin:15vh auto;padding:0 16px;color:#0B2033"><h1 style="font-size:1.5rem">${esc(title)}</h1><p>${esc(msg)}</p><p><a href="/" style="color:#0B7D72">Back to ${esc(process.env.BRAND_NAME ?? 'BuySense')}</a></p></body></html>`;
+// 28 Dec (LAUNCH): every confirm page carries the logo for white backgrounds, linked home; optional next-step links sit above "Back to".
+export const page = (title: string, msg: string, links: { href: string; text: string }[] = []) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(title)}</title></head><body style="font-family:system-ui,sans-serif;max-width:520px;margin:15vh auto;padding:0 16px;color:#0B2033"><p><a href="/"><img src="/brand/buysense-logo-light.svg" alt="BuySense" height="32" style="height:32px;width:auto"></a></p><h1 style="font-size:1.5rem">${esc(title)}</h1><p>${esc(msg)}</p>${links.map((l) => `<p><a href="${esc(l.href)}" style="color:#0B7D72">${esc(l.text)}</a></p>`).join('')}<p><a href="/" style="color:#0B7D72">Back to ${esc(process.env.BRAND_NAME ?? 'BuySense')}</a></p></body></html>`;
+
+// 28 Dec (LAUNCH, launch-100): next steps for a business buyer who just confirmed a requirement.
+const CONFIRM_BUSINESS_LINKS = [
+  { href: '/rfq/new?utm_source=site&utm_medium=confirm&utm_campaign=launch-100', text: 'Post another requirement' },
+  { href: '/supplier?utm_source=site&utm_medium=confirm&utm_campaign=launch-100', text: 'Do you also supply something? Register free' },
+];
 
 const paymentsLive = (country: string) => process.env.NODE_ENV !== 'production' || process.env.ALLOW_SANDBOX_CHECKOUT === 'true'
   || selectPaymentProvider(country, flagsFromEnv(process.env), process.env).mode === 'live';
@@ -436,11 +443,12 @@ export class PublicController {
     const ok = !!row;
     // 25 Dec: a business buyer is told what the form promised, not the shopper text about catalogue matches.
     const next = row?.kind === 'business'
-      ? 'We are searching for suppliers now and will email you what we have found within 24-48 hours (a search update, not a quote). Supplier quotes follow as suppliers reply. You can reply to any of our emails to add details, and every email about this request has a link to stop it.'
+      ? 'We are searching for suppliers now and will email you what we have found within 24-48 hours (a search update, not a quote). Quotes follow as suppliers reply, and they reach you through BuySense. You can reply to any of our emails to add details, and every email about this request has a link to stop it.'
       : 'We are looking. You will get an email when products in our catalogue match your request and budget. Every email has a link to stop it.';
     if (ok) await this.db.query(`INSERT INTO agent_tasks (agent_code, created_by, kind, dedupe_key) VALUES ('A40','api','run_now',$1) ON CONFLICT (dedupe_key) DO NOTHING`, [`a40-request:${token.slice(0, 16)}`]);
     res.setHeader('Cache-Control', 'no-store'); res.setHeader('X-Robots-Tag', 'noindex');
-    res.status(ok ? 200 : 404).type('html').send(page(ok ? 'Request confirmed' : 'Link not valid', ok ? next : 'This confirmation link is not valid or has expired.'));
+    res.status(ok ? 200 : 404).type('html').send(page(ok ? 'Request confirmed' : 'Link not valid', ok ? next : 'This confirmation link is not valid or has expired.',
+      ok && row.kind === 'business' ? CONFIRM_BUSINESS_LINKS : []));
   }
   @Get('requests/stop')
   async requestStopGet(@Query('token') token: string, @Res() res: Response) { return this.requestStop(token, res); }

@@ -62,9 +62,9 @@ export function indiaFeedItems(site: string, only: string[] | 'all', s: IndiaFee
     const rate = studioGstGroup(p) === 'plain' ? s.gstPlant : (s.gstDecorated ?? null);
     const href = ownProductHref(p.id);
     if (rate === null || !href) continue;
-    items.push({ id: `in-${p.id}`, title: p.name, description: `${p.name}. A live ${p.kind === "terrarium" ? "plant terrarium" : p.kind}, sent within India. Order on BuySense.`,
+    items.push({ id: `in-${p.id}`, title: p.name, description: `${p.name}.${p.kind === 'decor' ? ' Sent' : ` A live ${p.kind === 'terrarium' ? 'plant terrarium' : p.kind}, sent`} within India. Order on BuySense.`,
       link: `${site}${href}`, image: studioPhoto(p.photo), priceInr: s.plantPricesIncludeGst ? studioPrice(p.priceInr) : withGst(studioPrice(p.priceInr), rate), deliveryInr: s.deliveryInr,
-      category: 'Home & Garden > Plants' });
+      category: p.kind === 'decor' ? 'Home & Garden > Decor' : 'Home & Garden > Plants' });
   }
   const jarDelivery = s.deliveryJarInr === undefined ? s.deliveryInr : s.deliveryJarInr;
   // FSSAI: a food listing must show the seller's licence number, so jars wait for it (INDIA_SHOP.jarFssai).

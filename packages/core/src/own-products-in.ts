@@ -9,11 +9,11 @@
  * `name` tells look-alike plants apart by what their own photo shows (27 Dec 2026); sizes are not known, so none is given.
  * `baseName` is the earlier name: it keeps the page address and the GST group as they were, so a new name changes neither.
  */
-export interface StudioProduct { id: string; name: string; baseName?: string; priceInr: number; kind: 'bonsai' | 'terrarium' | 'succulent'; photo: string }
+export interface StudioProduct { id: string; name: string; baseName?: string; priceInr: number; kind: 'bonsai' | 'terrarium' | 'succulent' | 'plant' | 'decor'; photo: string }
 /** The studio's own product photo (its image host), resized to a 600 px square. */
 export const studioPhoto = (photo: string) => `https://res.cloudinary.com/dumfb836q/image/upload/c_fill,w_600,h_600,q_auto,f_auto/${photo}`;
-export const STUDIO_MARGIN = 0.10;
-/** Our price in INR: the studio's price plus 10%, rounded up to the next ₹10. */
+export const STUDIO_MARGIN = 0.20;
+/** Our price in INR: the studio's price plus 20% (owner, 31 Dec 2026: "INCREASE THE PRICE 20%", for new and old items; 10% before), rounded up to the next ₹10. */
 export const studioPrice = (shopPriceInr: number) => Math.ceil(Math.round(shopPriceInr * (1 + STUDIO_MARGIN) * 100) / 1000) * 10;
 export const studioOrderText = (p: { id?: string; name: string; priceInr: number }) => {
   const final = p.id ? indiaShopItems().find((i) => i.id === p.id)?.priceInr : undefined;
@@ -32,13 +32,34 @@ export const STUDIO_PRODUCTS: StudioProduct[] = [
   { id: '263aae0d-069c-5dfe-b9df-129c90baa6a7', name: 'Dreamcatcher arch jade bonsai', priceInr: 3500, kind: 'bonsai', photo: 'v1797341009/myshop/faelbhj20jlh0vnzfuhw.jpg' },
   { id: '4559cbb2-f118-5ec9-a677-3980bb1e77c1', name: 'Dwarf jade bonsai, flat crown, cream faceted pot', baseName: 'Dwarf jade bonsai', priceInr: 1000, kind: 'bonsai', photo: 'v1797340972/myshop/bg2mxhfqzlvarp1vipnc.jpg' },
   { id: 'f93ae4e2-3774-5d95-aff5-8f394f622947', name: 'Dwarf jade bonsai, long side branch, dark grey pot', baseName: 'Dwarf jade bonsai', priceInr: 800, kind: 'bonsai', photo: 'v1797340985/myshop/wcppl2ahtayzdorfs0hd.jpg' },
-  { id: 'b62b0a5d-5f52-528a-be3c-9df745c259e0', name: 'Variegated agave in ceramic pot', priceInr: 350, kind: 'succulent', photo: 'v1797774796/myshop/ea51vgy8av2nyhy2ujzm.jpg' },
-  { id: '13adff5e-bd72-51da-ac2c-011e005947be', name: 'Green rosette succulent in dark blue ceramic pot', baseName: 'Succulent plant in square ceramic pot', priceInr: 350, kind: 'succulent', photo: 'v1797774784/myshop/bviulyqdepw4rvr71ale.jpg' },
+  { id: 'b62b0a5d-5f52-528a-be3c-9df745c259e0', name: 'Variegated agave in ceramic pot', priceInr: 500, kind: 'succulent', photo: 'v1797774796/myshop/ea51vgy8av2nyhy2ujzm.jpg' },
+  { id: '13adff5e-bd72-51da-ac2c-011e005947be', name: 'Green rosette succulent in dark blue ceramic pot', baseName: 'Succulent plant in square ceramic pot', priceInr: 500, kind: 'succulent', photo: 'v1797774784/myshop/bviulyqdepw4rvr71ale.jpg' },
   { id: '47cc5108-878f-57b7-a5dd-77523b32b75b', name: 'Miniature jade plant bonsai with hut pot', priceInr: 1800, kind: 'bonsai', photo: 'v1797422955/myshop/ethprzko7r6c82uoxc5k.jpg' },
-  { id: '21d2308e-93b2-5e56-bcd5-98c95b60f6ac', name: 'Red-edged succulent in dark green ceramic pot', baseName: 'Succulent in ceramic pot', priceInr: 350, kind: 'succulent', photo: 'v1797774768/myshop/ck1i0jjg0qkfirosfcio.jpg' },
-  { id: 'b77d05c9-df65-57ef-966c-a84d577f02c8', name: 'Red and green succulent in blue-green ceramic pot', baseName: 'Succulent plant in ceramic pot', priceInr: 350, kind: 'succulent', photo: 'v1797774939/myshop/qys6nc8ovtkwztcs8prr.jpg' },
-  { id: '919de478-7943-58b9-a25a-dcd0a5f9dcb8', name: 'Ficus bonsai plant in ceramic pot', priceInr: 1200, kind: 'bonsai', photo: 'v1797869099/myshop/g4mhgozwh3aink0xx4zh.jpg' },
+  { id: '21d2308e-93b2-5e56-bcd5-98c95b60f6ac', name: 'Red-edged succulent in dark green ceramic pot', baseName: 'Succulent in ceramic pot', priceInr: 500, kind: 'succulent', photo: 'v1797774768/myshop/ck1i0jjg0qkfirosfcio.jpg' },
+  { id: 'b77d05c9-df65-57ef-966c-a84d577f02c8', name: 'Red and green succulent in blue-green ceramic pot', baseName: 'Succulent plant in ceramic pot', priceInr: 500, kind: 'succulent', photo: 'v1797774939/myshop/qys6nc8ovtkwztcs8prr.jpg' },
+  { id: '919de478-7943-58b9-a25a-dcd0a5f9dcb8', name: 'Ficus bonsai plant in ceramic pot', priceInr: 1350, kind: 'bonsai', photo: 'v1797869099/myshop/g4mhgozwh3aink0xx4zh.jpg' },
   { id: 'ccbd1f2c-de78-5d36-b553-c6322b994866', name: 'Miniature bonsai plant with rabbit figurine', priceInr: 1500, kind: 'bonsai', photo: 'v1797874662/myshop/n2kdqodzgtc3tmtt42kb.jpg' },
+  // 20 new items the shop added, read 31 Dec 2026. Names say what each photo shows.
+  { id: '03087d6c-ca6d-536c-878c-927a17723808', name: 'Moon cactus, dark red, in ceramic pot', priceInr: 650, kind: 'succulent', photo: 'v1798708923/myshop/loo3ajoajeklhjdzgcgj.jpg' },
+  { id: '80ce229b-da4b-58f7-9379-36e8619c56b2', name: 'Moon cactus, orange, in ceramic pot', priceInr: 650, kind: 'succulent', photo: 'v1798708933/myshop/bt58xqy5d4vzt3dxiazg.jpg' },
+  { id: '6256ddf3-fc27-54ca-829d-349e4b662354', name: 'Moon cactus, pink, in ceramic pot', priceInr: 650, kind: 'succulent', photo: 'v1798708912/myshop/jnwhq77m2smuj0gpagjr.jpg' },
+  { id: 'd0df17e4-397a-5303-9ce2-e119da05495d', name: 'Moon cactus, yellow, in ceramic pot', priceInr: 650, kind: 'succulent', photo: 'v1798708903/myshop/krsv3sfnfoivrcoxynlx.jpg' },
+  { id: '36a996ca-ae7d-5a56-b982-63ba52099e8e', name: 'Lithops succulent in green ceramic pot', priceInr: 600, kind: 'succulent', photo: 'v1798705301/myshop/impzuc30yhlij5qw7za4.jpg' },
+  { id: 'eff8f52c-dc7f-5304-a3a7-c8ba3d38c4c6', name: 'Gasteria succulent in ceramic pot', priceInr: 600, kind: 'succulent', photo: 'v1798705320/myshop/zkofdq0hxd1nrwkwr3jx.jpg' },
+  { id: '562c5878-7c54-5ad3-85ba-888ca9aacac1', name: 'Cactus with white flowers in dark blue pot', priceInr: 600, kind: 'succulent', photo: 'v1798705460/myshop/kv9yoirtvvqhvchchr1n.jpg' },
+  { id: '4546993f-9ffa-5e8b-bc4b-2a74fb1c80a5', name: 'Red-edged pointed succulent in blue-grey square ceramic pot', priceInr: 500, kind: 'succulent', photo: 'v1798705483/myshop/comxaa8vehh0fpp0r6qi.jpg' },
+  { id: '553f12ea-df52-5681-bbfe-3dd6778a9b2a', name: 'Haworthia succulent in green ceramic pot', priceInr: 500, kind: 'succulent', photo: 'v1798705472/myshop/gq4ceb2llun49yot8rt6.jpg' },
+  { id: '7e84e6d9-2ca1-5787-89d4-296b9ad147df', name: 'Green succulent with red tips in blue ceramic pot', priceInr: 500, kind: 'succulent', photo: 'v1798705288/myshop/oscfutqogz0truhyljos.jpg' },
+  { id: '8a6afb58-6cac-5b72-b86d-b3f8fe0afd98', name: 'Pale green rosette succulent in blue ceramic pot', priceInr: 500, kind: 'succulent', photo: 'v1798705271/myshop/nrygbdpz7mmmyqceeo0c.jpg' },
+  { id: 'b94dbfbb-c945-5413-b7dc-86960a5f9adb', name: 'Grey-green succulent with pink edges in blue ceramic pot', priceInr: 500, kind: 'succulent', photo: 'v1798705242/myshop/pub37ffdptexu4uyiaa7.jpg' },
+  { id: 'f1d4e129-c689-5c15-84c0-9aafc3c129dd', name: 'Fittonia plant in pink ceramic pot', priceInr: 500, kind: 'plant', photo: 'v1798706034/myshop/wyju294xydlhgdfyiwig.jpg' },
+  { id: '5d539477-574a-5661-bc72-2afff2cb8865', name: 'Ficus bonsai in fluted coral-pink pot', priceInr: 1350, kind: 'bonsai', photo: 'v1798708315/myshop/me4pmachnt0wl43f896s.jpg' },
+  { id: '8b3c393d-7f4a-5d0c-a91e-511d9c5428f6', name: 'Ginseng ficus bonsai in pink pot', priceInr: 1350, kind: 'bonsai', photo: 'v1798708325/myshop/b3619yvtyxkmiqgd6p77.jpg' },
+  { id: '9b4657ee-d0d1-59f5-882c-be4b034de8f7', name: 'Ficus bonsai with round roots in ribbed pink pot', priceInr: 1350, kind: 'bonsai', photo: 'v1798708307/myshop/xf2uaorhhjajjznquxbs.jpg' },
+  { id: 'cc7c2ea2-724c-5c35-83d7-b80895ec2c94', name: 'Braided money plant in pink pot', priceInr: 2800, kind: 'plant', photo: 'v1798707670/myshop/hyajmebwj9b0wcrg13cd.jpg' },
+  { id: '757e95d7-6cf8-53b2-b9bc-4056691ff5c3', name: 'Braided money plant in black pot', priceInr: 2800, kind: 'plant', photo: 'v1798705520/myshop/b7ju9pddzxbriv3buym7.jpg' },
+  { id: '69c71c6e-32f3-5f26-8f13-d3c14ef200aa', name: 'Frosted fox candle holder', priceInr: 1000, kind: 'decor', photo: 'v1798709343/myshop/escj09dbpkn5r6dksmyi.jpg' },
+  { id: 'fab9a3d9-983f-59b4-8319-1df3835ab8da', name: 'Glass terrarium garden with miniature landscape', priceInr: 6000, kind: 'terrarium', photo: 'v1798710021/myshop/zkmgoe8fkqxcha1wwigy.jpg' },
 ];
 
 /** Powder jars: names and net weights as printed on the labels; price per jar in INR before GST, set by the owner. */
@@ -103,9 +124,9 @@ export const jarsListable = (s: IndiaShopSettings = INDIA_SHOP): boolean => /^\d
 export const indiaShopperItems = (s: IndiaShopSettings = INDIA_SHOP): IndiaShopItem[] => indiaShopItems(s).filter((i) => i.kind !== 'jar' || jarsListable(s));
 
 export type StudioGstGroup = 'plain' | 'decorated';
-/** A bonsai or succulent with nothing but the plant is 'plain'; terrariums and anything in a decorative pot or with a figurine are not. */
+/** A bonsai or succulent with nothing but the plant is 'plain'; terrariums, home decor and anything in a decorative pot or with a figurine are not. */
 export const studioGstGroup = (p: StudioProduct): StudioGstGroup =>
-  p.kind === 'terrarium' || /\b(pot|figurine|arch|terrarium)\b/i.test(p.baseName ?? p.name) ? 'decorated' : 'plain';
+  p.kind === 'terrarium' || p.kind === 'decor' || /\b(pot|figurine|arch|terrarium)\b/i.test(p.baseName ?? p.name) ? 'decorated' : 'plain';
 
 export interface IndiaShopItem { id: string; name: string; kind: 'jar' | 'plant'; priceInr: number; gstRate: number }
 const withGst = (net: number, rate: number) => Math.round(net * (1 + rate));

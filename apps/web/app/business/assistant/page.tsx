@@ -19,7 +19,7 @@ export default async function BusinessAssistant({ searchParams }: { searchParams
               <li>You check the request and send it.</li>
               <li>You confirm by email. Only then do we start.</li>
               <li>We search for suppliers and email you what we have found within 24-48 hours: a search update, not a quote.</li>
-              <li>Suppliers may quote. You decide.</li>
+              <li>If suppliers quote, the quotes reach you through BuySense. You decide.</li>
             </ol>
           </div>
           <div className="panel">

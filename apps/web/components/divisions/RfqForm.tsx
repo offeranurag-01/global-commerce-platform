@@ -14,12 +14,26 @@ import { BUSINESS } from '@/lib/business';
 const CURRENCIES = ['USD', 'INR', 'GBP', 'EUR', 'CAD', 'AUD', 'SGD', 'AED'];
 
 /** What happens after posting. Every step is something the system really does; nothing here is simulated. */
+/**
+ * 31 Dec: two requests stopped here because the old heading, "Request posted" with a tick, read as finished. The open step
+ * comes first now, with the address used, so a typing mistake shows.
+ */
+function ConfirmStep({ email }: { email: string }) {
+  return (
+    <>
+      <h2 className="flex items-center gap-2 text-xl"><Icon name="bell" className="text-teal-700" />One last step: open your email</h2>
+      <p className="mt-2 text-ink-700">We sent a link to <strong className="break-all text-ink-900">{email}</strong>. Our search starts only when you click it.</p>
+      <p className="mb-5 mt-2 text-sm text-ink-600">No email after two minutes? Look in your spam or promotions folder for {BUSINESS.email}. If the address above is wrong, send the request again with the right one.</p>
+    </>
+  );
+}
+
 function Progress({ confirmed }: { confirmed: boolean }) {
   const steps: [string, string, boolean][] = [
     ['Request received', 'Saved and copied to our purchasing desk.', true],
     ['Confirm by email', confirmed ? 'We sent you a link. The request starts when you click it.' : 'The confirmation email could not be sent right now. Please try again later.', false],
     ['We search', 'We start searching suppliers worldwide right away and email you what we have found within 24-48 hours (a search update, not a quote).', false],
-    ['Quotes and matches', 'Real matches are emailed (at most once a day, 30 days). Approved suppliers may quote.', false],
+    ['Quotes and matches', 'Real matches are emailed (at most once a day, 30 days). Any quote reaches you through BuySense, and you decide.', false],
   ];
   return (
     <ol className="mt-2 space-y-3">
@@ -39,7 +53,7 @@ function Progress({ confirmed }: { confirmed: boolean }) {
  * Payload is unchanged (POST /api/rfq: email, company, product, details, quantity, unit, maxUnitPrice, currency, neededBy, country, website).
  */
 export function RfqForm({ defaultProduct, defaultDetails, brief }: { defaultProduct?: string; defaultDetails?: string; brief?: PurchaseBrief } = {}) {
-  const [state, setState] = useState<'idle' | 'sending' | 'ok' | 'err'>('idle'); const [msg, setMsg] = useState(''); const [sent, setSent] = useState(false);
+  const [state, setState] = useState<'idle' | 'sending' | 'ok' | 'err'>('idle'); const [msg, setMsg] = useState(''); const [sent, setSent] = useState(false); const [sentTo, setSentTo] = useState('');
   const [country, setCountry] = useState(''); const [ref, setRef] = useState<string | undefined>();
   const [pre, setPre] = useState<{ product?: string; qty?: string; max?: string; cur?: string }>({});
   // Cookie-free counts (23 Dec): did a visitor start the form, and did posting work? Shows where people stop.
@@ -49,6 +63,9 @@ export function RfqForm({ defaultProduct, defaultDetails, brief }: { defaultProd
   // Values kept from an earlier visit must be seen before they are sent: open the folded part when it holds any.
   const more = useRef<HTMLDetailsElement>(null);
   useEffect(() => { const d = more.current; if (d && ['details', 'maxUnitPrice', 'neededBy', 'company', 'whatsapp'].some((n) => d.querySelector<HTMLInputElement>(`[name="${n}"]`)?.value)) d.open = true; }, []);
+  // The form is much longer than the answer: on a phone the answer's heading was above the screen after sending.
+  const done = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (state === 'ok') done.current?.scrollIntoView({ block: 'start' }); }, [state]);
   const start = () => { if (!started) { setStarted(true); countStep('rfq_form_start', visitorCountry()); } };
   // The assistant's form starts from what the buyer wrote; a country they did not name is asked, not guessed from the visit.
   useEffect(() => { const m = document.cookie.match(/(?:^|; )market=([A-Z]{2})/); setCountry(brief ? brief.country ?? '' : m?.[1] ?? '');
@@ -60,8 +77,8 @@ export function RfqForm({ defaultProduct, defaultDetails, brief }: { defaultProd
     const num = (v: string | null) => (v && /^\d+(\.\d+)?$/.test(v) ? v : undefined);
     setPre({ product: q.get('product')?.slice(0, 300) || undefined, qty: num(q.get('qty')), max: num(q.get('max')), cur: CURRENCIES.includes(q.get('cur') ?? '') ? q.get('cur')! : undefined }); }, [brief]);
   if (state === 'ok') return (
-    <div className="card" role="status">
-      <h2 className="flex items-center gap-2 text-xl"><Icon name="checkCircle" className="text-teal-700" />Request posted</h2>
+    <div ref={done} className="card scroll-mt-32" role="status">
+      {sent ? <ConfirmStep email={sentTo} /> : <h2 className="flex items-center gap-2 text-xl"><Icon name="checkCircle" className="text-teal-700" />Request received</h2>}
       <Progress confirmed={sent} />
       <button type="button" className="btn-ghost mt-6" onClick={() => setState('idle')}>Post another request</button>
     </div>
@@ -79,7 +96,7 @@ export function RfqForm({ defaultProduct, defaultDetails, brief }: { defaultProd
         .catch((x: Error) => { setState('err'); setMsg(x.message); countStep('rfq_submit_error', visitorCountry()); return null; });
       if (!res) return;
       const d = await res.json().catch(() => null);
-      if (res.ok) { setSent(d?.status === 'confirmation_sent'); setState('ok'); countStep('rfq_submit_ok', visitorCountry()); }
+      if (res.ok) { setSent(d?.status === 'confirmation_sent'); setSentTo(s('email') ?? ''); setState('ok'); countStep('rfq_submit_ok', visitorCountry()); }
       else { setState('err'); countStep('rfq_submit_error', visitorCountry()); setMsg(res.status >= 500 || res.status === 429 ? formErrorMessage(res.status, d) : (d?.message ?? 'Please check the form and try again.')); }
     }}>
       <div>

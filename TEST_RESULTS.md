@@ -1,5 +1,38 @@
 # Test results
 
+## 31 Dec 2026 — WhatsApp against the real Meta service, and the alert email fix
+- LIVE, 3:58 to 3:59 PM IST: two test messages from two phones arrived in Admin, both answered from Admin, and the owner saw both replies on the phones.
+- LIVE: Meta refuses an answer to a message from before the linking ("Re-engagement message"), even within 24 hours. Writing first is not proven yet (texts in review at Meta).
+- LIVE, FAILED: no alert email arrived for the two test messages. Later alerts did arrive in info@ (31 Dec evening, 1 Jan), so it fails only sometimes; cause not proven. The fix is proven only when Admin shows the result of a real alert after the merge.
+- Local, with the fix: api 190/190, worker 381/381 (orchestrator run apart, it needs Redis), core 173/173, web 67/67, server 22/22, typecheck and build clean. The new Admin line was compiled, not opened in a browser.
+## 1 Jan 2027 — buyers read that quotes come through BuySense
+- Text only, five places. Build clean, web 67/67, api 189/189 (worker, core and server not run: not touched).
+- Not yet verified live.
+## 31 Dec 2026 — 20 new plant and gift items, plant prices +20% (no migration)
+- core 175/175, web 68/68, api india-checkout and affiliate 26/26 on a local Postgres, build and typecheck clean. The other api tests and the worker tests were not run.
+- Local browser: /our-products shows 39 plant items at the new prices, every photo loads, no studio name in the page; the affiliates' page lists the new items. Not live yet.
+
+## 31 Dec 2026 — private deals through BuySense
+- core 177/177, api 172/172, worker 382 (one failed first: the word "for" matched a wrong request; fixed, those files re-run green), typecheck and build clean. Mail content read in tests with a fake mail server; not seen with a real buyer yet.
+
+## 30 Dec 2026 — social post wording covers every trade (no migration)
+- worker 377/377 on a local Postgres and Redis, worker type check and full build clean. The core, web, api and server suites were not run locally; no file of theirs changed.
+- Not yet verified live: the wording shows in the first automatic posts after the deploy.
+## 29 Dec 2026 — WhatsApp messages in Admin (migration 0128, off by default)
+  30 Dec: whatsapp 11 of 11 and India checkout 8 of 8 (api), core 161 of 161, build clean; stand-in for Meta, not the real service.
+- 31 Dec, after merging main (PR 218): core 173/173, web 67/67, api 189/189, server 22/22, worker 381/381, build clean. Admin tab opened in a local browser with synthetic people: a message in, a reply, "Finish linking", a first message refused without consent and sent with it. On a phone screen the list was too wide; fixed. Meta was a stand-in.
+- 29 Dec: Build clean; core 160/160, web 64/64; api: whatsapp 8/8, india-checkout 8/8, api 33/33 on a local Postgres. The other api tests and the worker tests were not run.
+- Meta was a local stand-in. Nothing was sent to or received from the real WhatsApp. The Admin tab was compiled, not opened in a browser.
+
+## 31 Dec 2026 — a clearer confirm step after a quote request
+- After merging main: core 170/170, web 67/67, server 22/22, api 176/176, worker 377/377, build clean.
+- Local copy at 390 and 1280 px with a stand-in answer from the request API: the heading, the address and the spam hint show, and are on the screen after sending; when the email could not be sent the old text shows. No real email was sent.
+- Live 31 Dec, 2:19 PM IST: the new text is in the page files buysense.online serves, main pages 200. The step itself was not seen live, because that needs a real request.
+
+## 30 Dec 2026 — the assistant is offered before the quote form on phones
+- Build clean, web 64/64. Local copy: at 390 px the link shows above the form (463 px from the top; the old button was at 1,548 px) and opens /business/assistant; at 1280 px it is hidden and the side button stays. No page errors, no sideways scroll.
+- Not yet verified live.
+
 ## 29 Dec 2026 — purchasing opportunity newsletter
 - Build clean; web 64/64, server 22/22, api 165/165 (3 new in opportunities.int.test.ts, against a stand-in mailbox), worker 366/366 (orchestrator file re-run after starting Redis). Local copy at 1280 and 390 px: page opens, no sideways scroll; without a mailbox the form says "Email sign-up is not available yet."
 - Not verified: a real confirmation email and a real issue. Not yet live.
@@ -28,7 +61,7 @@
 ## 28 Dec 2026 — the purchasing assistant takes services too
 - core 155/155, web 64/64, server 22/22, api 162/162, worker 364/364. Build clean. Local copy at 1280 and 390 px: "Daily cleaning services for our office in Mumbai, from 1 February" opens the assistant, nothing is reported missing, the request goes out as 1 service, IN, 1 Feb 2027; no page errors, no sideways scroll. The number stays required for goods.
 - 29 Dec, after merging main (final version): core 158/158, web 64/64, server 22/22, api 162/162, worker 366/366, build clean.
-- Not yet verified live.
+- Live 29 Dec, 12:55 PM IST: an office cleaning search opens the assistant; "car service near me" and "200 watt speaker" stay in the shop; the form offers the unit "service". No AI reading or request was made on the live site.
 
 ## 29 Dec 2026 — consultant terms version 2026-12-29
 - `pnpm build` clean; core 157/157, web 64/64, api consultant + affiliate files 22/22 on a local Postgres. The other API and worker tests run in CI.

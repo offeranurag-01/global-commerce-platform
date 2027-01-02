@@ -617,8 +617,13 @@ export class AdminController {
   async marketing() {
     const env = process.env; const flags = flagsFromEnv(env);
     const [posts, campaigns, spend, subs, cap] = await Promise.all([
-      this.db.query(`SELECT id, platform, status, content, disclosure_included, created_at, approved_at, published_at, platform_post_id, error FROM social_posts
-        WHERE status IN ('draft','approved','failed') OR created_at > now() - interval '7 days' ORDER BY created_at DESC LIMIT 100`),
+      // 28 Dec: waiting posts (draft, approved, failed) are listed in full, soonest first, so a post booked days ahead (the 1 Jan
+      // launch) can't drop out behind newer reels and stays rejectable; then the last 7 days of finished posts, newest first.
+      this.db.query(`(SELECT id, platform, status, content, disclosure_included, created_at, approved_at, scheduled_for, published_at, platform_post_id, error FROM social_posts
+          WHERE status IN ('draft','approved','failed') ORDER BY scheduled_for NULLS LAST, created_at LIMIT 1000)
+        UNION ALL
+        (SELECT id, platform, status, content, disclosure_included, created_at, approved_at, scheduled_for, published_at, platform_post_id, error FROM social_posts
+          WHERE status NOT IN ('draft','approved','failed') AND created_at > now() - interval '7 days' ORDER BY created_at DESC LIMIT 100)`),
       this.db.query(`SELECT id, name, kind, status, payload, daily_budget::float, currency_code, sent_count, platform_ids, error, created_at, approved_at FROM campaigns
         WHERE kind IN ('email','meta_ads') ORDER BY created_at DESC LIMIT 50`),
       this.db.query(`SELECT day, platform, spend::float, currency_code, clicks, link_clicks, impressions, cpc::float, checked_at FROM ad_spend_daily ORDER BY day DESC LIMIT 14`),
@@ -686,6 +691,17 @@ export class AdminController {
       ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now(), updated_by=$2`, [JSON.stringify(p.data.paused), req.user.id]);
     await audit(this.db, req.user.id, 'a37_crawl_paused', 'setting', 'a37_crawl_paused', p.data, req.ip);
     return { ok: true, paused: p.data.paused };
+  }
+
+  /** Owner 31 Dec (card): queued thread emails sent per hour by the outbox sender, 1-20 (default 8). Admin write, owner's yes. */
+  @Patch('settings/owner_outbox_per_hour')
+  async outboxPerHourSet(@Body() body: unknown, @Req() req: AReq) {
+    const p = z.object({ perHour: z.number().int().min(1).max(20) }).safeParse(body);
+    if (!p.success) throw new BadRequestException();
+    await this.db.query(`INSERT INTO system_settings (key, value, updated_at, updated_by) VALUES ('owner_outbox_per_hour',$1,now(),$2)
+      ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now(), updated_by=$2`, [JSON.stringify(p.data), req.user.id]);
+    await audit(this.db, req.user.id, 'owner_outbox_per_hour', 'setting', 'owner_outbox_per_hour', p.data, req.ip);
+    return { ok: true, perHour: p.data.perHour };
   }
 
   /** 24 Dec (owner: agents work as one team): the market list the agents search after real asks (demand topics for A20 and A37).
@@ -1085,6 +1101,24 @@ export class AdminController {
         f.usage_authorisation, f.image_usage_rights, f.max_rows_per_run, f.resume_offset, f.last_run_at, f.last_status, f.default_commission_rate::float,
         b.rows_seen, b.rows_created, b.rows_updated, b.rows_rejected, b.status AS batch_status
       FROM product_feeds f LEFT JOIN import_batches b ON b.id=f.last_batch_id ORDER BY f.created_at`)).rows;
+  }
+
+  /** 28 Dec (UK shop count): read-only. Offers of one country by feed and status, and why active offers are not shown
+   *  (product off sale or merged). Stale offers carry no change time, so last_seen is their last verification. */
+  @Get('feeds/offers')
+  async feedOffers(@Query('country') country?: string) {
+    const c = z.string().regex(/^[A-Za-z]{2}$/).safeParse(country);
+    if (!c.success) throw new BadRequestException('country must be a two-letter code');
+    return (await this.db.query(`SELECT coalesce(f.name, '(no feed)') feed, o.status,
+        count(*)::int offers,
+        count(*) FILTER (WHERE o.status='active' AND p.status='active' AND p.merged_into IS NULL)::int shown,
+        count(*) FILTER (WHERE p.status <> 'active')::int product_not_active,
+        count(*) FILTER (WHERE p.merged_into IS NOT NULL)::int product_merged,
+        min(o.last_verified_at) first_seen_last, max(o.last_verified_at) last_seen, max(o.imported_at) last_imported
+      FROM offers o JOIN products p ON p.id=o.product_id
+      LEFT JOIN import_batches b ON b.id=o.import_batch_id LEFT JOIN product_feeds f ON f.id=b.feed_id
+      WHERE o.country_code=$1 AND NOT o.is_synthetic
+      GROUP BY 1, 2 ORDER BY 1, 2`, [c.data.toUpperCase()])).rows;
   }
 
   @Post('feeds')

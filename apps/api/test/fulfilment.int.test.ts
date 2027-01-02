@@ -146,6 +146,14 @@ describe('newsletter, marketing approvals and growth (A36, A30-A39, A61)', () =>
     await admin('post', `/admin/marketing/campaigns/${camp}/approve`).send({}).expect(400); // rejected stays rejected
     const m = (await admin('get', '/admin/marketing').expect(200)).body;
     expect(m.adsDailyCapInr).toBe(100);
+    // 28 Dec: a post booked days ahead stays listed (with its time) however many newer posts exist, so it can still be rejected.
+    const later = (await db.query(`INSERT INTO social_posts (platform, content, disclosure_included, created_by, status, approved_at, scheduled_for, created_at)
+      VALUES ('facebook','{"text":"Booked ahead"}',true,'A30','approved', now(), now() + interval '4 days', now() - interval '5 days') RETURNING id`)).rows[0].id;
+    await db.query(`INSERT INTO social_posts (platform, content, disclosure_included, created_by, status, created_at)
+      SELECT 'instagram', '{"text":"filler"}', true, 'A30', 'published', now() - (g || ' minutes')::interval FROM generate_series(1, 150) g`);
+    const m2 = (await admin('get', '/admin/marketing').expect(200)).body;
+    const booked = m2.posts.find((p: any) => p.id === later);
+    expect(booked).toMatchObject({ status: 'approved' }); expect(booked.scheduled_for).toBeTruthy();
     expect(m.setup.find((s: any) => s.channel.startsWith('Meta ads')).ready).toBe(false);
     expect((await admin('get', '/admin/growth').expect(200)).body).toHaveProperty('targets');
   });
@@ -260,5 +268,16 @@ describe('shop funnel counts (23 Dec)', () => {
     expect(ev.body.realViews.find((r: { path: string }) => r.path === '/rfq/new')).toMatchObject({ engaged: 1 });
     expect(ev.body.realViews.find((r: { path: string }) => r.path === '/rfq/new').raw).toBeGreaterThanOrEqual(9);
     expect(ev.body.realViews.find((r: { path: string }) => r.path === '/supplier')).toMatchObject({ engaged: 0 });
+  });
+  it('reads one country\'s offers by feed and status, read-only', async () => {
+    await admin('get', '/admin/feeds/offers?country=G1').expect(400);
+    const p = (await db.query(`INSERT INTO products (slug, title, product_type, status) VALUES ('gb-count-check','GB count check','physical','active') RETURNING id`)).rows[0].id;
+    for (const [sid, st] of [['gb1', 'active'], ['gb2', 'stale']])
+      await db.query(`INSERT INTO offers (product_id, model, country_code, currency_code, price, status, availability, source_merchant, source_product_id, last_verified_at)
+        VALUES ($1,'affiliate','GB','GBP',10,$2,'in_stock','gbshop',$3, now())`, [p, st, sid]);
+    const r = await admin('get', '/admin/feeds/offers?country=gb').expect(200);
+    const mine = r.body.filter((x: { feed: string }) => x.feed === '(no feed)');
+    expect(mine.find((x: { status: string }) => x.status === 'active')).toMatchObject({ offers: 1, shown: 1, product_not_active: 0 });
+    expect(mine.find((x: { status: string }) => x.status === 'stale')).toMatchObject({ offers: 1, shown: 0 });
   });
 });

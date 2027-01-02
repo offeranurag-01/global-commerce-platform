@@ -1,5 +1,29 @@
 # Project status
 
+## 1 Jan 2027 — buyers read that quotes come through BuySense (no migration)
+- On claude/project-thread-nl6cgh, not live until merged. The request form, the assistant page, the confirmation email and the confirm page still said that suppliers quote the buyer; since 31 Dec private quotes go through BuySense (PR 220).
+- Read in Admin, 1 Jan: 25 page visits of the assistant since launch, 0 confirmed outside requests, AI $0 today.
+## 31 Dec 2026 — 20 new plant and gift items, plant prices +20% (S18.1a, no migration)
+- Built and tested on claude/project-thread-kfuvno, not live until merged (launch freeze until 1 Jan, 11 PM IST). After the deploy: /our-products shows 39 plant items, the variegated agave at ₹600 and the plain dwarf jade bonsai at ₹960.
+- Until then the live site shows prices below the shop's own for five items (₹390 against ₹500 four times, ₹1,320 against ₹1,350). They are WhatsApp orders only, so the price must be confirmed by hand.
+
+## 31 Dec 2026 — private deals go through BuySense in every automatic email (no migration)
+- Built and tested on claude/project-thread-c933d9, not live until merged. Open: a supplier's quote in the portal still reaches the buyer at the supplier's own price without the owner's approval step; 0 real quotes so far.
+
+## 30 Dec 2026 — social post wording covers every trade (S17.4, no migration)
+- Built and tested, not live until merged. After the deploy: the next /rfq/new or /business post names a product and a service besides the market-list entry.
+## 29 Dec 2026 — WhatsApp messages in Admin (migration 0128, OFF)
+- Built on a branch, not live. Waits for: Meta's business verification, a WhatsApp app and number at Meta, and the owner's yes to the merge (OWNER_ACTIONS).
+- 31 Dec: Meta's review is approved and Meta hosts the linking page. Writing first with approved texts is built. Left after the merge: link the number with the owner, enter the keys in Hostinger, enter the texts at Meta.
+
+## 31 Dec 2026 — a clearer confirm step after a quote request (no migration)
+- LIVE since 31 Dec, 2:19 PM IST (PR 218), with the phone link of 30 Dec. Reason: the first two requests from an outside address (30 and 31 Dec) were never confirmed. After the deploy: send nothing on the live site without the owner's OK; read confirmations in Admin.
+- Page visits of the assistant since launch, read 31 Dec: 19. AI $0.
+
+## 30 Dec 2026 — the assistant is offered before the quote form on phones (no migration)
+- Built and tested on claude/project-thread-nl6cgh, not live until merged. Fits with the two waiting branches that change /rfq/new.
+- Read in Admin, 30 Dec: the assistant had 18 page visits since launch, 0 real requests (the one request of 30 Dec is our own marked test), AI $0 today.
+
 ## 29 Dec 2026 — purchasing opportunity newsletter by email (migration 0125)
 - Built and tested, not live until merged. After the deploy: /opportunities opens, one own address signs up and confirms, and /api/admin/opportunities shows confirmed 1. The sending needs EMAIL_MARKETING_ENABLED (A36) as today.
 
@@ -17,7 +41,7 @@
 - Built and tested, not live until merged. After the deploy: the UK shop count (200 on 29 Dec, 7 AM IST; it swung between 68 and 347) should stay steady for two days, and A06's run result shows "refreshed".
 
 ## 28 Dec 2026 — the purchasing assistant takes services too (no migration)
-- Built and tested, not live until merged. After the deploy: /assistant?q=daily+cleaning+services+for+our+office opens /business/assistant, the request form has the unit "service", and /assistant?q=car+service+near+me stays in the shop. The AI reading of a service is tested with rules and a stand-in only.
+- LIVE since 29 Dec, 12:55 PM IST (PR 205), page checks right, no request sent on the live site. Checked: /assistant?q=daily+cleaning+services+for+our+office opens /business/assistant, the request form has the unit "service", and /assistant?q=car+service+near+me stays in the shop. The AI reading of a service is tested with rules and a stand-in only.
 
 ## 29 Dec 2026 — consultant terms version 2026-12-29 (D21g, no migration)
 - Wording approved by the owner on a card, 29 Dec. Built, not live until merged. After the deploy: /partners/consultants shows version 2026-12-29 and no "72 hours".

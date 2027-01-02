@@ -165,6 +165,12 @@ describe('divisions Phase 1', () => {
       // The confirmation page tells a business buyer what the form promised.
       const page = await request(http).get('/requests/confirm').query({ token: kq.confirm_token }).expect(200);
       expect(page.text).toContain('within 24-48 hours'); expect(page.text).not.toContain('products in our catalogue');
+      // 28 Dec (LAUNCH): logo linked home, and the two next-step links for a business buyer.
+      expect(page.text).toContain('<a href="/"><img src="/brand/buysense-logo-light.svg" alt="BuySense"');
+      expect(page.text).toContain('href="/rfq/new?utm_source=site&amp;utm_medium=confirm&amp;utm_campaign=launch-100"'); expect(page.text).toContain('>Post another requirement</a>');
+      expect(page.text).toContain('href="/supplier?utm_source=site&amp;utm_medium=confirm&amp;utm_campaign=launch-100"'); expect(page.text).toContain('>Do you also supply something? Register free</a>');
+      const invalid = await request(http).get('/requests/confirm').query({ token: 'x'.repeat(30) }).expect(404);
+      expect(invalid.text).toContain('buysense-logo-light.svg'); expect(invalid.text).not.toContain('launch-100');
       // WhatsApp (owner 23 Dec): kept only with the tick, with the wording; a bad number is refused before anything is stored.
       expect((await db.query(`SELECT count(*)::int n FROM whatsapp_consents`)).rows[0].n).toBe(0);
       const before = (await db.query(`SELECT count(*)::int n FROM shopping_requests`)).rows[0].n;
