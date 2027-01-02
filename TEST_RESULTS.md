@@ -5,6 +5,12 @@
 - LIVE: Meta refuses an answer to a message from before the linking ("Re-engagement message"), even within 24 hours. Writing first is not proven yet (texts in review at Meta).
 - LIVE, FAILED: no alert email arrived for the two test messages. Later alerts did arrive in info@ (31 Dec evening, 1 Jan), so it fails only sometimes; cause not proven. The fix is proven only when Admin shows the result of a real alert after the merge.
 - Local, with the fix: api 190/190, worker 381/381 (orchestrator run apart, it needs Redis), core 173/173, web 67/67, server 22/22, typecheck and build clean. The new Admin line was compiled, not opened in a browser.
+## 1 Jan 2027 — buyers read that quotes come through BuySense
+- Text only, five places. Build clean, web 67/67, api 189/189 (worker, core and server not run: not touched).
+- Not yet verified live.
+## 31 Dec 2026 — 20 new plant and gift items, plant prices +20% (no migration)
+- core 175/175, web 68/68, api india-checkout and affiliate 26/26 on a local Postgres, build and typecheck clean. The other api tests and the worker tests were not run.
+- Local browser: /our-products shows 39 plant items at the new prices, every photo loads, no studio name in the page; the affiliates' page lists the new items. Not live yet.
 
 ## 31 Dec 2026 — private deals through BuySense
 - core 177/177, api 172/172, worker 382 (one failed first: the word "for" matched a wrong request; fixed, those files re-run green), typecheck and build clean. Mail content read in tests with a fake mail server; not seen with a real buyer yet.
@@ -21,7 +27,7 @@
 ## 31 Dec 2026 — a clearer confirm step after a quote request
 - After merging main: core 170/170, web 67/67, server 22/22, api 176/176, worker 377/377, build clean.
 - Local copy at 390 and 1280 px with a stand-in answer from the request API: the heading, the address and the spam hint show, and are on the screen after sending; when the email could not be sent the old text shows. No real email was sent.
-- Not yet verified live.
+- Live 31 Dec, 2:19 PM IST: the new text is in the page files buysense.online serves, main pages 200. The step itself was not seen live, because that needs a real request.
 
 ## 30 Dec 2026 — the assistant is offered before the quote form on phones
 - Build clean, web 64/64. Local copy: at 390 px the link shows above the form (463 px from the top; the old button was at 1,548 px) and opens /business/assistant; at 1280 px it is hidden and the side button stays. No page errors, no sideways scroll.

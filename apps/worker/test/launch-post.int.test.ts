@@ -25,12 +25,11 @@ describe('launch post', () => {
       expect(r.content.text).toContain(`utm_source=${r.platform}`);
       expect(r.content.text).not.toMatch(/guarantee|\$\d/i);
     }
+    // Checked at a fixed moment before the launch (31 Dec 23:00 UTC), so the test does not start failing once 1 Jan has passed.
     // A33's own selection (marketing.ts) and its 36-hour expiry both leave it alone until it is due.
-    // Measured one minute before its time, not with now(): the real 1 Jan 2027 has passed.
-    const before = '2027-01-01T04:59:00Z';
-    const dueNow = (await db.query(`SELECT count(*)::int n FROM social_posts WHERE created_by='launch' AND status='approved' AND (scheduled_for IS NULL OR scheduled_for <= $1::timestamptz)`, [before])).rows[0].n;
+    const dueNow = (await db.query(`SELECT count(*)::int n FROM social_posts WHERE created_by='launch' AND status='approved' AND (scheduled_for IS NULL OR scheduled_for <= timestamptz '2026-12-31T23:00:00Z')`)).rows[0].n;
     expect(dueNow).toBe(0);
-    const expiring = (await db.query(`SELECT count(*)::int n FROM social_posts WHERE created_by='launch' AND approved_at < $1::timestamptz - interval '36 hours'`, [before])).rows[0].n;
+    const expiring = (await db.query(`SELECT count(*)::int n FROM social_posts WHERE created_by='launch' AND approved_at < timestamptz '2027-01-01T05:00:00Z' - interval '36 hours'`)).rows[0].n;
     expect(expiring).toBe(0);
   });
 });
