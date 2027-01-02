@@ -53,6 +53,14 @@ const Register = z.object({
 export const pageSlug = (company: string, id: string) =>
   `${company.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'company'}-${id.replace(/-/g, '').slice(0, 6)}`;
 
+/** Admin: BuySense's own price for a supplier quote (owner 31 Dec 2026). Blank extras keep the supplier's figures. */
+const OurPrice = z.object({
+  unitPrice: z.number().positive().max(1e9),
+  shipping: z.number().min(0).max(1e9).optional(), tax: z.number().min(0).max(1e9).optional(), fees: z.number().min(0).max(1e9).optional(),
+  leadDays: z.number().int().min(0).max(3650).optional(),
+  validUntil: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  note: z.string().trim().max(1000).optional(),
+});
 const Quote = z.object({
   unitPrice: z.number().positive().max(10_000_000), quantity: z.number().int().positive().max(10_000_000),
   currency: z.string().regex(/^[A-Z]{3}$/), shipping: z.number().min(0).max(10_000_000).default(0),
@@ -339,13 +347,15 @@ export class SupplierController {
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
       ON CONFLICT (request_id, supplier_id) DO UPDATE SET unit_price=EXCLUDED.unit_price, quantity=EXCLUDED.quantity, currency_code=EXCLUDED.currency_code,
         shipping=EXCLUDED.shipping, tax=EXCLUDED.tax, fees=EXCLUDED.fees, lead_days=EXCLUDED.lead_days, valid_until=EXCLUDED.valid_until, notes=EXCLUDED.notes,
-        fee_rate_shown=coalesce(LEAST(rfq_quotes.fee_rate_shown, EXCLUDED.fee_rate_shown), EXCLUDED.fee_rate_shown), status='submitted', updated_at=now()
+        fee_rate_shown=coalesce(LEAST(rfq_quotes.fee_rate_shown, EXCLUDED.fee_rate_shown), EXCLUDED.fee_rate_shown), status='submitted', updated_at=now(),
+        our_approved_at=NULL, our_approved_by=NULL
       RETURNING id, (xmax = 0) created, fee_rate_shown::float`, [id, s.id, d.unitPrice, d.quantity, d.currency, d.shipping, d.tax, d.fees, d.leadDays, d.validUntil, d.notes || null, feeShown])).rows[0];
-    if (q.created && smtpConfig(process.env)) {
-      await sendMail(this.db, process.env, { kind: 'rfq_quote', to: r.email, relatedId: q.id,
-        subject: `New quote on your ${brand()} RFQ: ${String(r.request_text).slice(0, 60)}`,
-        text: `A verified supplier has quoted on your request "${r.request_text}".\n\nCompare all quotes by total cost: ${site()}/account/rfqs\n(Sign in with the email this RFQ was sent from.)\n\nNothing is ordered or charged unless you choose to proceed and then pay a PayPal request from us.\n\nStop emails about this request: ${site()}/api/requests/stop?token=${r.stop_token}\n\n${brand()}` });
-    }
+    // Owner 31 Dec 2026 (1:22 PM): private requests get only BuySense's own quotation, after the owner approves our price.
+    // So nothing goes to the buyer here: the quote waits in Admin > Procurement > "Supplier quotes waiting for your price".
+    await ownerAction(this.db, { kind: 'authorisation', service: 'rfq', dedupeKey: `rfq-our-price-${q.id}-${d.unitPrice}-${d.quantity}-${d.leadDays}`,
+      title: `Set our price: supplier quote on "${String(r.request_text).slice(0, 60)}" (${d.quantity} × ${d.unitPrice.toFixed(2)} ${d.currency})`,
+      reason: `${s.company} quoted ${d.quantity} × ${d.unitPrice.toFixed(2)} ${d.currency}, lead ${d.leadDays} days, valid until ${d.validUntil}. The buyer sees nothing until you approve BuySense's price.`,
+      recommended: 'Admin > Procurement > Supplier quotes waiting for your price: enter our price (supplier price + our margin) and approve, or leave it.' });
     return { id: q.id, status: 'submitted', feeRate: q.fee_rate_shown };
   }
 
@@ -375,19 +385,20 @@ export class SupplierController {
       FROM shopping_requests WHERE kind='business' AND lower(email::text)=lower($1) ORDER BY created_at DESC LIMIT 50`, [u.email])).rows;
     const out = [];
     for (const r of rfqs) {
-      const quotes = (await this.db.query(`SELECT q.id, q.status, q.unit_price::float unit_price, q.quantity, q.currency_code, q.shipping::float shipping, q.tax::float tax,
-          q.fees::float fees, q.lead_days, q.valid_until, q.notes, s.company, s.country_code
+      // Owner 31 Dec 2026: the buyer sees only BuySense's own quotation, once the owner has approved our price. Never the
+      // supplier's name, contact, site, country, own price or notes (their notes stay in Admin).
+      const quotes = (await this.db.query(`SELECT q.id, q.status, q.our_unit_price::float unit_price, q.quantity, q.currency_code, coalesce(q.our_shipping,0)::float shipping,
+          coalesce(q.our_tax,0)::float tax, coalesce(q.our_fees,0)::float fees, q.our_lead_days lead_days, q.our_valid_until valid_until, q.our_note notes
         FROM rfq_quotes q JOIN supplier_accounts s ON s.id=q.supplier_id
-        WHERE q.request_id=$1 AND q.status IN ('submitted','accepted') AND s.status='verified' ORDER BY q.created_at`, [r.id])).rows;
+        WHERE q.request_id=$1 AND q.status IN ('submitted','accepted') AND s.status='verified' AND q.our_approved_at IS NOT NULL ORDER BY q.our_approved_at`, [r.id])).rows;
       const days = r.needed_by ? Math.max(0, Math.ceil((new Date(r.needed_by).getTime() - Date.now()) / 86400_000)) : undefined;
-      const parsed: ParsedQuote[] = quotes.map((q, i) => ({ supplier: `Supplier ${letter(i)}`, currency: q.currency_code, unitPrice: q.unit_price, quantity: q.quantity,
+      const parsed: ParsedQuote[] = quotes.map((q, i) => ({ supplier: `BuySense quotation ${letter(i)}`, currency: q.currency_code, unitPrice: q.unit_price, quantity: q.quantity,
         shipping: q.shipping, tax: q.tax, otherFees: q.fees, deliveryDays: q.lead_days, warrantyMonths: null, paymentTerms: null,
-        validUntil: new Date(q.valid_until).toISOString().slice(0, 10), notes: q.notes ? hideContacts(q.notes, q.company) : q.notes }));
+        validUntil: new Date(q.valid_until).toISOString().slice(0, 10), notes: q.notes }));
       const comparison = parsed.length ? compareQuotes(parsed, { quantity: r.quantity ?? undefined, neededWithinDays: days }) : null;
-      out.push({ ...r, quotes: quotes.map((q, i) => ({ id: q.id, label: `Supplier ${letter(i)}`, status: q.status, shipsFrom: q.country_code,
-        company: null, // owner 31 Dec 2026: no supplier name before the order is final and both sides agreed to our terms
-         unitPrice: q.unit_price, quantity: q.quantity, currency: q.currency_code,
-        shipping: q.shipping, tax: q.tax, fees: q.fees, leadDays: q.lead_days, validUntil: q.valid_until, notes: q.notes ? hideContacts(q.notes, q.company) : q.notes })), comparison });
+      out.push({ ...r, quotes: quotes.map((q, i) => ({ id: q.id, label: `BuySense quotation ${letter(i)}`, status: q.status, shipsFrom: null, company: null,
+        unitPrice: q.unit_price, quantity: q.quantity, currency: q.currency_code,
+        shipping: q.shipping, tax: q.tax, fees: q.fees, leadDays: q.lead_days, validUntil: q.valid_until, notes: q.notes })), comparison });
     }
     return out;
   }
@@ -403,8 +414,10 @@ export class SupplierController {
       WHERE q.id=$1 AND q.request_id=$2 AND r.kind='business' AND lower(r.email::text)=lower($3)`, [qid, rid, u.email])).rows[0];
     if (!q || q.supplier_status !== 'verified') throw new NotFoundException();
     if (q.status !== 'submitted') throw new BadRequestException(`This quote is ${q.status}.`);
-    if (new Date(q.valid_until).getTime() + 86400_000 < Date.now()) throw new BadRequestException('This quote has expired.');
+    if (!q.our_approved_at) throw new NotFoundException(); // owner 31 Dec 2026: never on a supplier price the owner hasn't approved
+    if (new Date(q.our_valid_until ?? q.valid_until).getTime() + 86400_000 < Date.now()) throw new BadRequestException('This quotation has expired.');
     const total = Number(q.unit_price) * q.quantity + Number(q.shipping) + Number(q.tax) + Number(q.fees);
+    const ourTotal = Number(q.our_unit_price) * q.quantity + Number(q.our_shipping ?? 0) + Number(q.our_tax ?? 0) + Number(q.our_fees ?? 0);
     // The one commission this order would carry under the supplier's accepted terms (basis excludes tax and shipping).
     // Recorded as expected only: not revenue until paid, delivered and past the 30-day return window.
     const agreement = supplierFeeAgreement(q, 'rfq', { rate: q.fee_rate_shown, requestId: rid });
@@ -414,9 +427,9 @@ export class SupplierController {
       [qid, fee.kind, fee.kind ? fee.rate : null, fee.kind ? fee.fee : null, agreement?.agreementRef ?? null]);
     await this.db.query(`UPDATE shopping_requests SET active=false WHERE id=$1`, [rid]);
     await ownerAction(this.db, { kind: 'agreement', service: 'rfq', dedupeKey: `rfq-proceed-${qid}`,
-      title: `Buyer wants to proceed: ${q.quantity} × ${String(q.request_text).slice(0, 60)} from ${q.company} (${total.toFixed(2)} ${q.currency_code})`,
-      reason: `Buyer ${u.email} chose ${q.company}'s quote (unit ${Number(q.unit_price).toFixed(2)}, total ${total.toFixed(2)} ${q.currency_code}, lead ${q.lead_days} days). Expected commission: ${fee.kind ? `${(fee.rate * 100).toFixed(2)}% of ${fee.basis.toFixed(2)} = ${fee.fee.toFixed(2)} ${q.currency_code} (${fee.reason}), due 30 days after delivery` : `none (${fee.reason})`}. Nothing has been charged or ordered.`,
-      recommended: `Confirm stock, terms and your commission with ${q.company} (${q.supplier_email}), then send the buyer a PayPal payment request. Pay the supplier only after the buyer has paid.` });
+      title: `Buyer wants to proceed: ${q.quantity} × ${String(q.request_text).slice(0, 60)} at our ${ourTotal.toFixed(2)} ${q.currency_code} (supplier ${q.company} ${total.toFixed(2)})`,
+      reason: `Buyer ${u.email} accepted our quotation (unit ${Number(q.our_unit_price).toFixed(2)}, total ${ourTotal.toFixed(2)} ${q.currency_code}; our margin ${(ourTotal - total).toFixed(2)}), which is based on ${q.company}'s quote (unit ${Number(q.unit_price).toFixed(2)}, total ${total.toFixed(2)} ${q.currency_code}, lead ${q.lead_days} days). Expected commission: ${fee.kind ? `${(fee.rate * 100).toFixed(2)}% of ${fee.basis.toFixed(2)} = ${fee.fee.toFixed(2)} ${q.currency_code} (${fee.reason}), due 30 days after delivery` : `none (${fee.reason})`}. Nothing has been charged or ordered.`,
+      recommended: `Confirm stock, terms and your commission with ${q.company} (${q.supplier_email}), then send the buyer a PayPal payment request for our total (${ourTotal.toFixed(2)} ${q.currency_code}). Never give either side the other's name or contact before the order is final and both agreed to our terms in writing. Pay the supplier only after the buyer has paid.` });
     if (smtpConfig(process.env)) {
       await sendMail(this.db, process.env, { kind: 'supplier_notice', to: q.supplier_email, relatedId: qid,
         subject: `${brand()}: a buyer chose your quote`,
@@ -522,6 +535,49 @@ export class SupplierAdminController {
         (SELECT count(*)::int FROM business_quotes q WHERE q.request_id=r.id) our_quotes
       FROM shopping_requests r WHERE r.kind='business' AND r.archived_at IS NULL AND r.created_at > now() - interval '90 days'
       ORDER BY r.created_at DESC LIMIT 200`)).rows;
+  }
+
+  /** Owner 31 Dec 2026: supplier quotes on private requests wait here until the owner sets and approves BuySense's price. */
+  @Get('procurement/rfq-quotes/waiting')
+  async quotesWaiting() {
+    return (await this.db.query(`SELECT q.id, q.request_id, q.unit_price::float unit_price, q.quantity, q.currency_code, q.shipping::float shipping, q.tax::float tax, q.fees::float fees,
+        q.lead_days, q.valid_until, q.notes, q.created_at, q.updated_at, q.our_unit_price::float our_unit_price, q.our_approved_at,
+        s.company, s.country_code supplier_country, r.request_text, r.company buyer_company, r.country_code buyer_country, r.email buyer_email
+      FROM rfq_quotes q JOIN supplier_accounts s ON s.id=q.supplier_id JOIN shopping_requests r ON r.id=q.request_id
+      WHERE q.status='submitted' AND NOT q.is_synthetic AND s.status='verified' AND r.kind='business' AND r.active
+      ORDER BY (q.our_approved_at IS NULL) DESC, q.created_at LIMIT 100`)).rows;
+  }
+
+  /** The owner's price for one supplier quote. Only after this does the buyer see (and get an email about) our quotation. */
+  @Post('procurement/rfq-quotes/:id/our-price') @HttpCode(200)
+  async approveOurPrice(@Param('id') id: string, @Body() body: unknown, @Req() req: { user: SessionUser; ip?: string }) {
+    if (!Uuid.safeParse(id).success) throw new BadRequestException();
+    const p = OurPrice.safeParse(body ?? {});
+    if (!p.success) throw new BadRequestException(p.error.issues[0]?.message ?? 'Please check our price.');
+    const d = p.data;
+    const q = (await this.db.query(`SELECT q.*, r.email buyer_email, r.request_text, r.company buyer_company, r.stop_token, s.status supplier_status
+      FROM rfq_quotes q JOIN shopping_requests r ON r.id=q.request_id JOIN supplier_accounts s ON s.id=q.supplier_id
+      WHERE q.id=$1 AND r.kind='business' AND r.active`, [id])).rows[0];
+    if (!q || q.supplier_status !== 'verified') throw new NotFoundException();
+    if (q.status !== 'submitted') throw new BadRequestException(`This quote is ${q.status}.`);
+    if (d.unitPrice < Number(q.unit_price)) throw new BadRequestException(`Our unit price is below the supplier's (${Number(q.unit_price).toFixed(2)} ${q.currency_code}).`);
+    const today = new Date().toISOString().slice(0, 10);
+    const validUntil = d.validUntil ?? new Date(q.valid_until).toISOString().slice(0, 10);
+    if (validUntil < today) throw new BadRequestException('"Valid until" must be today or later.');
+    const shipping = d.shipping ?? Number(q.shipping), tax = d.tax ?? Number(q.tax), fees = d.fees ?? Number(q.fees), lead = d.leadDays ?? q.lead_days;
+    const first = !q.our_approved_at;
+    await this.db.query(`UPDATE rfq_quotes SET our_unit_price=$2, our_shipping=$3, our_tax=$4, our_fees=$5, our_lead_days=$6, our_valid_until=$7, our_note=$8,
+        our_approved_at=now(), our_approved_by=$9, updated_at=now() WHERE id=$1 AND status='submitted'`,
+      [id, d.unitPrice, shipping, tax, fees, lead, validUntil, d.note || null, req.user.email]);
+    await audit(this.db, req.user.id, 'rfq_our_price_approved', 'rfq_quote', id,
+      { supplierUnit: Number(q.unit_price), ourUnit: d.unitPrice, shipping, tax, fees, leadDays: lead, validUntil }, req.ip);
+    const total = d.unitPrice * q.quantity + shipping + tax + fees;
+    if (first && smtpConfig(process.env)) {
+      await sendMail(this.db, process.env, { kind: 'rfq_quote', to: q.buyer_email, relatedId: id,
+        subject: `Your quotation from ${brand()}: ${hideContacts(String(q.request_text), q.buyer_company).slice(0, 60)}`,
+        text: `We have a quotation for your request "${hideContacts(String(q.request_text), q.buyer_company)}":\n\n${q.quantity} × ${d.unitPrice.toFixed(2)} ${q.currency_code}, total ${total.toFixed(2)} ${q.currency_code} (shipping, tax and fees included), delivery in about ${lead} days, valid until ${validUntil}.\n\nSee it and compare: ${site()}/account/rfqs\n(Sign in with the email this request was sent from.)\n\nNothing is ordered or charged unless you choose to proceed and then pay a PayPal request from us.\n\nStop emails about this request: ${site()}/api/requests/stop?token=${q.stop_token}\n\n${brand()}` });
+    }
+    return { ok: true, total, emailed: first };
   }
 
   @Post('procurement/rfqs/:id/delete') @HttpCode(200)
