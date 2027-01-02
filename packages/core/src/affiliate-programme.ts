@@ -70,13 +70,13 @@ export const AFFILIATE_RATES = [
 
 /** Public terms, without the rates. Any change to the rates or the wording needs a new version. */
 export const AFFILIATE_TERMS = {
-  version: '2026-12-24e',
+  version: '2027-01-02',
   title: 'BuySense affiliate terms',
   sections: [
     { heading: 'What you earn', body: [
       'You earn a commission on items BuySense sells and ships itself, on powders ordered on WhatsApp, and on our bonsai, terrariums and succulents.',
       'Your commission rates are part of these terms. You see them on your private page and in your welcome email as soon as you join. If they do not suit you, do not use your link, or ask us to delete your details.',
-      `The first ${AFFILIATE_FOUNDING_SEATS} people to join may get better terms for ${AFFILIATE_FOUNDING_DAYS} days, counted from the day we have seen their first public post. If this applies to you, your private page shows the terms and the dates. After that the normal terms apply; sales already credited do not change.`,
+      `While places last, people who join may get better terms for ${AFFILIATE_FOUNDING_DAYS} days, counted from the day we have seen their first public post. If this applies to you, your private page shows the terms and the dates. After that the normal terms apply; sales already credited do not change.`,
       'The amounts on your private page are estimates for one item at today\'s price. The amount recorded for the actual order is the one that counts.'] },
     { heading: 'What does not earn', body: [
       'Products sold by other stores, including Amazon and any item with a "Buy from seller" button. We cannot share commission we earn from those stores.',
