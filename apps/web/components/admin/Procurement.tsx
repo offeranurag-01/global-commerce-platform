@@ -16,6 +16,7 @@ export function Procurement() {
   const [quotes, setQuotes] = useState<Json[]>([]); const [prospects, setProspects] = useState<Json[]>([]); const [exps, setExps] = useState<Json[]>([]);
   const [demand, setDemand] = useState<Json>(null); const [suppliers, setSuppliers] = useState<Json[]>([]); const [apiUse, setApiUse] = useState<Json>(null); const [outreach, setOutreach] = useState<Json>(null); const [orders, setOrders] = useState<Json[]>([]); const [rfqs, setRfqs] = useState<Json[]>([]); const [allRfqs, setAllRfqs] = useState<Json[]>([]); const [revenue, setRevenue] = useState<Json[]>([]); const [files, setFiles] = useState<Json[]>([]); const [pStatus, setPStatus] = useState(''); const [msg, setMsg] = useState(''); const [consultants, setConsultants] = useState<Json[]>([]);
   const [agents, setAgents] = useState<Json[]>([]);
+  const [waiting, setWaiting] = useState<Json[]>([]);
   const load = useCallback(() => {
     void call('/admin/procurement/quotes').then((r) => r.ok && setQuotes(r.data));
     void call(`/admin/procurement/prospects${pStatus ? `?status=${pStatus}` : ''}`).then((r) => r.ok && setProspects(r.data));
@@ -25,6 +26,7 @@ export function Procurement() {
     void call('/admin/procurement/outreach').then((r) => r.ok && setOutreach(r.data));
     void call('/admin/procurement/country-agents').then((r) => r.ok && setAgents(r.data));
     void call('/admin/procurement/rfq-orders').then((r) => r.ok && setOrders(r.data));
+    void call('/admin/procurement/rfq-quotes/waiting').then((r) => r.ok && setWaiting(r.data));
     void call('/admin/procurement/rfqs').then((r) => r.ok && setRfqs(r.data));
     void call('/admin/procurement/rfqs/manage').then((r) => r.ok && setAllRfqs(r.data));
     void call('/admin/procurement/catalog-files').then((r) => r.ok && setFiles(r.data));
@@ -137,6 +139,32 @@ export function Procurement() {
                   </form>}
               <p className="mt-1 text-ink-500">Items then go through category, pricing from cost (A15) and publishing (A09). You place each order with the supplier; A42 tells you whom to email.</p>
             </div>)}
+        </li>))}</ul>}
+    </section>
+    <section className="card">
+      <h3 className="text-base">Supplier quotes waiting for your price{waiting.filter((x) => !x.our_approved_at).length ? <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-900">{waiting.filter((x) => !x.our_approved_at).length} waiting</span> : null}</h3>
+      <p className="mt-1 text-xs text-ink-500">Private requests (owner, 31 Dec): a supplier&apos;s quote stays here until you set BuySense&apos;s price (supplier price + our margin). Only then does the buyer see our quotation and get one email; they never see the supplier&apos;s name, contact, site or price. Blank fields keep the supplier&apos;s shipping, tax, fees, delivery days and date.</p>
+      {!waiting.length ? <p className="mt-3 text-ink-600">No supplier quotes waiting.</p> : <ul className="mt-3 space-y-3">{waiting.map((q) => (
+        <li key={q.id} className="border-t border-ink-100 pt-3">
+          <div className="flex flex-wrap justify-between gap-2"><b>{q.quantity} × “{q.request_text}”</b><span>{q.our_approved_at ? `our price ${q.our_unit_price.toFixed(2)} approved ${String(q.our_approved_at).slice(0, 10)}` : 'waiting for your price'}</span></div>
+          <p className="text-xs text-ink-600">Buyer {q.buyer_company || q.buyer_email} ({q.buyer_country ?? '-'}) · supplier {q.company} ({q.supplier_country ?? '-'})</p>
+          <p>Supplier: {q.unit_price.toFixed(2)}/unit · shipping {q.shipping.toFixed(2)} · tax {q.tax.toFixed(2)} · fees {q.fees.toFixed(2)} {q.currency_code} · {q.lead_days} days · valid until {String(q.valid_until).slice(0, 10)}{q.notes ? ` · “${q.notes}”` : ''}</p>
+          <form className="mt-1 flex flex-wrap items-end gap-2 text-xs" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget);
+            const num = (k: string) => (String(f.get(k) ?? '').trim() === '' ? undefined : Number(f.get(k)));
+            const unitPrice = Number(f.get('unitPrice'));
+            if (!(unitPrice > 0)) { setMsg('Enter our unit price.'); return; }
+            if (!window.confirm(`Approve our price ${unitPrice.toFixed(2)} ${q.currency_code}/unit for this buyer? ${q.our_approved_at ? 'The buyer sees the new price (no new email).' : 'The buyer gets one email with our quotation.'}`)) return;
+            void post(`/admin/procurement/rfq-quotes/${q.id}/our-price`, { unitPrice, shipping: num('shipping'), tax: num('tax'), fees: num('fees'), leadDays: num('leadDays'),
+              validUntil: String(f.get('validUntil') || '') || undefined, note: String(f.get('note') || '') || undefined }); }}>
+            <label>Our unit price<input name="unitPrice" type="number" step="0.01" min={q.unit_price} className="input w-28 py-1" defaultValue={q.our_unit_price ?? ''} required /></label>
+            <label>Shipping<input name="shipping" type="number" step="0.01" min="0" className="input w-24 py-1" /></label>
+            <label>Tax<input name="tax" type="number" step="0.01" min="0" className="input w-20 py-1" /></label>
+            <label>Fees<input name="fees" type="number" step="0.01" min="0" className="input w-20 py-1" /></label>
+            <label>Days<input name="leadDays" type="number" min="0" className="input w-16 py-1" /></label>
+            <label>Valid until<input name="validUntil" type="date" className="input py-1" /></label>
+            <input name="note" className="input w-56 py-1" placeholder="Note to the buyer (optional, no supplier details)" maxLength={1000} />
+            <button className="btn-primary">{q.our_approved_at ? 'Change our price' : 'Approve our price'}</button>
+          </form>
         </li>))}</ul>}
     </section>
     <section className="card">

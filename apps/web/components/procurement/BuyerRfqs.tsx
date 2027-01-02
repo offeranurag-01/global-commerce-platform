@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api, day, money } from './api';
 
-/** Buyer's own RFQs with quotes from verified suppliers, ranked by total cost (compareQuotes on the server). */
+/** Buyer's own RFQs with BuySense's quotations (owner-approved prices, no supplier details), ranked by total cost on the server. */
 
 type Quote = { id: string; label: string; status: string; shipsFrom: string | null; company: string | null; unitPrice: number; quantity: number; currency: string;
   shipping: number; tax: number; fees: number; leadDays: number; validUntil: string; notes: string | null };
@@ -29,7 +29,7 @@ export function BuyerRfqs() {
       <Link href="/rfq/new" className="btn-primary">Post a request</Link></div>
   );
   async function proceed(r: Rfq, q: Quote) {
-    if (!confirm(`Proceed with ${q.label}? We will confirm with the supplier and email you a PayPal payment request. Nothing is charged now.`)) return;
+    if (!confirm(`Proceed with ${q.label}? We will confirm the order and email you a PayPal payment request. Nothing is charged now.`)) return;
     try { const res = await api<{ message: string }>(`account/rfqs/${r.id}/quotes/${q.id}/proceed`, { body: {} }); setDone(res.message); void load(); }
     catch (e) { setErr((e as Error).message); }
   }
@@ -45,9 +45,9 @@ export function BuyerRfqs() {
               <p className="text-xs text-ink-500">{!r.confirmed_at ? 'Not confirmed: check your email' : r.active ? `Open until ${day(r.expires_at)}` : 'Closed'}
                 {r.needed_by ? ` · needed by ${day(r.needed_by)}` : ''}{r.max_price ? ` · max ${money(r.max_price, r.currency_code)} per unit` : ''}</p>
             </div>
-            {r.quotes.length === 0 ? <p className="text-sm text-ink-500">No supplier quotes yet. We email you when one arrives.</p> : (
+            {r.quotes.length === 0 ? <p className="text-sm text-ink-500">No quotation yet. We email you when ours is ready.</p> : (
               <div className="overflow-x-auto"><table className="w-full text-left text-sm">
-                <thead className="text-ink-500"><tr><th className="py-1 pr-3">Supplier</th><th className="pr-3">Unit</th><th className="pr-3">Shipping + tax + fees</th>
+                <thead className="text-ink-500"><tr><th className="py-1 pr-3">Quotation</th><th className="pr-3">Unit</th><th className="pr-3">Shipping + tax + fees</th>
                   <th className="pr-3">Total</th><th className="pr-3">Lead time</th><th className="pr-3">Valid to</th><th /></tr></thead>
                 <tbody>{r.quotes.map((q, i) => {
                   const total = r.comparison?.quotes[i]?.total;
@@ -73,7 +73,7 @@ export function BuyerRfqs() {
           </div>
         );
       })}
-      <p className="text-xs text-ink-500">Suppliers are verified by BuySense before they can quote. "Proceed" does not place an order or charge you: we confirm with the supplier first and then send a PayPal payment request.</p>
+      <p className="text-xs text-ink-500">Each quotation comes from BuySense, based on offers from suppliers we have verified. "Proceed" does not place an order or charge you: we confirm the order first and then send a PayPal payment request.</p>
     </div>
   );
 }
