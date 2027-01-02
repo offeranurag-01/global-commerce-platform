@@ -1,5 +1,9 @@
 # Project status
 
+## 31 Dec 2026 — 20 new plant and gift items, plant prices +20% (S18.1a, no migration)
+- Built and tested on claude/project-thread-kfuvno, not live until merged (launch freeze until 1 Jan, 11 PM IST). After the deploy: /our-products shows 39 plant items, the variegated agave at ₹600 and the plain dwarf jade bonsai at ₹960.
+- Until then the live site shows prices below the shop's own for five items (₹390 against ₹500 four times, ₹1,320 against ₹1,350). They are WhatsApp orders only, so the price must be confirmed by hand.
+
 ## 31 Dec 2026 — private deals go through BuySense in every automatic email (no migration)
 - Built and tested on claude/project-thread-c933d9, not live until merged. Open: a supplier's quote in the portal still reaches the buyer at the supplier's own price without the owner's approval step; 0 real quotes so far.
 

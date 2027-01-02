@@ -41,8 +41,14 @@ describe('own product pages', () => {
     expect(powderPriceText(j)).toContain('incl. GST');
     const plain = STUDIO_PRODUCTS.find((p) => p.baseName === 'Dwarf jade bonsai')!;
     expect(pages.find((p) => p.online?.id === plain.id)!.online!.priceInr).toBe(studioPrice(plain.priceInr));
-    for (const id of STUDIO_PRODUCTS.filter((p) => p.kind === 'terrarium' || /pot|figurine|arch/i.test(p.baseName ?? p.name)).map((p) => p.id)) expect(pages.some((p) => p.online?.id === id)).toBe(false);
+    for (const id of STUDIO_PRODUCTS.filter((p) => p.kind === 'terrarium' || p.kind === 'decor' || /pot|figurine|arch/i.test(p.baseName ?? p.name)).map((p) => p.id)) expect(pages.some((p) => p.online?.id === id)).toBe(false);
     expect(pages.filter((p) => p.group === 'powder').every((p) => !p.online)).toBe(true); // bulk stays on WhatsApp
+  });
+  it('the candle holder is not described as a plant, and none of the 20 items of 31 Dec is payable online before its GST rate is set', () => {
+    const fox = pages.find((p) => p.name === 'Frosted fox candle holder')!;
+    expect(fox.kind).toBe('Home decor'); expect(JSON.stringify([fox.uses, fox.faq])).not.toMatch(/plant|handmade/i);
+    const added = STUDIO_PRODUCTS.slice(19); expect(added).toHaveLength(20);
+    for (const a of added) expect(pages.some((p) => p.online?.id === a.id)).toBe(false);
   });
   it('shows no online price when the figures are unset', () => {
     const saved = { ...INDIA_SHOP };
