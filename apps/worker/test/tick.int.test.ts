@@ -24,9 +24,12 @@ afterAll(async () => { await db?.end(); });
 const runs = async (code?: string) =>
   (await db.query(`SELECT count(*)::int AS n FROM agent_runs WHERE status IN ('succeeded','failed') ${code ? 'AND agent_code=$1' : ''}`, code ? [code] : [])).rows[0].n as number;
 
+// One clock for the first two ticks, so they never straddle a cron boundary (e.g. A52's 15-minute mark).
+const T0 = new Date();
+
 describe('tick mode', () => {
   it('first tick runs every implemented scheduled agent that has no unmet dependency, without Redis', async () => {
-    const r = await runTick(db, env, { budgetMs: 60_000 });
+    const r = await runTick(db, env, { budgetMs: 60_000, now: T0 });
     expect(r.skipped).toBeUndefined();
     expect(r.ran.length).toBeGreaterThan(5);
     expect(r.ran.every((x) => HANDLERS[x.agent])).toBe(true);
@@ -37,7 +40,7 @@ describe('tick mode', () => {
 
   it('a second tick in the same cron window runs nothing again (no duplicates)', async () => {
     const before = await runs();
-    const r = await runTick(db, env, { budgetMs: 60_000 });
+    const r = await runTick(db, env, { budgetMs: 60_000, now: T0 });
     expect(r.ran.filter((x) => x.trigger === 'schedule')).toEqual([]);
     expect(await runs()).toBeLessThanOrEqual(before + r.ran.length); // only tasks other agents handed over (e.g. A07 → A30), never a repeat of a scheduled run
   });

@@ -31,7 +31,7 @@ export const DIVISIONS: Division[] = [
   {
     code: 'business', name: 'BuySense Business', short: 'Business', href: '/business', audience: 'Small businesses, offices and shops', status: 'beta',
     tagline: 'Buy for your business: bulk requests, supplier quotes compared, repeat orders ready for approval.',
-    revenue: 'When Business checkout opens, we will charge suppliers a transaction commission. Until then the tools on this page are free.',
+    revenue: 'Suppliers pay us a commission only on completed orders we arrange. The tools on this page are free.',
     features: [
       { key: 'purchasing-assistant', name: 'Free AI purchasing assistant', text: 'Say what your business needs in your own words. It writes the request, asks for what is missing and sends it to us when you say so.', status: 'beta', href: '/business/assistant', capability: 1 },
       { key: 'bulk-request', name: 'Bulk purchase request', text: 'Tell us what you need, how many and by when. Our agents look for it and suppliers can quote.', status: 'beta', href: '/rfq/new', capability: 1 },
@@ -39,7 +39,7 @@ export const DIVISIONS: Division[] = [
       { key: 'budget', name: 'Budget planner', text: 'Give a budget and a shopping list; get the cheapest set of real products that fits.', status: 'beta', href: '/ai/budget', capability: 7 },
       { key: 'recurring', name: 'Recurring procurement', text: 'Saved lists that prepare repeat orders for your approval. Nothing is ever paid automatically.', status: 'early_access', capability: 8 },
       { key: 'multi-cart', name: 'Multi-supplier cart', text: 'One shopping list, split across stores at the lowest total cost.', status: 'early_access', capability: 11 },
-      { key: 'group', name: 'Group purchasing', text: 'Combine demand with other small businesses for bulk discounts. Needs supplier partners first.', status: 'early_access', capability: 5 },
+      { key: 'group', name: 'Group purchasing', text: 'Combine demand with other small businesses for bulk discounts. Needs several buyers for the same item.', status: 'early_access', capability: 5 },
       { key: 'savings-fee', name: 'Pay only from savings', text: 'An agreed share of verified savings, instead of fees. Needs a signed agreement first.', status: 'early_access', capability: 10 },
       { key: 'digital-physical', name: 'Software and stock in one place', text: 'Track software subscriptions and physical supplies together, with renewal reminders.', status: 'early_access', capability: 13 },
     ],
@@ -59,13 +59,13 @@ export const DIVISIONS: Division[] = [
   {
     code: 'rfq', name: 'BuySense RFQ', short: 'RFQ', href: '/rfq', audience: 'Buyers who want competing supplier quotes', status: 'beta',
     tagline: 'Post what you need once. Compare supplier quotations on total cost, delivery and terms.',
-    revenue: 'Once the supplier network opens, suppliers will pay a fee or commission on won orders. Buyers pay nothing to post.',
+    revenue: 'Suppliers pay us a commission only on completed orders we arrange. Buyers pay nothing to post.',
     features: [
       { key: 'post', name: 'Post a request for quotation', text: 'Describe the product, quantity, deadline and budget. Approved suppliers can respond.', status: 'beta', href: '/rfq/new', capability: 1 },
       { key: 'analyse', name: 'AI quotation analysis', text: 'Upload or paste 2 to 5 quotes. AI reads them; plain arithmetic picks the best total offer. Export to CSV or PDF.', status: 'beta', href: '/rfq/analyse', capability: 12 },
       { key: 'scoring', name: 'Supplier reliability scores', text: 'Delivery record, authenticity and complaints from real orders. Shown once a supplier has enough orders to be fair.', status: 'in_development', capability: 6 },
       { key: 'negotiation', name: 'AI-assisted negotiation', text: 'AI asks suppliers for better prices and terms. It never accepts terms or pays: you do.', status: 'early_access', capability: 3 },
-      { key: 'suppliers', name: 'Supplier network', text: 'Suppliers apply and are reviewed before they can quote.', status: 'early_access', href: '/sell' },
+      { key: 'suppliers', name: 'Supplier network', text: 'Suppliers from any trade register free. We check each business before it can quote.', status: 'beta', href: '/supplier' },
     ],
   },
   {

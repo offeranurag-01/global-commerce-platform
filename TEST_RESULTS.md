@@ -1,5 +1,8 @@
 # Test results
 
+## 2 Jan 2027 — business request on thin search results
+- See the CI run of claude/project-thread-c933d9; search page looked at in a local browser run with no shop items.
+
 ## 31 Dec 2026 — WhatsApp against the real Meta service, and the alert email fix
 - LIVE, 3:58 to 3:59 PM IST: two test messages from two phones arrived in Admin, both answered from Admin, and the owner saw both replies on the phones.
 - LIVE: Meta refuses an answer to a message from before the linking ("Re-engagement message"), even within 24 hours. Writing first is not proven yet (texts in review at Meta).

@@ -14,7 +14,7 @@ const HERO: Record<DivisionCode, { icon: IconName; ctas: Cta[]; steps?: [string,
   ai: { icon: 'sparkle', ctas: [{ href: '/assistant', label: 'Ask the assistant', primary: true }, { href: '/ai/budget', label: 'Plan a budget' }, { href: '/assistant#find-it', label: 'Find it for me' }] },
   rfq: { icon: 'quote', ctas: [{ href: '/rfq/new', label: 'Post a request', primary: true }, { href: '/rfq/analyse#check', label: 'Are you overpaying? Check a quote' }, { href: '/rfq/analyse', label: 'Compare quotes you have' }, { href: '/supplier', label: 'Become a supplier' }],
     steps: [['Post once', 'Free for buyers. Confirm by email and the request goes live for 30 days.'], ['Receive quotations', 'Matching catalogue offers are emailed as they appear; approved suppliers can quote.'], ['Compare on total cost', 'Unit price, shipping, tax, delivery and warranty in one table, arithmetic shown.']] },
-  api: { icon: 'code', ctas: [{ href: '#early-access', label: 'Join the waitlist', primary: true }] },
+  api: { icon: 'code', ctas: [{ href: '/developers/keys', label: 'Get a free API key', primary: true }, { href: '/developers/docs', label: 'Read the docs' }] },
 };
 
 /** Division landing page: navy hero with clear entry points, then what works today (Live/Beta) and what is coming, kept apart. */
