@@ -75,3 +75,55 @@ export function whatsappTemplateText(key: WhatsappTemplateKey, values: string[])
 
 /** Paid messages we start ourselves, all people together, in 24 hours (keeps the cost under about USD 0.80 even in the dearest country). */
 export const WHATSAPP_FIRST_PER_DAY = 5;
+
+/* Sorting enquiries (owner's mission of 31 Dec 2026, point 5). Fixed rules, no AI, and nothing is sent because of them. */
+export type WhatsappKind = 'buyer' | 'supplier' | 'other';
+
+/** What a message itself says. Our own link texts start with "Hi BuySense, ...". null = it does not say, so a person decides. */
+export function whatsappKind(text: string): WhatsappKind | null {
+  const t = text.toLowerCase();
+  if (/\bbuy ?sense\b/.test(t)) {
+    const rest = t.replace(/\bbuy ?sense(\.online)?\b/g, ' ');
+    if (/\b(want to supply|can supply|supplier|manufacturer|we (make|manufacture|sell|supply|export))\b/.test(rest)) return 'supplier';
+    if (/\b(want to buy|like to order|want to order|need|looking for|buyer|purchase|require)\b/.test(rest)) return 'buyer';
+    return null;
+  }
+  return /\bai ?yuva\b/.test(t) ? 'other' : null; // the owner's other business: not ours to answer
+}
+
+/** In one of our own link texts only the part after the last colon was typed by the person; the rest is our wording. */
+const typed = (s: string) => (/^\s*hi buysense, i('d like to order| want to (buy|supply)):/i.test(s) ? s.slice(s.lastIndexOf(':') + 1) : s).trim();
+const QUANTITY = /\d[\d,.]*\s*(?:x\s*)?(?:pcs?|pieces?|units?|nos?|kgs?|kilos?|g|grams?|tons?|tonnes?|mt|quintals?|lit(?:er|re)s?|l|ml|bags?|box(?:es)?|cartons?|containers?|sets?|pairs?|rolls?|sheets?|met(?:er|re)s?|m|feet|ft|sq\.? ?(?:m|ft)|jars?|bottles?|packs?|dozens?|per (?:day|week|month|year))\b|\b(?:quantity|qty)\s*:?\s*\d|^\s*\d[\d,.]*\s*$/i;
+let countries: RegExp | undefined;
+const place = (s: string) => {
+  if (!countries) {
+    const n = new Intl.DisplayNames(['en'], { type: 'region' }); const all = ['UAE', 'USA', 'UK', 'Dubai', 'England', 'Scotland'];
+    for (let a = 65; a < 91; a++) for (let b = 65; b < 91; b++) { const c = String.fromCharCode(a, b); const x = n.of(c); if (x && x !== c && x.length > 3 && !/unknown|pseudo/i.test(x)) all.push(x); }
+    countries = new RegExp(`(?<![\\p{L}])(?:${all.map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?![\\p{L}])`, 'iu');
+  }
+  return countries.test(s) || /\b(?:deliver(?:y|ed)?|ship(?:ped|ping|ment)?|send|port|cif|fob)\b[^.\n]{0,20}?\b(?:to|at|in|of)\s*:?\s*\p{L}{3,}/iu.test(s) || /\b(?:pin|pincode|zip|postcode)\D{0,8}\d{4,6}\b/i.test(s);
+};
+
+/** The details still missing from what the person wrote, as questions. A guess for the reader, who checks it before asking. */
+export function whatsappMissing(kind: WhatsappKind, messages: string[]): string[] {
+  if (kind === 'other') return [];
+  const mine = messages.map(typed); const all = mine.join('\n');
+  // The words in front of the last colon name the product when they ordered from a product page.
+  const named = messages.some((m) => /^\s*hi buysense, i'd like to order:/i.test(m)) || mine.some((m) => m.replace(/[^\p{L}]/gu, '').length >= 4 && !/^(hi|hello|hey|yes|ok|okay|thanks?|thank you|good (morning|afternoon|evening)|namaste)[\s.!,]*$/i.test(m));
+  const q: string[] = [];
+  if (!named) q.push(kind === 'buyer' ? 'Which product or service do you need, and in which specification?' : 'Which products or services do you supply?');
+  if (kind === 'buyer' && !mine.some((m) => QUANTITY.test(m))) q.push('What quantity do you need?');
+  if (!place(all)) q.push(kind === 'buyer' ? 'To which city and country should it be delivered?' : 'In which city and country are you based?');
+  return q;
+}
+
+/** A draft for the reader to check and send. It always offers a person. */
+export function whatsappQuestionDraft(missing: string[]): string | null {
+  if (!missing.length) return null;
+  return `Thank you for writing to BuySense. To continue, please tell us:\n${missing.map((m, i) => `${i + 1}. ${m}`).join('\n')}\nIf you prefer to talk to a person, say so here or write to info@buysense.online.\nTeam BuySense`;
+}
+
+/** We answer a new message within 2 hours, and look again 2 days after our own last message. */
+export const WHATSAPP_ANSWER_MS = 2 * 60 * 60 * 1000;
+export const WHATSAPP_CHASE_MS = 48 * 60 * 60 * 1000;
+export const WHATSAPP_TEAM: Record<'buyer' | 'supplier', string> = { buyer: 'Buyer team', supplier: 'Supplier team' };

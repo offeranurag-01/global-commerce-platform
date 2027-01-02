@@ -150,4 +150,25 @@ describe('WhatsApp messages (Meta Cloud API)', () => {
     expect(mails).toHaveLength(n + 1); expect((await ctl.chats()).lastAlert).toMatchObject({ status: 'failed', error: '451 try again' });
     mailFails = 0; await hook(inbound(y, 'again')).expect(200); expect(mails).toHaveLength(n + 2); // a miss does not start the 30-minute pause
   });
+  it('sorts BuySense enquiries by rule, shows what is missing and when to follow up, and sends nothing', async () => {
+    const [b, y, f, u] = ['919000000081', '919000000082', '919000000083', '919000000084']; const n = sent.length; const m = mails.length;
+    const of = async (c: string) => (await ctl.chats()).chats.find((x: any) => x.contact === c); const hours = (x: any) => Math.round((+new Date(x.enquiry.followUpAt) - Date.now()) / 36e5);
+    await hook(inbound(b, 'Hi BuySense, I want to buy: cotton bags')).expect(200);
+    expect((await of(b)).enquiry).toMatchObject({ kind: 'buyer', by: 'rule', status: 'open', assignedTo: 'Buyer team', missing: [expect.stringContaining('quantity'), expect.stringContaining('delivered')] }); expect(hours(await of(b))).toBe(2);
+    await hook(inbound(b, '500 pieces, delivery to Pune')).expect(200); expect((await of(b)).enquiry).toMatchObject({ missing: [], draft: null });
+    // The owner's other business: filed apart, its words not shown in the list, no alert.
+    expect(mails).toHaveLength(m + 1); await hook(inbound(y, 'Tell me about AI Yuva')).expect(200); expect(mails).toHaveLength(m + 1); expect(await of(y)).toMatchObject({ last: '', enquiry: { kind: 'other', missing: [] } });
+    await db.query(`INSERT INTO whatsapp_consents (phone, source, wording, wording_version) VALUES ($1,'supplier','w','v')`, [f]); await hook(inbound(f, 'hello')).expect(200);
+    expect((await of(f)).enquiry).toMatchObject({ kind: 'supplier', reason: 'ticked the box on our supplier form' });
+    await hook(inbound(u, 'hello')).expect(200); expect((await of(u)).enquiry).toBeNull(); expect(sent).toHaveLength(n);
+    // By hand: kept against later rules. Our reply moves the follow-up, STOP closes, a new message opens again.
+    const sort = (c: string, x: any) => ctl.sort(c, x, { user: { id: adminId }, ip: '127.0.0.1' });
+    await request(srv).post(`/admin/whatsapp/chats/${u}/sort`).send({ kind: 'buyer' }).expect(401); await expect(sort(u, { kind: 'friend' })).rejects.toMatchObject({ status: 400 }); await expect(sort('919000000099', { kind: 'buyer' })).rejects.toMatchObject({ status: 400 });
+    await sort(u, { kind: 'supplier', assignedTo: 'Solar desk' }); await hook(inbound(u, 'Hi BuySense, I want to buy: fans')).expect(200); expect((await of(u)).enquiry).toMatchObject({ kind: 'supplier', by: 'admin', assignedTo: 'Solar desk' });
+    await reply(b, 'Thank you, we have started searching.'); expect(hours(await of(b))).toBe(48);
+    await sort(b, { kind: 'buyer', status: 'closed' }); expect((await of(b)).enquiry).toMatchObject({ status: 'closed', followUpAt: null });
+    await hook(inbound(b, 'One more question')).expect(200); expect((await of(b)).enquiry.status).toBe('open');
+    await hook(inbound(b, 'STOP')).expect(200); expect((await of(b)).enquiry).toMatchObject({ status: 'closed', followUpAt: null });
+    expect((await db.query(`SELECT kind FROM whatsapp_enquiries WHERE reason='we wrote first'`)).rows.every((r: any) => r.kind === 'supplier' || r.kind === 'buyer')).toBe(true);
+  });
 });

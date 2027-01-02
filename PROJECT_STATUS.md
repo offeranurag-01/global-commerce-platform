@@ -8,6 +8,10 @@
 ## 29 Dec 2026 — WhatsApp messages in Admin (migration 0128, OFF)
 - Built on a branch, not live. Waits for: Meta's business verification, a WhatsApp app and number at Meta, and the owner's yes to the merge (OWNER_ACTIONS).
 - 31 Dec: Meta's review is approved and Meta hosts the linking page. Writing first with approved texts is built. Left after the merge: link the number with the owner, enter the keys in Hostinger, enter the texts at Meta.
+## 31 Dec 2026 — WhatsApp messages in Admin (migration 0128), LIVE
+- Receiving and answering are proven live (31 Dec, 3:59 PM IST). Writing first is proven live since 1 Jan 2027: Meta approved the 6 texts, first messages delivered.
+- On claude/project-thread-wkv8er, not live, each needs the owner's yes: 8db9666 alert email fix; then enquiries sorted by rules with missing details and follow-up (migration 0131).
+- Next steps, not built: copy a sorted enquiry into the quote requests; ask the missing details automatically (needs the owner's yes); reading by an AI model (needs the owner's yes and stays inside the daily AI limit).
 
 ## 31 Dec 2026 — a clearer confirm step after a quote request (no migration)
 - Built and tested on claude/project-thread-nl6cgh with the phone link of 30 Dec, not live until merged. Reason: the first two requests from an outside address (30 and 31 Dec) were never confirmed. After the deploy: send nothing on the live site without the owner's OK; read confirmations in Admin.

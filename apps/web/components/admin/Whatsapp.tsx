@@ -8,7 +8,7 @@ const STATUS: Record<string, string> = { sending: 'sending', sent: 'sent', deliv
 
 export function Whatsapp() {
   const [d, setD] = useState<Json>(null); const [open, setOpen] = useState<string | null>(null); const [log, setLog] = useState<Json[]>([]);
-  const [text, setText] = useState(''); const [ok, setOk] = useState(false); const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false); const [rid, setRid] = useState('');
+  const [text, setText] = useState(''); const [ok, setOk] = useState(false); const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false); const [rid, setRid] = useState(''); const [tab, setTab] = useState<'ours' | 'new' | 'other'>('ours');
   const load = useCallback(async () => { const r = await fetch('/api/admin/whatsapp/chats', { credentials: 'same-origin' }).catch(() => null); if (r?.ok) setD(await r.json()); else setMsg('Could not load the messages. Please try again.'); }, []);
   const show = useCallback(async (c: string) => { const r = await fetch(`/api/admin/whatsapp/chats/${c}`, { credentials: 'same-origin' }).catch(() => null); if (r?.ok) setLog((await r.json()).messages); else setMsg('Could not open this chat. Please try again.'); }, []);
   useEffect(() => { void load(); }, [load]);
@@ -21,6 +21,11 @@ export function Whatsapp() {
     else { setMsg(x?.message ?? 'No connection. Check below whether it was sent before trying again.'); if (r && r.status !== 409) setRid(crypto.randomUUID()); }
     void show(open); void load();
   };
+  const file = async (body: Json) => {
+    if (!open) return; setBusy(true);
+    const r = await fetch(`/api/admin/whatsapp/chats/${encodeURIComponent(open)}/sort`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);
+    const x = await r?.json().catch(() => null); setBusy(false); setMsg(r?.ok ? 'Saved.' : x?.message ?? 'No connection. Please try again.'); void load();
+  };
   const finish = async () => {
     setBusy(true); setMsg('');
     const r = await fetch('/api/admin/whatsapp/chats/finish-linking', { method: 'POST', credentials: 'same-origin' }).catch(() => null);
@@ -30,6 +35,8 @@ export function Whatsapp() {
   const label = (c: string) => (/^\d/.test(c) ? `+${c}` : 'number hidden by WhatsApp');
   if (!d) return <section className="card"><h3 className="text-base">WhatsApp</h3><p className="mt-1 text-ink-600">{msg || 'Loading…'}</p></section>;
   const chat = d.chats.find((c: Json) => c.contact === open); const inTime = chat?.canReplyUntil && new Date(chat.canReplyUntil) > new Date();
+  const group = (c: Json) => (!c.enquiry ? 'new' : c.enquiry.kind === 'other' ? 'other' : 'ours'); const TABS = { ours: 'BuySense enquiries', new: 'Not sorted', other: 'Not ours' } as const;
+  const shown = d.chats.filter((c: Json) => group(c) === tab); const e = chat?.enquiry; const due = (x: Json) => x?.status === 'open' && x.followUpAt && new Date(x.followUpAt) < new Date();
   return (
     <section className="card text-sm">
       <h3 className="text-base">WhatsApp</h3>
@@ -40,11 +47,15 @@ export function Whatsapp() {
       <button className="btn-ghost mt-2" onClick={() => { void load(); if (open) void show(open); }}>Refresh</button>
       {!d.problem && <button className="btn-ghost ml-2 mt-2" disabled={busy} onClick={() => void finish()}>Finish linking (once, right after the number is linked)</button>}
       {!d.problem && <First templates={d.templates} phone={open && /^\d/.test(open) ? open : ''} key={open ?? ''} done={() => { void load(); if (open) void show(open); }} />}
-      {!d.chats.length ? <p className="mt-3 text-ink-600">No messages yet.</p> : <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-[18rem_minmax(0,1fr)]">
-        <ul className="space-y-1">{d.chats.map((c: Json) => <li key={c.contact}><button aria-pressed={open === c.contact} onClick={() => pick(c.contact)} className={`w-full rounded-lg border p-2 text-left ${open === c.contact ? 'border-ink-900' : 'border-ink-100'}`}>
-          <b>{c.name || label(c.contact)}</b>{c.waiting && <span className="ml-2 rounded-full bg-amber-100 px-2 text-xs text-amber-900">waiting</span>}<span className="block truncate text-ink-600">{c.last}</span><span className="block text-xs text-ink-600">{when(c.at)}</span></button></li>)}</ul>
+      {!d.chats.length ? <p className="mt-3 text-ink-600">No messages yet.</p> : <>
+      <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Which chats">{(Object.keys(TABS) as (keyof typeof TABS)[]).map((k) => <button key={k} aria-pressed={tab === k} onClick={() => { setTab(k); setOpen(null); }} className={`rounded-full border px-3 py-1 ${tab === k ? 'border-ink-900 font-semibold' : 'border-ink-100'}`}>{TABS[k]} ({d.chats.filter((c: Json) => group(c) === k).length})</button>)}</div>
+      {!shown.length && <p className="mt-3 text-ink-600">None here.</p>}
+      <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-[18rem_minmax(0,1fr)]">
+        <ul className="space-y-1">{shown.map((c: Json) => <li key={c.contact}><button aria-pressed={open === c.contact} onClick={() => pick(c.contact)} className={`w-full rounded-lg border p-2 text-left ${open === c.contact ? 'border-ink-900' : 'border-ink-100'}`}>
+          <b>{c.name || label(c.contact)}</b>{c.waiting && <span className="ml-2 rounded-full bg-amber-100 px-2 text-xs text-amber-900">waiting</span>}{due(c.enquiry) && <span className="ml-2 rounded-full bg-red-100 px-2 text-xs text-red-900">follow-up due</span>}{c.enquiry && group(c) === 'ours' && <span className="block text-xs text-ink-600">{c.enquiry.kind === 'buyer' ? 'Buyer' : 'Supplier'}{c.enquiry.status === 'closed' ? ', closed' : ''}, {c.enquiry.assignedTo}</span>}<span className="block truncate text-ink-600">{c.last}</span><span className="block text-xs text-ink-600">{when(c.at)}</span></button></li>)}</ul>
         {open && <div>
           <p className="font-semibold">{chat?.name ? `${chat.name}, ` : ''}{label(open)}</p>
+          <Sorted key={`${open}${e?.kind}${e?.status}${e?.assignedTo}${e?.followUpAt}`} e={e} busy={busy} save={file} draft={inTime && !d.problem ? (t) => setText(t) : null} />
           <ol className="mt-2 max-h-96 space-y-2 overflow-y-auto">{log.map((m) => <li key={m.id} className={`max-w-[85%] rounded-lg p-2 ${m.direction === 'in' ? 'bg-ink-50' : 'ml-auto border border-ink-100'}`}>
             <span className="whitespace-pre-wrap break-words">{m.text}</span><span className="block text-xs text-ink-600">{when(m.at)}{m.direction === 'out' ? ` · ${m.origin === 'phone_app' ? 'from the phone' : STATUS[m.status] ?? m.status}${m.error ? ` (${m.error})` : ''}` : ''}</span></li>)}</ol>
           {inTime ? <form className="mt-3 space-y-2" onSubmit={(e) => { e.preventDefault(); void send(); }}>
@@ -54,8 +65,28 @@ export function Whatsapp() {
             <button className="btn-primary" disabled={busy || !text.trim() || !!d.problem}>{busy ? 'Sending…' : 'Send reply'}</button>
           </form> : <p className="mt-3 text-ink-600">The 24 hours to answer have passed. You can answer once they write again, or use an approved text above.</p>}
         </div>}
-      </div>}
+      </div></>}
     </section>
+  );
+}
+
+/** Who this person is to us, who follows up and when, and which details are missing. Saving here sends nothing. */
+function Sorted({ e, busy, save, draft }: { e: Json; busy: boolean; save: (b: Json) => Promise<void>; draft: ((t: string) => void) | null }) {
+  const local = (x: string | null) => (x ? new Date(+new Date(x) - new Date(x).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : '');
+  const [kind, setKind] = useState(e?.kind ?? ''); const [team, setTeam] = useState(e?.assignedTo ?? ''); const [at, setAt] = useState(local(e?.followUpAt ?? null));
+  const go = (status: string) => void save({ kind, status, ...(team.trim() ? { assignedTo: team } : {}), ...(at ? { followUpAt: new Date(at).toISOString() } : {}) });
+  return (
+    <div className="mt-2 space-y-2 rounded-lg border border-ink-100 p-3">
+      <p className="text-xs text-ink-600">{e ? `Sorted by ${e.by === 'rule' ? 'rule' : 'hand'}: ${e.reason}.` : 'Not sorted yet: choose who this is.'}</p>
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="block">This is<select className="input" value={kind} onChange={(x) => { setKind(x.target.value); setTeam(''); }}><option value="" disabled>choose</option><option value="buyer">a buyer</option><option value="supplier">a supplier</option><option value="other">not ours</option></select></label>
+        {kind !== 'other' && <label className="block">Follow-up by<input className="input" maxLength={60} value={team} onChange={(x) => setTeam(x.target.value)} placeholder={kind === 'supplier' ? 'Supplier team' : 'Buyer team'} /></label>}
+        {kind !== 'other' && <label className="block">Follow-up on<input className="input" type="datetime-local" value={at} onChange={(x) => setAt(x.target.value)} /></label>}
+        <button className="btn-ghost" disabled={busy || !kind} onClick={() => go('open')}>Save</button>
+        {e && e.kind !== 'other' && e.status === 'open' && <button className="btn-ghost" disabled={busy} onClick={() => go('closed')}>Close enquiry</button>}
+      </div>
+      {e && e.kind !== 'other' && (e.missing.length ? <div><p>Probably still missing:</p><ul className="list-disc pl-5">{e.missing.map((m: string) => <li key={m}>{m}</li>)}</ul>{draft && <button className="btn-ghost mt-1" onClick={() => draft(e.draft)}>Put these questions in the reply box</button>}</div> : <p>No basic detail seems to be missing.</p>)}
+    </div>
   );
 }
 

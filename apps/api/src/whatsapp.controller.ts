@@ -13,7 +13,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { Request, Response } from 'express';
 import type pg from 'pg';
 import { z } from 'zod';
-import { isWhatsappStop, replyNeedsOwnerYes, whatsappContact, whatsappDigits, whatsappTemplateText, WHATSAPP_FIRST_PER_DAY, WHATSAPP_TEMPLATES, WHATSAPP_WINDOW_MS, type WhatsappTemplateKey } from '@gacp/core';
+import { isWhatsappStop, replyNeedsOwnerYes, whatsappContact, whatsappDigits, whatsappKind, whatsappMissing, whatsappQuestionDraft, whatsappTemplateText, WHATSAPP_ANSWER_MS, WHATSAPP_CHASE_MS, WHATSAPP_FIRST_PER_DAY, WHATSAPP_TEAM, WHATSAPP_TEMPLATES, WHATSAPP_WINDOW_MS, type WhatsappKind, type WhatsappTemplateKey } from '@gacp/core';
 import { sendMail, smtpConfig, withdrawWhatsappConsent } from '@gacp/db';
 import { InjectPool } from './db.js';
 import { AdminGuard, audit, type SessionUser } from './auth.js';
@@ -55,6 +55,20 @@ const noLinks = (s: string) => s.replace(/:\/\//g, ': //').replace(/\[\[/g, '[ [
 const ALERTS_PER_DAY = 60;
 const RANK = `CASE status WHEN 'read' THEN 3 WHEN 'delivered' THEN 2 WHEN 'sent' THEN 1 ELSE 0 END`;
 
+/**
+ * Files a person as a buyer or supplier. A rule never changes what an admin chose, and never turns a buyer or supplier into "other".
+ * A new message opens the enquiry again and is due within 2 hours.
+ */
+async function sortEnquiry(db: pg.Pool | pg.PoolClient, contact: string, kind: WhatsappKind, reason: string, dueMs: number | null) {
+  await db.query(`INSERT INTO whatsapp_enquiries (contact, kind, sorted_by, reason, assigned_to, follow_up_at) VALUES ($1,$2,'rule',$3,$4,$5)
+    ON CONFLICT (contact) DO UPDATE SET kind=EXCLUDED.kind, reason=EXCLUDED.reason, assigned_to=COALESCE(whatsapp_enquiries.assigned_to, EXCLUDED.assigned_to), updated_at=now()
+    WHERE whatsapp_enquiries.sorted_by='rule' AND whatsapp_enquiries.kind='other' AND EXCLUDED.kind<>'other'`,
+  [contact, kind, reason, kind === 'other' ? null : WHATSAPP_TEAM[kind], kind === 'other' || dueMs === null ? null : new Date(Date.now() + dueMs)]);
+}
+/** They wrote: due in 2 hours, and open again. We wrote: look again in 2 days. */
+const enquiryDue = (db: pg.Pool | pg.PoolClient, contact: string, ms: number, reopen: boolean) => db.query(
+  `UPDATE whatsapp_enquiries SET follow_up_at=$2, status=CASE WHEN $3 THEN 'open' ELSE status END, updated_at=now() WHERE contact=$1 AND kind<>'other' AND ($3 OR status='open')`, [contact, new Date(Date.now() + ms), reopen]);
+
 @Controller('webhooks/whatsapp')
 @SkipThrottle()
 export class WhatsappWebhookController {
@@ -92,7 +106,13 @@ export class WhatsappWebhookController {
         if (stop) await withdrawWhatsappConsent(this.db, contact);
         if (!r.rowCount) return;
         stored++;
-        if (direction === 'in' && !old) fresh.push({ contact, name: names.get(contact) ?? '', text });
+        if (old) return;
+        if (direction === 'out') return void await enquiryDue(this.db, contact, WHATSAPP_CHASE_MS, false);
+        // Sorting must never cost us the message or its alert, so an error here leaves the person unsorted.
+        const kind = await (stop ? this.db.query(`UPDATE whatsapp_enquiries SET status='closed', follow_up_at=NULL, updated_at=now() WHERE contact=$1`, [contact]).then(() => null) : this.sort(contact, text))
+          .catch((e) => { console.error('[whatsapp] sorting failed', String((e as Error)?.name ?? 'error')); return null; });
+        if (kind === 'other') return; // the owner's other business: no alert
+        fresh.push({ contact, name: names.get(contact) ?? '', text });
       };
       if (change.field === 'messages') {
         for (const m of arr(v.messages)) await save(m, 'in');
@@ -115,6 +135,7 @@ export class WhatsappWebhookController {
       }
     }
     if (stored) await this.db.query(`DELETE FROM whatsapp_messages WHERE at < now() - interval '12 months'`);
+    if (stored) await this.db.query(`DELETE FROM whatsapp_enquiries e WHERE updated_at < now() - interval '12 months' AND NOT EXISTS (SELECT 1 FROM whatsapp_messages m WHERE m.contact=e.contact)`);
     // Waited for (up to 8 s), because the host may stop a process that has already answered: the alerts of 31 Dec 2026 never arrived.
     if (fresh.length) {
       const job = this.alert(fresh).catch((e) => console.error('[whatsapp] alert email failed', String((e as Error)?.name ?? 'error')));
@@ -122,6 +143,16 @@ export class WhatsappWebhookController {
       await Promise.race([job, new Promise((ok) => { t = setTimeout(ok, 8000); })]); clearTimeout(t);
     }
     return { ok: true, stored };
+  }
+
+  /** By their own words first, then by the form they ticked. Returns what the person is filed as, or null when a person must decide. */
+  private async sort(contact: string, text: string): Promise<WhatsappKind | null> {
+    const said = whatsappKind(text);
+    const form = (await this.db.query(`SELECT source FROM whatsapp_consents WHERE phone=$1 AND withdrawn_at IS NULL AND source IN ('rfq','supplier') ORDER BY id DESC LIMIT 1`, [contact])).rows[0]?.source as string | undefined;
+    const kind: WhatsappKind | null = said && said !== 'other' ? said : form ? (form === 'rfq' ? 'buyer' : 'supplier') : said;
+    if (kind) await sortEnquiry(this.db, contact, kind, said === kind ? 'their message' : `ticked the box on our ${form === 'rfq' ? 'request' : 'supplier'} form`, WHATSAPP_ANSWER_MS);
+    await enquiryDue(this.db, contact, WHATSAPP_ANSWER_MS, true);
+    return (await this.db.query(`SELECT kind FROM whatsapp_enquiries WHERE contact=$1`, [contact])).rows[0]?.kind ?? null;
   }
 
   /** One email per person per 30 minutes, at most 60 a day. The subject carries no name, number or text. */
@@ -148,6 +179,7 @@ export class WhatsappWebhookController {
 const Reply = z.object({ text: z.string().trim().min(1).max(4096), requestId: z.string().regex(/^[\w-]{16,64}$/), ownerApproved: z.boolean().default(false) });
 const First = z.object({ phone: z.string().trim().max(24), template: z.enum(Object.keys(WHATSAPP_TEMPLATES) as [WhatsappTemplateKey, ...WhatsappTemplateKey[]]), values: z.array(z.string().max(400)).max(5),
   requestId: z.string().regex(/^[\w-]{16,64}$/), ownerApproved: z.boolean().default(false), invited: z.string().trim().max(500).optional() });
+const Sort = z.object({ kind: z.enum(['buyer', 'supplier', 'other']), assignedTo: z.string().trim().max(60).optional(), followUpAt: z.string().datetime().nullable().optional(), status: z.enum(['open', 'closed']).default('open') });
 const contactOf = (v: string) => { const d = whatsappContact(v); if (!d) throw new BadRequestException('not a phone number'); return d; };
 const read = (enc: string | null) => { try { return enc ? decrypt(enc) : ''; } catch { return '[cannot be read]'; } };
 
@@ -162,9 +194,18 @@ export class WhatsappAdminController {
     const rows = (await this.db.query(`SELECT * FROM (SELECT DISTINCT ON (contact) contact, direction, body_enc, at, is_stop,
         (SELECT contact_name FROM whatsapp_messages n WHERE n.contact=m.contact AND contact_name IS NOT NULL ORDER BY at DESC LIMIT 1) name,
         (SELECT max(at) FROM whatsapp_messages i WHERE i.contact=m.contact AND i.direction='in') last_in
-      FROM whatsapp_messages m ORDER BY contact, at DESC, id DESC) x ORDER BY at DESC LIMIT 200`)).rows;
+      FROM whatsapp_messages m ORDER BY contact, at DESC, id DESC) x LEFT JOIN (SELECT contact, kind, sorted_by, reason, status, assigned_to, follow_up_at FROM whatsapp_enquiries) e USING (contact)
+      ORDER BY (kind IS NOT NULL AND kind <> 'other') DESC, at DESC LIMIT 200`)).rows;
+    const ours = rows.filter((r) => r.kind && r.kind !== 'other').map((r) => r.contact); const said = new Map<string, string[]>();
+    if (ours.length) for (const m of (await this.db.query(`SELECT contact, body_enc FROM (SELECT contact, body_enc, at, id, row_number() OVER (PARTITION BY contact ORDER BY at DESC, id DESC) n
+        FROM whatsapp_messages WHERE direction='in' AND contact = ANY($1)) x WHERE n <= 20 ORDER BY at, id`, [ours])).rows) said.set(m.contact, [...(said.get(m.contact) ?? []), read(m.body_enc)]);
+    const enquiry = (r: Json) => {
+      if (!r.kind) return null;
+      const missing = whatsappMissing(r.kind as WhatsappKind, said.get(r.contact as string) ?? []);
+      return { kind: r.kind, by: r.sorted_by, reason: r.reason, status: r.status, assignedTo: r.assigned_to, followUpAt: r.follow_up_at, missing, draft: whatsappQuestionDraft(missing) };
+    };
     const alert = (await this.db.query(`SELECT status, error, sent_at at FROM email_log WHERE kind='owner_alert' AND related_id LIKE 'wa:%' ORDER BY sent_at DESC LIMIT 1`)).rows[0] ?? null;
-    return { lastAlert: alert, problem: whatsappApiConfig(process.env).problem, templates: Object.entries(WHATSAPP_TEMPLATES).map(([key, t]) => ({ key, ...t })), chats: rows.map((r) => ({ contact: r.contact, name: r.name, last: read(r.body_enc).slice(0, 160), at: r.at, waiting: r.direction === 'in' && !r.is_stop, canReplyUntil: r.last_in ? new Date(+r.last_in + WHATSAPP_WINDOW_MS) : null })) };
+    return { lastAlert: alert, problem: whatsappApiConfig(process.env).problem, templates: Object.entries(WHATSAPP_TEMPLATES).map(([key, t]) => ({ key, ...t })), chats: rows.map((r) => ({ contact: r.contact, name: r.name, enquiry: enquiry(r), last: r.kind === 'other' ? '' : read(r.body_enc).slice(0, 160), at: r.at, waiting: r.direction === 'in' && !r.is_stop, canReplyUntil: r.last_in ? new Date(+r.last_in + WHATSAPP_WINDOW_MS) : null })) };
   }
 
   /**
@@ -246,7 +287,24 @@ export class WhatsappAdminController {
       await db.query('COMMIT');
     } catch (e) { await db.query('ROLLBACK').catch(() => undefined); throw e; } finally { db.release(); }
     await this.deliver(row!.id, contact, { type: 'template', template: { name: template, language: { code: 'en' }, components: [{ type: 'body', parameters: values.map((v) => ({ type: 'text', text: v })) }] } });
+    // The text itself says which side they are on; "you asked us to write here" does not, so a person files that one.
+    if (template !== 'asked_for_whatsapp') await sortEnquiry(this.db, contact, template.startsWith('price_request') ? 'supplier' : 'buyer', 'we wrote first', WHATSAPP_CHASE_MS);
+    await enquiryDue(this.db, contact, WHATSAPP_CHASE_MS, false);
     await audit(this.db, req.user.id, 'whatsapp_first', 'whatsapp_messages', String(row!.id), { template, ownerApproved, invited: !!invited }, req.ip);
+    return { ok: true };
+  }
+
+  /** Files a person by hand, with who follows up and when. It sends nothing. */
+  @Post(':contact/sort') @HttpCode(200)
+  async sort(@Param('contact') who: string, @Body() body: unknown, @Req() req: Request & { user: SessionUser }) {
+    const contact = contactOf(who); const p = Sort.safeParse(body);
+    if (!p.success) throw new BadRequestException('Choose buyer, supplier or not ours, a team of up to 60 characters and a valid date.');
+    if (!(await this.db.query(`SELECT 1 FROM whatsapp_messages WHERE contact=$1 LIMIT 1`, [contact])).rowCount) throw new BadRequestException('There is no chat with this person.');
+    const { kind, status, assignedTo, followUpAt } = p.data; const idle = kind === 'other' || status === 'closed';
+    await this.db.query(`INSERT INTO whatsapp_enquiries (contact, kind, sorted_by, reason, status, assigned_to, follow_up_at) VALUES ($1,$2,'admin','chosen in Admin',$3,$4,$5)
+      ON CONFLICT (contact) DO UPDATE SET kind=$2, sorted_by='admin', reason='chosen in Admin', status=$3, assigned_to=$4, follow_up_at=$5, updated_at=now()`,
+    [contact, kind, status, kind === 'other' ? null : assignedTo || WHATSAPP_TEAM[kind], idle ? null : followUpAt ? new Date(followUpAt) : new Date(Date.now() + WHATSAPP_ANSWER_MS)]);
+    await audit(this.db, req.user.id, 'whatsapp_sort', 'whatsapp_enquiries', contact.slice(-4), { kind, status }, req.ip);
     return { ok: true };
   }
 
@@ -272,6 +330,7 @@ export class WhatsappAdminController {
       ON CONFLICT (request_id) DO NOTHING RETURNING id`, [requestId, contact, encrypt(text), req.user.id])).rows[0];
     if (!row) return { ok: true, duplicate: true };
     await this.deliver(row.id, contact, { type: 'text', text: { preview_url: false, body: text } });
+    await enquiryDue(this.db, contact, WHATSAPP_CHASE_MS, false);
     await audit(this.db, req.user.id, 'whatsapp_reply', 'whatsapp_messages', String(row.id), { ownerApproved }, req.ip);
     return { ok: true };
   }
