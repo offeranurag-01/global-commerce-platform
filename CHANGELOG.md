@@ -1,8 +1,11 @@
 # Changelog
 
-## Unreleased — 1 Jan 2027 — WhatsApp: our fixed texts and the draft question with line breaks (S17.6, no migration)
-- Owner's request. The site sends the copies named `<text>_lines` at Meta. Publish only after Meta has approved all six copies; until then the first six texts stay in use.
+## Unreleased — 2 Jan 2027 — WhatsApp: our fixed texts with line breaks (S17.6, no migration)
+- Owner's request. The site now sends the copies named `<text>_lines` at Meta. Meta showed all six as approved on 2 Jan 2027.
 
+## Unreleased — 31 Dec 2026 — Newsletter emails signed Team BuySense (S17.7, R109, R150)
+- Owner, 31 Dec: emails and messages from BuySense carry the sender name Team BuySense. The newsletter's confirmation email and its issues are now signed that way.
+- Owner, 31 Dec: quotations between private buyers and sellers go through BuySense, tenders excepted. The sign-up page says so.
 ## Unreleased — 31 Dec 2026 — WhatsApp: BuySense enquiries sorted, missing details and follow-up in Admin (S17.6, migration 0131)
 - Each person who writes is filed as buyer, supplier or not ours by fixed rules (our own link texts, a ticked form, or our first message). Admin can change it. What the rules can't tell stays "Not sorted".
 - Admin lists the details that are probably still missing, with a draft question that a person checks and sends. Follow-up: 2 hours after their message, 2 days after ours.
@@ -12,6 +15,13 @@
 ## Unreleased — 31 Dec 2026 — WhatsApp email alert: waited for, tried twice, shown in Admin (S17.6, no migration)
 - The site now sends the "New WhatsApp message" email before it answers Meta (at most 8 seconds), tries a failed one once more, and Admin → WhatsApp shows whether the last one went out and, if not, why.
 - Why: two live test messages on 31 Dec were stored, but no alert email arrived. The cause is not proven: the runtime log shows no crash, and a refused email was recorded only in the database.
+## Unreleased — 1 Jan 2027 — Buyers read that quotes come through BuySense (S12.7, no migration)
+- The request form, the assistant page, the confirmation email and the confirm page said that suppliers quote the buyer. They now say that quotes reach the buyer through BuySense, as the owner decided on 31 Dec. Text only.
+## Unreleased — 31 Dec 2026 — 20 new plant and gift items, all plant prices +20% (S18.1a, no migration)
+- Owner, 31 Dec, 6:22 PM IST: add the products the studio added, raise the price by 20%, no studio logo or name.
+- 20 items added to /our-products, each with its own page and in the affiliates' list: moon cactus, succulents, ficus bonsai, braided money plants, a fittonia, a glass terrarium garden and a candle holder (39 items now).
+- Our price is the shop's price plus 20% (10% before), for old and new items. Five older items had also become dearer in the shop.
+- None of the 20 can be paid online yet: their GST rate waits for the CA. They are ordered on WhatsApp.
 
 ## Unreleased — 31 Dec 2026 — Private deals go through BuySense in every automatic email (S12.7, S17.6, no migration)
 - Owner, 31 Dec, 1:22 and 1:23 PM IST: private quotations go through us; no buyer or seller details before the order is final and both sides agreed to our terms.

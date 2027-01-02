@@ -36,3 +36,34 @@ describe('Team BuySense sender', () => {
     expect(sent.at(-1).from).toBe('Team BuySense <info@buysense.test>');
   });
 });
+
+describe('outbox hourly cap (coordinator 31 Dec)', () => {
+  it('sends at most the hourly number of queued emails (5 set in Admin), replies first; the rest wait for the next run', async () => {
+    await db.query(`DELETE FROM owner_outbox`);
+    const pr = ['normal', 'normal', 'bulk', 'normal', 'reply', 'normal', 'deal', 'normal'];
+    for (const [i, p] of pr.entries())
+      await db.query(`INSERT INTO owner_outbox (to_email, cc, subject, body, requested_by, priority) VALUES ($1, '{}', $2, 'Hello, this is a test email body.', 'test', $3)`, [`cap${i}@contact.test`, `Cap test ${i}`, p]);
+    await db.query(`INSERT INTO system_settings (key, value, updated_at) VALUES ('owner_outbox_per_hour', '{"perHour":5}', now())
+      ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value`);
+    const before = sent.length;
+    expect(await sendOwnerOutbox(db, env, 20)).toEqual({ sent: 5, failed: 0 });
+    const first = sent.slice(before).map((m) => m.to);
+    expect(first[0]).toBe('cap4@contact.test'); // the reply
+    expect(first[1]).toBe('cap6@contact.test'); // then the live deal
+    expect(first).not.toContain('cap2@contact.test'); // bulk waits
+    // Same hour: nothing more goes, three stay queued.
+    expect(await sendOwnerOutbox(db, env)).toEqual({ sent: 0, failed: 0, waiting: 3 });
+    // An hour later the rest go.
+    await db.query(`UPDATE owner_outbox SET sent_at = sent_at - interval '1 hour' WHERE status='sent'`);
+    expect(await sendOwnerOutbox(db, env)).toEqual({ sent: 3, failed: 0 });
+  });
+});
+
+describe('outbox hourly default', () => {
+  it('without a setting the sender sends 8 an hour (owner 31 Dec)', async () => {
+    await db.query(`DELETE FROM owner_outbox`); await db.query(`DELETE FROM system_settings WHERE key='owner_outbox_per_hour'`);
+    for (let i = 0; i < 10; i++)
+      await db.query(`INSERT INTO owner_outbox (to_email, cc, subject, body, requested_by, priority) VALUES ($1, '{}', $2, 'Hello, this is a test email body.', 'test', 'normal')`, [`d${i}@contact.test`, `Default test ${i}`]);
+    expect(await sendOwnerOutbox(db, env)).toEqual({ sent: 8, failed: 0 });
+  });
+});

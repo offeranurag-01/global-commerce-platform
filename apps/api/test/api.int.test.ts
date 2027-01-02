@@ -261,6 +261,12 @@ describe('public catalogue and affiliate redirect', () => {
     expect((await request(http).patch('/admin/settings/demand_focus').set(auth).send({ topics: ['Basmati rice', 'basmati rice', 'Spices'] }).expect(200)).body.topics).toEqual(['basmati rice', 'Spices']);
     expect((await request(http).get('/admin/settings/demand_focus').set(auth).expect(200)).body.topics).toEqual(['basmati rice', 'Spices']);
     await db.query(`DELETE FROM system_settings WHERE key='demand_focus'`);
+    // 31 Dec (owner's card): queued emails per hour, 1-20.
+    await request(http).patch('/admin/settings/owner_outbox_per_hour').send({ perHour: 8 }).expect(401);
+    await request(http).patch('/admin/settings/owner_outbox_per_hour').set(auth).send({ perHour: 50 }).expect(400);
+    expect((await request(http).patch('/admin/settings/owner_outbox_per_hour').set(auth).send({ perHour: 8 }).expect(200)).body.perHour).toBe(8);
+    expect((await request(http).get('/admin/owner-outbox').set(auth).expect(200)).body.perRun).toBe(8);
+    await db.query(`DELETE FROM system_settings WHERE key='owner_outbox_per_hour'`);
     await db.query(`DELETE FROM system_settings WHERE key='merchant_feed_overrides'`);
     await db.query(`DELETE FROM products WHERE slug LIKE 'feed-%'`);
   });

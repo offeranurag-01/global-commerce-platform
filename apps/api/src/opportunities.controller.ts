@@ -28,7 +28,7 @@ export class OpportunitiesController {
     await this.db.query(`INSERT INTO opportunity_signups (token, email, ip, source) VALUES ($1,$2,$3,$4)`, [token, p.data.email, req.ip ?? null, p.data.source]);
     const brand = process.env.BRAND_NAME ?? 'BuySense'; const site = (process.env.SITE_URL ?? 'https://buysense.online').replace(/\/$/, '');
     const sent = await sendMail(this.db, process.env, { kind: 'newsletter_confirm', to: p.data.email, subject: 'Confirm your purchasing opportunity newsletter',
-      text: `Someone (hopefully you) asked to get the ${brand} purchasing opportunity newsletter at this address: open buying needs from several countries and trades, at most one email a day.\n\nConfirm: ${site}/api/opportunities/confirm?token=${token}\n\nIf this was not you, ignore this email and nothing will be sent. Every email has a one-click stop link.\n\n${brand}` });
+      text: `Someone (hopefully you) asked to get the ${brand} purchasing opportunity newsletter at this address: open buying needs from several countries and trades, at most one email a day.\n\nConfirm: ${site}/api/opportunities/confirm?token=${token}\n\nIf this was not you, ignore this email and nothing will be sent. Every email has a one-click stop link.\n\nTeam ${brand}` });
     return { status: sent.status === 'sent' ? 'confirmation_sent' : 'confirmation_not_sent' };
   }
 

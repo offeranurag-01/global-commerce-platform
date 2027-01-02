@@ -7,7 +7,9 @@ describe('Team BuySense as sender', () => {
   it('signs automatic emails as Team BuySense, keeping the saved team line and the public phone', () => {
     expect(SENDER_NAME).toBe('Team BuySense');
     expect(SENDER_PHONE).toBe('+91 91515 54418');
-    expect(senderLines('BuySense sourcing team')).toBe(`Team BuySense\nBuySense sourcing team\nPhone: +91 91515 54418`);
+    expect(senderLines('BuySense sourcing team')).toBe(`Team BuySense\nPhone: +91 91515 54418`);
+    expect(senderLines('BuySense team')).toBe(`Team BuySense\nPhone: +91 91515 54418`);
+    expect(senderLines('Procurement desk, Lucknow')).toBe(`Team BuySense\nProcurement desk, Lucknow\nPhone: +91 91515 54418`);
   });
   it('drops a saved team line that still names the owner, and never repeats the name', () => {
     expect(senderLines('Anurag Srivastava')).toBe(`Team BuySense\nPhone: +91 91515 54418`);

@@ -28,7 +28,8 @@ export const SENDER_PHONE = '+91 91515 54418';
 /** Signature lines for automatic emails: the person, then the team line saved in settings, then the phone. */
 export function senderLines(teamSignature: string): string {
   const raw = (teamSignature || '').trim();
-  const team = /anurag|srivastava/i.test(raw) || raw.toLowerCase() === SENDER_NAME.toLowerCase() ? '' : raw;
+  // 31 Dec: the saved lines "BuySense team" / "BuySense sourcing team" only repeat SENDER_NAME, so they are dropped too.
+  const team = /anurag|srivastava/i.test(raw) || /^(team )?buysense( sourcing)? team$|^team buysense$/i.test(raw) ? '' : raw;
   return [SENDER_NAME, team, `Phone: ${SENDER_PHONE}`].filter(Boolean).join('\n');
 }
 
