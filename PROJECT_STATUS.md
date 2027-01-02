@@ -1,5 +1,8 @@
 # Project status
 
+## 2 Jan 2027 — business request offered on thin search results (no migration)
+- Built and tested on claude/project-thread-c933d9, not live until merged.
+
 ## 1 Jan 2027 — buyers read that quotes come through BuySense (no migration)
 - On claude/project-thread-nl6cgh, not live until merged. The request form, the assistant page, the confirmation email and the confirm page still said that suppliers quote the buyer; since 31 Dec private quotes go through BuySense (PR 220).
 - Read in Admin, 1 Jan: 25 page visits of the assistant since launch, 0 confirmed outside requests, AI $0 today.

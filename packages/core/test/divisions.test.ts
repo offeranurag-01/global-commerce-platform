@@ -14,6 +14,11 @@ describe('divisions (owner 17 Dec: Shop, Business, AI, RFQ, API)', () => {
     const caps = new Set(DIVISIONS.flatMap((d) => d.features.map((f) => f.capability)).filter(Boolean));
     expect([...caps].sort((a, b) => a! - b!)).toEqual(Array.from({ length: 15 }, (_, i) => i + 1));
   });
+  it('the open supplier network is not shown as a waiting list (2 Jan 2027, S12.7)', () => {
+    const f = DIVISIONS.find((d) => d.code === 'rfq')!.features.find((x) => x.key === 'suppliers')!;
+    expect(f).toMatchObject({ status: 'beta', href: '/supplier' });
+    for (const d of DIVISIONS) expect(d.revenue).not.toMatch(/once .* opens|when .* opens/i);
+  });
   it('features that need partners, contracts or billing are never marked live', () => {
     const gated = ['group', 'savings-fee', 'negotiation', 'personal', 'recurring'];
     for (const d of DIVISIONS) for (const f of d.features) if (gated.includes(f.key)) expect(f.status).toBe('early_access');

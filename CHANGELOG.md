@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — 2 Jan 2027 — A business need searched in the shop gets a way to ask for it (S12.7, no migration)
+- Search: when the shop has fewer than ten products for the words ("steel pipes", "cement", or any country without shop items), the page offers the free purchasing assistant first, with the words filled in.
+- /rfq: the supplier network is shown as open, with a link to supplier registration, instead of a sign-up list. /developers: "Get a free API key" instead of "Join the waitlist". The "how we make money" lines match the supplier page.
+
 ## Unreleased — 31 Dec 2026 — Newsletter emails signed Team BuySense (S17.7, R109, R150)
 - Owner, 31 Dec: emails and messages from BuySense carry the sender name Team BuySense. The newsletter's confirmation email and its issues are now signed that way.
 - Owner, 31 Dec: quotations between private buyers and sellers go through BuySense, tenders excepted. The sign-up page says so.
