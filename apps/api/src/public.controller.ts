@@ -443,7 +443,7 @@ export class PublicController {
     const ok = !!row;
     // 25 Dec: a business buyer is told what the form promised, not the shopper text about catalogue matches.
     const next = row?.kind === 'business'
-      ? 'We are searching for suppliers now and will email you what we have found within 24-48 hours (a search update, not a quote). Supplier quotes follow as suppliers reply. You can reply to any of our emails to add details, and every email about this request has a link to stop it.'
+      ? 'We are searching for suppliers now and will email you what we have found within 24-48 hours (a search update, not a quote). Quotes follow as suppliers reply, and they reach you through BuySense. You can reply to any of our emails to add details, and every email about this request has a link to stop it.'
       : 'We are looking. You will get an email when products in our catalogue match your request and budget. Every email has a link to stop it.';
     if (ok) await this.db.query(`INSERT INTO agent_tasks (agent_code, created_by, kind, dedupe_key) VALUES ('A40','api','run_now',$1) ON CONFLICT (dedupe_key) DO NOTHING`, [`a40-request:${token.slice(0, 16)}`]);
     res.setHeader('Cache-Control', 'no-store'); res.setHeader('X-Robots-Tag', 'noindex');

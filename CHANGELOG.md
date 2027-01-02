@@ -1,5 +1,7 @@
 # Changelog
 
+## Unreleased — 1 Jan 2027 — Buyers read that quotes come through BuySense (S12.7, no migration)
+- The request form, the assistant page, the confirmation email and the confirm page said that suppliers quote the buyer. They now say that quotes reach the buyer through BuySense, as the owner decided on 31 Dec. Text only.
 ## Unreleased — 31 Dec 2026 — 20 new plant and gift items, all plant prices +20% (S18.1a, no migration)
 - Owner, 31 Dec, 6:22 PM IST: add the products the studio added, raise the price by 20%, no studio logo or name.
 - 20 items added to /our-products, each with its own page and in the affiliates' list: moon cactus, succulents, ficus bonsai, braided money plants, a fittonia, a glass terrarium garden and a candle holder (39 items now).

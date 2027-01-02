@@ -1,5 +1,8 @@
 # Project status
 
+## 1 Jan 2027 — buyers read that quotes come through BuySense (no migration)
+- On claude/project-thread-nl6cgh, not live until merged. The request form, the assistant page, the confirmation email and the confirm page still said that suppliers quote the buyer; since 31 Dec private quotes go through BuySense (PR 220).
+- Read in Admin, 1 Jan: 25 page visits of the assistant since launch, 0 confirmed outside requests, AI $0 today.
 ## 31 Dec 2026 — 20 new plant and gift items, plant prices +20% (S18.1a, no migration)
 - Built and tested on claude/project-thread-kfuvno, not live until merged (launch freeze until 1 Jan, 11 PM IST). After the deploy: /our-products shows 39 plant items, the variegated agave at ₹600 and the plain dwarf jade bonsai at ₹960.
 - Until then the live site shows prices below the shop's own for five items (₹390 against ₹500 four times, ₹1,320 against ₹1,350). They are WhatsApp orders only, so the price must be confirmed by hand.
@@ -14,7 +17,7 @@
 - 31 Dec: Meta's review is approved and Meta hosts the linking page. Writing first with approved texts is built. Left after the merge: link the number with the owner, enter the keys in Hostinger, enter the texts at Meta.
 
 ## 31 Dec 2026 — a clearer confirm step after a quote request (no migration)
-- Built and tested on claude/project-thread-nl6cgh with the phone link of 30 Dec, not live until merged. Reason: the first two requests from an outside address (30 and 31 Dec) were never confirmed. After the deploy: send nothing on the live site without the owner's OK; read confirmations in Admin.
+- LIVE since 31 Dec, 2:19 PM IST (PR 218), with the phone link of 30 Dec. Reason: the first two requests from an outside address (30 and 31 Dec) were never confirmed. After the deploy: send nothing on the live site without the owner's OK; read confirmations in Admin.
 - Page visits of the assistant since launch, read 31 Dec: 19. AI $0.
 
 ## 30 Dec 2026 — the assistant is offered before the quote form on phones (no migration)
