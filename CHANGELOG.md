@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased — 1 Jan 2027 — WhatsApp: our fixed texts and the draft question with line breaks (S17.6, no migration)
+- Owner's request. The site sends the copies named `<text>_lines` at Meta. Publish only after Meta has approved all six copies; until then the first six texts stay in use.
+
 ## Unreleased — 31 Dec 2026 — WhatsApp: BuySense enquiries sorted, missing details and follow-up in Admin (S17.6, migration 0131)
 - Each person who writes is filed as buyer, supplier or not ours by fixed rules (our own link texts, a ticked form, or our first message). Admin can change it. What the rules can't tell stays "Not sorted".
 - Admin lists the details that are probably still missing, with a draft question that a person checks and sends. Follow-up: 2 hours after their message, 2 days after ours.
