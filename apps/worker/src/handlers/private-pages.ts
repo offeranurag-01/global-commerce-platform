@@ -26,6 +26,8 @@ export async function fetchPage(url: string): Promise<Fetched> {
   const page = await crawlerGet(url);
   if (!page) return { ok: false, status: 'not reachable' };
   if (page.status === 404 || page.status === 410) return { ok: false, status: `HTTP ${page.status}`, state: 'gone' };
+  // 401/403: the site refuses us. Never work around it; mark it blocked so it isn't tried every week.
+  if (page.status === 401 || page.status === 403) return { ok: false, status: `HTTP ${page.status} (access refused)`, state: 'blocked' };
   if (page.status >= 400) return { ok: false, status: `HTTP ${page.status}` };
   const text = pageText(page.text);
   if (text.length < 80) return { ok: false, status: 'no readable text' };
@@ -65,7 +67,8 @@ export async function privateBuyerPages(ctx: AgentContext): Promise<Record<strin
   const cmp = settings.private_pages_compare as { urls?: string[] } | undefined;
   if (cmp?.urls?.length) return compareRun(ctx, cmp.urls);
   const perRun = Math.max(0, Math.min(500, Number((settings.private_pages as { perRun?: number } | undefined)?.perRun ?? PAGES_PER_RUN)));
-  const pages = await duePurchasePages(ctx.db, perRun);
+  const share = Number((settings.private_pages as { countryShare?: number } | undefined)?.countryShare ?? 0.4);
+  const pages = await duePurchasePages(ctx.db, perRun, share);
   const started = Date.now();
   let read = 0, unchanged = 0, failed = 0, aiRead = 0, needs = 0, dropped = 0, cost = 0, budgetStop = false;
   for (const p of pages) {

@@ -156,10 +156,18 @@ export async function importPurchasePages(db: Q, csv: string): Promise<ImportRes
 }
 
 /** Active pages not read in the last 7 days, never-read first. */
-export async function duePurchasePages(db: Q, limit: number) {
-  return (await db.query(`SELECT id, url, company, country_code, trade, added_by, last_hash FROM purchase_pages
-      WHERE state='active' AND (last_read_at IS NULL OR last_read_at < now() - interval '7 days')
-      ORDER BY last_read_at NULLS FIRST, created_at LIMIT $1`, [Math.max(0, Math.min(500, limit))])).rows as
+/**
+ * Pages due for a read. Owner's day mix (no country above 40%): at most `countryShare` of a run comes from one country,
+ * so a long list from one country (1 Jan: Japan 78 of 129 needs) can't fill the run. Pages without a country count as one group.
+ */
+export async function duePurchasePages(db: Q, limit: number, countryShare = 0.4) {
+  const n = Math.max(0, Math.min(500, limit));
+  const share = Math.min(1, Math.max(0.05, Number.isFinite(countryShare) ? countryShare : 0.4));
+  const perCountry = Math.max(1, Math.ceil(n * share));
+  return (await db.query(`SELECT id, url, company, country_code, trade, added_by, last_hash FROM (
+        SELECT *, row_number() OVER (PARTITION BY coalesce(country_code, '') ORDER BY last_read_at NULLS FIRST, created_at) rn FROM purchase_pages
+        WHERE state='active' AND (last_read_at IS NULL OR last_read_at < now() - interval '7 days')) p
+      WHERE rn <= $2 ORDER BY last_read_at NULLS FIRST, created_at LIMIT $1`, [n, perCountry])).rows as
     { id: string; url: string; company: string | null; country_code: string | null; trade: string | null; added_by: string | null; last_hash: string | null }[];
 }
 
