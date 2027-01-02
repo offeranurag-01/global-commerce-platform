@@ -76,7 +76,7 @@ function Panel({ me, onChange }: { me: Me; onChange: () => Promise<void> }) {
       <section>
         <h2 className="text-lg">{me.name}, code <span className="font-mono">{me.code}</span></h2>
         <p className="text-sm text-ink-600">Affiliate since {day(me.joined)}</p>
-        {me.status !== 'active' && <p className="mt-2 text-danger">Your code is {me.status === 'removed' ? 'closed' : 'paused'}, so new sales are not credited. Write to info@buysense.online.</p>}
+        {me.status !== 'active' && <p className="mt-2 text-danger">Your code is {me.status === 'removed' ? 'closed' : 'paused'}, so new sales are not credited. Email info@buysense.online or WhatsApp +91 91515 54418.</p>}
         <dl className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-3">{tiles.map(([k, v, note]) => (
           <div key={k} className="card py-4"><dt className="text-sm text-ink-600">{k}</dt><dd className="tabular mt-1 text-xl font-bold">{v}<span className="block text-xs font-normal text-ink-600">{note}</span></dd></div>))}</dl>
       </section>

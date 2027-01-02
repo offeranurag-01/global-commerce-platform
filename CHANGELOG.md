@@ -2,6 +2,7 @@
 
 ## Unreleased — 2 Jan 2027 — Affiliate pages no longer say "the first 100" (D21, no migration)
 - Owner, 2 Jan, 1:13 PM IST: never volunteer that we are new. /affiliates, the affiliate terms (version 2027-01-02), the welcome email and the affiliate's own page now say "while places last" or "you have a place". The offer itself, its 100 places and its 90 days are unchanged.
+- Owner, 2 Jan, 4:24 PM IST: where the affiliate pages, terms and welcome email give info@buysense.online, they also give WhatsApp +91 91515 54418.
 ## Unreleased — 31 Dec 2026 — Newsletter emails signed Team BuySense (S17.7, R109, R150)
 - Owner, 31 Dec: emails and messages from BuySense carry the sender name Team BuySense. The newsletter's confirmation email and its issues are now signed that way.
 - Owner, 31 Dec: quotations between private buyers and sellers go through BuySense, tenders excepted. The sign-up page says so.

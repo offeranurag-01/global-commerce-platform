@@ -95,7 +95,7 @@ export const AFFILIATE_TERMS = {
     { heading: 'Good to know', body: [
       'Joining is free. There are no targets, no recruitment rewards and no promised earnings: you earn only when someone buys.',
       'We can change or end the programme with notice by email. Sales already credited keep the terms they were made under.',
-      'We keep your name, email, country and where you promote us, to run the programme. Ask info@buysense.online to delete them.',
+      'We keep your name, email, country and where you promote us, to run the programme. To have them deleted, email info@buysense.online or WhatsApp +91 91515 54418.',
       'Contracting party: Shashwatek Innovations Pvt Ltd, Lucknow, India. Indian law applies; courts of Lucknow.'] },
   ],
 };
