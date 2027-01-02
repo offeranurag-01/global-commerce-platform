@@ -22,7 +22,7 @@ export async function sendOpportunityIssue(db: pg.Pool, env: Record<string, stri
     if (!claimed.rowCount) continue;
     const stop = `${site}/api/opportunities/stop?token=${r.stop_token}`;
     const res = await sendMail(db, env, { kind: 'marketing', to: r.email, subject: issue.subject, listUnsubscribe: stop,
-      text: `${issue.body}\n\n—\nYou get this because you signed up for the purchasing opportunity newsletter at ${site}/opportunities.\nStop with one click: ${stop}\nBuySense, C-6, First Floor, Lohia Path, near Ashoka Tubewells, Gomti Nagar, Lucknow 226010, India` });
+      text: `${issue.body}\n\nTeam BuySense\n\n—\nYou get this because you signed up for the purchasing opportunity newsletter at ${site}/opportunities.\nStop with one click: ${stop}\nBuySense, C-6, First Floor, Lohia Path, near Ashoka Tubewells, Gomti Nagar, Lucknow 226010, India` });
     if (res.status === 'skipped') { // SMTP missing or the daily limit reached: free the place and try again next hour
       await db.query(`DELETE FROM opportunity_recipients WHERE issue_date=$1 AND email=$2`, [date, r.email]);
       break;

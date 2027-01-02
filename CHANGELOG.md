@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased — 31 Dec 2026 — Newsletter emails signed Team BuySense (S17.7, R109, R150)
+- Owner, 31 Dec: emails and messages from BuySense carry the sender name Team BuySense. The newsletter's confirmation email and its issues are now signed that way.
+- Owner, 31 Dec: quotations between private buyers and sellers go through BuySense, tenders excepted. The sign-up page says so.
 ## Unreleased — 31 Dec 2026 — WhatsApp email alert: waited for, tried twice, shown in Admin (S17.6, no migration)
 - The site now sends the "New WhatsApp message" email before it answers Meta (at most 8 seconds), tries a failed one once more, and Admin → WhatsApp shows whether the last one went out and, if not, why.
 - Why: two live test messages on 31 Dec were stored, but no alert email arrived. The cause is not proven: the runtime log shows no crash, and a refused email was recorded only in the database.
